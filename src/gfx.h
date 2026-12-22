@@ -220,6 +220,11 @@ extern float gfx_border_focus_current;
 // Offset of the focus light in GFX_CARD (reveal.h, reveal_sweep): 0 = specular
 // band at rest. Whoever sets it for a card puts it back to 0 right after.
 extern float gfx_sweep_current;
+// LIVING ARTWORK: {pan x, pan y, shrink} of the texture window in the modes
+// that crop with cover(). {0,0,0} = still. Whoever draws a full-screen backdrop
+// calls gfx_drift(settings_art_drift()) before and gfx_drift(0) right after.
+extern float gfx_drift_current[3];
+void gfx_drift(int on);
 // Group opacity: must return to 1 when the group ends.
 extern float gfx_opacity_group;
 

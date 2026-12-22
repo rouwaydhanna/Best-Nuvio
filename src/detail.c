@@ -49,6 +49,7 @@
 #include "profiles.h"
 #include "person.h"
 #include "streams.h"
+#include "addons.h"
 #include "discovery.h"
 #include "director.h"
 #include "gfx.h"
@@ -215,6 +216,11 @@ static float tabSelA[8];
 static float lineFocusA[16];
 static float btnScaleF = -1.0f;
 static float scrollSec[N_SECTIONS];    // HORIZONTAL scroll of each row
+// EPISODE SPOTLIGHT 0..1 (Nuvio KE): while the seasons or the episodes have the
+// focus, the space above them talks about the focused EPISODE, over the show's
+// own art, instead of holding the scrolled-off end of the title's details.
+#define EP_SPOT_CARDS_Y 632.0f   // screen y of the episode cards in this mode
+static float epSpotA = 0.0f;
 static float scrollY = 0.0f;         // rolagem VERTICAL do documento
 // Speed of the scroll's 2nd-order spring (anim_spring2): soft start and
 // exponential tail, the SAME curve the home measures. The 1st-order one that
@@ -1069,12 +1075,20 @@ static void drawArtDetail(GfxRect target, GLuint tex, const char *art_img,
     if (trailerFade > 0.005f && trailer_is_open() && !trailer_full()) {
       gfx_hole(target);
       if (trailerFade < 0.995f)
+      {
+        gfx_drift(settings_art_drift());
         gfx_rect(target, tex, GFX_DETAIL, veil, 0, 0, 0.0f, 0, 0, 0, alpha * (1.0f - trailerFade));
+        gfx_drift(0);
+      }
       // In cinema mode the text block left: the veil leaves with it (stays at 15%,
       // so the small corner logo does not float over a bright scene).
       gfx_rect(target, 0, GFX_DETAIL, veil * (1.0f - 0.85f * anim_smooth(trailerCopy)), 1.0f, 0, 0.0f, 0, 0, 0, alpha * trailerFade);
     } else
+    {
+      gfx_drift(settings_art_drift());
       gfx_rect(target, tex, GFX_DETAIL, veil, 0, 0, 0.0f, 0, 0, 0, alpha);
+      gfx_drift(0);
+    }
   } else {
     float ap = gfx_tex_aspect_current > 0.05f ? gfx_tex_aspect_current : (2.0f / 3.0f);
     float h = target.h * 0.90f, w = h * ap, maxW = target.w * 0.42f;
@@ -1126,7 +1140,7 @@ void detail_open(const HomeItem *it) {
   audIsOpen = 0; audTempIsOpen = -1; audTempView = -1; phrasesIsOpen = 0;
   item = *it;
   is_open = 1; leaving = 0; level = 0; button = 0;
-  t = 0.0f; pg = 0.0f; scrollY = 0.0f; velY = 0.0f; tabInfo = 0; personIsOpen = 0;
+  t = 0.0f; pg = 0.0f; scrollY = 0.0f; velY = 0.0f; epSpotA = 0.0f; tabInfo = 0; personIsOpen = 0;
   for (int k = 0; k < 16; k++) lineFocusA[k] = 1.0f;
   relFocus = 0; pedOpen = -1; ratTemp = 0; ratSync = 0;
   trailer_close(); trailerSince = 0; trailerTried = 0; trailerFade = 0.0f;
@@ -2610,6 +2624,15 @@ static void drawHold(GfxRect r, float a) {
     } }
 }
 
+static int epSpotColumn(void) {
+  return focus.row == SEC_EPISODES ? focus.column : epAnchor;
+}
+static int epSpotWanted(void) {
+  return settings_ep_spotlight() && level >= 1 && ehSeries() && epClean() &&
+         (focus.row == SEC_SEASONS || focus.row == SEC_EPISODES) &&
+         cat_episode(idx, epAbsolute(epSpotColumn())) != NULL;
+}
+
 void detail_update(float dt, Uint32 now) {
   // `agora` went unused when the season-switch rest period left (see the note
   // further below). It stays in the signature because it is the same as every
@@ -3076,7 +3099,10 @@ void detail_update(float dt, Uint32 now) {
   // tabs). It is the web's rule, not a "scroll as needed": verified on the four
   // groups.
   float targetY = 0.0f;
-  if (level >= 1 && focus.row >= 0 && focus.row < N_SECTIONS) {
+  int epSpot = epSpotWanted();
+  epSpotA = anim_spring(epSpotA, epSpot ? 1.0f : 0.0f, dt, NV_SPRING_BLUR);
+  if (epSpot) targetY = NV_DETP_EP_Y - EP_SPOT_CARDS_Y;
+  else if (level >= 1 && focus.row >= 0 && focus.row < N_SECTIONS) {
     // Aims at the top of the CONTENT (the rail), not the group's: the section
     // header stays above and comes onto the screen along, for free. It is what
     // focusInList does on the web — `target.closest(".movie-cast-track, ...")`.
@@ -3549,6 +3575,63 @@ static int minutesOf(const char *txt) {
   return total;
 }
 
+// "READY" BESIDE PLAY (Nuvio Arc's tick, Nuvio KE's Ready line): what pressing
+// Play will start, without opening Sources. It says nothing while the addons
+// are still answering, because the best source can still change: one fade-in
+// with the final answer, at the end of a row that does not move for it.
+static void drawReady(const CatItem *ci, float x, float yc, float a) {
+  static char  shown[64], spec[128];
+  static int   cached, valid;
+  static Uint32 checked, since;
+  Uint32 now = SDL_GetTicks();
+  if (!ci || !settings_ready_line()) return;
+  if (strcmp(shown, ci->imdb)) {
+    snprintf(shown, sizeof shown, "%s", ci->imdb);
+    valid = 0; checked = 0;
+  }
+  if (!checked || now - checked >= 250u) {
+    const Stream *s = addons_busy() ? NULL : stream_item(stream_would_play(cat_id_source(ci)));
+    int was = valid;
+    checked = now | 1u;
+    // A new search for another episode keeps nothing on screen from the old one.
+    valid = s != NULL;
+    if (s) {
+      const char *hdr = s->dolbyVision ? "Dolby Vision" : badges_source_hdr(s->badges);
+      size_t k;
+      cached = !s->outsideCache;
+      if (s->height_px >= 2160) snprintf(spec, sizeof spec, "4K");
+      else if (s->height_px > 0) snprintf(spec, sizeof spec, "%dp", s->height_px);
+      else spec[0] = 0;
+#define READY_ADD(...) do { k = strlen(spec); \
+      if (k) { snprintf(spec + k, sizeof spec - k, "  \xc2\xb7  "); k = strlen(spec); } \
+      snprintf(spec + k, sizeof spec - k, __VA_ARGS__); } while (0)
+      if (hdr && hdr[0] && strcasecmp(hdr, "SDR")) READY_ADD("%s", hdr);
+      if (s->dolbyAtmos) READY_ADD("Atmos");
+      if (s->sizeMB >= 1024) READY_ADD("%.1f GB", s->sizeMB / 1024.0);
+      else if (s->sizeMB > 0) READY_ADD("%ld MB", s->sizeMB);
+#undef READY_ADD
+      if (!was) since = now;
+    }
+  }
+  if (!valid) return;
+  a *= anim_smooth(anim_clamp((float)(now - since) / 320.0f, 0.0f, 1.0f));
+  { TxtLine t1 = txt_line(TXT_COND_CAPTION, cached ? "Ready to play" : "Not cached yet", 255, 255, 255, 255);
+    TxtLine t2 = txt_line(TXT_COND_HERO_META, spec, 196, 199, 206, 255);
+    float d = 30.0f, h = t1.h + (spec[0] ? t2.h + 2.0f : 0.0f), y = yc - h * 0.5f;
+    if (x + d + 12.0f + t1.w > NV_SCREEN_W * 0.80f) return;
+    // The veil thins out here and the art can be bright: a soft shadow under the
+    // two lines keeps them readable without a visible box.
+    { float w = d + 12.0f + (t1.w > t2.w ? t1.w : t2.w);
+      gfx_rect((GfxRect){ x - 60.0f, yc - 82.0f, w + 120.0f, 164.0f }, 0, GFX_SHADOW,
+               1.0f, 0, 0, 0.5f, 0, 0, 0, 0.62f * a); }
+    if (cached) {
+      gfx_color((GfxRect){ x, yc - d * 0.5f, d, d }, 0.5f, 0.18f, 0.72f, 0.42f, a);
+      gfx_icon((GfxRect){ x + 6.0f, yc - 9.0f, 18.0f, 18.0f }, "check", 1, 1, 1, a);
+    } else gfx_ring((GfxRect){ x, yc - d * 0.5f, d, d }, 0.5f, 3.0f, 0.80f, 0.81f, 0.84f, a);
+    txt_draw_alpha(t1, x + d + 12.0f, y, a);
+    if (spec[0]) txt_draw_alpha(t2, x + d + 12.0f, y + t1.h + 2.0f, a); }
+}
+
 static void heroWeb(float a, float offset) {
   if (a <= 0.005f) return;
   const CatItem *ci = cat_item(idx);
@@ -3835,7 +3918,8 @@ static void heroWeb(float a, float offset) {
       drawButtonF(rc, NULL, actionEm(nb), nb < DET_NBTN_ANIM ? focusBtnA[nb] : 0.0f, a);
       if (a > 0.3f) pointer_target(rc.x, rc.y, rc.w, rc.h, pointerDetail, NULL, -1, nb);
       bx += NV_DETW2_CIRC + NV_DETW2_BTN_GAP;
-    } }
+    }
+    drawReady(ci, bx + 8.0f, cyBtn, a); }
 
   // How much of the 1.6 circular caption is showing (see labelCircular).
   float aSub = 0.0f;
@@ -4471,7 +4555,8 @@ static void drawEpisodeClean(GfxRect r, int c, float f, float a, Uint32 now) {
 
   // FOCUSED CARD: the synopsis rises over the bottom of the picture, on the
   // card's own focus spring (alpha only, so the text raster is cached once).
-  if (epSin && f > 0.01f) {
+  // With the episode spotlight on it is already written, bigger, above the row.
+  if (epSin && f > 0.01f && !settings_ep_spotlight()) {
     gfx_rect(th, 0, GFX_VEIL_CARD, 0, 0, 0, radiusTh, 0, 0, 0, a * f);
     float ld = 28.0f, base = th.y + th.h - (hasBar ? 30.0f : 18.0f);
     float hs = txt_block(TXT_COND_CAPTION, epSin, 255, 255, 255, -1.0f, 0.0f,
@@ -6223,6 +6308,75 @@ static void drawPerson(float a) {
 }
 
 
+// The focused episode, written big over the show's art. Laid out from the top
+// down with fixed places, so moving along the row changes words, not positions.
+static void drawEpSpotlight(float a, Uint32 now) {
+  static char key[64];
+  static Uint32 since;
+  const CatEp *ep = cat_episode(idx, epAbsolute(epSpotColumn()));
+  const CatItem *ci = cat_item(idx);
+  char now_[64], line[200];
+  float x = NV_DETP_X, y = 64.0f;
+  if (a <= 0.005f || !ep || !ci) return;
+  // The show itself: small logo, or its name.
+  { const char *lg = logoOf(idx);
+    GLuint tl = lg ? tex_get_larg_any(lg, NV_DETW_LOGO_MAXW) : 0;
+    float ap = tl ? tex_aspect(lg) : 0.0f;
+    if (tl && ap > 0.0f) {
+      float h = 76.0f, w = h * ap;
+      if (w > 300.0f) { w = 300.0f; h = w / ap; }
+      gfx_tex_aspect_current = 0.0f;
+      gfx_rect((GfxRect){ x, y + (76.0f - h) * 0.5f, w, h }, tl,
+               tex_brand_dark(lg) ? GFX_BRAND : GFX_TEXT, 0, 0, 0, 0, 1, 1, 1, a * 0.92f);
+    } else if (!lg || tex_failed(lg)) {
+      TxtLine l = txt_line_cut(TXT_COND_HEADLINE, titleOf(idx) ? titleOf(idx) : "", 255, 255, 255, 255, 700.0f);
+      txt_draw_alpha(l, x, y + (76.0f - l.h) * 0.5f, a * 0.92f);
+    } }
+  // WORDS CHANGE WITH A SHORT FADE, once the focus is on another episode.
+  snprintf(now_, sizeof now_, "%s:%d:%d", ci->imdb, ep->season, ep->episode2);
+  if (strcmp(key, now_)) { snprintf(key, sizeof key, "%s", now_); since = now; }
+  if (!settings_animations_reduced())
+    a *= anim_smooth(anim_clamp((float)(now - since) / 200.0f, 0.0f, 1.0f));
+
+  y = 172.0f;
+  snprintf(line, sizeof line, i18n("Season %d  \xc2\xb7  Episode %d"), ep->season, ep->episode2);
+  txt_draw_alpha(txt_line(TXT_COND_DET_META2, line, 196, 199, 206, 255), x, y, a);
+  y += 34.0f;
+  if (ep->name_str[0]) snprintf(line, sizeof line, "%s", ep->name_str);
+  else snprintf(line, sizeof line, i18n("Episode %d"), ep->episode2);
+  { TxtLine l = txt_line_cut(TXT_COND_TITLE2, line, 255, 255, 255, 255, 1000.0f);
+    txt_draw_alpha(l, x, y, a); y += l.h + 10.0f; }
+
+  // runtime · date · ratings, and how much is left when it was started
+  { float cx = x, yc = y + 16.0f;
+    const char *parts[2] = { ep->duration, ep->data };
+    for (int i = 0; i < 2; i++) {
+      if (!parts[i][0]) continue;
+      if (cx > x) { drawPoint(cx + NV_DETW2_SEP, yc, 0.502f, a); cx += NV_DETW2_SEP * 2 + NV_DETW2_POINT_D; }
+      TxtLine l = txt_line(TXT_COND_DET_META, parts[i], 205, 207, 213, 255);
+      txt_draw_alpha(l, cx, yc - l.h * 0.5f, a); cx += l.w;
+    }
+    if (badge_imdb_visible()) {
+      int ni = imdb_ep_rating(ci->imdb, ep->season, ep->episode2);
+      if (ni > 0) cx += 22.0f + badge_imdb(cx > x ? cx + 22.0f : cx, yc - BADGE_H * 0.5f, ni, 0, a);
+    }
+    if (ci->progress > 2 && ci->progress < 90 && ci->season == ep->season && ci->episode2 == ep->episode2) {
+      int tot = minutesOf(ep->duration), left = tot * (100 - ci->progress) / 100;
+      float ar, ag, ab; settings_accent(&ar, &ag, &ab);
+      GfxRect tr = { cx + 26.0f, yc - 3.0f, 200.0f, 6.0f };
+      gfx_color(tr, 0.5f, 1, 1, 1, 0.25f * a);
+      gfx_color((GfxRect){ tr.x, tr.y, tr.w * (ci->progress / 100.0f), tr.h }, 0.5f, ar, ag, ab, a);
+      if (left > 0) {
+        snprintf(line, sizeof line, i18n("%dm left"), left);
+        TxtLine l = txt_line(TXT_COND_DET_META, line, 205, 207, 213, 255);
+        txt_draw_alpha(l, tr.x + tr.w + 16.0f, yc - l.h * 0.5f, a);
+      }
+    }
+    y += 46.0f; }
+  if (ep->synopsis[0])
+    txt_block(TXT_COND_DET_SIN, ep->synopsis, 236, 237, 241, x, y, 840.0f, 36.0f, a, 3);
+}
+
 static void drawDetail(Uint32 now) {
   if (!is_open) return;
   // LIVE COLOR: the title page rules the color, above the home that may be
@@ -6320,6 +6474,15 @@ static void drawDetail(Uint32 now) {
   // contained composition, with no cover crop.
   drawArtDetail(target, tex, art_img, artPoster,
                      tex ? aEntry * (1.0f - 0.85f * pg) : 1.0f, pg);
+  // The show's art comes back at full strength behind the episode spotlight,
+  // with Home's ramps: dark under the text on the left and under the cards.
+  if (epSpotA > 0.005f && tex && !artPoster && !trailer_is_open()) {
+    gfx_tex_aspect_current = tex_aspect(art_img);
+    gfx_drift(settings_art_drift());
+    gfx_rect(target, tex, GFX_HERO_FULL, 0, 0, 0, 0, 0, 0, 0, epSpotA * aEntry);
+    gfx_drift(0);
+    gfx_tex_aspect_current = 0.0f;
+  }
 
 
   // The hero SCROLLS with the document: it neither disappears nor is replaced by
@@ -6336,7 +6499,8 @@ static void drawDetail(Uint32 now) {
     // art stays: what is being chosen is the background, and it needs the screen
     // (the screen draws the logo).
     float ta = art_swap_visible();
-    heroWeb(a2 * (1.0f - c) * (1.0f - ta), -scrollY + (1.0f - a2) * NV_SCREEN_H * 0.05f + c * 220.0f);
+    float spotOut = 1.0f - anim_clamp(epSpotA * 2.5f, 0.0f, 1.0f);   // gone before the new text arrives
+    heroWeb(a2 * (1.0f - c) * (1.0f - ta) * spotOut, -scrollY + (1.0f - a2) * NV_SCREEN_H * 0.05f + c * 220.0f);
     if (c > 0.005f) logoCinema(c * a2);
     if (ta > 0.005f) art_swap_draw(logoOf(idx)); }
 
@@ -6346,6 +6510,7 @@ static void drawDetail(Uint32 now) {
     if (episodes_menu_is_open()) pointer_layer();
     return;
   }
+  drawEpSpotlight(anim_clamp((epSpotA - 0.45f) / 0.55f, 0.0f, 1.0f) * a2, now);
   drawSkeletonEpisodes(pg);
   drawSkeletonCast(pg);
   for (int r = 0; r < N_SECTIONS; r++) drawSection(r, pg, now);

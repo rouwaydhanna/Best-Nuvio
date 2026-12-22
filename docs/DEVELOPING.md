@@ -80,7 +80,10 @@ commas, numbers are ms waits) and saves `00.png` (start) then one shot per step.
 - Keys on the PC build: arrows, `Return` = OK, `Escape`/`BackSpace` = Back,
   `F9` = the log panel (RED on the remote), `s` = Saved panel (BLUE), `0` =
   aspect in the player. The other colour keys have no keyboard equivalent.
-- Content is the bundled catalog cache. Cloud sessions can't reach TMDB,
+- `--mock` serves the bundled art through a local Stremio addon
+  (`tools/preview/mock_addon.py`), so Home rows and title pages have names,
+  synopses, episodes and sources. Use it for anything on Home or a title page.
+- Without it, content is the bundled catalog cache. Cloud sessions can't reach TMDB,
   addons, Trakt, IMDb or Apple, so live data shows its empty or error state.
 - GPU is Mesa llvmpipe: layout, text and colours are right; `des`/`swap` times
   in `/tmp/nuvio-fps.txt` are not TV numbers (counts of fill/draws/text are).

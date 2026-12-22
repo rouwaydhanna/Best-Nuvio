@@ -1173,10 +1173,27 @@ float txt_block(TxtStyle style, const char *s, int r, int g, int b,
     TxtLine m = txt_line(style, attempt, r, g, b, 255);
     if (m.w > larg && line[0]) {
       // did not fit: closes the current line and restarts with the word
-      TxtLine l = txt_line(style, line, r, g, b, 255);
+      TxtLine l;
+      if (maxLines > 0 && nLines + 1 >= maxLines) {
+        // THE LAST LINE SAYS THE TEXT GOES ON. It used to stop on whatever word
+        // came last ("What follows is part chase, part"), which reads as broken
+        // text. Words leave until the ellipsis fits.
+        for (;;) {
+          size_t k = strlen(line);
+          char *sp;
+          while (k && strchr(" ,;:.-", line[k - 1])) line[--k] = 0;
+          snprintf(attempt, sizeof attempt, "%s\xe2\x80\xa6", line);
+          l = txt_line(style, attempt, r, g, b, 255);
+          sp = strrchr(line, ' ');
+          if (l.w <= larg || !sp) break;
+          *sp = 0;
+        }
+        txt_draw_alpha(l, x, y + used, alpha);
+        return used + leading;
+      }
+      l = txt_line(style, line, r, g, b, 255);
       txt_draw_alpha(l, x, y + used, alpha);
       used += leading; nLines++;
-      if (maxLines > 0 && nLines >= maxLines) return used;
       memcpy(line, ini, np); line[np] = 0;
     } else {
       memcpy(line, attempt, nl + np + 1);

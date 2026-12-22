@@ -20,6 +20,8 @@
 #   --video       also record DIR/video.mp4 of the whole run (ffmpeg x11grab)
 #   --deslogado   no fake session: shows the login screen
 #   --dados DIR   reuse this NUVIO_DADOS folder (keeps settings between runs)
+#   --mock        serve the bundled art as a real addon (mock_addon.py): Home rows
+#                 and title pages with names, synopses, episodes and sources
 #   --rebuild     recompile even if the binary looks current
 #
 # What you get: the bundled catalog cache with its art, logged in as a fake
@@ -32,7 +34,7 @@
 # build deps of tools/build-linux.sh. ffmpeg for --video.
 set -eu
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-out=/tmp/nuvio-preview wait=20 step=2 video=0 logado=1 data="" rebuild=0
+out=/tmp/nuvio-preview wait=20 step=2 video=0 logado=1 data="" rebuild=0 mock=0
 while [ $# -gt 0 ]; do
   case "$1" in
     -o) out="$2"; shift 2 ;;
@@ -41,6 +43,7 @@ while [ $# -gt 0 ]; do
     --video) video=1; shift ;;
     --deslogado) logado=0; shift ;;
     --dados) data="$2"; shift 2 ;;
+    --mock) mock=1; shift ;;
     --rebuild) rebuild=1; shift ;;
     -h|--help) sed -n '2,/^set -eu/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
     -*) echo "preview: unknown option $1" >&2; exit 2 ;;
@@ -68,9 +71,20 @@ if [ $logado = 1 ] && [ ! -s "$data/sessao.txt" ]; then
   printf 'eyJhbGciOiJub25lIn0.%s.x\nrefresh\n0\n' "$load" > "$data/sessao.txt"
 fi
 
+art="$root/deploy/app/art"
+if [ $mock = 1 ]; then
+  # A copy of art/ (links) that also lists the mock addon; fonts/ sits next to it.
+  port=$((20000 + RANDOM % 20000)); mk="$(mktemp -d /tmp/nuvio-preview-mock-XXXXXX)"
+  mkdir "$mk/art"; ln -s "$art"/* "$mk/art/"; ln -s "$root/deploy/app/fonts" "$mk/fonts"
+  printf 'Mock\thttp://127.0.0.1:%s/manifest.json\t1\t1\t0\n' "$port" > "$mk/art/addons.txt"
+  python3 "$root/tools/preview/mock_addon.py" "$port" "$art" & mockpid=$!
+  trap 'kill $mockpid 2>/dev/null' EXIT
+  art="$mk/art"
+fi
+
 export NUVIO_DADOS="$data" SDL_VIDEODRIVER=x11 SDL_VIDEO_X11_FORCE_EGL=1 \
        SDL_OPENGL_ES_DRIVER=1 SDL_AUDIODRIVER=dummy
-export NV_BIN="$bin" NV_TECLA="$key" NV_ARTE="$root/deploy/app/art" NV_SAIDA="$out" \
+export NV_BIN="$bin" NV_TECLA="$key" NV_ARTE="$art" NV_SAIDA="$out" \
        NV_ESPERA="$wait" NV_PASSO="$step" NV_VIDEO="$video" NV_PASSOS="$steps"
 xvfb-run -a -s "-screen 0 1920x1080x24" bash -c '
   set -u

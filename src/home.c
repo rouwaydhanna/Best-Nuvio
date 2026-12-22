@@ -705,7 +705,9 @@ static int drawArtHero(GfxRect r, GfxMode mode, const CatItem *item,
   if (!ehPoster) snprintf(artHeroView, sizeof artHeroView, "%s", art_img);
   gfx_tex_aspect_current = tex_aspect(art_img);
   if (!ehPoster) {
+    gfx_drift(settings_art_drift());
     gfx_rect(r, tex, mode, 0, 0, 0, 0, 0, 0, 0, alpha);
+    gfx_drift(0);
   } else {
     float ap = gfx_tex_aspect_current > 0.05f ? gfx_tex_aspect_current : (2.0f / 3.0f);
     float h = r.h, w = h * ap, limit = r.w * 0.42f;
@@ -3204,7 +3206,8 @@ static void drawHero(Uint32 now, float out2) {
   // Each line's content comes from buildModernHeroPresentation
   // (homeScreen.js:2497), which separates the "continue watching" case from the
   // rest.
-  int contHero = (ci && ((ci->progress > 0 && ci->remainingMin > 0) ||
+  // >= 90% is finished, not "resume" (same line as cat_item_watched).
+  int contHero = (ci && ci->progress < 90 && ((ci->progress > 0 && ci->remainingMin > 0) ||
                          (ci->posSec > 0 && ci->remainingMin <= 0)));
   int followHero = (ci && ci->progress == 0 && (trakt_e_a_follow(ci->imdb) || simkl_e_a_follow(ci->imdb)));
 
@@ -3340,7 +3343,9 @@ static void drawHero(Uint32 now, float out2) {
     float hTitle = NV_LOGO_HERO_H, wTitle = hTitle * ap;
     if (wTitle > maxWLogo) { wTitle = maxWLogo; hTitle = wTitle / ap; }
     // object-position: left top — the art sticks to the TOP of the box.
-    GfxRect rl = { x, logoY, wTitle, hTitle };
+    // BOTTOM OF THE BOX, not its top: a wide logo is short, and stuck to the top
+    // it left a hole of ~100 px between the title and its own details.
+    GfxRect rl = { x, logoY + NV_LOGO_HERO_H - hTitle, wTitle, hTitle };
     gfx_tex_aspect_current = 0.0f;
     // A dark logo becomes white. Same rule as the detail screen: TMDB doesn't
     // mark light/dark, so the decision comes from the MEASURED luminance
@@ -3482,8 +3487,20 @@ static void drawHero(Uint32 now, float out2) {
         for (int i = 0; i < n; i++) {
           float e = pointA[i] < 0.0f ? 0.0f : pointA[i] > 1.0f ? 1.0f : pointA[i];
           float dw = 10.0f + 20.0f * e;
+          // The pill FILLS as the time runs out (Notflix), so the next title
+          // is expected instead of a surprise. No rotation, no countdown.
+          float fill = 1.0f;
+          if (e > 0.5f && focusHero && settings_hero_rotation() && heroTrailerFade <= 0.005f) {
+            Uint32 nowP = SDL_GetTicks();
+            fill = nowP >= heroSwapEm ? 1.0f
+                 : 1.0f - (float)(heroSwapEm - nowP) / (float)NV_HERO_INTERVAL_MS;
+            fill = anim_clamp(fill, 0.0f, 1.0f);
+          }
           gfx_color((GfxRect){ dx, dy, dw, 10.0f }, 0.5f, 1, 1, 1,
-                  aButton * (0.32f + 0.63f * e));
+                  aButton * (fill < 1.0f ? 0.32f : 0.32f + 0.63f * e));
+          if (fill < 1.0f)
+            gfx_color((GfxRect){ dx, dy, 10.0f + (dw - 10.0f) * fill, 10.0f }, 0.5f, 1, 1, 1,
+                    aButton * 0.95f * e);
           dx += dw + 10.0f;
         }
       } else { char pos[24];
@@ -4507,6 +4524,25 @@ trailer_hero_end:
   posterTrailerStep(top, dt, now);
 }
 
+static float  titleRowA[MAX_ROW];    // row title brightness (spring) ...
+static Uint32 titleRowEm[MAX_ROW];   // ... and when it was last drawn
+
+// Splits "Name - Type" when the last piece is a catalog type. 1 when it did.
+static int splitRowKind(const char *title, char *name, size_t nn, char *kindOut, size_t nk) {
+  static const char *const KINDS[] = { "Filme", "Filmes", "S\xc3\xa9rie", "S\xc3\xa9ries",
+                                       "Movie", "Movies", "Series", "TV Show", "TV Shows", "TV" };
+  const char *last = NULL;
+  for (const char *p = title ? strstr(title, " - ") : NULL; p; p = strstr(p + 3, " - ")) last = p;
+  if (!last || last == title) return 0;
+  for (size_t i = 0; i < sizeof KINDS / sizeof *KINDS; i++) {
+    if (strcmp(last + 3, KINDS[i])) continue;
+    snprintf(name, nn, "%.*s", (int)(last - title), title);
+    snprintf(kindOut, nk, "%s", last + 3);
+    return 1;
+  }
+  return 0;
+}
+
 void home_draw(Uint32 now) {
   // THE FOCUSED POSTER'S RIM is the person's setting, and it lives in
   // GFX_CARD's shader (it's not a rectangle drawn on top): so it goes through a
@@ -4636,9 +4672,29 @@ void home_draw(Uint32 now) {
           rotRow = noSuffix;
         }
       }
+      // "Popular - Movie": the name in white and the type beside it in grey,
+      // instead of one string of a single weight with a dash in the middle.
+      char rowName[96], rowKind[32];
+      rowKind[0] = 0;
+      if (settings_style16() && splitRowKind(rotRow, rowName, sizeof rowName,
+                                              rowKind, sizeof rowKind))
+        rotRow = rowName;
       TxtLine tl = txt_line_cut(TXT_COND_ROW_TITLE, rotRow, 245, 246, 249, 255,
                                     NV_SCREEN_W - settings_content_x() - 180);
-      txt_draw(tl, settings_content_x(), y);
+      // Titles of the rows the focus is not in step back, on a spring.
+      { float want = (settings_style16() && settings_focus_darkens() &&
+                      (focusHero || focus.row != r)) ? 0.0f : 1.0f;
+        if (titleRowEm[r] == 0) titleRowA[r] = want;
+        titleRowA[r] = anim_spring(titleRowA[r], want,
+                                   titleRowEm[r] ? (float)(now - titleRowEm[r]) / 1000.0f : 0.0f,
+                                   NV_SPRING_FOCUS);
+        titleRowEm[r] = now; }
+      const float aTitle = 0.62f + 0.38f * titleRowA[r];
+      txt_draw_alpha(tl, settings_content_x(), y, aTitle);
+      if (rowKind[0]) {
+        TxtLine tk = txt_line(TXT_COND_ROW_TITLE, rowKind, 139, 142, 150, 255);
+        txt_draw_alpha(tk, settings_content_x() + tl.w + 14.0f, y, aTitle);
+      }
       if(kind==ROW_SOCIAL) {
         const char *brand=extras_path_brand_name("trakt_wordmark");
         GLuint logo=tex_get(brand);float ap=logo?tex_aspect(brand):2.66f;
@@ -4943,6 +4999,11 @@ void home_draw(Uint32 now) {
           // (frame-time pass, 1.6.14): the old dark veil was one more
           // card-sized quad per card, ~0.8 screens of extra fill on Home.
           float inkOutside = 1.0f - NV_DARKENS_OUTSIDE * darkenFocus * (1.0f - f);
+          // WATCHED TITLES STEP BACK (Nuvio Arc's "Dimmed"): what is left to see
+          // stands out in the row. The focus brings the full picture back.
+          if (cItem && kind != ROW_CONTINUE && kind != ROW_RET &&
+              settings_watched_dim() && cat_item_watched(cItem))
+            inkOutside *= 1.0f - 0.45f * (1.0f - f);
           // CARD WITHOUT ART: solid surface, not emptiness. Without this the
           // card was the background color — MEASURED: #242429 over #252629,
           // difference of (1,2,0), contrast 1.0:1. It was literally invisible,

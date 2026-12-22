@@ -13,7 +13,7 @@
 // shader that used the same variable.
 typedef struct {
   GLuint prog;
-  GLint rect, screen, tex, focus, pair, radius, color, asp, texAsp, forceCover, border, sweep, bg,
+  GLint rect, screen, tex, focus, pair, radius, color, asp, texAsp, forceCover, border, sweep, drift, bg,
         grad0, grad1, grad2, time_, reg0, reg1, reg2, reg3, leaks;
   GLint alt;     // uAlt: height of the rect in target pixels (the 1 px ramp of the SDF)
   GLint margin;  // VS's uMargem: 1 px of slack on the quad of the SDF modes
@@ -33,6 +33,7 @@ float gfx_border_focus_current = 1.0f;
 // Offset of the specular strip of the focused poster (reveal.h): 0 = at the
 // resting place. Same regime as the rim: global, and whoever touches it returns it to 0.
 float gfx_sweep_current = 0.0f;
+float gfx_drift_current[3] = { 0.0f, 0.0f, 0.0f };
 float gfx_opacity_group = 1.0f;
 // Real size of the screen target (on retina, larger than 1920x1080). Stored here
 // because every return from an FBO needs to restore the viewport with it.
@@ -203,8 +204,12 @@ static const char *FS_SDF =
   "float borda(float d){ return clamp(0.5 - d * uAlt, 0.0, 1.0); }\n";
 
 // "cover": crops the excess instead of deforming the art.
+// uDrift (living artwork, gfx.h): zoom and pan of the ART only, applied to the
+// sampling, so the ramps painted by the same shader stay where they are.
 static const char *FS_COVER =
+  "uniform vec3 uDrift;\n"
   "vec2 cover(vec2 uv){\n"
+  "  uv = (uv - 0.5) * (1.0 - uDrift.z) + 0.5 + uDrift.xy;\n"
   "  if (uTexAsp <= 0.0) return uv;\n"
   "  float ra = uAspect / uTexAsp;\n"
   "  if (ra > 1.0) uv.y = (uv.y - 0.5) / ra + 0.5;\n"
@@ -978,6 +983,7 @@ int gfx_start(void) {
     progs[m].forceCover = glGetUniformLocation(p, "uForceCover");
     progs[m].border  = glGetUniformLocation(p, "uBorda");
     progs[m].sweep  = glGetUniformLocation(p, "uVarre");
+    progs[m].drift  = glGetUniformLocation(p, "uDrift");
     progs[m].bg  = glGetUniformLocation(p, "uFundo");
     progs[m].grad0  = glGetUniformLocation(p, "uGrad0");
     progs[m].grad1  = glGetUniformLocation(p, "uGrad1");
@@ -1130,6 +1136,7 @@ void gfx_rect(GfxRect r, GLuint tex, GfxMode mode, float focus,
   if (P->forceCover >= 0) glUniform1f(P->forceCover, gfx_card_force_cover_current);
   if (P->border >= 0)  glUniform1f(P->border, gfx_border_focus_current);
   if (P->sweep >= 0)  glUniform1f(P->sweep, gfx_sweep_current);
+  if (P->drift >= 0)  glUniform3fv(P->drift, 1, gfx_drift_current);
   // Only the three ramp modes declare uFundo: it is one call per highlight or
   // detail background drawn, not per rectangle.
   if (P->bg >= 0)  glUniform3f(P->bg, NV_COLOR_BG_R, NV_COLOR_BG_G, NV_COLOR_BG_B);
@@ -1866,4 +1873,19 @@ static void desfEnd(void) {
   }
   if (desfFbo) { glDeleteFramebuffers(1, &desfFbo); desfFbo = 0; }
   if (desfTmp) { gfx_tex_forget(desfTmp); glDeleteTextures(1, &desfTmp); desfTmp = 0; }
+}
+
+// ONE SHARED CLOCK, not one per picture: the spotlight, its crossfade partner
+// and the title page that grows out of it all sample the same moment, so a
+// switch never makes the art jump. The two periods do not divide each other,
+// so the path takes minutes to repeat. The pan never exceeds the slack the
+// zoom leaves, so no edge of the picture can show.
+void gfx_drift(int on) {
+  gfx_drift_current[0] = gfx_drift_current[1] = gfx_drift_current[2] = 0.0f;
+  if (!on) return;
+  double t = (double)SDL_GetTicks() / 1000.0;
+  double shrink = 0.045 - 0.035 * cos(t * 2.0 * M_PI / 52.0);   // 1% .. 8%
+  gfx_drift_current[2] = (float)shrink;
+  gfx_drift_current[0] = (float)(shrink * 0.42 * sin(t * 2.0 * M_PI / 71.0));
+  gfx_drift_current[1] = (float)(shrink * 0.22 * sin(t * 2.0 * M_PI / 97.0));
 }

@@ -757,10 +757,62 @@ const char *schedule_ui_asked_open(void) {
 int schedule_ui_menu_is_open(void) { return ctxIsOpen != 0; }
 const char *schedule_ui_asked_kind(void) { return askedKind[0] ? askedKind : "tv"; }
 
+// THE FOCUSED TITLE'S ART behind the timeline (the calendar of Nuvio + IPTV
+// does it with a banner). It waits for the focus to rest, so running down the
+// list does not download one 1920 px picture per row, and the old art leaves
+// before the new one comes in: two at once would double the texture cost.
+#define AG_ART_REST_MS 280
+#define AG_ART_ALPHA   0.38f   // white skies still leave the grey header text readable
+static char   artUrl[512];      // on screen
+static float  artA;
+static Uint32 artSince;
+static char   artId[24];        // title the focus is on
+
+static void artWanted(char *dst, size_t size) {
+  int c;
+  dst[0] = 0;
+  if (!settings_schedule_art() || !artId[0]) return;
+  c = cat_index_by_imdb(artId);
+  if (c >= 0 && cat_item(c) && cat_item(c)->backdrop[0])
+    snprintf(dst, size, "%s", cat_item(c)->backdrop);
+  else if (!strncmp(artId, "tt", 2))
+    snprintf(dst, size, "https://images.metahub.space/background/medium/%s/img", artId);
+}
+
+static void artUpdate(float dt, Uint32 now) {
+  const char *id = "";
+  char want[512];
+  int same, show;
+  if (tab == 0) { const AgItem *it = schedule_list(focus); if (it) id = it->imdb; }
+  else if (nH > 0) id = hist[focusH < nH ? focusH : nH - 1].imdb;
+  if (strcmp(id, artId)) { snprintf(artId, sizeof artId, "%s", id); artSince = now; }
+  artWanted(want, sizeof want);
+  same = !strcmp(want, artUrl);
+  if (!same && now - artSince >= AG_ART_REST_MS && artA < 0.02f) {
+    snprintf(artUrl, sizeof artUrl, "%s", want);
+    artA = 0.0f; same = 1;
+  }
+  // Only once decoded: the fade starts with the picture, not with the request.
+  show = artUrl[0] && tex_get_larg_any(artUrl, NV_SCREEN_W) &&
+         (same || now - artSince < AG_ART_REST_MS);
+  artA = settings_animations_reduced() ? (show ? 1.0f : 0.0f)
+       : anim_spring(artA, show ? 1.0f : 0.0f, dt, show ? 5.0f : 11.0f);
+}
+
+static void drawArt(void) {
+  GLuint t = (artA > 0.005f && artUrl[0]) ? tex_get_larg_any(artUrl, NV_SCREEN_W) : 0;
+  if (!t) return;
+  gfx_tex_aspect_current = tex_aspect(artUrl);
+  gfx_drift(settings_art_drift());
+  gfx_rect((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, t, GFX_HERO_FULL,
+           0, 0, 0, 0, 0, 0, 0, artA * AG_ART_ALPHA);
+  gfx_drift(0);
+  gfx_tex_aspect_current = 0.0f;
+}
+
 void schedule_ui_update(float dt, Uint32 now) {
   int i, n;
   float targetY, top, base, y, h;
-  (void)now;
   // THE THREAD FINISHED: rebuild, so what it brought shows up RIGHT AWAY. Until
   // now the result only came in on the next opening of the screen — the owner
   // opened the Agenda, the thread filled in name, poster and date in the cache,
@@ -779,6 +831,7 @@ void schedule_ui_update(float dt, Uint32 now) {
     } }
   histSync();
   n = schedule_n();
+  artUpdate(dt, now);
   // REDUCE ANIMATIONS: the target goes in directly, with no spring, both for
   // focus and for scroll. Same shape as settings.c — the final state is the same
   // and nothing on the screen depends on being halfway. It still holds now that
@@ -1923,6 +1976,7 @@ void schedule_ui_draw(Uint32 now) {
   float top, base = listBase();
   float yc = AG_TOP;
   clock_ = now;
+  drawArt();
 
   // HEADER STACKED BY MEASURED HEIGHT, not by hard-coded offsets: the
   // TXT_COND_TITLE1 is upper case and the "48 + 74" that used to be here put the subtitle
@@ -1964,9 +2018,9 @@ void schedule_ui_draw(Uint32 now) {
         snprintf(rot, sizeof rot, "%s \xc2\xb7 %s", no, extM);
         // "Hg" only for the box height of CAPTION2 (see drawStation).
         m = txt_line(TXT_COND_CAPTION2, "Hg", 118, 120, 128, 255);
-        w = txt_tracking(TXT_COND_CAPTION2, rot, 118, 120, 128,
+        w = txt_tracking(TXT_COND_CAPTION2, rot, 182, 184, 190,
                          -1.0f, 0.0f, 1.0f, 2.0f);
-        txt_tracking(TXT_COND_CAPTION2, rot, 118, 120, 128, xDir - w,
+        txt_tracking(TXT_COND_CAPTION2, rot, 182, 184, 190, xDir - w,
                      yc + (float)t.h - (float)m.h, 1.0f, 2.0f);
       } }
     yc += (float)t.h + 6.0f; }
@@ -1997,7 +2051,7 @@ void schedule_ui_draw(Uint32 now) {
 
   { TxtLine l = txt_line(TXT_COND_CAPTION,
                            i18n("OK sets the reminder. The TV cannot notify you on its own: the reminder shows up when you open the app that day."),
-                           120, 122, 130, 255);
+                           170, 172, 180, 255);
     txt_draw(l, x, yc);
     yc += (float)l.h + 8.0f; }
 

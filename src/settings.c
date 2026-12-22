@@ -222,6 +222,14 @@ typedef enum {
   // the player controls while they show; player controls a step dimmer on
   // HDR / Dolby Vision video. Both on by default.
   AJ_SUB_UP, AJ_CTRL_HDR,
+  // 1.7 (Nuvio Arc, Nuvio KE and Vesper, 2026-12-21), all on by default:
+  // backdrops that drift slowly, the Ready line beside Play, watched posters
+  // dimmed, and poster badges that only take colour on the focused card.
+  AJ_ART_DRIFT, AJ_READY_LINE, AJ_WATCHED_DIM, AJ_QUIET_BADGES,
+  // Focused episode written big above the episode row (Nuvio KE).
+  AJ_EP_SPOTLIGHT,
+  // Focused title's art behind the Schedule tab.
+  AJ_SCHEDULE_ART,
   AJ_N
 } OptionId;
 
@@ -695,6 +703,12 @@ static const Option OPTIONS[AJ_N] = {
   ESC("Dimmer subtitles in HDR", V_ON, 2),
   ESC("Subtitles above controls", V_ON, 2),
   ESC("Dimmer controls in HDR", V_ON, 2),
+  ESC("Living artwork", V_ON, 2),
+  ESC("Best source beside Play", V_ON, 2),
+  ESC("Dim watched titles", V_ON, 2),
+  ESC("Quiet poster badges", V_ON, 2),
+  ESC("Episode spotlight", V_ON, 2),
+  ESC("Artwork in Schedule", V_ON, 2),
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -820,6 +834,9 @@ static const char *KEY[] = {
   "paginaAbasLocal",
   "legendaHdrLocal",
   "legendaSobeLocal", "controlesHdrLocal",
+  "artDriftLocal", "readyLineLocal", "watchedDimLocal", "quietBadgesLocal",
+  "epSpotlightLocal",
+  "scheduleArtLocal",
 };
 // FOUR PARALLEL ARRAYS indexed by the same AJ_* enum: OPCOES, CHAVE,
 // valor and the sections. OPCOES is already declared [AJ_N], and `valor` silently accepts partial
@@ -905,7 +922,7 @@ static const Item SCREEN[] = {
 
   SEC("Appearance", "Style, accent color, font, language and screensaver", "aj_palette"),
     OPC(AJ_STYLE16), OPC(AJ_SOURCE_TITLES), OPC(AJ_FOCUS_GLOW),
-    OPC(AJ_FOCUS_DARKENS), OPC(AJ_BG_OLED), OPC(AJ_BAR_RIGHT),
+    OPC(AJ_FOCUS_DARKENS), OPC(AJ_BG_OLED), OPC(AJ_ART_DRIFT), OPC(AJ_SCHEDULE_ART), OPC(AJ_BAR_RIGHT),
     OPC(AJ_THEME), OPC(AJ_SOURCE_APP), OPC(AJ_LANG), OPC(AJ_ANIM),
     ROT("Screensaver"),
       OPC(AJ_PROT_DELAY), OPC(AJ_PROT_SOURCE), OPC(AJ_PROT_SWAP),
@@ -926,7 +943,8 @@ static const Item SCREEN[] = {
       OPC(AJ_CW_NOT_SHOWN), OPC(AJ_CW_ORDER),
     GRP("Posters and focus", "Shape, focus and what shows on top of the poster.", "aj_scan"),
       OPC(AJ_LANDSCAPE), OPC(AJ_EXPAND), OPC(AJ_EXPAND_DELAY), OPC(AJ_TRAILER_POSTER),
-      OPC(AJ_BORDER_FOCUS), OPC(AJ_GRAD_CLASSIC), OPC(AJ_AVAILABLE), OPC(AJ_TREND),
+      OPC(AJ_BORDER_FOCUS), OPC(AJ_GRAD_CLASSIC), OPC(AJ_AVAILABLE), OPC(AJ_QUIET_BADGES),
+      OPC(AJ_WATCHED_DIM), OPC(AJ_TREND),
     GRP("Card style", "Width, corner radius and depth effect.", "aj_gallery-vertical-end"),
       OPC(AJ_WIDTH_DP), OPC(AJ_RADIUS_DP),
       OPC(AJ_PROF), OPC(AJ_PROF_BORDER), OPC(AJ_PROF_GLOW),
@@ -934,7 +952,7 @@ static const Item SCREEN[] = {
       OPC(AJ_PROF_EPS), OPC(AJ_PROF_CAST), OPC(AJ_PROF_TRAILERS),
 
   SEC("Title page", "Episodes, background and trailers on a title page", "aj_file-text"),
-    OPC(AJ_EP_THIN), OPC(AJ_PAGE_TABS), OPC(AJ_DET_BLUR_NOT_WATCHED), OPC(AJ_DET_META_EXT), OPC(AJ_DET_DATA_FULL),
+    OPC(AJ_EP_THIN), OPC(AJ_EP_SPOTLIGHT), OPC(AJ_PAGE_TABS), OPC(AJ_READY_LINE), OPC(AJ_DET_BLUR_NOT_WATCHED), OPC(AJ_DET_META_EXT), OPC(AJ_DET_DATA_FULL),
     OPC(AJ_DET_VEIL),
     ROT("Trailers"),
       OPC(AJ_DET_TRAILER), OPC(AJ_DET_TRAILER_AUTO),
@@ -1334,6 +1352,12 @@ int settings_page_tabs(void)       { return value[AJ_PAGE_TABS] == 0; }
 int settings_subtitle_hdr_smooth(void) { return value[AJ_SUB_HDR] == 0; }
 int settings_subtitle_up(void)      { return value[AJ_SUB_UP] == 0; }
 int settings_controls_hdr(void)     { return value[AJ_CTRL_HDR] == 0; }
+int settings_art_drift(void)        { return value[AJ_ART_DRIFT] == 0 && !settings_animations_reduced(); }
+int settings_ready_line(void)       { return value[AJ_READY_LINE] == 0; }
+int settings_watched_dim(void)      { return value[AJ_WATCHED_DIM] == 0; }
+int settings_quiet_badges(void)     { return value[AJ_QUIET_BADGES] == 0; }
+int settings_ep_spotlight(void)     { return value[AJ_EP_SPOTLIGHT] == 0; }
+int settings_schedule_art(void)     { return value[AJ_SCHEDULE_ART] == 0; }
 
 // THE PRESET behind "Estilo da interface". It writes the rows that make the
 // 1.6 look (or bring back the old one) in one go; every row stays editable
@@ -1972,6 +1996,8 @@ static int onlyOfThisDevice(int op) {
     case AJ_FOCUS_DARKENS: case AJ_BG_OLED:
     case AJ_BAR_RIGHT: case AJ_EP_THIN: case AJ_PAGE_TABS:
     case AJ_SUB_HDR: case AJ_SUB_UP: case AJ_CTRL_HDR:
+    case AJ_ART_DRIFT: case AJ_READY_LINE: case AJ_WATCHED_DIM: case AJ_QUIET_BADGES:
+    case AJ_EP_SPOTLIGHT: case AJ_SCHEDULE_ART:
     case AJ_SOURCE_MANUAL:
     case AJ_SOURCE_AUTO:
     case AJ_SOURCE_REFILL:
@@ -2737,6 +2763,12 @@ static const char *helpOption(int op) {
     case AJ_BAR_RIGHT: return "Removes the profile avatar from the top bar. To switch profiles, use Account > Manage profiles. Off puts the avatar back in the left corner.";
     case AJ_SUB_UP: return "When on, subtitles move up above the progress bar and buttons while the player controls are on screen, and move back down when they hide.";
     case AJ_CTRL_HDR: return "On HDR or Dolby Vision video, the white player controls glare on an OLED TV. When on, they get a little darker on those videos only.";
+    case AJ_ART_DRIFT: return "The background picture on Home and on title pages moves and zooms very slowly instead of standing still. Off when Animations is set to Reduced.";
+    case AJ_READY_LINE: return "Once your add-ons have answered, shows beside Play what will start: resolution, HDR format, Atmos and size.";
+    case AJ_SCHEDULE_ART: return "In the Schedule tab, the art of the title you are on appears softly behind the timeline.";
+    case AJ_EP_SPOTLIGHT: return "While you move along the episodes, the focused one is shown big above the row: name, runtime, date, rating and synopsis, over the show's art. Needs Clean episode cards.";
+    case AJ_WATCHED_DIM: return "Posters of titles you have finished get darker on Home, so what is left to watch stands out. The focused one shows in full.";
+    case AJ_QUIET_BADGES: return "The 4K and service badges on posters are dark until you stop on the poster, and only then take their color.";
     case AJ_SUB_HDR: return "On HDR or Dolby Vision video, white subtitles glare on an OLED TV. When on, text subtitles get a little darker on those videos only.";
     case AJ_PAGE_TABS: return "Below the episodes, a tab bar: Cast, Ratings, More like this and Details (trailers, comments, studios and quotes). Instead of one long page, only the chosen tab shows.";
     case AJ_EP_THIN: return "Episodes show a clean picture with the name, runtime and rating below it. The synopsis appears on the focused card. Off brings back the card with text over the picture.";

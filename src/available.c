@@ -403,6 +403,21 @@ static float pill(float x, float y, const char *txt, unsigned color, int dark, f
   return w;
 }
 
+// QUIET AT REST: a row of ten posters with ten yellow and red pills shouted
+// louder than the posters. Out of focus the badge is dark glass with light
+// text; the colour comes in with the card's focus spring. Same text, same
+// width, so nothing moves.
+static float pillF(float x, float y, const char *txt, unsigned color, int dark, float focus, float a) {
+  float q = settings_quiet_badges() ? 1.0f - focus : 0.0f, w = 0.0f;
+  if (q <= 0.004f) return pill(x, y, txt, color, dark, a);
+  { TxtLine l = txt_line(TXT_COND_MINI, txt, 232, 234, 239, 255);
+    w = (float)l.w + AVAIL_PADX * 2.0f;
+    gfx_color((GfxRect){ x, y, w, AVAIL_H }, NV_RADIUS_PILL, 0.05f, 0.05f, 0.06f, 0.72f * q * a);
+    txt_draw_alpha(l, x + AVAIL_PADX, y + (AVAIL_H - (float)l.h) * 0.5f, q * a); }
+  if (focus > 0.004f) pill(x, y, txt, color, dark, focus * a);
+  return w;
+}
+
 static float pillWidth(const char *txt) {
   TxtLine l = txt_line(TXT_COND_MINI, txt, 0, 0, 0, 255);
   return (float)l.w + AVAIL_PADX * 2.0f;
@@ -445,13 +460,14 @@ void avail_draw(const CatItem *ci, float x, float y, float maxW, float focus, fl
   else if (d.height_px >= 720) { res = "720p"; color = 0x2E9E5Bu; }
   else if (d.height_px > 0) { res = "SD"; color = 0x5A606Cu; }
   else { res = i18n("Available"); color = 0x2E9E5Bu; }
-  px += pill(px, y, res, color, dark, (1.0f) * alpha) + AVAIL_GAP;
+  if (focus < 0.0f) focus = 0.0f; else if (focus > 1.0f) focus = 1.0f;
+  px += pillF(px, y, res, color, dark, focus, alpha) + AVAIL_GAP;
   // The service on every card (when it fits): it tells "on Netflix" apart
   // from "out somewhere" while scanning a row. DV/HDR come AFTER it and only
   // with the focus, fading with it, so nothing already on screen moves.
   if (d.service[0] && px + pillWidth(d.service) <= lim)
-    px += pill(px, y, d.service, colorService(d.service),
-                 !strcmp(d.service, "Hulu") || !strcmp(d.service, "Prime Video"), alpha) + AVAIL_GAP;
+    px += pillF(px, y, d.service, colorService(d.service),
+                 !strcmp(d.service, "Hulu") || !strcmp(d.service, "Prime Video"), focus, alpha) + AVAIL_GAP;
   if (focus < 0.01f) return;
   if (d.dv && px + pillWidth("DV") <= lim)
     pill(px, y, "DV", 0x7B3FE4u, 0, focus * alpha);

@@ -118,6 +118,10 @@ void stream_set_list(const Stream *list, int n);
 // this side is one more search.
 void stream_set_target(const char *id);
 int  stream_list_of_target(const char *id);
+// The source Play would start for the title whose base id is `idBase` ("tt123"
+// also matches the list of "tt123:1:2"), or -1 while there is no finished list
+// for the target last asked. No network: nothing here is checked.
+int  stream_would_play(const char *idBase);
 // Discards the list because it's for another target. `porque` only goes to the
 // log.
 void stream_invalidate(const char *because);

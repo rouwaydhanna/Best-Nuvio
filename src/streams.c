@@ -814,6 +814,17 @@ int stream_channel_deadline_long(int idx) {
   return 1;
 }
 
+int stream_would_play(const char *idBase) {
+  size_t l = idBase ? strlen(idBase) : 0;
+  int i;
+  if (!l || n < 1 || strcmp(targetList, targetRequest)) return -1;
+  if (strncmp(targetList, idBase, l) || (targetList[l] && targetList[l] != ':')) return -1;
+  i = stream_preferred();
+  if (i >= 0 && i < n) return i;
+  if (settings_source_first()) return 0;
+  return stream_auto();
+}
+
 int stream_auto(void) {
   if (!stream_n()) return -1;
   int best = -1, total = n;

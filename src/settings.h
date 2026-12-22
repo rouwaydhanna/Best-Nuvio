@@ -109,6 +109,12 @@ int settings_page_tabs(void);
 int settings_subtitle_hdr_smooth(void);   // 1 = dim text subtitles on HDR/DV video
 int settings_subtitle_up(void);      // 1 = subtitles rise above the player controls
 int settings_controls_hdr(void);     // 1 = dim the player controls on HDR/DV video
+int settings_art_drift(void);        // 1 = backdrops zoom and pan slowly (gfx_drift)
+int settings_ready_line(void);       // 1 = best source's quality beside Play
+int settings_watched_dim(void);      // 1 = watched posters darker on Home
+int settings_schedule_art(void);     // 1 = focused title's art behind the Schedule tab
+int settings_ep_spotlight(void);     // 1 = focused episode big above the row (title page)
+int settings_quiet_badges(void);     // 1 = poster badges coloured only on focus
 
 // FOCUS RING COLOUR, chosen in "Cor de destaque" or inherited from the account
 // (selected_theme). A "theme" in this app is only this: see THEME_ACCENT in

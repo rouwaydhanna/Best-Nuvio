@@ -149,7 +149,7 @@
 // contain with object-position LEFT TOP. That is, the box is always 440x200 and
 // the art sticks to the TOP of it — it does not grow from the bottom, which was what the
 // port did. 160 was the measure of one specific art, not of the box.
-#define NV_LOGO_HERO_H   200.0f
+#define NV_LOGO_HERO_H   176.0f   // was 200: the text below grew by the difference
 
 // When a logo is TMDB's DARK VARIANT and needs to be tinted white.
 //
@@ -191,7 +191,7 @@
 // 560 is the default theme's value; the TV falls under the `.legacy-webos` rule
 // (components.css:19171), which returns 640 for meta, secondary AND synopsis — with
 // 560 an episode's meta line broke into two or three lines.
-#define NV_HERO_SIN_W    640.0f
+#define NV_HERO_SIN_W    720.0f
 
 // EDITORIAL COLLECTIONS HERO. A collection's art is already a finished 16:9
 // composition (gradient, light and breathing room); the text should not compete with a
@@ -204,9 +204,9 @@
 #define NV_COLLECTION_HERO_LOGO_MAX_H   150.0f
 #define NV_COLLECTION_HERO_CAPTION_Y    448.0f
 // line-height do CSS: sinopse 22*1.35, meta 21*1.25, secundaria 18*1.35.
-#define NV_LD_HERO_SIN   30
-#define NV_LD_HERO_META  26
-#define NV_LD_HERO_SEC   24
+#define NV_LD_HERO_SIN   34
+#define NV_LD_HERO_META  28
+#define NV_LD_HERO_SEC   28
 // MEASURED in the web app: the first row's title is at y=518 and the cards at
 // y=564. The "2/3 of the screen" rule that was here is from tvOS's productTemplate,
 // and is not ours: on the web the rows go up over the bottom of the hero
@@ -454,9 +454,11 @@
 // TCL rules, being the device.
 #define NV_FT_ROW_TITLE 33
 // .home-modern-hero-secondary: 18/600 in the logged-in session.
-#define NV_FT_HERO_SEC   18   // --modern-hero-secondary-size (212*0.085)
-#define NV_FT_HERO_META  21   // --modern-hero-meta-size (212*0.1), peso 500
-#define NV_FT_HERO_SIN   22   // --modern-hero-description-size, peso 400
+// The web has 18/21/22 here. A step larger since 1.7: these are the spotlight's
+// own details and at 3 m they read smaller than the row titles below them.
+#define NV_FT_HERO_SEC   20
+#define NV_FT_HERO_META  23   // weight 500
+#define NV_FT_HERO_SIN   25   // weight 400
 // DETAIL screen, measured in the running web app (getBoundingClientRect and
 // getComputedStyle over .series-detail-shell), not read from the stylesheet.
 #define NV_FT_DET_BUTTON  25   // .series-primary-btn (peso 600)
