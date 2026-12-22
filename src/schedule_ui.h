@@ -19,6 +19,8 @@ void schedule_ui_event(const SDL_Event *e);
 void schedule_ui_update(float dt, Uint32 now);
 void schedule_ui_draw(Uint32 now);
 int  schedule_ui_wants_quit(void);   // 1 when Back should close the screen
+// Right after schedule_ui_start: 0 = Up next, 1 = Watch history (yours.c).
+void schedule_ui_open_tab(int t);
 // IMDb id of the title that the context menu (hold OK) asked to open, or
 // NULL. Consumed once — the same contract as notices_asked_open.
 const char *schedule_ui_asked_open(void);

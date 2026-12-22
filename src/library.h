@@ -9,6 +9,8 @@
 #include <SDL2/SDL.h>
 
 int  library_start(void);
+// Right after library_start: opens on Lists instead of Saved (yours.c).
+void library_open_lists(void);
 void library_event(const SDL_Event *e);
 void library_update(float dt, Uint32 now);
 void library_draw(Uint32 now);

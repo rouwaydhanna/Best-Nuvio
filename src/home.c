@@ -319,16 +319,6 @@ static int focusHero = 1;
 // spotlight page: the first card already is it. Everything that depended on the
 // stacked layout asks these functions, so turning the setting off gives back
 // exactly the previous Home.
-#define NV_ONE_TOP      640.0f   // the row's title
-#define NV_ONE_HEAD      60.0f   // title + margin to the cards (they start at 700)
-#define NV_ONE_CARD_H   276.0f   // ceiling: below it go the caption and the next row's name
-#define NV_ONE_PITCH    398.0f   // from one row's title to the next one's (1038)
-#define NV_ONE_LOGO_H   206.0f
-#define NV_ONE_LOGO_W   620.0f
-#define NV_ONE_LOGO_BASE 366.0f
-#define NV_ONE_TEXT_Y   392.0f
-#define NV_ONE_SIN_W    820.0f
-#define NV_ONE_LD_SIN    37
 static int oneRow(void) { return settings_one_row() && settings_hero_on(); }
 static float shelfTop(void) { return oneRow() ? NV_ONE_TOP : NV_SHELF_TOP; }
 // Until the first key, focus stays on the first card even if rows arrive above.

@@ -174,7 +174,7 @@ static char foldLatin(unsigned char second) {
   return ' ';
 }
 
-static void normalize(const char *s, char *dest, size_t size) {
+void search_normalize(const char *s, char *dest, size_t size) {
   size_t k = 0;
   const unsigned char *p = (const unsigned char *)s;
   while (*p && k + 1 < size) {
@@ -205,7 +205,7 @@ static void refilter(void) {
       focusRes.column < row_i[focusRes.row].n)
     prev = row_i[focusRes.row].items[focusRes.column];
   snprintf(queryFiltered, sizeof queryFiltered, "%s", query);
-  normalize(query, target, sizeof target);
+  search_normalize(query, target, sizeof target);
   nRow = 0;
   // Fewer than 2 characters = empty state, as on the web ("Type at least 2
   // characters"). Searching with one letter returns the whole collection and does not help.
@@ -684,7 +684,7 @@ void search_update(float dt, Uint32 now) {
   // per frame, and a change rebuilds the list just once.
   { char target[BU_MAX_QUERY * 2];
     static int lastRemote = -1, lastGen = -1;
-    normalize(query, target, sizeof target);
+    search_normalize(query, target, sizeof target);
     if ((int)strlen(target) >= 2) {
       int n = desc_search_n(target), g = desc_search_gen();
       if (n != lastRemote || g != lastGen) {

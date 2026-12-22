@@ -1,6 +1,7 @@
 #include "undo.h"
 #include "queue.h"
 #include "ctxmenu.h"
+#include "schedule.h"
 #include "episodes.h"
 #include "catalog.h"
 #include "discovery.h"
@@ -164,13 +165,13 @@ static int observeHold(void *u, SDL_Event *e) {
 // one place, so a sixth option stops appearing instead of corrupting
 // memory — but "stops appearing" is also a defect, and that is why the number goes up
 // here and not silently.
-#define CTX_MAX 9
+#define CTX_MAX 10
 static struct { const char *rot; int action; } ops[CTX_MAX];
 static int nOps;
 static float focusAnim[CTX_MAX];
 static int holdObserver;
 enum { OP_DETAILS, OP_LIST, OP_WATCHED, OP_REMOVE_RESUME, OP_RECOMMEND, OP_RATE,
-       OP_QUEUE, OP_OF_START, OP_DISMISS };
+       OP_QUEUE, OP_OF_START, OP_DISMISS, OP_REMIND };
 // OPENED FROM THE "RESUME NOW" ROW (Roro, 2026-12-07): two more rows at the top,
 // "Start from beginning" and "Dismiss from Resume". Dismiss only drops that row;
 // progress stays, so the title keeps its Continue watching card. Armed by the
@@ -299,6 +300,9 @@ static void build(void) {
   // like that, and a menu item that only gives an error is worse than no item.
   if (ci->imdb[0] == 't' && (!strcmp(ci->kind, "movie") || !strcmp(ci->kind, "series")))
     join(queue_has(ci->imdb) ? "Remove from queue" : "Add to queue", OP_QUEUE);
+  // Only where there is a date to be reminded of (schedule.c decides).
+  if (ci->imdb[0] && schedule_can_remember(ci->imdb))
+    join(schedule_reminder(ci->imdb) ? "Turn the reminder off" : "Remind me", OP_REMIND);
   if (trakt_active() && ci->imdb[0] &&
       (!strcmp(ci->kind, "movie") || !strcmp(ci->kind, "series")))
     join(labelRating(trakt_rating_local(ci->imdb)), OP_RATE);
@@ -554,6 +558,10 @@ static void apply(void) {
       break;
     case OP_QUEUE:
       queue_toggle(ci->imdb, ci->kind, ci->title_text);
+      build();
+      break;
+    case OP_REMIND:
+      schedule_toggle_reminder(ci->imdb);
       build();
       break;
     case OP_RATE:
@@ -822,6 +830,7 @@ void ctx_draw(Uint32 now) {
       case OP_DISMISS: icon = "plr_x"; break;
       case OP_RECOMMEND: icon = "recomendar"; break;
       case OP_RATE: icon = "aj_star"; break;
+      case OP_REMIND: icon = "sino"; break;
       case OP_QUEUE: icon = queue_has(ci->imdb) ? "check" : "aj_list-checks"; break;
       default: break;
     }

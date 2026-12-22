@@ -794,6 +794,14 @@ int library_start(void) {
   return 1;
 }
 
+static int nPick(void);
+void library_open_lists(void) {
+  mode = MODE_LISTS;
+  if (pickSel >= nPick()) pickSel = nPick() - 1;
+  requestSource();
+  focus.row = BIB_ROW_MODE; focus.column = mode;
+}
+
 void library_end(void) { }
 
 int library_in_list(int i) {

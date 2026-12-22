@@ -51,6 +51,8 @@
 #include "search.h"
 #include "discover.h"
 #include "showcase.h"
+#include "find.h"
+#include "yours.h"
 #include "library.h"
 #include "explore.h"
 #include "schedule_ui.h"
@@ -519,6 +521,8 @@ static void swapScreen(Screen_ new2) {
     case SCREEN_DISCOVER: showcase_start(); break;
     case SCREEN_LIBRARY: library_start(); break;
     case SCREEN_SCHEDULE:     schedule_ui_start();   break;
+    case SCREEN_FIND:        find_start();        break;
+    case SCREEN_YOURS:       yours_start();       break;
     case SCREEN_PROFILE:     profile_open(); requestProfile(); break;
     case SCREEN_SETTINGS:    settings_start();    break;
     case SCREEN_DIAGNOSTICS: diagnostics_start(); break;
@@ -1303,6 +1307,8 @@ void app_event(const SDL_Event *e) {
     case SCREEN_DISCOVER: showcase_event(e);  break;
     case SCREEN_LIBRARY: library_event(e); break;
     case SCREEN_SCHEDULE:     schedule_ui_event(e);   break;
+    case SCREEN_FIND:        find_event(e);       break;
+    case SCREEN_YOURS:       yours_event(e);      break;
     case SCREEN_PROFILE:     profile_event(e);     break;
     case SCREEN_SOCIAL:     social_event(e);     break;
     case SCREEN_ADDONS:     addons_ui_event(e);   break;
@@ -1575,9 +1581,9 @@ void app_update(float dt, Uint32 now) {
         profile_picker_resume_active();
         screen = profileBackScreen;
         menu_set_dest(screen == SCREEN_SETTINGS ? MENU_SETTINGS :
-                            screen == SCREEN_SEARCH ? MENU_FETCH :
+                            screen == SCREEN_SEARCH || screen == SCREEN_FIND ? MENU_FETCH :
                             screen == SCREEN_DISCOVER ? MENU_DISCOVER :
-                            screen == SCREEN_LIBRARY ? MENU_LIBRARY :
+                            screen == SCREEN_LIBRARY || screen == SCREEN_YOURS ? MENU_LIBRARY :
                             screen == SCREEN_SCHEDULE ? MENU_SCHEDULE : MENU_START);
         return;
       }
@@ -1917,7 +1923,7 @@ void app_update(float dt, Uint32 now) {
     }
   }
   if (screen == SCREEN_HOME && home_asked_schedule()) {
-    swapScreen(SCREEN_SCHEDULE);
+    swapScreen(settings_three_places() ? SCREEN_YOURS : SCREEN_SCHEDULE);
     menu_set_dest(MENU_SCHEDULE);
   }
   if (screen==SCREEN_HOME && home_asked_social()) {
@@ -2006,6 +2012,8 @@ void app_update(float dt, Uint32 now) {
               || (screen == SCREEN_DISCOVER && showcase_wants_quit())
               || (screen == SCREEN_LIBRARY && library_wants_quit())
               || (screen == SCREEN_SCHEDULE     && schedule_ui_wants_quit())
+              || (screen == SCREEN_FIND        && find_wants_quit())
+              || (screen == SCREEN_YOURS       && yours_wants_quit())
               || (screen == SCREEN_PROFILE      && profile_wants_quit())
               || (screen == SCREEN_SOCIAL      && social_wants_quit())
               || (screen == SCREEN_SETTINGS    && settings_wants_quit())
@@ -2014,6 +2022,9 @@ void app_update(float dt, Uint32 now) {
       // UP at the edge opens the bar over the current screen. Back goes to Home.
       if (leftByUp && sidebar_allowed()) {
         menu_open();
+      } else if (yours_waiting() && settings_three_places() &&
+                 (screen == SCREEN_LIBRARY || screen == SCREEN_SCHEDULE)) {
+        swapScreen(SCREEN_YOURS);        // it was Yours that opened the full page
       } else {
         swapScreen(SCREEN_HOME);
         menu_set_dest(MENU_START);
@@ -2026,12 +2037,22 @@ void app_update(float dt, Uint32 now) {
 
   if (menu_changed_dest()) {
     switch (menu_dest()) {
-      case MENU_FETCH:     swapScreen(SCREEN_SEARCH);      break;
+      case MENU_FETCH:     swapScreen(settings_three_places() ? SCREEN_FIND : SCREEN_SEARCH); break;
       case MENU_DISCOVER: swapScreen(SCREEN_DISCOVER); break;
-      case MENU_LIBRARY: swapScreen(SCREEN_LIBRARY); break;
+      case MENU_LIBRARY: swapScreen(settings_three_places() ? SCREEN_YOURS : SCREEN_LIBRARY); break;
       case MENU_SCHEDULE:     swapScreen(SCREEN_SCHEDULE);     break;
       case MENU_SETTINGS:    swapScreen(SCREEN_SETTINGS);    break;
       default:              swapScreen(SCREEN_HOME);       break;
+    }
+  }
+  if (screen == SCREEN_YOURS) {
+    YoursPage p = yours_asked_page();
+    if (p == YOURS_LIBRARY || p == YOURS_LISTS) {
+      swapScreen(SCREEN_LIBRARY);
+      if (p == YOURS_LISTS) library_open_lists();
+    } else if (p == YOURS_SCHEDULE || p == YOURS_HISTORY) {
+      swapScreen(SCREEN_SCHEDULE);
+      schedule_ui_open_tab(p == YOURS_HISTORY);
     }
   }
   // Requests to open a title, from any screen.
@@ -2075,6 +2096,10 @@ void app_update(float dt, Uint32 now) {
           openTitle(&it);
         } else openByIndex(idx);
       } else openByIndex(idx);
+    } else if (screen == SCREEN_FIND && find_asked_open(&it)) {
+      openTitle(&it);
+    } else if (screen == SCREEN_YOURS && yours_asked_open(&it)) {
+      openTitle(&it);
     } else if (screen == SCREEN_DISCOVER && showcase_asked_open(&idx)) {
       openByIndex(idx);
     } else if (screen == SCREEN_LIBRARY && library_asked_open(&idx)) {
@@ -2927,6 +2952,8 @@ void app_update(float dt, Uint32 now) {
     case SCREEN_DISCOVER: showcase_update(dt, now); break;
     case SCREEN_LIBRARY: library_update(dt, now); break;
     case SCREEN_SCHEDULE:     schedule_ui_update(dt, now);   break;
+    case SCREEN_FIND:        find_update(dt, now);         break;
+    case SCREEN_YOURS:       yours_update(dt, now);        break;
     case SCREEN_PROFILE:     break;
     case SCREEN_SETTINGS:    settings_update(dt, now);    break;
     case SCREEN_DIAGNOSTICS: diagnostics_update(dt, now); break;
@@ -3017,6 +3044,8 @@ static void drawScreen(Screen_ t, Uint32 now) {
       case SCREEN_DISCOVER: showcase_draw(now); break;
       case SCREEN_LIBRARY: library_draw(now); break;
       case SCREEN_SCHEDULE:     schedule_ui_draw(now);   break;
+      case SCREEN_FIND:        find_draw(now);          break;
+      case SCREEN_YOURS:       yours_draw(now);         break;
       case SCREEN_PROFILE:     profile_draw(now);     break;
       case SCREEN_SOCIAL:     social_draw(now);     break;
       case SCREEN_ADDONS:     addons_ui_draw(now);   break;

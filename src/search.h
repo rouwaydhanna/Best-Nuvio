@@ -32,4 +32,6 @@ int  search_asked_open(int *indexCatalog);
 // focus on the results.
 int  search_item_focused(HomeItem *out);
 
+// Lowercase, no accents: how typed text and titles are compared (find.c too).
+void search_normalize(const char *s, char *dest, size_t size);
 #endif

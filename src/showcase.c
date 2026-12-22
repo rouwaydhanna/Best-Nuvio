@@ -79,13 +79,7 @@
 #define VT_TITLE_H  52.0f
 #define VT_BETWEEN     40.0f
 
-typedef struct {
-  char id[40], kind[8], title_text[128], poster[300], bg[300], year[8];
-  char synopsis[480];
-  int rating;      // x10; for a service: display priority
-  long tmdb;
-  char imdb[16]; // "tt..." resolved from TMDB (external_ids), "" = unknown
-} VItem;
+typedef ShowcaseItem VItem;
 
 enum { ROW_POSTER, ROW_SERVICES, ROW_GENRES };
 enum { MODE_TMDB, MODE_ADDON, MODE_PROVIDERS, MODE_CHOICES, MODE_BECAUSE };
@@ -318,6 +312,14 @@ static int ofAddon(const char *p, const char *f, const char *kindDefault, VItem 
     snprintf(d->kind, sizeof d->kind, "%s", kindDefault);
   js_text(p, f, "releaseInfo", d->year, sizeof d->year);
   js_text(p, f, "description", d->synopsis, sizeof d->synopsis);
+  // "genres":["Sci-Fi","Drama"] as "Sci-Fi, Drama", for the wall's filter.
+  { const char *g = js_array(p, f, "genres");
+    size_t k = 0;
+    if (g) for (const char *e = strchr(g, ']'); e && g < e && g < f && k + 1 < sizeof d->genre_name; g++) {
+      if (*g == '[' || *g == '"') continue;
+      d->genre_name[k++] = *g;
+    }
+    d->genre_name[k] = 0; }
   if (js_text(p, f, "imdbRating", v, sizeof v)) d->rating = (int)(atof(v) * 10 + .5);
   return 1;
 }
@@ -947,7 +949,7 @@ int showcase_asked_open(int *idx_) {
   return 1;
 }
 
-static void openItem(const VItem *v) {
+int showcase_item_index(const ShowcaseItem *v) {
   CatItem c;
   memset(&c, 0, sizeof c);
   // The IMDb id when known: the title opens like a Home card (addons, Cinemeta
@@ -961,11 +963,16 @@ static void openItem(const VItem *v) {
   if (v->bg[0] && v->tmdb) snprintf(c.backdropTmdb, sizeof c.backdropTmdb, "%s", v->bg);
   snprintf(c.meta, sizeof c.meta, "%s", v->year);
   snprintf(c.synopsis, sizeof c.synopsis, "%s", v->synopsis);
-  snprintf(c.genre_name, sizeof c.genre_name, "%s",
-           i18n(!strcmp(v->kind, "series") ? "TV Show" : "Filme"));
+  snprintf(c.genre_name, sizeof c.genre_name, "%s%s%s",
+           i18n(!strcmp(v->kind, "series") ? "TV Show" : "Filme"),
+           v->genre_name[0] ? " \xc2\xb7 " : "", v->genre_name);
   c.rating = v->rating;
   int idx = cat_index_by_imdb(c.imdb);
   if (idx < 0) idx = cat_append(&c);
+  return idx;
+}
+static void openItem(const VItem *v) {
+  int idx = showcase_item_index(v);
   if (idx >= 0) request = idx;
 }
 
@@ -1539,4 +1546,166 @@ void showcase_draw(Uint32 now) {
         gfx_color((GfxRect){x + 20, ry + 16, 4, lh - 38}, .5f, ar, ag, ab, la);
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+// THE WALL (see showcase.h)
+// ---------------------------------------------------------------------------
+int showcase_has_key(void) { return hasKey(); }
+const char *showcase_genre(int i) { return i >= 0 && i < N_GENRES ? GENRES[i].name_str : NULL; }
+int showcase_genre_shows(int i) { return i >= 0 && i < N_GENRES && GENRES[i].series2; }
+int showcase_genre_of(int i, const char *text) {
+  const char *name_str = showcase_genre(i), *other = NULL;
+  if (!name_str || !text) return 0;
+  // The addons' names for the ones TMDB spells differently.
+  if (!strcmp(name_str, "Science Fiction")) other = "Sci-Fi";
+  for (const char *p = text; *p; p++)
+    if (!strncasecmp(p, name_str, strlen(name_str)) ||
+        (other && !strncasecmp(p, other, strlen(other)))) return 1;
+  return 0;
+}
+
+// The region and the own services belong to the drawing thread, but the wall's
+// thread reads them when it builds a URL.
+static pthread_mutex_t wallLock = PTHREAD_MUTEX_INITIALIZER;
+static void wallReady(void) {
+  static int ready;
+  if (ready) return;
+  ready = 1;
+  if (!started) readRegion();
+  readMy();
+}
+int showcase_my(long id)  { wallReady(); return ehMy(id); }
+int showcase_my_n(void)   { wallReady(); return nMy; }
+void showcase_my_toggle(long id) {
+  int i;
+  wallReady();
+  pthread_mutex_lock(&wallLock);
+  for (i = 0; i < nMy && my[i] != id; i++) {}
+  if (i < nMy) { memmove(&my[i], &my[i + 1], sizeof my[0] * (size_t)(nMy - i - 1)); nMy--; }
+  else if (nMy < VT_MY_MAX) my[nMy++] = id;
+  pthread_mutex_unlock(&wallLock);
+  writeMy();
+}
+const char *showcase_region_name(int i) { return i >= 0 && i < N_REGIONS ? REGIONS[i].name_str : NULL; }
+int showcase_region_index(void) {
+  wallReady();
+  for (int i = 0; i < N_REGIONS; i++) if (!strcmp(REGIONS[i].cod, region)) return i;
+  return -1;
+}
+void showcase_region_choose(int i) {
+  wallReady();
+  if (i < 0 || i >= N_REGIONS) return;
+  pthread_mutex_lock(&wallLock);
+  snprintf(region, sizeof region, "%s", REGIONS[i].cod);
+  pthread_mutex_unlock(&wallLock);
+  data_write("vitrine-regiao.txt", region);
+  if (started) swapRegion(i);    // Discover, if it was opened before
+}
+
+int showcase_services(ShowcaseItem **out) {
+  char url[400], reg[3];
+  *out = NULL;
+  if (!hasKey()) return 0;
+  pthread_mutex_lock(&wallLock);
+  snprintf(reg, sizeof reg, "%s", region);
+  pthread_mutex_unlock(&wallLock);
+  snprintf(url, sizeof url, VT_TMDB "/watch/providers/movie?api_key=%s&language=%s&watch_region=%s",
+           desc_key_tmdb(), desc_tmdb_lang(), reg);
+  { char *body_text = net_download(url, 12);
+    int n = parse(MODE_PROVIDERS, "movie", body_text, out);
+    free(body_text);
+    return n; }
+}
+
+// One page of one kind from the addons: page N is the N-th catalog of that kind.
+static int wallAddon(const char *kind, int page, VItem *v, int max) {
+  DescCatalog c;
+  char url[900];
+  const char *base;
+  int n;
+  if (page < 1 || page > desc_discover_n(kind) || !desc_discover_item(kind, page - 1, &c)) return 0;
+  base = addons_base(c.addon);
+  if (!base || !base[0]) return 0;
+  snprintf(url, sizeof url, "%s/catalog/%s/%s.json", base, kind, c.id);
+  { char *body_text = net_download(url, 12);
+    n = parseEm(MODE_ADDON, kind, body_text, v, 0, max);
+    free(body_text); }
+  return n;
+}
+
+static int wallTmdb(const ShowcaseAsk *q, int shows, VItem *v, int max) {
+  char url[1200], ids[VT_MY_MAX * 12 + 4] = "", d[16], reg[3];
+  const char *date = shows ? "first_air_date" : "primary_release_date";
+  size_t k;
+  int g = q->genre_name >= 0 && q->genre_name < N_GENRES
+          ? (shows ? GENRES[q->genre_name].series2 : GENRES[q->genre_name].movie) : 0;
+  if (q->genre_name >= 0 && !g) return 0;            // this genre has no shows
+  pthread_mutex_lock(&wallLock);
+  snprintf(reg, sizeof reg, "%s", region);
+  if (q->service == WALL_MY_SERVICES)
+    for (int i = 0; i < nMy; i++)
+      snprintf(ids + strlen(ids), sizeof ids - strlen(ids), "%s%ld", i ? "%7C" : "", my[i]);
+  else if (q->service > 0) snprintf(ids, sizeof ids, "%ld", q->service);
+  pthread_mutex_unlock(&wallLock);
+  today(d, sizeof d);
+  k = (size_t)snprintf(url, sizeof url, VT_TMDB "/discover/%s?api_key=%s&language=%s&page=%d",
+                       shows ? "tv" : "movie", desc_key_tmdb(), desc_tmdb_lang(), q->page);
+#define WALL_ADD(...) do { if (k < sizeof url) k += (size_t)snprintf(url + k, sizeof url - k, __VA_ARGS__); } while (0)
+  if (g) WALL_ADD("&with_genres=%d", g);
+  if (ids[0]) WALL_ADD("&watch_region=%s&with_watch_providers=%s&with_watch_monetization_types=flatrate", reg, ids);
+  switch (q->order) {
+    case WALL_NEW:
+      WALL_ADD("&sort_by=%s.desc&vote_count.gte=%d&%s.lte=%s", date, shows ? 10 : 30, date, d); break;
+    case WALL_TOP:
+      WALL_ADD("&sort_by=vote_average.desc&vote_count.gte=%d", g || ids[0] ? 300 : 1500); break;
+    case WALL_GEMS:
+      WALL_ADD("&sort_by=vote_average.desc&vote_count.gte=150&vote_count.lte=1500&%s.gte=2010-01-01&%s.lte=%s",
+               date, date, d); break;
+    case WALL_SOON:
+      WALL_ADD("&sort_by=popularity.desc&%s.gte=%s", date, d); break;
+    default:
+      WALL_ADD("&sort_by=popularity.desc"); break;
+  }
+#undef WALL_ADD
+  { char *body_text = net_download(url, 12);
+    int n = parseEm(MODE_TMDB, shows ? "series" : "movie", body_text, v, 0, max);
+    free(body_text);
+    return n; }
+}
+
+int showcase_wall(const ShowcaseAsk *q, ShowcaseItem **out) {
+  VItem *half[2] = { NULL, NULL }, *v = NULL;
+  int n[2] = { 0, 0 }, m = 0;
+  *out = NULL;
+  if (!q || q->page < 1) return 0;
+  if (hasKey() && q->order == WALL_FOR_YOU) {
+    // Already one ranked list, with no pages and nothing to narrow it by but the
+    // kind (the filters switch to Popular when a genre or a service is chosen).
+    if (q->page > 1) return 0;
+    m = choices(&v);
+    if (q->kind) {
+      int w = 0;
+      for (int i = 0; i < m; i++)
+        if (!strcmp(v[i].kind, "series") == (q->kind == 2)) { if (w != i) v[w] = v[i]; w++; }
+      m = w;
+    }
+  } else {
+    for (int s = 0; s < 2; s++) {
+      if (q->kind && q->kind != s + 1) continue;
+      half[s] = calloc(VT_ITEMS, sizeof *half[s]);
+      if (!half[s]) continue;
+      n[s] = hasKey() ? wallTmdb(q, s, half[s], VT_ITEMS)
+                      : wallAddon(s ? "series" : "movie", q->page, half[s], VT_ITEMS);
+    }
+    v = calloc((size_t)(n[0] + n[1] ? n[0] + n[1] : 1), sizeof *v);
+    // Movies and shows take turns: each list is ranked on its own.
+    for (int i = 0; v && (i < n[0] || i < n[1]); i++)
+      for (int s = 0; s < 2; s++) if (i < n[s]) v[m++] = half[s][i];
+    free(half[0]); free(half[1]);
+  }
+  if (!v || !m) { free(v); return 0; }
+  resolveImdb(v, m);
+  *out = v;
+  return m;
 }

@@ -36,6 +36,7 @@
 // Notifications bell, left of Settings (1.6.18 has the same pair).
 #define NAV_NOTICES_X    1644.0f
 #define NAV_HOUR_RIGHT 1882.0f
+#define NAV3_CLOCK_RIGHT 1656.0f   // 2.0: the clock comes first, Settings stays far right
 #define NAV_POP_X         40.0f
 #define NAV_POP_Y        112.0f
 #define NAV_POP_W        372.0f
@@ -55,22 +56,31 @@ static const char *ICONS[] = {
 };
 #define NAV_MAX_DESTS ((int)(sizeof VISIBLE / sizeof VISIBLE[0]))
 enum { FOCUS_PROFILE, FOCUS_START, NAV_ITEMS = NAV_MAX_DESTS + 3 };
-static int nDests(void) { return settings_menu_discover() ? 5 : 4; }
+// 2.0, THREE PLACES INSTEAD OF FIVE (Settings > Appearance): Find is Search and
+// Discover in one page, Yours is Library, Schedule and history. They are written
+// out as words on the left, where the content starts, with no capsule around them.
+static int three(void) { return settings_three_places(); }
+static const MenuDest VISIBLE3[] = { MENU_START, MENU_FETCH, MENU_LIBRARY };
+static const char *LABELS3[] = { "Home", "Find", "Yours" };
+#define NAV_WORD_PAD 22.0f
+static int nDests(void) { return three() ? 3 : settings_menu_discover() ? 5 : 4; }
 // Focus order, left to right: avatar, tabs, bell, Settings.
 static int focusNotices(void) { return nDests() + FOCUS_START; }
 static int focusSettings(void) { return focusNotices() + 1; }
 static int ehTab(int l) { return l >= FOCUS_START && l < focusNotices(); }
 static int indexReal(int i) { return !settings_menu_discover() && i >= 2 ? i + 1 : i; }
+static MenuDest destOf(int i) { return three() ? VISIBLE3[i] : VISIBLE[indexReal(i)]; }
+static const char *labelOf(int i) { return three() ? LABELS3[i] : LABELS[indexReal(i)]; }
 
 // NO PROFILE IN THE BAR (Settings > Appearance, "Perfil na barra superior"
 // off; Roro 2026-12-09: "drop the profile icon, I will not use it"). The tabs
 // sit alone in the middle, bell + Settings + clock on the right, Settings at
 // the far right. Profiles are still switched in Settings > Account > Manage
 // profiles. On = the old layout with the avatar in the left corner.
-static int noProfile(void) { return settings_bar_right(); }
+static int noProfile(void) { return three() || settings_bar_right(); }
 static float profileX(void)  { return NAV_PROFILE_X; }
-static float noticesX(void)  { return noProfile() ? 1682.0f : NAV_NOTICES_X; }
-static float settingsX(void) { return noProfile() ? 1772.0f : NAV_SETTINGS_X; }
+static float noticesX(void)  { return three() ? 1708.0f : noProfile() ? 1682.0f : NAV_NOTICES_X; }
+static float settingsX(void) { return three() ? 1782.0f : noProfile() ? 1772.0f : NAV_SETTINGS_X; }
 static float popX(void) { return NAV_POP_X; }
 // The leftmost focus line: the avatar, or the first tab when it is hidden.
 static int focusMin(void) { return noProfile() ? FOCUS_START : FOCUS_PROFILE; }
@@ -92,15 +102,16 @@ static float focusBar, animActive[NAV_MAX_DESTS];
 static float opens[NAV_MAX_DESTS], opensVel[NAV_MAX_DESTS];
 
 static int indexVisible(int d) {
-  for (int i = 0; i < nDests(); i++) if (VISIBLE[indexReal(i)] == d) return i;
+  for (int i = 0; i < nDests(); i++) if (destOf(i) == d) return i;
   return -1;
 }
 
 static float labelW(int i) {
-  TxtLine t = txt_line(TXT_CALLOUT, LABELS[indexReal(i)], 255, 255, 255, 255);
+  TxtLine t = txt_line(TXT_CALLOUT, labelOf(i), 255, 255, 255, 255);
   return t.w;
 }
 static float cellW(int i) {
+  if (three()) return labelW(i) + 2.0f * NAV_WORD_PAD;
   float e = opens[i] < 0 ? 0 : opens[i] > 1 ? 1 : opens[i];
   return NAV_CELL_CLOSED + e * (labelW(i) + NAV_LABEL_GAP + NAV_LABEL_SLACK - 28.0f);
 }
@@ -110,6 +121,10 @@ static float width(void) {
   return w;
 }
 // Left edge of cell i, from the capsule's left edge x.
+// Where the bar starts: centred, or with its first word on the content's edge.
+static float barX(void) {
+  return three() ? settings_content_x() - NAV_WORD_PAD - NAV_MARGIN : (NV_SCREEN_W - width()) * 0.5f;
+}
 static float cellX(float x, int i) {
   float cx = x + NAV_MARGIN;
   for (int j = 0; j < i; j++) cx += cellW(j);
@@ -156,6 +171,7 @@ int menu_visible(void) { return 1; }
 int menu_dest(void) { return dest; }
 void menu_set_dest(int d) {
   if (d < 0 || d >= MENU_N) return;
+  if (three()) d = d == MENU_DISCOVER ? MENU_FETCH : d == MENU_SCHEDULE ? MENU_LIBRARY : d;
   if (indexVisible(d) < 0 && d != MENU_SETTINGS) d = MENU_START;
   dest = d;
   if (!is_open) line = focusDest(d);
@@ -174,7 +190,7 @@ int menu_asked_manage_profiles(void) {
 }
 const char *menu_label(int d) {
   int i = indexVisible(d);
-  return d == MENU_SETTINGS ? "Settings" : i >= 0 ? LABELS[indexReal(i)] : "";
+  return d == MENU_SETTINGS ? "Settings" : i >= 0 ? labelOf(i) : "";
 }
 
 static void choose(void) {
@@ -185,7 +201,7 @@ static void choose(void) {
     menu_close();
     return;
   }
-  int new_one = line == focusSettings() ? MENU_SETTINGS : VISIBLE[indexReal(line - FOCUS_START)];
+  int new_one = line == focusSettings() ? MENU_SETTINGS : destOf(line - FOCUS_START);
   if (new_one != dest) { dest = new_one; changed = 1; }
   // The click changes the screen, but the cursor stays over the capsule.
   // Collapsing here made the destinations flee from the hand before the next
@@ -234,7 +250,7 @@ void menu_update(float dt, Uint32 now) {
     if (!pointer_active()) menu_close();
     else {
       float w = width();
-      float x = (NV_SCREEN_W - w) * 0.5f;
+      float x = barX();
       float mx = pointer_x(), my = pointer_y();
       int center = mx >= x - 12 && mx <= x + w + 12;
       int profile = !noProfile() && mx >= profileX() - 54 && mx <= profileX() + 54;
@@ -244,6 +260,8 @@ void menu_update(float dt, Uint32 now) {
     }
   }
   if (line > focusSettings()) line = focusSettings();
+  if (three() && (dest == MENU_DISCOVER || dest == MENU_SCHEDULE))
+    dest = dest == MENU_DISCOVER ? MENU_FETCH : MENU_LIBRARY;
   if (dest == MENU_DISCOVER && !settings_menu_discover()) {
     dest = MENU_START;
     if (!is_open) line = FOCUS_START;
@@ -269,7 +287,7 @@ void menu_update(float dt, Uint32 now) {
   focusBar = anim_spring(focusBar, is_open && !popupIsOpen ? 1.0f : 0.0f, dt, 24.0f);
   for (int i = 0; i < NAV_MAX_DESTS; i++)
     animActive[i] = anim_spring(animActive[i],
-                             i < nDests() && VISIBLE[indexReal(i)] == dest ? 1.0f : 0.0f,
+                             i < nDests() && destOf(i) == dest ? 1.0f : 0.0f,
                              dt, 24.0f);
   highlight = anim_clamp(highlight, 0.0f, (float)(nDests() - 1));
   // Which cell shows its label: the focused tab while the bar has the D-pad
@@ -278,7 +296,7 @@ void menu_update(float dt, Uint32 now) {
   for (int i = 0; i < NAV_MAX_DESTS; i++) {
     int targetOpens = i < nDests() &&
       (bar ? (ehTab(line) && line - FOCUS_START == i)
-             : VISIBLE[indexReal(i)] == dest);
+             : destOf(i) == dest);
     opens[i] = anim_spring2(&opensVel[i], opens[i], targetOpens ? 1.0f : 0.0f, dt, 22.0f);
   }
 }
@@ -405,7 +423,7 @@ static void drawPopup(void) {
 void menu_draw(Uint32 now) {
   (void)now;
   float w = width();
-  float x = (NV_SCREEN_W - w) * .5f;
+  float x = barX();
   float cy = NAV_Y + NAV_H * .5f;
   float ar, ag, ab;
   settings_accent(&ar, &ag, &ab);
@@ -457,12 +475,12 @@ void menu_draw(Uint32 now) {
              .5f, 2.0f, ar, ag, ab, 1);
 
   GfxRect capsule = {x, NAV_Y, w, NAV_H};
-  gfx_glass_top_draw(capsule, .5f);
+  if (!three()) gfx_glass_top_draw(capsule, .5f);
   // BAR FOCUS: the glass gets brighter and the rim turns into a clear white
   // line, so it is obvious the D-pad is in the top bar and not in the rows.
-  if (focusBar > .01f)
+  if (focusBar > .01f && !three())
     gfx_color(capsule, .5f, 1, 1, 1, .07f * focusBar);
-  gfx_ring(capsule, .5f, 1.0f + 1.0f * focusBar, 1, 1, 1, .10f + .45f * focusBar);
+  if (!three()) gfx_ring(capsule, .5f, 1.0f + 1.0f * focusBar, 1, 1, 1, .10f + .45f * focusBar);
   if (highlightAlpha > .01f) {
     // The pill glides between cells of different widths: interpolate the
     // left edge and the width of the two cells it is between.
@@ -494,6 +512,19 @@ void menu_draw(Uint32 now) {
     float e = opens[i] < 0 ? 0 : opens[i] > 1 ? 1 : opens[i];
     // Icon + label, centred as one block; the label's share grows with e.
     float lw = labelW(i);
+    if (three()) {
+      TxtLine t = txt_line(TXT_CALLOUT, labelOf(i), 255, 255, 255, 255);
+      float tx = ix + NAV_WORD_PAD, ty = cy - t.h * .5f;
+      txt_draw_alpha(t, tx, ty, (.72f + .28f * active) * (1.0f - aboutPill));
+      if (aboutPill > .01f)
+        txt_draw_alpha(txt_line(TXT_CALLOUT, labelOf(i), 20, 20, 20, 255), tx, ty, aboutPill);
+      if (active > .01f) {
+        float uw = lw * (.4f + .6f * active);
+        gfx_color((GfxRect){tx + (lw - uw) * .5f, NAV_Y + NAV_H - 14.0f, uw, 4.0f}, .5f,
+                  ar, ag, ab, active * (1.0f - aboutPill));
+      }
+      continue;
+    }
     float block = NAV_ICON + e * (NAV_LABEL_GAP + lw);
     float bx = ix + (cw - block) * .5f;
     float lum = bright + (.08f - bright) * aboutPill;
@@ -502,7 +533,7 @@ void menu_draw(Uint32 now) {
     if (e > .01f) {
       // TWO FIXED RASTERS, CROSSFADED (see ui notes: the text cache keys on
       // colour, so a per-frame colour would rasterize a new line every frame).
-      const char *rot = LABELS[indexReal(i)];
+      const char *rot = labelOf(i);
       TxtLine t = txt_line(TXT_CALLOUT, rot, 255, 255, 255, 255);
       float tx = bx + NAV_ICON + NAV_LABEL_GAP, ty = cy - t.h * .5f;
       // Clip to the cell: the label slides out from under the icon.
@@ -535,9 +566,16 @@ void menu_draw(Uint32 now) {
     int new_ones = notices_n_new();
     float bf = animFocus[focusNotices()];
     GfxRect p = {noticesX() - 34, cy - 34, 68, 68};
-    // Same frosted glass as the capsule, so the icon reads over bright art.
-    gfx_glass_top_draw(p, .5f);
-    gfx_ring(p, .5f, 1.0f, 1, 1, 1, .10f);
+    // Same frosted glass as the capsule, so the icon reads over bright art. In
+    // 2.0 one capsule holds the clock, the bell and Settings, in that order.
+    if (three()) {
+      GfxRect all = {NAV3_CLOCK_RIGHT - 104.0f, cy - 34, settingsX() + 38.0f - (NAV3_CLOCK_RIGHT - 104.0f), 68};
+      gfx_glass_top_draw(all, .5f);
+      gfx_ring(all, .5f, 1.0f, 1, 1, 1, .10f);
+    } else {
+      gfx_glass_top_draw(p, .5f);
+      gfx_ring(p, .5f, 1.0f, 1, 1, 1, .10f);
+    }
     if (bf > .01f) { button_light(p, bf, 1.0f); gfx_color(p, .5f, 1, 1, 1, .96f * bf); }
     float l = .82f + (.08f - .82f) * bf;
     gfx_icon((GfxRect){noticesX() - 17, cy - 17, 34, 34}, "sino", l, l, l, 1);
@@ -557,8 +595,10 @@ void menu_draw(Uint32 now) {
     // One frosted capsule for Settings AND the clock (1.8.0): bare digits were
     // unreadable over bright art, and a shadow behind them looked like a smudge.
     GfxRect both = {p.x, p.y, NAV_HOUR_RIGHT + 20.0f - p.x, p.h};
-    gfx_glass_top_draw(both, .5f);
-    gfx_ring(both, .5f, 1.0f, 1, 1, 1, .10f);
+    if (!three()) {
+      gfx_glass_top_draw(both, .5f);
+      gfx_ring(both, .5f, 1.0f, 1, 1, 1, .10f);
+    }
     if (sf > .01f) { button_light(p, sf, 1.0f); gfx_color(p, .5f, 1, 1, 1, .96f * sf); }
     float base = dest == MENU_SETTINGS ? 1.0f : .82f;
     float l = base + (.08f - base) * sf;
@@ -574,7 +614,7 @@ void menu_draw(Uint32 now) {
   char hour[16] = "--:--";
   if (localtime_r(&t, &local)) strftime(hour, sizeof hour, "%H:%M", &local);
   TxtLine clock_ = txt_line(TXT_BODY, hour, 236, 238, 242, 255);
-  txt_draw(clock_, NAV_HOUR_RIGHT - clock_.w,
+  txt_draw(clock_, (three() ? NAV3_CLOCK_RIGHT : NAV_HOUR_RIGHT) - clock_.w,
                cy - clock_.h * .5f);
 
   if (popupIsOpen) drawPopup();

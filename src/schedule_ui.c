@@ -660,6 +660,8 @@ int schedule_ui_start(void) {
   return 1;
 }
 
+void schedule_ui_open_tab(int t) { tab = t == 1; inTabs = 0; if (tab) history_request(); }
+
 int schedule_ui_wants_quit(void) { int s = quit; quit = 0; return s; }
 
 static void toggleReminder(void) {
