@@ -129,6 +129,17 @@ void player_end(void);
 //   playChannel) — without it, opening a channel goes back to full screen.
 int  player_minimizable(void);
 void player_minimize(void);
+// 2.0: a film or an episode playing (not paused, not over its credits) with the
+// corner turned on in Settings. player_minimize shrinks it right away, without
+// waiting for the player to fade.
+int  player_film_minimizable(void);
+int  player_mini_film(void);           // 1 with a film or an episode in the corner
+int  player_mini_ended(void);          // it ended, failed or the sleep timer won: close it (consumed)
+int  player_mini_is(const char *imdb, int season, int episode2);
+void player_mini_toggle(void);         // pause / play
+void player_mini_place(int top);       // 1 = top right (one-row pages), 0 = bottom right
+void player_mini_cover(int yes);       // a sheet is over it: the video goes on unseen
+void player_mini_focus(int yes);       // the top bar points at it
 int  player_mini_active(void);
 void player_keep_mini(void);
 void player_restore(void);

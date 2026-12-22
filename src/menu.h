@@ -60,6 +60,12 @@ int  menu_asked_swap_profile(void);
 int  menu_asked_manage_profiles(void);
 // 1 once when the bell (notifications) was chosen; the app opens avisos.
 int  menu_asked_notices(void);
+// THE FILM IN THE CORNER (player.h). app.c says each frame whether there is one: it
+// gets a play button of its own, left of the bell, and choosing it asks for the
+// full screen. menu_on_corner: 1 while the focus is on that button.
+void menu_set_corner(int yes);
+int  menu_on_corner(void);
+int  menu_asked_corner(void);
 
 const char *menu_label(int dest);
 

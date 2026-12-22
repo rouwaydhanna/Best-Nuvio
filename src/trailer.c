@@ -342,9 +342,13 @@ static void nativeApply(void) {
 }
 #endif
 
+static int (*openGuard)(int);
+void trailer_set_guard(int (*guard)(int wanted)) { openGuard = guard; }
+
 void trailer_open(const char *source2, GfxRect r, int sound, int modeFull) {
   int new2;
   if (!trailer_supported() || !source2 || !source2[0]) return;
+  if (openGuard && openGuard(sound || modeFull)) return;
   // SAMSUNG IS ALWAYS MUTED, also in full screen (owner, 22/09/2026: "trailer
   // fica mudo"). The lock is HERE, on the only path to the element, and not just
   // in whoever calls: a forgotten `som` 1 in a new caller would unmute the

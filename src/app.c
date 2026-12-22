@@ -370,6 +370,7 @@ static int requestSourceJob(int kind, unsigned gen, const char *id, int renewing
 #include "gfx.h"
 #include "catalog.h"
 #include "layout.h"
+#include "art_swap.h"
 #include <stdio.h>
 
 static Screen_ screen = SCREEN_HOME;
@@ -379,7 +380,7 @@ static int leftByUp;       // CIMA no limite superior entrega foco ao menu
 // minimized channel. Keeping the rule here stops each screen from inventing its
 // own notion of PiP/Guide.
 static int sidebar_allowed(void) {
-  return screen != SCREEN_GUIDE && !player_mini_active();
+  return screen != SCREEN_GUIDE && (!player_mini_active() || player_mini_film());
 }
 // profiles_active() at the moment the picker screen opened. It answers one
 // question: did the person SWITCH profile, or confirm the same one? Now that the
@@ -624,6 +625,73 @@ static void openSourcesOfTitle(void) {
     stream_sheet_context(line);
   } else stream_sheet_context("");
   stream_sheet_open();
+}
+
+// THE END OF A FILM OR AN EPISODE: from the player, or from the corner when it is
+// closed there. Saves the position and, when the title was not in Continue
+// Watching yet, asks for the row to be made again.
+static void leaveTitle(void) {
+  int idx = player_index();
+  const CatItem *ci = idx >= 0 ? cat_item(idx) : NULL;
+  int inRow = 0;
+  if (ci && ci->imdb[0]) {
+    int r;
+    for (r = 0; r < cat_n_rows() && !inRow; r++) {
+      const CatRow *f = cat_row(r);
+      if (!f || strcmp(f->key2, "continue_watching")) continue;
+      { int k;
+        for (k = 0; k < f->n; k++) {
+          const CatItem *it = cat_item(f->ini + k);
+          if (it && !strcmp(it->imdb, ci->imdb)) { inRow = 1; break; }
+        } }
+    }
+    if (!inRow) {
+      printf("[home] %s wasn't in Continue watching: redoing\n",
+             ci->imdb);
+      fflush(stdout);
+      desc_repeat();
+    }
+  }
+  player_end();
+}
+// THE CORNER AND THE FULL SCREEN (2.0). The sources in memory may be of a title
+// opened meanwhile: the ones of what is playing are asked for again, so that the
+// player's Sources panel does not list another film.
+static void cornerBack(void) {
+  char target[64];
+  const CatItem *c;
+  if (!player_mini_film()) { player_restore(); return; }
+  if (menu_is_open()) menu_close();
+  player_restore();
+  targetPlayer(target, sizeof target);
+  c = cat_item(player_index());
+  if (c && target[0] && !stream_list_of_target(target)) {
+    stream_set_target(target);
+    addons_fetch(target, c->kind);
+  }
+}
+// One media element on the TV: an automatic trailer stays shut while a film is in
+// the corner, and one the person asked for closes the corner first.
+static int trailerGuard(int wanted) {
+  if (!player_mini_film()) return 0;
+  if (!wanted) return 1;
+  leaveTitle();
+  return 0;
+}
+static void cornerStep(void) {
+  int film = player_mini_film();
+  if (film && (player_mini_ended() || screen == SCREEN_GUIDE || screen == SCREEN_LOGIN ||
+               screen == SCREEN_CHOICE_PROFILE)) { leaveTitle(); film = 0; }
+  menu_set_corner(film);
+  if (menu_asked_corner() && film) { cornerBack(); return; }
+  player_mini_place(settings_one_row() && !see_all_is_open() &&
+                    (detail_is_open() || screen == SCREEN_HOME || screen == SCREEN_YOURS));
+  if (!film) return;
+  player_mini_focus(menu_on_corner());
+  player_mini_cover(stream_sheet_is_open() || tracks_is_open() || spanel_is_open() || notices_is_open() ||
+                    episodes_is_open() || art_swap_is_open() || update_is_open() ||
+                    (screen == SCREEN_SETTINGS && settings_modal_is_open()) ||
+                    (screen == SCREEN_ADDONS && addons_ui_modal_is_open()));
 }
 
 static void episodeOfDetail(void) {
@@ -1039,6 +1107,7 @@ int app_start(const char *dirArt) {
   if (!homeReady)
     printf("[app] no art in the package: home only shows after the first sync\n");
   menu_start();
+  trailer_set_guard(trailerGuard);
   profile_start();
   // BEFORE the first sync and the first discovery: saved_apply_catalog marks
   // `inList` in the cached catalog, so the panel and the Library open correct
@@ -1259,11 +1328,14 @@ void app_event(const SDL_Event *e) {
     if ((mk == SDLK_AC_BACK || mk == SDLK_ESCAPE || mk == SDLK_BACKSPACE ||
          mk == SDLK_DELETE || msc == NV_SCANCODE_BACK) &&
         screen == SCREEN_HOME && !detail_is_open() && !spanel_is_open() &&
-        !menu_is_open() && !ctx_is_open() && !see_all_is_open()) {
-      player_close_mini(); return;
+        !menu_is_open() && !ctx_is_open() && !see_all_is_open() &&
+        (!player_mini_film() || (home_at_top() && !notices_is_open()))) {
+      if (player_mini_film()) leaveTitle(); else player_close_mini();
+      return;
     }
-    if (mk == SDLK_s || msc == NV_SCANCODE_BLUE) { player_restore(); return; }
-    if (msc == NV_SCANCODE_CH_UP || msc == NV_SCANCODE_CH_DOWN) {
+    if (mk == SDLK_s || msc == NV_SCANCODE_BLUE) { cornerBack(); return; }
+    if (player_mini_film() && (mk == SDLK_PAUSE || mk == SDLK_AUDIOPLAY)) { player_mini_toggle(); return; }
+    if (!player_mini_film() && (msc == NV_SCANCODE_CH_UP || msc == NV_SCANCODE_CH_DOWN)) {
       const char *id = player_id_channel();
       CatItem it;
       if (id[0] && waitingSource != 2 &&
@@ -1277,7 +1349,7 @@ void app_event(const SDL_Event *e) {
   // The PiP may still follow navigation, but the bar must not capture the D-pad
   // over it. If a channel was minimized while the bar was animating, close the
   // layer before handing the keys back.
-  if (player_mini_active() && menu_is_open()) {
+  if (player_mini_active() && !player_mini_film() && menu_is_open()) {
     menu_close();
     return;
   }
@@ -2175,7 +2247,16 @@ void app_update(float dt, Uint32 now) {
     // becomes final — player_of_start survives late re-calls of
     // player_set_episode.
     int ofStart = detail_asked_of_start();
-    if ((detail_asked_play() || ofStart) && waitingSource != 2) {
+    int play = detail_asked_play();
+    // Play on what is already in the corner: the full screen, not a second start.
+    if (play && !ofStart && player_mini_film()) {
+      const CatItem *ci = cat_item(detail_index());
+      int t = 0, e = 0;
+      detail_ep_focus(&t, &e);
+      if (cwPlayT > 0 && cwPlayE > 0) { t = cwPlayT; e = cwPlayE; }
+      if (ci && player_mini_is(ci->imdb, t, e)) { cwPlayT = cwPlayE = 0; cornerBack(); play = 0; }
+    }
+    if ((play || ofStart) && waitingSource != 2) {
       // The screen opens RIGHT AWAY, in the "opening source" state, and the
       // choice happens afterwards. Choosing first would leave the button
       // unresponsive for seconds, and choosing without checking delivered
@@ -2738,6 +2819,9 @@ void app_update(float dt, Uint32 now) {
   // reloading. The corner PiP is for channels opened outside the guide.
   if (player_wants_quit() && player_minimizable() && screen == SCREEN_GUIDE && guide_is_open())
     guideWithChannelNoAr();
+  // A FILM OR AN EPISODE THAT IS PLAYING shrinks at once, over the page it came from.
+  if (player_wants_quit() && player_film_minimizable()) player_minimize();
+  cornerStep();
   if (player_wants_quit() && !player_is_open()) {
     if (player_minimizable()) {
       // A LIVE CHANNEL goes to PiP: the stream sits in a corner of the screen
@@ -2752,28 +2836,7 @@ void app_update(float dt, Uint32 now) {
       else if (d) player_minimize();
       else player_end();
     } else {
-    int idx = player_index();
-    const CatItem *ci = idx >= 0 ? cat_item(idx) : NULL;
-    int inRow = 0;
-    if (ci && ci->imdb[0]) {
-      int r;
-      for (r = 0; r < cat_n_rows() && !inRow; r++) {
-        const CatRow *f = cat_row(r);
-        if (!f || strcmp(f->key2, "continue_watching")) continue;
-        { int k;
-          for (k = 0; k < f->n; k++) {
-            const CatItem *it = cat_item(f->ini + k);
-            if (it && !strcmp(it->imdb, ci->imdb)) { inRow = 1; break; }
-          } }
-      }
-      if (!inRow) {
-        printf("[home] %s wasn't in Continue watching: redoing\n",
-               ci->imdb);
-        fflush(stdout);
-        desc_repeat();
-      }
-    }
-    player_end();
+    leaveTitle();
     }
   }
 

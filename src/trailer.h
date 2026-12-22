@@ -36,6 +36,9 @@ int  trailer_supported(void);
 // `cheia` marks the full-screen
 // mode with its own keyboard.
 void trailer_open(const char *source2, GfxRect r, int sound, int full);
+// Asked before any trailer opens: 1 = it must not (a film is in the corner and the
+// TV has one media element). `wanted` is 1 for a trailer the person asked for.
+void trailer_set_guard(int (*guard)(int wanted));
 void trailer_rect(GfxRect r);
 void trailer_close(void);
 int  trailer_is_open(void);

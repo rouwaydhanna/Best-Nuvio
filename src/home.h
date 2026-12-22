@@ -38,6 +38,7 @@ typedef struct {
 int  home_start(const char *dirArt);
 int  home_item_focused(HomeItem *out);      // 0 if the focus hasn't been drawn yet
 int  home_can_options_title(void);
+int  home_at_top(void);                   // 1 when Back has nothing left to undo there
 // Poster trailer grown to full screen (CH+ on a playing poster): the overlay
 // is drawn last, over the top bar (app.c), and the Home's keys go to it.
 int  home_trailer_full(void);

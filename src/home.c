@@ -5707,6 +5707,8 @@ int home_item_focused(HomeItem *out) {
   return 1;
 }
 
+// 1 with nothing left for Back to undo on Home: the first card, or the spotlight.
+int home_at_top(void) { return !oneRow() || focusHero || (focus.row == 0 && focus.column == 0); }
 int home_n_arts(void) { return nBd; }
 // When there's a catalog, the art comes from it (in the right order, matched
 // with the title); without a catalog, falls back to scanning the folder.

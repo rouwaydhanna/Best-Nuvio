@@ -2841,7 +2841,7 @@ static const char *helpOption(int op) {
     case AJ_ONE_ROW: return "The picture fills the screen, with one row under it. Down changes it.";
     case AJ_TONIGHT: return "What you were watching, new episodes and saved movies you can now stream.";
     case AJ_THREE_PLACES: return "Home, Find (Search and Discover) and Yours (Library and Schedule).";
-    case AJ_CORNER: return "Back shrinks the video and it keeps playing. BLUE brings it back.";
+    case AJ_CORNER: return "Back shrinks what is playing into a corner while you browse. The play button in the top bar brings it back.";
     case AJ_SOURCE_TITLES: return "Titles and cards in the interface font, or in the condensed font of the classic look.";
     case AJ_FOCUS_GLOW: return "A soft glow in the accent color around the focused card.";
     case AJ_FOCUS_DARKENS: return "Cards that are not in focus get a little darker, so the focus stands out from across the room.";

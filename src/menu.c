@@ -55,7 +55,7 @@ static const char *ICONS[] = {
   "nav_house", "nav_search", "nav_compass", "nav_library-big", "nav_calendar-days"
 };
 #define NAV_MAX_DESTS ((int)(sizeof VISIBLE / sizeof VISIBLE[0]))
-enum { FOCUS_PROFILE, FOCUS_START, NAV_ITEMS = NAV_MAX_DESTS + 3 };
+enum { FOCUS_PROFILE, FOCUS_START, NAV_ITEMS = NAV_MAX_DESTS + 4 };
 // 2.0, THREE PLACES INSTEAD OF FIVE (Settings > Appearance): Find is Search and
 // Discover in one page, Yours is Library, Schedule and history. They are written
 // out as words on the left, where the content starts, with no capsule around them.
@@ -64,10 +64,12 @@ static const MenuDest VISIBLE3[] = { MENU_START, MENU_FETCH, MENU_LIBRARY };
 static const char *LABELS3[] = { "Home", "Find", "Yours" };
 #define NAV_WORD_PAD 22.0f
 static int nDests(void) { return three() ? 3 : settings_menu_discover() ? 5 : 4; }
-// Focus order, left to right: avatar, tabs, bell, Settings.
-static int focusNotices(void) { return nDests() + FOCUS_START; }
+static int corner, askedCorner;   // a film in the corner: one more button, before the bell
+// Focus order, left to right: avatar, tabs, the film in the corner, bell, Settings.
+static int focusCorner(void) { return corner ? nDests() + FOCUS_START : -1; }
+static int focusNotices(void) { return nDests() + FOCUS_START + corner; }
 static int focusSettings(void) { return focusNotices() + 1; }
-static int ehTab(int l) { return l >= FOCUS_START && l < focusNotices(); }
+static int ehTab(int l) { return l >= FOCUS_START && l < nDests() + FOCUS_START; }
 static int indexReal(int i) { return !settings_menu_discover() && i >= 2 ? i + 1 : i; }
 static MenuDest destOf(int i) { return three() ? VISIBLE3[i] : VISIBLE[indexReal(i)]; }
 static const char *labelOf(int i) { return three() ? LABELS3[i] : LABELS[indexReal(i)]; }
@@ -80,6 +82,7 @@ static const char *labelOf(int i) { return three() ? LABELS3[i] : LABELS[indexRe
 static int noProfile(void) { return three() || settings_bar_right(); }
 static float profileX(void)  { return NAV_PROFILE_X; }
 static float noticesX(void)  { return three() ? 1708.0f : noProfile() ? 1682.0f : NAV_NOTICES_X; }
+static float cornerX(void)   { return (three() ? NAV3_CLOCK_RIGHT - 104.0f : noticesX() - 34.0f) - 52.0f; }
 static float settingsX(void) { return three() ? 1782.0f : noProfile() ? 1772.0f : NAV_SETTINGS_X; }
 static float popX(void) { return NAV_POP_X; }
 // The leftmost focus line: the avatar, or the first tab when it is hidden.
@@ -183,6 +186,18 @@ int menu_asked_swap_profile(void) {
   return p;
 }
 int menu_asked_notices(void) { int p = askedNotices; askedNotices = 0; return p; }
+void menu_set_corner(int yes) {
+  yes = yes != 0;
+  if (yes == corner) return;
+  // The bell and Settings change places by one: the focus stays on what it was on.
+  if (line >= nDests() + FOCUS_START) {
+    if (yes) line++;
+    else if (line > nDests() + FOCUS_START) line--;
+  }
+  corner = yes;
+}
+int menu_on_corner(void) { return corner && is_open && line == focusCorner(); }
+int menu_asked_corner(void) { int p = askedCorner; askedCorner = 0; return p; }
 int menu_asked_manage_profiles(void) {
   int p = askedManage;
   askedManage = 0;
@@ -194,6 +209,11 @@ const char *menu_label(int d) {
 }
 
 static void choose(void) {
+  if (line == focusCorner()) {
+    askedCorner = 1;
+    menu_close();
+    return;
+  }
   if (line == focusNotices()) {
     // The bell is not a destination: it opens the notification panel over
     // whatever screen is up, and focus goes back to the content.
@@ -254,7 +274,7 @@ void menu_update(float dt, Uint32 now) {
       float mx = pointer_x(), my = pointer_y();
       int center = mx >= x - 12 && mx <= x + w + 12;
       int profile = !noProfile() && mx >= profileX() - 54 && mx <= profileX() + 54;
-      int settings = mx >= noticesX() - 54 && mx <= settingsX() + 54;
+      int settings = mx >= (corner ? cornerX() : noticesX()) - 54 && mx <= settingsX() + 54;
       if (my < NAV_Y - 12 || my > NAV_Y + NAV_H + 12 ||
           (!center && !profile && !settings)) menu_close();
     }
@@ -448,6 +468,9 @@ void menu_draw(Uint32 now) {
                       pointerLine, NULL, i + FOCUS_START, 0);
       pointer_target(noticesX() - 42, NAV_Y - 4, 84, NAV_H + 8,
                     pointerLine, NULL, focusNotices(), 0);
+      if (corner)
+        pointer_target(cornerX() - 42, NAV_Y - 4, 84, NAV_H + 8,
+                      pointerLine, NULL, focusCorner(), 0);
       pointer_target(settingsX() - 42, NAV_Y - 4, 84, NAV_H + 8,
                     pointerLine, NULL, focusSettings(), 0);
     } else {
@@ -557,6 +580,15 @@ void menu_draw(Uint32 now) {
               .5f, ar * one + (1 - one) * .1f, ag * one + (1 - one) * .1f,
               ab * one + (1 - one) * .1f, active);
     }
+  }
+
+  if (corner) {
+    float f = animFocus[focusCorner()], l = .92f + (.08f - .92f) * f;
+    GfxRect p = {cornerX() - 34, cy - 34, 68, 68};
+    gfx_glass_top_draw(p, .5f);
+    gfx_ring(p, .5f, 1.0f, 1, 1, 1, .10f);
+    if (f > .01f) { button_light(p, f, 1.0f); gfx_color(p, .5f, 1, 1, 1, .96f * f); }
+    gfx_icon((GfxRect){cornerX() - 13, cy - 15, 30, 30}, "plr_play_fill", l, l, l, 1);
   }
 
   // Round buttons right of the capsule: bell (notifications) and Settings.

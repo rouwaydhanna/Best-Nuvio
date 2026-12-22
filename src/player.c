@@ -364,6 +364,11 @@ static CatItem itemChannel;
 // thumbnail on channel change — OK on a channel (guide, home) returns to full
 // screen.
 static int     mini, wantsMini;
+// A film or an episode in the corner (see player_film_minimizable).
+static int    miniTop, miniCovered, miniEnded;
+static float  miniFocus, miniFocusTo;
+static Uint32 miniSince;
+static void togglePlaying(void);
 // MINI IN THE GUIDE (25/09/2026): the same "mini" session, but the target is
 // the guide's 800x450 PREVIEW and not the screen corner, and with no frame, tag
 // or hint — whoever punches the surface and draws around it is the guide. It's
@@ -1240,6 +1245,13 @@ void player_open(int indexCatalog, const char *url) {
   // indeed to change nothing.
   lang_set_original(extras_lang_original());
 
+  // A film in the corner ends here, with its position saved, before anything of
+  // the new session takes its place.
+  if (mini && !channelSession) {
+    int w = wantsMini, g = miniGuide;
+    player_end();
+    wantsMini = w; miniGuide = g;
+  }
   int staysMini = wantsMini; wantsMini = 0;
   int n = cat_n(); if (n < 1) n = 1;
   idx = ((indexCatalog % n) + n) % n;
@@ -1558,7 +1570,7 @@ void player_end(void) {
            (unsigned)(tv - t0), (unsigned)(SDL_GetTicks() - tv));
     fflush(stdout); }
   withVideo = 0; waitingSource = 0; is_open = 0; leaving = 0; askedQuit = 0;
-  mini = 0; wantsMini = 0; miniGuide = 0; janActive = 0;
+  mini = 0; wantsMini = 0; miniGuide = 0; janActive = 0; miniEnded = 0;
   notifyShellIsOpen(0);
   // BOTH clocks, and not just the first frame's. `pgSince` surviving the close
   // would make the next playback think the notice window had already run — the
@@ -1580,6 +1592,16 @@ void player_end(void) {
 #define PLR_PIP_H  259.0f
 #define PLR_PIP_X  (NV_SCREEN_W - PLR_PIP_W - 56.0f)
 #define PLR_PIP_Y  (NV_SCREEN_H - PLR_PIP_H - 96.0f)
+// 2.0: on the pages with one row at the bottom the corner is the top one, under
+// the clock, where there is only picture (player_mini_place).
+#define PLR_PIP_TOP_X (1820.0f - PLR_PIP_W)
+#define PLR_PIP_TOP_Y 128.0f
+//
+// A FILM OR AN EPISODE goes to the corner too (2.0, Settings > Playback > "Keep
+// playing in a corner"). What the channel did not have to take care of is in
+// miniFilmStep: the position keeps being saved, and the end closes the corner the
+// same way the end of the video closes the player. Paused, finished or still
+// opening, Back leaves as it always did.
 
 // The thumbnail destination: the box is 16:9 and the frame's aspect is
 // respected INSIDE it — a 4:3 channel letterboxes in the box instead of
@@ -1587,6 +1609,7 @@ void player_end(void) {
 static PlrRect miniGuideBox = { 1040.0f, 108.0f, 800.0f, 450.0f };
 static PlrRect miniDest(void) {
   PlrRect o = { PLR_PIP_X, PLR_PIP_Y, PLR_PIP_W, PLR_PIP_H };
+  if (miniTop) { o.x = PLR_PIP_TOP_X; o.y = PLR_PIP_TOP_Y; }
   if (miniGuide) o = miniGuideBox;
   float vw = (float)video_width(), vh = (float)video_height();
   if (vw > 1.0f && vh > 1.0f) {
@@ -1598,11 +1621,65 @@ static PlrRect miniDest(void) {
 }
 
 int  player_minimizable(void) { return channelSession && withVideo; }
+int  player_film_minimizable(void) {
+  double cred;
+  if (channelSession || mini || !settings_corner() || !withVideo || !video_ready() || errorSource ||
+      !video_playing() || video_finished() || durationSec < 120.0f) return 0;
+  cred = video_credits();
+  if (cred <= 1.0) cred = intro_credits_sec();
+  return !player_rule_finished(posSec, durationSec, cred);
+}
 int  player_mini_active(void)  { return mini; }
+int  player_mini_film(void)    { return mini && !channelSession; }
+int  player_mini_ended(void)   { int v = miniEnded; miniEnded = 0; return v && mini; }
+void player_mini_cover(int yes) { miniCovered = yes; }
+void player_mini_focus(int yes) { miniFocusTo = yes ? 1.0f : 0.0f; }
 void player_keep_mini(void) { wantsMini = 1; }
+void player_mini_toggle(void) { if (mini && !channelSession) { togglePlaying(); watchCheckpoint(1); } }
+int  player_mini_is(const char *imdb, int season, int episode2) {
+  return player_mini_film() && imdb && hasFixed && !strcmp(itemFixed.imdb, imdb) &&
+         (strcmp(itemFixed.kind, "series") || (season == epT && episode2 == epE));
+}
+
+static void windowAnimate(PlrRect of, PlrRect to);
+static PlrRect screenFull(void);
+void player_mini_place(int top) {
+  PlrRect of;
+  if (top == miniTop) return;
+  of = miniDest();
+  miniTop = top;
+  if (mini && !miniGuide && withVideo) windowAnimate(janActive ? janNow : of, miniDest());
+}
+
+// Every frame with a film in the corner.
+static void miniFilmStep(Uint32 now) {
+  double d = video_duration();
+  int playing;
+  if (video_failed()) { miniEnded = 1; return; }
+  if (!video_active()) return;
+  posSec = (float)video_pos();
+  if (d > 1.0) durationSec = (float)d;
+  playing = is_playing = video_playing();
+  if (video_ready()) { watchCheckpoint(watchPlaying && !playing); watchPlaying = playing; }
+  if (video_ready() && video_finished()) {
+    if (!endSince) endSince = now ? now : 1;
+    else if (now - endSince > 1200u) miniEnded = 1;
+  } else endSince = 0;
+  if (sleep_won(now)) miniEnded = 1;
+}
 
 void player_minimize(void) {
   PlrRect r;
+  if (player_film_minimizable()) {
+    watchCheckpoint(1);
+    mini = 1; miniEnded = 0; askedQuit = 0; visible = 0; is_open = 0; leaving = 0; endSince = 0;
+    coverA = 0.0f; miniSince = SDL_GetTicks(); miniFocus = miniFocusTo = 0.0f;
+    shrinks = 1.0f; shrinksT = shrinksTarget = 0.0f;
+    notifyShellIsOpen(0);
+    pause_screen_close(); episodes_close(); posplay_close(); seekr_close();
+    windowAnimate(screenFull(), miniDest());
+    return;
+  }
   if (!player_minimizable()) { player_end(); return; }
   mini = 1; askedQuit = 0; visible = 0;
   pause_screen_close(); episodes_close(); posplay_close();
@@ -1680,7 +1757,9 @@ void player_minimize_to_guide(float x, float y, float w, float h) {
 
 void player_restore(void) {
   if (!mini) return;
-  if (miniGuide && withVideo) {
+  miniFocus = miniFocusTo = 0.0f;
+  if (!channelSession) { hero_art_logo_session_start(hasFixed ? &itemFixed : NULL); miniEnded = 0; }
+  if ((miniGuide || !channelSession) && withVideo) {
     // From the guide preview to full screen, growing, with the SAME stream: no
     // video_play, no source search.
     PlrRect of = miniDest();
@@ -1700,12 +1779,63 @@ void player_restore(void) {
 
 void player_close_mini(void) {
   if (!mini) return;
+  // A film has a position to save, and player_end only saves it with the video
+  // still there.
+  if (!channelSession) { player_end(); return; }
   mini = 0; miniGuide = 0; janActive = 0;
   // withVideo may already be 0 (zap in transit: the new source hasn't arrived)
   // and the old stream would stay on air — stopping is safe even without an
   // active pipeline.
   video_stop();
   player_end();
+}
+
+static void pointerMini(int a, int b) { (void)a; (void)b; player_restore(); }
+// A film or an episode in the corner: what is playing and how far it is, inside
+// the frame. The frame takes the accent color while the top bar points at it.
+static void drawMiniFilm(PlrRect r, Uint32 now) {
+  static Uint32 last;
+  float dt = last && now - last < 200u ? (float)(now - last) / 1000.0f : 0.016f, ar, ag, ab, radius, k;
+  GfxRect f;
+  last = now;
+  miniFocus = anim_spring(miniFocus, miniFocusTo, dt, NV_SPRING_FOCUS);
+  // Behind a sheet the hole stays shut: the video goes on, unseen.
+  if (miniCovered) return;
+  if (janActive) r = janNow;
+  f = (GfxRect){ r.x, r.y, r.w, r.h };
+  if (f.w < 2.0f || f.h < 2.0f) return;
+  k = anim_clamp((NV_SCREEN_W - f.w) / (NV_SCREEN_W - PLR_PIP_W), 0.0f, 1.0f);   // 0 full screen, 1 in the corner
+  radius = 18.0f * k / f.h;
+#if defined(NV_MAC_VIDEO)
+  mac_video_draw();
+#else
+  gfx_hole_radius(f, radius);
+#endif
+  settings_accent(&ar, &ag, &ab);
+  gfx_ring(f, radius, 1.5f, 1, 1, 1, 0.28f * k * (1.0f - miniFocus));
+  if (miniFocus > 0.01f) gfx_ring_outside(f, radius, 3.0f, 4.0f, ar, ag, ab, miniFocus * k);
+  if (janActive || k < 0.99f) return;
+  { TxtLine l;
+    char t[220];
+    float done = durationSec > 1.0f ? anim_clamp(posSec / durationSec, 0.0f, 1.0f) : 0.0f;
+    if (lineEp[0]) snprintf(t, sizeof t, "%s  \xc2\xb7  %s", itemFixed.title_text, lineEp);
+    else snprintf(t, sizeof t, "%s", itemFixed.title_text);
+    gfx_color((GfxRect){ f.x, f.y + f.h - 52.0f, f.w, 52.0f }, radius * f.h / 52.0f, 0.02f, 0.02f, 0.03f, 0.66f);
+    l = txt_line_cut(TXT_CAPTION, t, 246, 247, 252, 255, f.w - 40.0f);
+    txt_draw_alpha(l, f.x + 20.0f, f.y + f.h - 44.0f, 0.96f);
+    gfx_color((GfxRect){ f.x + 20.0f, f.y + f.h - 13.0f, f.w - 40.0f, 4.0f }, 0.5f, 1, 1, 1, 0.26f);
+    if (done > 0.0f)
+      gfx_color((GfxRect){ f.x + 20.0f, f.y + f.h - 13.0f, (f.w - 40.0f) * done, 4.0f }, 0.5f, ar, ag, ab, 1.0f); }
+  // How to get back to it, only at the beginning.
+  { float a = anim_clamp((8000.0f - (float)(now - miniSince)) / 500.0f, 0.0f, 1.0f);
+    if (a > 0.01f) {
+      TxtLine l = txt_line_cut(TXT_MINI, i18n("Full screen: up, then the play button"), 220, 222, 229, 255, f.w - 30.0f);
+      GfxRect q = { f.x + (f.w - l.w - 32.0f) * 0.5f, f.y + f.h + 12.0f, l.w + 32.0f, l.h + 16.0f };
+      if (!miniTop) q.y = f.y - q.h - 12.0f;
+      gfx_color(q, 0.5f, 0.02f, 0.02f, 0.03f, 0.74f * a);
+      txt_draw_alpha(l, q.x + 16.0f, q.y + 8.0f, a);
+    } }
+  pointer_target(f.x, f.y, f.w, f.h, NULL, pointerMini, 0, 0);
 }
 
 // The PiP on top of any screen: the hole opens the surface to the video plane,
@@ -1729,6 +1859,7 @@ void player_mini_draw(Uint32 now) {
   }
   // No guia quem desenha e o guia (furo no preview, selo, bordas).
   if (miniGuide) return;
+  if (!channelSession) { drawMiniFilm(r, now); return; }
   f = (GfxRect){ r.x, r.y, r.w, r.h };
   colorFocusPlayer(&fr, &fg, &fb);
   // Hole with the SAME radius as the ring: without it the video plane is
@@ -2477,6 +2608,7 @@ void player_update(float dt, Uint32 now) {
     if (is_playing) togglePlaying();
     player_toast(i18n("Sleep timer: video paused"), 6000);
   }
+  if (mini && !channelSession) miniFilmStep(now);
   if (!is_open) {
     return;
   }
@@ -3532,7 +3664,7 @@ static void drawCover(const CatItem *c, float a, Uint32 now) {
     txt_draw_alpha(l, x, y, at);
     y += 46.0f;
   }
-  colorFocusPlayer(&fr, &fg, &fb);
+  settings_accent(&fr, &fg, &fb);
   gfx_color((GfxRect){ x, y + 14.0f, 420.0f, 4.0f }, 0.5f, 1, 1, 1, 0.20f * at);
   if (coverLine > 0.01f)
     gfx_color((GfxRect){ x, y + 14.0f, 420.0f * coverLine, 4.0f }, 0.5f, fr, fg, fb, at);
