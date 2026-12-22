@@ -41,6 +41,9 @@ void spanel_bg(int canStop, unsigned rev, void (*bg)(void *), void *ctx);
 int  spanel_n_rebuilds(void);
 // How many times the still background has been painted into the FBO.
 int  spanel_n_bgs(void);
+// Row `i` of the built list: its id and its section (0 Continue, 1 Not started,
+// 2 Watched), or NULL past the end (tests/saved_sections.sh).
+const char *spanel_row(int i, int *section);
 
 // IMDb of the title the owner chose, or NULL. Consumed once. The one who
 // resolves the id in the catalog and opens the detail is the router (app.c) —

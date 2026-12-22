@@ -17,6 +17,7 @@
 #include "saved_panel.h"
 #include "saved.h"
 #include "simkl.h"
+#include "trakt.h"
 #include "recommend.h"
 #include "notices.h"
 #include "rec_send.h"
@@ -138,6 +139,7 @@ typedef struct {
   int   series2;
   int   rating;
   int   progress, season, episode2, remainingMin;
+  int   section;        // SEC_*
   long long whenS;      // 0 = came from Trakt/account, we do not know when it entered
   // The two captions of the resume bar, built at rebuild and not on every frame:
   // they depend only on the progress, which only changes with the catalog (and
@@ -166,7 +168,11 @@ static int ensureLines(int n) {
   capLines = cap;
   return 1;
 }
-static int nCont;            // how many of the first lines are "Continue"
+// The list's sections, in screen order. SEC_WATCHED is what is finished but
+// still saved: a watched movie, or a last episode with no word from Trakt on
+// whether more have aired.
+enum { SEC_CONTINUE = 0, SEC_NOT_STARTED, SEC_WATCHED, SEC_N };
+static int nSec[SEC_N];      // how many lines each section has
 
 // THE SOCIAL TAB. `foco == SP_FOCUS_TABS` is the top row, where left and right
 // switch tabs; from zero down the D-pad is the usual one. A "focus outside the
@@ -309,13 +315,43 @@ static int ehSeries(const char *kind, int nSeasons) {
 // fired, the rebuild walked the whole catalog. With revisions the per-frame
 // question is comparing two integers, and the rebuild only happens when there
 // is something different to show (tests/saved_panel.sh counts how many times).
-static unsigned brandRevCat, brandRevSaved;
+static unsigned brandRevCat, brandRevSaved, brandGenDone;
 static int rebuilds, bgsPainted;
 int spanel_n_rebuilds(void) { return rebuilds; }
 int spanel_n_bgs(void) { return bgsPainted; }
+const char *spanel_row(int i, int *section) {
+  if (i < 0 || i >= nLines) return NULL;
+  if (section) *section = lines[i].section;
+  return lines[i].id;
+}
 static int listOld(void) {
   return brandCatN < 0 || cat_revision_items() != brandRevCat ||
-         saved_revision() != brandRevSaved || cat_n() != brandCatN;
+         saved_revision() != brandRevSaved || cat_n() != brandCatN ||
+         trakt_done_gen() != brandGenDone;
+}
+
+extern int cat_history_state_id(const char *imdb, const char *kind);
+
+// Saved = want to watch: a series Trakt says is watched up to the last aired
+// episode has nothing to offer here until the next one airs. The Library's
+// Saved tab follows the same rule (library.c). A series not known yet is asked
+// in the background and trakt_done_gen() rebuilds the list on the answer.
+static int seriesDone(const SPLine *l, const CatItem *c) {
+  if (!l->series2) return 0;
+  return trakt_series_done(l->id) || (c && trakt_series_done(cat_id_source(c)));
+}
+
+// 90% is "finished" everywhere else in the app (cat_item_watched, the title
+// page, the player), and a finished episode or movie is not something to resume.
+static int sectionOf(const SPLine *l, const CatItem *c) {
+  if (l->progress > 0 && l->progress < 90) return SEC_CONTINUE;
+  // One episode finished and more already aired: the series goes on.
+  if (l->series2 && l->progress >= 90 &&
+      trakt_series_progress(l->id, NULL, NULL) == 2) return SEC_CONTINUE;
+  if (c ? cat_item_watched(c)
+        : cat_history_state_id(l->id, l->series2 ? "series" : "movie") == 1)
+    return SEC_WATCHED;
+  return SEC_NOT_STARTED;
 }
 
 // Builds the visible list. The union (local list + catalog) comes from
@@ -323,7 +359,8 @@ static int listOld(void) {
 //   1. the LOCAL list, in insertion order (it exists even without a catalog);
 //   2. each TITLE that the catalog has marked as inList and has not yet gotten
 //      in;
-//   3. the items WITH progress go to the top, becoming the "Continuar" section.
+//   3. series with no aired episode left to watch stay out (seriesDone);
+//   4. the rest is grouped by section: Continue, Not started, Watched.
 // The reordering is a stable insertion: within each section the order of the two
 // passes is preserved, otherwise the list would dance on every rebuild.
 //
@@ -337,12 +374,13 @@ static void subtitlesDaBar(SPLine *l);
 static void rebuild(void) {
   static SavedEntry *union_;
   static int capUnion;
-  int i, n, write_ = 0;
+  int i, n, sec, write_ = 0;
   // The revisions are read BEFORE reading the list: if discovery changes the
   // catalog in the middle of this rebuild, the stored revision stays stale and
   // the next frame rebuilds again, instead of storing the new one and losing the
   // change.
   unsigned revCat = cat_revision_items(), revSaved = saved_revision();
+  unsigned genDone = trakt_done_gen();
   int catN = cat_n();
   rebuilds++;
   nLines = 0;
@@ -390,23 +428,29 @@ static void rebuild(void) {
       if (c->meta[0])   snprintf(l->meta, sizeof l->meta, "%s", c->meta);
       if (ehSeries(c->kind, c->nSeasons)) l->series2 = 1;
     }
+    if (seriesDone(l, c)) { nLines--; continue; }
+    l->section = sectionOf(l, c);
   }
   for (i = 0; i < nLines; i++) subtitlesDaBar(&lines[i]);
-  // Stable: walks once and moves to the front whoever has progress.
-  for (i = 0; i < nLines; i++) {
-    if (lines[i].progress <= 0) continue;
-    if (i != write_) {
-      SPLine t = lines[i];
-      memmove(&lines[write_ + 1], &lines[write_],
-              sizeof(SPLine) * (size_t)(i - write_));
-      lines[write_] = t;
+  // Stable: one pass per section, moving its lines up behind the previous one.
+  for (sec = 0; sec < SEC_N; sec++) {
+    int first = write_;
+    for (i = write_; i < nLines; i++) {
+      if (lines[i].section != sec) continue;
+      if (i != write_) {
+        SPLine t = lines[i];
+        memmove(&lines[write_ + 1], &lines[write_],
+                sizeof(SPLine) * (size_t)(i - write_));
+        lines[write_] = t;
+      }
+      write_++;
     }
-    write_++;
+    nSec[sec] = write_ - first;
   }
-  nCont = write_;
   brandCatN = catN;
   brandRevCat = revCat;
   brandRevSaved = revSaved;
+  brandGenDone = genDone;
   // THE TABS' FOCUS (-1) IS NOT A FOCUS OUT OF RANGE. Without this guard, a
   // rebuild with an empty list would throw the focus back to row 0, which does
   // not exist, and the tabs row would lose its ring under the finger.
@@ -608,6 +652,16 @@ void spanel_close(void) {
   is_open = 0;
 }
 
+// The label drawn above row `i`, or NULL when the row continues a section. A list
+// with nothing started and nothing watched is just "Your list".
+static const char *sectionLabel(int i) {
+  if (i < 0 || i >= nLines) return NULL;
+  if (i > 0 && lines[i].section == lines[i - 1].section) return NULL;
+  if (nSec[SEC_NOT_STARTED] == nLines) return "Your list";
+  return lines[i].section == SEC_CONTINUE ? "Continue"
+       : lines[i].section == SEC_WATCHED  ? "Watched" : "Not started";
+}
+
 // Height up to the TOP of row `i`, counting each section's header. It is not
 // `i * SP_STEP`: the "Não começados" label pushes everything after it, and
 // without counting that push the scroll to the focused row is off by 54px —
@@ -627,12 +681,10 @@ static float topOf(int i) {
     return y + socialBefore(i);
   }
   if (tab == SP_TAB_NOTICES) return notices_list_y(i, focus);
-  // Label of the first section, always; plus that of "Não começados" for whoever
-  // comes after it. With nCont == 0 there is no second section — the only one
-  // that shows up is "Sua lista", and the second term has to be zero for
-  // everyone.
-  y = SP_SECTION_H + (float)i * SP_STEP;
-  if (nCont > 0 && i >= nCont) y += SP_SECTION_H;
+  // Plus one label for each section that starts at or before this row.
+  y = (float)i * SP_STEP;
+  { int k;
+    for (k = 0; k <= i && k < nLines; k++) if (sectionLabel(k)) y += SP_SECTION_H; }
   return y;
 }
 
@@ -845,7 +897,17 @@ void spanel_update(float dt, Uint32 now) {
   // Without rebuilding, the list would stay the one from the moment of opening.
   // See listOld: the per-frame question is two revisions, and not a snapshot
   // of the catalog.
-  if (is_open && listOld()) rebuild();
+  //
+  // The focus follows its title: an answer from Trakt can take a row out from
+  // above it seconds after the opening. (The panel's menu has its own version.)
+  if (is_open && listOld()) {
+    char held[24] = "";
+    if (tab == SP_TAB_SAVED && !menuId[0] && focus > 0 && focus < nLines)
+      snprintf(held, sizeof held, "%s", lines[focus].id);
+    rebuild();
+    for (i = 0; held[0] && i < nLines; i++)
+      if (saved_same_title(lines[i].id, held)) { focus = i; break; }
+  }
   // THE LONG OK THRESHOLD, with the finger still on the button (see okSince).
   if (is_open && okSince && SDL_GetTicks() - okSince >= NV_HOLD_MS) {
     okSince = 0;
@@ -947,6 +1009,14 @@ static int minutesWatchedApprox(const SPLine *l) {
 }
 
 static void remainingText(char *dst, size_t size, const SPLine *l) {
+  // Finished: the episode's name and the state, never "resume" (Roro, on a
+  // caught-up show offered as "S18E10 · resume" at 100%).
+  if (l->progress >= 90) {
+    if (l->season > 0 && l->episode2 > 0)
+      snprintf(dst, size, i18n("S%dE%d · %s"), l->season, l->episode2, i18n("Watched"));
+    else snprintf(dst, size, "%s", i18n("Watched"));
+    return;
+  }
   if (l->season > 0 && l->episode2 > 0 && l->remainingMin > 0)
     snprintf(dst, size, i18n("S%dE%d · %d min left"),
              l->season, l->episode2, l->remainingMin);
@@ -963,6 +1033,7 @@ static void subtitlesDaBar(SPLine *l) {
   l->txtRemaining[0] = l->txtWatched[0] = 0;
   if (l->progress <= 0) return;
   remainingText(l->txtRemaining, sizeof l->txtRemaining, l);
+  if (l->progress >= 90) return;   // "Watched" beside the full bar says it all
   watchedMin = minutesWatchedApprox(l);
   if (watchedMin > 0) {
     char mins[80];
@@ -1174,7 +1245,8 @@ static void drawLine(int i, float dx, float y, float a) {
                                         SP_TEXT_W - SP_BAR_W - SP_BAR_LABEL_GAP);
         txt_focus_transition(rest, focus, labelX,
                            y + 90.0f + (SP_BAR_H - (float)rest.h) * 0.5f, v, a); }
-      { TxtLine rest = txt_line(TXT_CAPTION2, l->txtWatched, c2Rest, c2Rest + 4,
+      if (l->txtWatched[0]) {
+        TxtLine rest = txt_line(TXT_CAPTION2, l->txtWatched, c2Rest, c2Rest + 4,
                                      c2Rest + 14, 255);
         TxtLine focus = txt_line(TXT_CAPTION2, l->txtWatched, inkFocus2,
                                   inkFocus2, inkFocus2, 255);
@@ -1910,7 +1982,7 @@ void spanel_draw(Uint32 now) {
   else {
     snprintf(buf, sizeof buf, "%d %s   ·   %d %s", nLines,
              i18n(nLines == 1 ? "title" : "titles"),
-             nCont, i18n("to resume"));
+             nSec[SEC_CONTINUE], i18n("to resume"));
   }
   // WITH TABS the count goes to the RIGHT of the tab row itself, and not on a
   // loose line above them: alone up there it read as an orphan title,
@@ -2003,12 +2075,10 @@ void spanel_draw(Uint32 now) {
   gfx_crop(SP_X + x, listTop(), SP_W, SP_LIST_BASE - listTop());
   y = listTop() - scrollY;
 
-  drawSection(SP_X + x + SP_PAD, y, nCont > 0 ? "Continue" : "Your list", a);
-  y += SP_SECTION_H;
-
   for (i = 0; i < nLines; i++) {
-    if (i == nCont && nCont > 0) {
-      drawSection(SP_X + x + SP_PAD, y, "Not started", a);
+    const char *label = sectionLabel(i);
+    if (label) {
+      drawSection(SP_X + x + SP_PAD, y, label, a);
       y += SP_SECTION_H;
     }
     // Outside the window it costs no text nor texture: in a list of 200 titles
