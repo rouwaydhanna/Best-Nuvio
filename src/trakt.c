@@ -70,7 +70,7 @@ int trakt_collection_state(void) { return stateRead(&collectionState); }
 // from: CatItem.inList mixes Trakt, the Nuvio account, Simkl and this TV.
 // Replaced only by a complete answer, and kept in step with the "+" writes.
 static pthread_mutex_t lockWl = PTHREAD_MUTEX_INITIALIZER;
-typedef struct { char id[24]; long long ms; } WlId;
+typedef struct { char id[24]; char rel[12]; int noDay; long long ms; } WlId;
 static WlId *wlIds;
 static int nWlIds, wlKnown;
 static unsigned wlGen;
@@ -115,6 +115,7 @@ static void wlMark(const char *imdb, int add) {
       WlId *bigger = realloc(wlIds, sizeof *wlIds * (size_t)(nWlIds + 1));
       if (bigger) {
         wlIds = bigger;
+        memset(&wlIds[nWlIds], 0, sizeof *wlIds);
         snprintf(wlIds[nWlIds].id, sizeof wlIds->id, "%.*s",
                  (int)wlIdLen(imdb), imdb);
         wlIds[nWlIds++].ms = (long long)time(NULL) * 1000LL;
@@ -128,6 +129,20 @@ int trakt_in_watchlist(const char *imdb) {
   if (!on || !imdb || !imdb[0]) return 0;
   pthread_mutex_lock(&lockWl);
   r = wlKnown ? wlFind(imdb) >= 0 : -1;
+  pthread_mutex_unlock(&lockWl);
+  return r;
+}
+
+int trakt_watchlist_released(const char *imdb, char day[12]) {
+  int i, r = 0;
+  day[0] = 0;
+  if (!on || !imdb || !imdb[0]) return 0;
+  pthread_mutex_lock(&lockWl);
+  i = wlFind(imdb);
+  if (i >= 0) {
+    snprintf(day, 12, "%s", wlIds[i].rel);
+    r = day[0] ? 1 : wlIds[i].noDay ? -1 : 0;
+  }
   pthread_mutex_unlock(&lockWl);
   return r;
 }
@@ -2033,8 +2048,9 @@ int trakt_list(const char *which, CatItem *out2, int max) {
   // Movies and series come from separate endpoints and end up in one list.
   for (step = 0; step < 2; step++) {
     const char *p;
-    snprintf(url, sizeof url, "https://api.trakt.tv/sync/%s/%s", which,
-             step ? "shows" : "movies");
+    snprintf(url, sizeof url, "https://api.trakt.tv/sync/%s/%s%s", which,
+             step ? "shows" : "movies",
+             isWl ? "?extended=full" : "");   // for the release day
     body[step] = trakt_download_pages(url, 100, cab);
     if (!body[step]) continue;
     whole += !trakt_pages_partial;
@@ -2064,7 +2080,13 @@ int trakt_list(const char *which, CatItem *out2, int max) {
         || !imdb[0]) continue;
     if (ids) {
       snprintf(ids[nIds].id, sizeof ids[nIds].id, "%s", imdb);
-      ids[nIds++].ms = el[k].when;
+      ids[nIds].ms = el[k].when;
+      { char rel[40] = "";
+        js_text_root_em(block, fb, series2 ? "first_aired" : "released", rel, sizeof rel);
+        if (strlen(rel) >= 10 && rel[4] == '-')
+          snprintf(ids[nIds].rel, sizeof ids[nIds].rel, "%.10s", rel);
+        else ids[nIds].noDay = 1; }
+      nIds++;
     }
     if (n >= max) continue;
     d = &out2[n++];

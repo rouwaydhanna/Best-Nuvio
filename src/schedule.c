@@ -8,6 +8,7 @@
 #include "net.h"
 #include "js.h"
 #include "trakt.h"
+#include "saved.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -977,6 +978,25 @@ static int visible(const AgItem *it) {
   return emDay(it) == 1;
 }
 
+static int longOut(const char *imdb) {
+  char day[12];
+  int d;
+  if (trakt_watchlist_released(imdb, day) != 1) return 0;
+  d = schedule_days(day);
+  return d != AG_NO_DATA && d < -365;
+}
+
+static void putsSaved(int series2) {
+  int i;
+  for (i = saved_n() - 1; i >= 0 && nFollows < AG_MAX; i--) {
+    const SavedItem *s = saved_item(i);
+    if (!s || !s->id[0] || !strcmp(s->kind, "series") != series2) continue;
+    if (!series2 && strcmp(s->kind, "movie")) continue;
+    if (cat_index_by_imdb(s->id) >= 0) continue;   // already seen above
+    puts_(s->id, s->title_text, s->poster, !series2, 0);
+  }
+}
+
 int schedule_build(void) {
   int i, n;
   nFollows = 0;
@@ -989,6 +1009,8 @@ int schedule_build(void) {
     if (!ci || !ci->inList || !ehSeriesCat(ci) || !ci->imdb[0]) continue;
     puts_(ci->imdb, ci->title_text, ci->poster, 0, 0);
   }
+  // Saved on this TV and not in the catalog right now: saved all the same.
+  putsSaved(1);
 
   // 1b. The series in Continue watching / Up next. With Trakt (or the Nuvio
   //     account) as the source, what the owner watches on other devices has
@@ -1050,13 +1072,18 @@ int schedule_build(void) {
     for (k = 0; k < q && nFollows < AG_MAX; k++) puts_(ids[k], NULL, NULL, -1, 0); }
 
   // 4. MOVIES on the watchlist, last: a long watchlist must not push followed
-  //    series out of the AG_MAX slots.
-  for (i = 0; i < n && nFollows < AG_MAX; i++) {
-    const CatItem *ci = cat_item(i);
-    if (!ci || !ci->inList || ehSeriesCat(ci) || !ci->imdb[0]) continue;
-    if (strcmp(ci->kind, "movie")) continue;
-    puts_(ci->imdb, ci->title_text, ci->poster, 1, 0);
-  }
+  //    series out of the AG_MAX slots. The ones that may still have a release
+  //    ahead go before the ones Trakt dates over a year back.
+  { int pass;
+    for (pass = 0; pass < 2; pass++) {
+      for (i = 0; i < n && nFollows < AG_MAX; i++) {
+        const CatItem *ci = cat_item(i);
+        if (!ci || !ci->inList || ehSeriesCat(ci) || !ci->imdb[0]) continue;
+        if (strcmp(ci->kind, "movie") || longOut(ci->imdb) != pass) continue;
+        puts_(ci->imdb, ci->title_text, ci->poster, 1, 0);
+      }
+      if (!pass) putsSaved(0);
+    } }
 
   nList = 0;
   for (i = 0; i < nFollows; i++)

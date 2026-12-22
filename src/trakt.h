@@ -123,6 +123,10 @@ int  trakt_collection_state(void);
 int  trakt_in_watchlist(const char *imdb);
 // When it entered the watchlist (epoch ms); 0 when absent or not known.
 long long trakt_watchlist_ms(const char *imdb);
+// The release day Trakt gives a watchlist title (movie: released, show: first
+// episode). 1 = `day` holds an ISO day, -1 = Trakt has no date for it, 0 = not in
+// the known watchlist.
+int  trakt_watchlist_released(const char *imdb, char day[12]);
 // Bumps when the known watchlist or its dates change.
 unsigned trakt_watchlist_gen(void);
 

@@ -936,7 +936,7 @@ static const Item SCREEN[] = {
       // The rows sheet (1.5.44): where the Trakt rows are switched on.
       OPC(AJ_ROW_ORDER), OPC(AJ_ROW_LIMIT), OPC(AJ_MENU_DISCOVER),
       OPC(AJ_LABELS), OPC(AJ_NAME_ADDON), OPC(AJ_SUFFIX_KIND),
-      OPC(AJ_HIDE_NLANC), OPC(AJ_RATINGS_HOME), OPC(AJ_PS_BG),
+      OPC(AJ_RATINGS_HOME), OPC(AJ_PS_BG),
     GRP("Continue Watching", "Set up next episodes and the order.", "aj_rotate-ccw-clock"),
       OPC(AJ_CW_ON), OPC(AJ_CW_OK), OPC(AJ_CW_SOURCE), OPC(AJ_CW_STYLE),
       OPC(AJ_CW_THUMB), OPC(AJ_CW_BLUR_NEXT), OPC(AJ_CW_FURTHEST),

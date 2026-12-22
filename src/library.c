@@ -67,6 +67,8 @@
 #include "settings.h"
 #include "account_lib.h"
 #include "saved.h"
+#include "release.h"
+#include "schedule.h"
 #include "art_metahub.h"
 #include "extras.h"
 #include "detail.h"
@@ -226,8 +228,11 @@ static const char *ROT_MODE[BIB_N_MODES] = { "Saved", "Collection", "Lists" };
 enum { KIND_ALL, KIND_MOVIE, KIND_SERIES, BIB_N_KINDS };
 static const char *ROT_KIND[BIB_N_KINDS] = { "All", "Movies", "TV Shows" };
 // Seletor "Ordenar".
-enum { ORD_ADDED, ORD_TITLE, ORD_YEAR, BIB_N_ORD };
-static const char *ROT_ORD[BIB_N_ORD] = { "List order", "Title: A to Z", "Year: newest first" };
+// ORD_RELEASED: what came out last first, a movie by its release and a show by
+// its latest episode (release.h).
+enum { ORD_ADDED, ORD_RELEASED, ORD_TITLE, ORD_YEAR, BIB_N_ORD };
+static const char *ROT_ORD[BIB_N_ORD] = { "List order", "Recently released",
+                                          "Title: A to Z", "Year: newest first" };
 // In Saved the first order is by date: what was saved last comes first,
 // wherever it was saved (Roro, 2026-12-22).
 #define ROT_ORD_SAVED "Recently saved"
@@ -249,7 +254,7 @@ static int kind = KIND_ALL;
 static int order = ORD_ADDED;
 static int display = VIS_POSTER;
 static int source2 = SOURCE_TRAKT;
-static int pickSel = 0;          // which of the three selectors is in focus
+static int pickSel = 0;          // which of the selectors is in focus (nPick)
 
 static LstList is_open_f;          // lista aberta (EST_ITEMS)
 static int  hasIsOpen;
@@ -266,7 +271,7 @@ static int nFilter = 0;
 static int totalMode = 0;
 static Focus focus;
 static float animMode[BIB_N_MODES];
-static float animPick[3];
+static float animPick[4];
 static float animFocus[BIB_MAX_LINES][NV_BIB_COLUMNS];
 // Art arriving, the same as the home (reveal.h): one record per grid cell.
 static RevealArt revArt[BIB_MAX_LINES][NV_BIB_COLUMNS];
@@ -301,6 +306,11 @@ static const char *filePref(void) {
   snprintf(name_str, sizeof name_str, "bibliotecaui-p%d.txt", p);
   return name_str;
 }
+// HIDE WHAT IS NOT OUT YET, chosen in the Library's own bar. The account carries
+// the same choice (hideUnreleasedContent) and re-applies it on every sync, which
+// would undo the one made here; so only a CHANGE there is followed.
+static int hideComing, hideSeen;
+
 static void readPref(void) {
   char *b;
   int p = profiles_active();
@@ -308,19 +318,26 @@ static void readPref(void) {
   prefProfile = p;
   display = VIS_POSTER;
   colEmpty = 0;
+  hideComing = hideSeen = 0;
   b = data_read(filePref());
   if (!b) return;
   { const char *s = strstr(b, "exibicao\t");
     if (s) display = atoi(s + 9) ? VIS_LIST : VIS_POSTER;
     s = strstr(b, "colecaoVazia\t");
-    if (s) colEmpty = atoi(s + 13) != 0; }
+    if (s) colEmpty = atoi(s + 13) != 0;
+    s = strstr(b, "ocultarNaoLancados\t");
+    if (s) hideComing = atoi(s + 19) != 0;
+    s = strstr(b, "naoLancadosConta\t");
+    if (s) hideSeen = atoi(s + 17) != 0; }
   free(b);
 }
 static void writePref(void) {
-  char txt[160];
+  char txt[240];
   snprintf(txt, sizeof txt,
            "# Exibicao da Biblioteca neste perfil. 0 = cartazes, 1 = lista.\n"
-           "exibicao\t%d\ncolecaoVazia\t%d\n", display, colEmpty);
+           "exibicao\t%d\ncolecaoVazia\t%d\n"
+           "ocultarNaoLancados\t%d\nnaoLancadosConta\t%d\n",
+           display, colEmpty, hideComing, hideSeen);
   data_write(filePref(), txt);
 }
 
@@ -574,11 +591,26 @@ static long long savedMs(const char *id) {
   acc = accountOf(id);
   return acc ? acc->addedMs : 0;
 }
+// Is the title out, and since when. `v` is an entry of filter[].
+static RelState releaseFilter(int v, char day[12]) {
+  return release_of(idFilter(v), metaFilter(v), day);
+}
+// The day of the latest release as a number that sorts: 20261220, a bare year as
+// 20190000. Not known goes after the known ones, and what is coming goes last.
+static long long releasedKey(int v) {
+  char day[12];
+  RelState st = releaseFilter(v, day);
+  int y = 0, m = 0, d = 0;
+  if (st == REL_COMING) return -1;
+  if (st == REL_UNKNOWN || sscanf(day, "%d-%d-%d", &y, &m, &d) < 1) return 0;
+  return y * 10000LL + m * 100 + d;
+}
 // Newest first. Titles without a date go last, in the order they came.
 static void sortByDate(void) {
   static long long when[CAT_MAX + SAVED_MAX];
   int i, j;
-  for (i = 0; i < nFilter; i++) when[i] = savedMs(idFilter(filter[i]));
+  for (i = 0; i < nFilter; i++)
+    when[i] = order == ORD_RELEASED ? releasedKey(filter[i]) : savedMs(idFilter(filter[i]));
   for (i = 1; i < nFilter; i++) {
     long long w = when[i];
     int v = filter[i];
@@ -590,12 +622,15 @@ static void sortByDate(void) {
 }
 
 // Rebuilds the visible list of TITLES (Salvos and Coleção modes).
+static int nComing;   // how many the "Unreleased: Hidden" choice left out
 static void rebuild(void) {
+  char day[12];
   int n = cat_n();
   if (n > CAT_MAX) n = CAT_MAX;
   nFilter = 0;
   totalMode = 0;
   nCounted = 0;
+  nComing = 0;
   for (int i = 0; i < n; i++) {
     const CatItem *ci = cat_item(i);
     if (!ci) continue;
@@ -625,9 +660,7 @@ static void rebuild(void) {
     totalMode++;
     if (kind == KIND_MOVIE && ehSeries(ci)) continue;
     if (kind == KIND_SERIES && !ehSeries(ci)) continue;
-    // `hideUnreleasedContent`: without a year in `meta` the title has not yet premiered from
-    // the catalog's point of view, and the preference says to hide it.
-    if (settings_hide_not_released() && !ci->meta[0]) continue;
+    if (hideComing && releaseFilter(i, day) == REL_COMING) { nComing++; continue; }
     filter[nFilter++] = i;
   }
   // THE LOCAL SAVED ITEMS THAT THE CATALOG DOES NOT HAVE. saved_apply_catalog only MARKS
@@ -645,14 +678,14 @@ static void rebuild(void) {
       totalMode++;
       if (kind == KIND_MOVIE && ehSeriesSaved(s)) continue;
       if (kind == KIND_SERIES && !ehSeriesSaved(s)) continue;
-      if (settings_hide_not_released() && !s->meta[0]) continue;
+      if (hideComing && releaseFilter(-k - 1, day) == REL_COMING) { nComing++; continue; }
       filter[nFilter++] = -k - 1;
     }
   }
 
-  if (order == ORD_ADDED && mode == MODE_SAVED) sortByDate();
+  if (order == ORD_RELEASED || (order == ORD_ADDED && mode == MODE_SAVED)) sortByDate();
   // Insertion sort — it is a few dozen items, once per switch.
-  if (order != ORD_ADDED) {
+  if (order == ORD_TITLE || order == ORD_YEAR) {
     for (int i = 1; i < nFilter; i++) {
       int v = filter[i], j = i - 1;
       while (j >= 0) {
@@ -679,7 +712,8 @@ static unsigned seenCat, seenItems, seenSaved, seenDates;
 static Uint32 seenWhen;
 // The DATES also order the list, and they arrive after the marks: the cached
 // catalog brings the titles, Trakt and the account their dates seconds later.
-static unsigned datesGen(void) { return trakt_watchlist_gen() + account_lib_revision(); }
+static unsigned datesGen(void) { 
+  return trakt_watchlist_gen() + account_lib_revision() + (unsigned)schedule_version(); }
 static void seenNow(void) {
   seenDates = datesGen();
   seenCat = cat_revision(); seenItems = cat_revision_items();
@@ -806,6 +840,9 @@ static void openItemDaList(int i) {
   if (idx >= 0) request = idx;
 }
 
+// How many selectors the bar has: "Unreleased" is about titles, not lists.
+static int nPick(void) { return mode == MODE_LISTS ? 3 : 4; }
+
 static void toggleDisplay(void) {
   display = (display + 1) % BIB_N_VIS;
   writePref();
@@ -927,6 +964,7 @@ void library_event(const SDL_Event *e) {
     if ((k == SDLK_RIGHT || k == SDLK_LEFT) &&
         modeStep(k == SDLK_RIGHT ? 1 : -1) != mode) {
       mode = modeStep(k == SDLK_RIGHT ? 1 : -1);
+      if (pickSel >= nPick()) pickSel = nPick() - 1;
       message[0] = 0;
       if (mode == MODE_LISTS) requestSource(); else rebuild();
       focus.row = BIB_ROW_MODE; focus.column = mode;
@@ -942,7 +980,7 @@ void library_event(const SDL_Event *e) {
   // the one in focus. The web opens a dropdown menu; on a D-pad, cycling on the selector itself
   // saves the round trip to the list.
   if (focus.row == BIB_ROW_PICK) {
-    if (k == SDLK_RIGHT && pickSel < 2) { pickSel++; focus.column = pickSel; return; }
+    if (k == SDLK_RIGHT && pickSel < nPick() - 1) { pickSel++; focus.column = pickSel; return; }
     if (k == SDLK_LEFT  && pickSel > 0) { pickSel--; focus.column = pickSel; return; }
     if (k == SDLK_UP)   { focus.row = BIB_ROW_MODE; focus.column = mode; return; }
     if (k == SDLK_DOWN) { if (nCells) focus_move_grade(&focus, 0, 1); return; }
@@ -964,7 +1002,8 @@ void library_event(const SDL_Event *e) {
       } else {
         if (pickSel == 0)      { kind = (kind + 1) % BIB_N_KINDS;   rebuild(); }
         else if (pickSel == 1) { order = (order + 1) % BIB_N_ORD;   rebuild(); }
-        else                     toggleDisplay();
+        else if (pickSel == 2) toggleDisplay();
+        else { hideComing = !hideComing; writePref(); rebuild(); }
       }
       focus.row = BIB_ROW_PICK; focus.column = pickSel;
     }
@@ -1000,11 +1039,20 @@ void library_event(const SDL_Event *e) {
 
 // ---------------------------------------------------------------- atualizar
 
+static void hideFollow(void) {
+  int v = settings_hide_not_released();
+  if (v == hideSeen) return;
+  hideSeen = hideComing = v;
+  writePref();
+  if (mode != MODE_LISTS) rebuildKeep();
+}
+
 void library_update(float dt, Uint32 now) {
   int lines, r, c, ini = gradeIni();
   (void)now;
   readPref();
   collectionFollow();
+  hideFollow();
   if (keyboard_is_open()) keyboard_update(dt, now);
   if (searchIsOpen && !keyboard_is_open()) {
     // The result is CONSUMED ON READ (keyboard.h contract): asking
@@ -1035,7 +1083,7 @@ void library_update(float dt, Uint32 now) {
     animMode[a] = anim_spring(animMode[a], target, dt,
                             target > animMode[a] ? NV_SPRING_FOCUS : NV_SPRING_BLUR);
   }
-  for (int p = 0; p < 3; p++) {
+  for (int p = 0; p < 4; p++) {
     float target = (focus.row == (state() == EST_ITEMS ? 0 : BIB_ROW_PICK)
                   && focus.column == p) ? 1.0f : 0.0f;
     animPick[p] = anim_spring(animPick[p], target, dt,
@@ -1266,9 +1314,10 @@ static void pickerText(int p, const char **rot, const char **val) {
     *rot = p == 0 ? "Source" : p == 1 ? "Display" : "Public lists";
     *val = p == 0 ? ROT_SOURCE[source2] : p == 1 ? ROT_VIS[display] : "Search";
   } else {
-    *rot = p == 0 ? "Type" : p == 1 ? "Sort" : "Display";
+    *rot = p == 0 ? "Type" : p == 1 ? "Sort" : p == 2 ? "Display" : "Unreleased";
     *val = p == 0 ? ROT_KIND[kind] : p == 1 ? (order == ORD_ADDED && mode == MODE_SAVED
-                                             ? ROT_ORD_SAVED : ROT_ORD[order]) : ROT_VIS[display];
+                                             ? ROT_ORD_SAVED : ROT_ORD[order])
+         : p == 2 ? ROT_VIS[display] : hideComing ? "Hidden" : "Shown";
   }
 }
 
@@ -1395,7 +1444,8 @@ static void drawEmpty(void) {
     l2 = noSimkl
         ? "+ saves to your Simkl Plan to Watch, and Simkl is not linked on this TV yet."
         : totalMode
-        ? "Under Type, choose All. Check the filters in Settings too."
+        ? (nComing ? "Under Unreleased, choose Shown to see what is not out yet."
+                   : "Under Type, choose All.")
         : mode == MODE_CLOUD
           ? "The movies and shows in your Trakt collection are gathered in this tab."
           : "Open a movie or show and choose Add to library to keep it.";
@@ -1442,15 +1492,29 @@ static float drawSourceIn(const CatItem *ci, float x, float yc, float maxW,
                 has[2] && (has[0] || has[1]) ? " + " : "", has[2] ? "Simkl" : "");
   if (!text[0]) return 0.0f;
   // The row has room for WHEN it was saved, the date the order goes by.
-  if (display == VIS_LIST) {
-    static const char *EN[] = { "Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec" };
+  static const char *EN[] = { "Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec" };
     static const char *PT[] = { "jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez" };
+  if (display == VIS_LIST) {
     time_t t = (time_t)(savedMs(ci->imdb) / 1000);
     struct tm tm;
     size_t k = strlen(text);
-    if (t > 0 && localtime_r(&t, &tm))
+    if (order != ORD_RELEASED && t > 0 && localtime_r(&t, &tm))
       snprintf(text + k, sizeof text - k, "   \xc2\xb7   %d %s %d", tm.tm_mday,
                settings_lang_english() ? EN[tm.tm_mon] : PT[tm.tm_mon], tm.tm_year + 1900);
+  }
+  // In "Recently released" the date that matters is that one, in both displays.
+  // On the narrow page under a poster it takes the place of the source's name.
+  if (order == ORD_RELEASED) {
+    char day[12], when[40];
+    size_t k = strlen(text);
+    if (release_of(ci->imdb, ci->meta, day) == REL_COMING)
+      snprintf(when, sizeof when, "%s", i18n("Not out yet"));
+    else if (strlen(day) == 10)
+      snprintf(when, sizeof when, "%d %s %d", schedule_day(day),
+               (settings_lang_english() ? EN : PT)[schedule_month(day) - 1], schedule_year(day));
+    else snprintf(when, sizeof when, "%s", day);
+    if (when[0] && display == VIS_LIST) snprintf(text + k, sizeof text - k, "   \xc2\xb7   %s", when);
+    else if (when[0]) snprintf(text, sizeof text, "%s", when);
   }
   for (i = 0; i < 4; i++) {
     if (!has[i]) continue;
@@ -2023,7 +2087,7 @@ static void drawSummary(void) {
     // they moved 144 to the right and the previous 760 fell on top of the
     // last one. The ceiling is now what remains up to the edge, with a 40 gap.
     float end_pos = hasIsOpen ? bibX() + 520.0f + 520.0f + 300.0f + 2.0f * 24.0f
-                          : pickerX(2) + pickerWidth(2);
+                          : pickerX(nPick() - 1) + pickerWidth(nPick() - 1);
     float ceiling = NV_BIB_DIR - end_pos - 40.0f;
     TxtLine info = txt_line_cut(TXT_COND_CAPTION2, txt, 150, 153, 162, 255,
                                     ceiling < 760.0f ? (ceiling > 0.0f ? ceiling : 0.0f) : 760.0f);
@@ -2049,7 +2113,7 @@ void library_draw(Uint32 now) {
   else {
     for (int a = 0, slot = 0; a < BIB_N_MODES; a++)
       if (modeVisible(a)) drawMode(a, slot++, animMode[a]);
-    for (int p = 0; p < 3; p++)           drawPicker(p, animPick[p]);
+    for (int p = 0; p < nPick(); p++)     drawPicker(p, animPick[p]);
   }
   drawSummary();
 
