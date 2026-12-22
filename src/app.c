@@ -2672,13 +2672,6 @@ void app_update(float dt, Uint32 now) {
   player_update(dt, now);
   detail_update(dt, now);
   menu_update(dt, now);
-  // The title page left UPWARDS; the bar comes in when the exit spring finished
-  // and the screen below owns focus again.
-  if (!detail_is_open() && detail_asked_menu() && sidebar_allowed() &&
-      !menu_is_open()) {
-    menu_open();
-    leftByUp = 0;
-  }
   // POST-PLAYBACK. The next episode reopens the source search with the new id;
   // the related title leaves the player and opens the detail page, where the
   // owner chooses whether they really want to watch.

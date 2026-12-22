@@ -12,7 +12,6 @@
 
 void detail_open(const HomeItem *item);
 int  detail_is_open(void);
-int  detail_asked_menu(void);   // LEFT at the edge closed the page asking for the bar
 // 0..1 of how much the detail has taken the screen; the home uses it to lower the rows.
 float detail_progress(void);        // 1 while the screen exists, including while leaving
 // 1 when the card already covers the whole screen and drawing the home

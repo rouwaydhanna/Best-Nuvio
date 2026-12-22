@@ -269,7 +269,6 @@ static void noTrailerReason(const char *yt) {
 // logs and tries the next rung once.
 static int    trailerStage = 0;
 static Uint32 trailerDeadline = 0;
-static int    askedMenu = 0;   // LEFT on the edge: close AND open the bar (see app.c)
 static float  trailerFade = 0.0f;
 // TRAILER CINEMA MODE (owner, 21/09/2026, with the photo of the other app:
 // "when the trailer starts playing lower the title art and leave it like
@@ -1126,7 +1125,6 @@ static void txt_weight(TxtLine l, float x, float y, float a, float thickness) {
 
 void detail_open(const HomeItem *it) {
   drawT = drawE = 0;
-  askedMenu = 0;
   milestone("detail_abrir");
   // THE PREVIOUS TITLE MAY HAVE LEFT A THREAD IN FLIGHT. Switching title from
   // inside (an actor credit, a "Mais como este") reopens this screen without
@@ -2386,7 +2384,7 @@ void detail_event(const SDL_Event *e) {
     return;
   }
   if (level == 0) {
-    if (k == SDLK_UP) { leaving = 1; askedMenu = 1; return; }
+    // UP does nothing here: only Back leaves the title page (Roro, 1.7.4).
     if (k == SDLK_DOWN) {
       // Going down from the hero lands on the first FOCUSABLE row. A movie has
       // no seasons or episodes, and stopping on an empty row left the D-pad
@@ -6594,7 +6592,3 @@ int detail_asked_sources(void)     { int v = pedSources;     pedSources = 0;    
 // same path as the primary: the router only knows how to open the player at
 // the saved point. Consuming the request here keeps it from hanging around.
 int detail_asked_of_start(void)  { int v = pedOfStart;   pedOfStart = 0;   return release_(v); }
-
-// Once per request: the page left through the TOP and wants the top bar in its
-// place. app.c reads it after detail_is_open() turns 0.
-int detail_asked_menu(void) { int v = askedMenu; askedMenu = 0; return v; }
