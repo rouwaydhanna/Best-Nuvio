@@ -1130,6 +1130,13 @@ static int artDetailEhPoster(int i) {
     return r; }
 }
 
+// The picture behind the open page, for the player to go on with it (2.0). NULL
+// when the page is of another title or has no landscape art.
+const char *detail_art(const char *imdb) {
+  if (!is_open || !imdb || !imdb[0] || strcmp(imdb, idxImdb) || !artPinned[0] || artPinnedPoster) return NULL;
+  return artPinned;
+}
+
 static void drawArtDetail(GfxRect target, GLuint tex, const char *art_img,
                                int poster, float alpha, float pg) {
   if (!tex) {

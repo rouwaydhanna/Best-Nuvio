@@ -278,6 +278,45 @@ static int rankOf(const char *title_text, const char *term) {
 }
 // The results of every catalog in ONE list: the first of each, then the second of
 // each... and, over that order, the titles that match best.
+static void takeTyped(const CatItem *c) {
+  ShowcaseItem v;
+  if (kindOnly && !strcmp(c->kind, "series") != (kindOnly == 2)) return;
+  memset(&v, 0, sizeof v);
+  snprintf(v.id, sizeof v.id, "%.39s", c->imdb);
+  if (!strncmp(c->imdb, "tt", 2)) snprintf(v.imdb, sizeof v.imdb, "%.15s", c->imdb);
+  v.tmdb = c->tmdb; v.rating = c->rating;
+  snprintf(v.kind, sizeof v.kind, "%s", c->kind);
+  snprintf(v.title_text, sizeof v.title_text, "%.127s", c->title_text);
+  snprintf(v.poster, sizeof v.poster, "%.299s", c->poster[0] ? c->poster : c->backdrop);
+  snprintf(v.bg, sizeof v.bg, "%.299s", c->backdrop);
+  snprintf(v.year, sizeof v.year, "%.4s", c->meta);
+  addItem(&v);
+}
+// What the app already has with that name (its rows, what was saved, what was
+// started) answers at once, before any addon does. Kept per text: going through
+// the catalog on every batch that arrives would cost more than it gives.
+#define FI_HERE 60
+static struct { char term[FI_QUERY * 2]; int n, idx[FI_HERE]; char rank[FI_HERE]; } here;
+static void findHere(const char *term) {
+  if (!strcmp(here.term, term) && here.n) {
+    int i, still = 1;                    // the catalog may have been swapped
+    for (i = 0; i < here.n && still; i++) {
+      const CatItem *c = cat_item(here.idx[i]);
+      still = c && rankOf(c->title_text, term) == here.rank[i];
+    }
+    if (still) return;
+  }
+  snprintf(here.term, sizeof here.term, "%s", term);
+  here.n = 0;
+  for (int i = 0; i < cat_n() && here.n < FI_HERE; i++) {
+    const CatItem *c = cat_item(i);
+    int r;
+    if (!c || !c->imdb[0] || !c->title_text[0] || (strcmp(c->kind, "movie") && strcmp(c->kind, "series")) ||
+        strchr(c->imdb, ':')) continue;
+    if ((r = rankOf(c->title_text, term)) > 2) continue;
+    here.idx[here.n] = i; here.rank[here.n++] = (char)r;
+  }
+}
 static void refillTyped(void) {
   char term[FI_QUERY * 2];
   static CatItem ci;
@@ -288,26 +327,17 @@ static void refillTyped(void) {
   nT = desc_search_n_targets();
   if (zone == Z_WALL && wallAt < nItems) snprintf(keep, sizeof keep, "%s", items[wallAt].id);
   nItems = 0;
-  for (r = 0; r < 4; r++)
+  findHere(term);
+  for (r = 0; r < 4; r++) {
+    for (i = 0; i < here.n; i++) if (here.rank[i] == r) takeTyped(cat_item(here.idx[i]));
     for (i = 0, more = 1; more && i < 60; i++)
       for (more = 0, t = 0; t < nT; t++) {
-        ShowcaseItem v;
         if (i >= desc_search_target_n(t, term)) continue;
         more = 1;
-        if (!desc_search_target_item(t, i, &ci) || !ci.title_text[0] || rankOf(ci.title_text, term) != r)
-          continue;
-        if (kindOnly && !strcmp(ci.kind, "series") != (kindOnly == 2)) continue;
-        memset(&v, 0, sizeof v);
-        snprintf(v.id, sizeof v.id, "%.39s", ci.imdb);
-        if (!strncmp(ci.imdb, "tt", 2)) snprintf(v.imdb, sizeof v.imdb, "%.15s", ci.imdb);
-        v.tmdb = ci.tmdb; v.rating = ci.rating;
-        snprintf(v.kind, sizeof v.kind, "%s", ci.kind);
-        snprintf(v.title_text, sizeof v.title_text, "%.127s", ci.title_text);
-        snprintf(v.poster, sizeof v.poster, "%.299s", ci.poster[0] ? ci.poster : ci.backdrop);
-        snprintf(v.bg, sizeof v.bg, "%.299s", ci.backdrop);
-        snprintf(v.year, sizeof v.year, "%.4s", ci.meta);
-        addItem(&v);
+        if (desc_search_target_item(t, i, &ci) && ci.title_text[0] && rankOf(ci.title_text, term) == r)
+          takeTyped(&ci);
       }
+  }
   endReached = 1; waitingPage = 0;
   if (!arrivedAt && nItems) arrivedAt = SDL_GetTicks();
   if (keep[0]) for (i = 0; i < nItems; i++) if (!strcmp(items[i].id, keep)) { wallAt = i; return; }

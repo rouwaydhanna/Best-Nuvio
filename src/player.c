@@ -46,6 +46,7 @@
 #include "tex_cache.h"
 #include "anim.h"
 #include "layout.h"
+#include "detail.h"
 #include "catalog.h"
 #include "series_alias.h"
 #include "hero_art.h"
@@ -263,6 +264,11 @@ static float full = 1.0f;
 static float subUpTarget = 0.0f, subUpA = 0.0f;
 static float focusB[PLR_NBTNS];     // focus spring of each button
 static float entry = 0.0f;       // 0..1 open/close fade of the screen
+// 2.0: the picture the person came from stays up while the source opens and then
+// fades out over the video. 1 = only the picture, 0 = only the video.
+static float  coverA, coverLine;
+static Uint32 coverSince;        // when the video said it was ready
+static double coverPos;
 static Uint32 lastInput = 0;
 // Focus on the "Skip intro/recap" button. It's a real focus target on the web
 // (.player-skip-intro-btn.focused); here it lives ABOVE the bar: UP from the
@@ -1270,6 +1276,7 @@ void player_open(int indexCatalog, const char *url) {
     // and the guide overlay depend on it. Idempotent.
     if (channelSession) { epg_start(); guide_load(); } }
   is_playing = 1; visible = 1; anim = 0.0f; entry = 0.0f; soBar = 0; full = 1.0f;
+  coverA = 1.0f; coverLine = 0.0f; coverSince = 0;
   pedSources = errorSource = pedTracks = pedNextT = pedNextE = pedNextSource = 0; startImage = 0;
   errorTitle[0] = errorHint[0] = 0;
   pedGuide = pedZap = 0;
@@ -2411,6 +2418,28 @@ void player_event(const SDL_Event *e) {
   wake();
 }
 
+static int coverOn(void) { return settings_one_row() && !channelSession && !ehChannel(); }
+
+// The cover leaves when the video is really moving: "ready" comes a little before
+// the first frame, and a resume still has to jump to its place. A source that
+// never moves (paused right away) does not hold it for more than two seconds.
+static void coverStep(float dt, Uint32 now) {
+  if (!coverOn()) { coverA = 0.0f; return; }
+  if (player_loading() || (errorSource && !startImage)) {
+    float to = waitingSource ? 0.45f : 0.86f;
+    coverA = 1.0f; coverSince = 0;
+    coverLine = anim_spring(coverLine, to, dt, waitingSource ? 0.55f : 1.1f);
+    return;
+  }
+  if (coverA <= 0.0f) { coverLine = 0.0f; return; }
+  if (!coverSince) { coverSince = now ? now : 1; coverPos = video_pos(); }
+  coverLine = anim_spring(coverLine, 1.0f, dt, 14.0f);
+  if (now - coverSince < 200u) return;
+  if (now - coverSince < 2000u && fabs(video_pos() - coverPos) < 0.08) return;
+  coverA = anim_policy_reduced ? 0.0f : anim_spring(coverA, 0.0f, dt, 5.0f);
+  if (coverA < 0.004f) { coverA = 0.0f; coverLine = 0.0f; }
+}
+
 void player_update(float dt, Uint32 now) {
   subtitlesPending();
   if (errorSource)
@@ -2453,6 +2482,7 @@ void player_update(float dt, Uint32 now) {
   }
 
   entry = anim_spring(entry, leaving ? 0.0f : 1.0f, dt, NV_SPRING_SCREEN);
+  coverStep(dt, now);
   // Marks the first frame WITH AN IMAGE. It's from here the parental guide
   // counts its time — counting from the screen opening would make the guide
   // spend its window while the app was still looking for a source, and it would
@@ -3457,6 +3487,60 @@ static void drawDelta(float mx, float yBase, float xMin, float xMax,
     txt_draw_alpha(l, x + 20.0f, y + 8.0f, al); }
 }
 
+// The title page's (and Home's) picture, texts included, in the same place.
+static const char *coverArt(const CatItem *c) {
+  const char *u;
+  if (!c) return NULL;
+  u = detail_art(c->imdb);
+  if (!u && c->backdrop[0]) u = hero_art_url_highlight(c, settings_hero_source(), settings_hero_art_different());
+  return u;
+}
+static void drawCover(const CatItem *c, float a, Uint32 now) {
+  const float x = settings_content_x();
+  const char *art_img = coverArt(c), *brand;
+  GLuint tex = art_img ? tex_get_hero(art_img) : 0, logo;
+  float at = a * a;                      // the texts go a little before the picture
+  float y = NV_ONE_TEXT_Y, fr, fg, fb;
+  int ir, ig, ib;
+  (void)now;
+  if (a <= 0.003f || !c) return;
+  if (tex) {
+    gfx_tex_aspect_current = tex_aspect(art_img);
+    gfx_drift(settings_art_drift());
+    gfx_rect((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, tex, GFX_HERO_FULL, 0, 0, 1.0f, 0, 0, 0, 0, a);
+    gfx_drift(0);
+    gfx_tex_aspect_current = 0.0f;
+  } else gfx_color((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0.0f, 0, 0, 0, a);
+  if (errorSource) return;               // its own texts go in the middle
+  brand = hero_art_logo_session(c);
+  logo = brand ? tex_get_larg_any(brand, NV_ONE_LOGO_W) : 0;
+  if (logo) {
+    float ap = tex_aspect(brand), h, w;
+    if (ap <= 0.0f) ap = 4.0f;
+    h = NV_ONE_LOGO_H; w = h * ap;
+    if (w > NV_ONE_LOGO_W) { w = NV_ONE_LOGO_W; h = w / ap; }
+    gfx_rect((GfxRect){ x, NV_ONE_LOGO_BASE - h, w, h }, logo, tex_brand_dark(brand) ? GFX_BRAND : GFX_TEXT,
+             0, 0, 0, 0.0f, 1, 1, 1, at);
+  } else {
+    TxtLine t = txt_line_cut(TXT_COND_TITLE1, c->title_text, 255, 255, 255, 255, 1000.0f);
+    txt_draw_alpha(t, x, NV_ONE_LOGO_BASE - (float)t.h, at);
+  }
+  if (lineEp[0]) {
+    TxtLine l;
+    settings_accent_text(&ir, &ig, &ib);
+    l = txt_line_cut(TXT_COND_CALLOUT, lineEp, ir, ig, ib, 255, NV_ONE_SIN_W);
+    txt_draw_alpha(l, x, y, at);
+    y += 46.0f;
+  }
+  colorFocusPlayer(&fr, &fg, &fb);
+  gfx_color((GfxRect){ x, y + 14.0f, 420.0f, 4.0f }, 0.5f, 1, 1, 1, 0.20f * at);
+  if (coverLine > 0.01f)
+    gfx_color((GfxRect){ x, y + 14.0f, 420.0f * coverLine, 4.0f }, 0.5f, fr, fg, fb, at);
+  { TxtLine l = txt_line(TXT_COND_HERO_META, i18n(waitingSource ? "Finding a source" : "Opening source"),
+                         205, 207, 212, 255);
+    txt_draw_alpha(l, x, y + 34.0f, 0.9f * at); }
+}
+
 void player_draw(Uint32 now) {
   (void)now;
   if (!is_open) return;
@@ -3514,6 +3598,9 @@ void player_draw(Uint32 now) {
       if (hole.w > 0.0f && hole.h > 0.0f) gfx_hole(hole);
     }
 #endif
+  } else if (coverOn()) {
+    // 2.0: nothing changes on the screen between OK and the first frame.
+    drawCover(c, entry, now);
   } else {
     // A CHANNEL HAS NO BACKDROP, IT HAS A LOGO. The channels addon sends the
     // SAME image in poster/background, and it's the channel's brand — a small
@@ -3541,10 +3628,12 @@ void player_draw(Uint32 now) {
     }
   }
 
+  if (coverOn() && player_with_video() && !player_loading()) drawCover(c, coverA * entry, now);
+
   // Opening indicator: dots pulsing in the center, over the darkened art. A
   // spinner would require rotation in the shader; three dots in counter-phase
   // say the same thing with what already exists, and read well from afar.
-  if (player_loading() && !errorSource) {
+  if (player_loading() && !errorSource && !coverOn()) {
     GfxRect dark = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
     int k;
     gfx_color(dark, 0.0f, 0, 0, 0, 0.55f * entry);

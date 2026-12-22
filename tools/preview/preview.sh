@@ -23,6 +23,7 @@
 #   --dados DIR   reuse this NUVIO_DADOS folder (keeps settings between runs)
 #   --mock        serve the bundled art as a real addon (mock_addon.py): Home rows
 #                 and title pages with names, synopses, episodes and sources
+#   --film FILE   with --mock: every source plays this file (any FFmpeg format)
 #   --rebuild     recompile even if the binary looks current
 #
 # What you get: the bundled catalog cache with its art, logged in as a fake
@@ -35,7 +36,7 @@
 # build deps of tools/build-linux.sh. ffmpeg for --video.
 set -eu
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-out=/tmp/nuvio-preview wait=20 step=2 video=0 logado=1 data="" rebuild=0 mock=0
+out=/tmp/nuvio-preview wait=20 step=2 video=0 logado=1 data="" rebuild=0 mock=0 film=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -o) out="$2"; shift 2 ;;
@@ -45,6 +46,7 @@ while [ $# -gt 0 ]; do
     --deslogado) logado=0; shift ;;
     --dados) data="$2"; shift 2 ;;
     --mock) mock=1; shift ;;
+    --film) mock=1; film="$(realpath "$2")"; shift 2 ;;
     --rebuild) rebuild=1; shift ;;
     -h|--help) sed -n '2,/^set -eu/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
     -*) echo "preview: unknown option $1" >&2; exit 2 ;;
@@ -78,7 +80,7 @@ if [ $mock = 1 ]; then
   port=$((20000 + RANDOM % 20000)); mk="$(mktemp -d /tmp/nuvio-preview-mock-XXXXXX)"
   mkdir "$mk/art"; ln -s "$art"/* "$mk/art/"; ln -s "$root/deploy/app/fonts" "$mk/fonts"
   printf 'Mock\thttp://127.0.0.1:%s/manifest.json\t1\t1\t0\n' "$port" > "$mk/art/addons.txt"
-  python3 "$root/tools/preview/mock_addon.py" "$port" "$art" & mockpid=$!
+  python3 "$root/tools/preview/mock_addon.py" "$port" "$art" $film & mockpid=$!
   trap 'kill $mockpid 2>/dev/null' EXIT
   art="$mk/art"
 fi

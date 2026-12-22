@@ -1209,6 +1209,8 @@ void stream_sheet_draw(Uint32 now) {
   if(anim<.005f) return;
   const float x=NV_SCREEN_W-SHEET_W-36.0f;
   GfxRect screen={0,0,NV_SCREEN_W,NV_SCREEN_H};
+  // 2.0: the picture and the logo stay where the title page has them.
+  const int one=settings_one_row();
   // Full-screen visual route: the art identifies the title, and the readable
   // content sits in its own column. The list no longer covers the detail page.
   gfx_color(screen,0,.025f,.027f,.033f,anim);
@@ -1216,12 +1218,13 @@ void stream_sheet_draw(Uint32 now) {
     GLuint art_img=tex_get_hero(bgScreen);
     if (art_img) {
       gfx_tex_aspect_current=tex_aspect(bgScreen);
-      gfx_rect(screen,art_img,GFX_CARD,0,0,0,0,0,0,0,anim);
+      if(one) gfx_rect(screen,art_img,GFX_HERO_FULL,0,0,1.0f,0,0,0,0,anim);
+      else gfx_rect(screen,art_img,GFX_CARD,0,0,0,0,0,0,0,anim);
       gfx_tex_aspect_current=0;
     }
   }
-  gfx_color(screen,0,.008f,.009f,.012f,.80f*anim);
-  gfx_color((GfxRect){0,0,x-20,NV_SCREEN_H},0,.012f,.014f,.019f,.56f*anim);
+  gfx_color(screen,0,.008f,.009f,.012f,(one?.58f:.80f)*anim);
+  if(!one) gfx_color((GfxRect){0,0,x-20,NV_SCREEN_H},0,.012f,.014f,.019f,.56f*anim);
   gfx_color((GfxRect){x+14,162,SHEET_W-28,NV_SCREEN_H-184},.026f,
           .047f,.051f,.060f,.95f*anim);
   txt_draw_alpha(txt_line(TXT_COND_PANEL_TITLE,"Sources",240,241,243,255),x+40,52,anim);
@@ -1229,7 +1232,27 @@ void stream_sheet_draw(Uint32 now) {
     snprintf(total,sizeof total,i18n("%d sources"),nFiltered());
     txt_draw_alpha(txt_line(TXT_COND_PG_END,total,165,170,180,255),x+203,67,anim); }
   {
-    GLuint brand=logoScreen[0]?tex_get_larg_any(logoScreen,610):0;
+    GLuint brand=logoScreen[0]?tex_get_larg_any(logoScreen,one?NV_ONE_LOGO_W:610):0;
+    if(one) {
+      const float lx=settings_content_x();
+      float y=NV_ONE_TEXT_Y;
+      if(brand) {
+        float aspect=tex_aspect(logoScreen),h=NV_ONE_LOGO_H,w=h*(aspect>0?aspect:4.0f);
+        if(w>NV_ONE_LOGO_W){w=NV_ONE_LOGO_W;h=w/(aspect>0?aspect:4.0f);}
+        gfx_rect((GfxRect){lx,NV_ONE_LOGO_BASE-h,w,h},brand,
+                 tex_brand_dark(logoScreen)?GFX_BRAND:GFX_TEXT,0,0,0,0,1,1,1,anim);
+      } else if(titleScreen[0]) {
+        TxtLine t=txt_line_cut(TXT_COND_TITLE1,titleScreen,255,255,255,255,x-lx-40);
+        txt_draw_alpha(t,lx,NV_ONE_LOGO_BASE-(float)t.h,anim);
+      }
+      if(context[0]) {
+        int ir,ig,ib;
+        settings_accent_text(&ir,&ig,&ib);
+        txt_draw_alpha(txt_line_cut(TXT_COND_CALLOUT,context,ir,ig,ib,255,x-lx-40),lx,y,anim);
+        y+=42.0f;
+      }
+      txt_draw_alpha(txt_line(TXT_COND_HERO_META,"Choose a source to play",205,207,212,255),lx,y,anim);
+    } else {
     if(brand) {
       float aspect=tex_aspect(logoScreen),w=610,h=aspect>0?w/aspect:160;
       if(h>205){h=205;w=h*aspect;}
@@ -1246,6 +1269,7 @@ void stream_sheet_draw(Uint32 now) {
     }
     TxtLine hint=txt_line(TXT_COND_PG_END,"Choose a source to play",170,174,182,255);
     txt_draw_alpha(hint,(x-hint.w)*.5f,706,anim);
+    }
   }
   int ptr = is_open_f && anim > .5f && pointer_active();
   if (ptr) pointer_target(0,0,x,NV_SCREEN_H,NULL,pointerSheetOutside,0,0);

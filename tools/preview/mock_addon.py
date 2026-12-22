@@ -6,13 +6,18 @@ poster/NN.jpg, logo/NN.png) as real catalog items with names, synopses,
 ratings, episodes and streams, so Home, the title page and the Sources sheet
 show what they show on the TV. The synopses and ratings are placeholders.
 
-    python3 tools/preview/mock_addon.py PORT ART_DIR
+    python3 tools/preview/mock_addon.py PORT ART_DIR [FILM]
+
+With FILM (preview.sh --film) every source plays that file, after a short wait
+like the one of a real source. Without it no source opens.
 """
-import json, os, re, sys
+import json, os, re, sys, time
+from urllib.parse import unquote
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT, ART = int(sys.argv[1]), os.path.abspath(sys.argv[2])
 BASE = "http://127.0.0.1:%d" % PORT
+FILM = sys.argv[3] if len(sys.argv) > 3 else ""
 # name, kind, year, genre: in the order of the art files.
 TITLES = [l.split("|") for l in """Fallout|series|2024|Sci-Fi
 Widow's Bay|series|2026|Horror
@@ -89,7 +94,7 @@ def streams(kind, ident):
     if i % 9 == 8:
         return []
     return [{"name": "Mock\n" + t.split()[0], "title": "%s.%s\n\U0001f4be %.1f GB \U0001f464 %d" % (
-             n, t.replace(" ", "."), gb, 40 + i), "url": "%s/none.mkv" % BASE} for t, gb in tags]
+             n, t.replace(" ", "."), gb, 40 + i), "url": "%s/%s.mkv" % (BASE, "film" if FILM else "none")} for t, gb in tags]
 
 
 class H(BaseHTTPRequestHandler):
@@ -107,7 +112,13 @@ class H(BaseHTTPRequestHandler):
         if parts[0] == "manifest":
             r = {"id": "mock.preview", "version": "1.0.0", "name": "Mock", "types": ["movie", "series"],
                  "resources": ["catalog", "meta", "stream"], "idPrefixes": ["tt"],
-                 "catalogs": [{"id": c, "type": t, "name": l} for c, t, l in CATALOGS]}
+                 "catalogs": [{"id": c, "type": t, "name": l} for c, t, l in CATALOGS] +
+                             [{"id": "find", "type": t, "name": "Search",
+                               "extra": [{"name": "search", "isRequired": True}]} for t in ("movie", "series")]}
+        elif parts[0] == "film.mkv" and FILM: return self.film()
+        elif parts[0] == "catalog" and len(parts) == 4 and parts[3].startswith("search="):
+            q = unquote(parts[3][7:]).lower()
+            r = {"metas": [item(i) for i in n if TITLES[i][1] == parts[1] and q in TITLES[i][0].lower()]}
         elif parts[0] == "catalog":
             ids = [i for i in n if TITLES[i][1] == parts[1]]
             if parts[2] in ("new", "top"): ids.reverse()
@@ -116,6 +127,27 @@ class H(BaseHTTPRequestHandler):
         elif parts[0] == "stream": r = {"streams": streams(parts[1], parts[2])}
         else: return self.send_error(404)
         self.out(json.dumps(r).encode(), "application/json")
+
+    def film(self):
+        size, m = os.path.getsize(FILM), re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
+        a = int(m.group(1)) if m else 0
+        b = min(int(m.group(2)) if m and m.group(2) else size - 1, size - 1)
+        if a == 0: time.sleep(1.5)
+        self.send_response(206 if m else 200)
+        self.send_header("Content-Type", "video/x-matroska")
+        self.send_header("Accept-Ranges", "bytes")
+        if m: self.send_header("Content-Range", "bytes %d-%d/%d" % (a, b, size))
+        self.send_header("Content-Length", str(b - a + 1))
+        self.end_headers()
+        try:
+            with open(FILM, "rb") as f:
+                f.seek(a)
+                left = b - a + 1
+                while left > 0:
+                    d = f.read(min(1 << 16, left))
+                    if not d: break
+                    self.wfile.write(d); left -= len(d)
+        except (BrokenPipeError, ConnectionResetError): pass
 
     def out(self, data, kind):
         self.send_response(200)

@@ -421,4 +421,6 @@ void detail_event(const SDL_Event *e);
 void detail_update(float dt, Uint32 now);
 void detail_draw(Uint32 now);   // draw it AFTER the home: it covers
 
+// The picture behind the open page when it is of this title, else NULL.
+const char *detail_art(const char *imdb);
 #endif
