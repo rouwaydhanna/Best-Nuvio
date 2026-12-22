@@ -998,6 +998,19 @@ TxtLine txt_line_family(TxtStyle style, const char *s, int r, int g,
   return lineFamily(style, i18n(s), r, g, b, a, family, 0, 0);
 }
 
+void txt_draw_ink(TxtStyle style, const char *s, float maxW, int rest, int focused,
+                  float f, float x, float y, float alpha) {
+  int k, c[2] = { rest, focused };
+  float w[2];
+  if (f < 0.01f || rest == focused) f = rest == focused ? 1.0f : 0.0f;
+  if (f > 0.99f) f = 1.0f;
+  w[0] = 1.0f - f; w[1] = f;
+  for (k = 0; k < 2; k++) {
+    if (w[k] <= 0.0f) continue;
+    txt_draw_alpha(maxW > 0.0f ? txt_line_cut(style, s, c[k], c[k], c[k], 255, maxW)
+                               : txt_line(style, s, c[k], c[k], c[k], 255), x, y, alpha * w[k]);
+  }
+}
 void txt_draw(TxtLine l, float x, float y) { txt_draw_alpha(l, x, y, 1.0f); }
 
 // SNAPPING TO THE SCREEN PIXEL.

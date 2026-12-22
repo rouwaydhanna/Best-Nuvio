@@ -603,7 +603,17 @@ static void histSync(void) {
   int v = history_version(), k, i;
   if (v == histVersionView) return;
   histVersionView = v;
-  nH = history_copy(hist, HIST_MAX);
+  // Something watched meanwhile enters at the TOP: the focus stays on its row,
+  // not on its number. (The first row keeps meaning "the newest".)
+  { long long when = focusH > 0 && focusH < nH ? hist[focusH].whenMs : 0;
+    char id[24] = "";
+    if (when) snprintf(id, sizeof id, "%s", hist[focusH].imdb);
+    nH = history_copy(hist, HIST_MAX);
+    for (k = 0; when && k < nH; k++)
+      if (hist[k].whenMs == when && !strcmp(hist[k].imdb, id)) {
+        if (k != focusH) { animH[focusH] = 0.0f; animH[k] = 1.0f; focusH = k; }
+        break;
+      } }
   for (k = 0; k < nH; k++) {
     histPoster[k][0] = 0;
     i = cat_index_by_imdb(hist[k].imdb);
@@ -1390,10 +1400,8 @@ static void drawContent(const AgItem *it, float xCont, float xDir,
   char ep[220], support[300], extra[300], year[8];
   const CatItem *ci = scheduleCatalogItem(it);
   int news = 0, hasExtra;
-  int emFocus = f > 0.5f;
-  int c  = emFocus ? settings_ink_focus()  : 246;
-  int c2 = emFocus ? settings_ink_focus2() : 190;
-  int c3 = emFocus ? settings_ink_focus2() : 170;
+  int inkF = settings_ink_focus(), inkF2 = settings_ink_focus2();
+  int emFocus = f > 0.01f;   // what only the focused row has fades with `f`
   float x = xCont, tx = m.xText, textW = m.wText;
   float yb, blockH, supportW, badgesW = 0.0f, imdbW = 0.0f, l3h;
   TxtLine t, l2, l3;
@@ -1442,10 +1450,10 @@ static void drawContent(const AgItem *it, float xCont, float xDir,
   supportW = textW - badgesW;
   if (supportW < 180.0f) supportW = 180.0f;
   t  = txt_line_cut(TXT_COND_HEADLINE, it->title_text[0] ? it->title_text : i18n(it->movie ? "Filme" : "TV Show"),
-                       c, c, c, 255, textW);
-  l2 = ep[0] ? txt_line_cut(TXT_COND_CAPTION, ep, c2, c2, c2, 255, textW)
+                       246, 246, 246, 255, textW);
+  l2 = ep[0] ? txt_line_cut(TXT_COND_CAPTION, ep, 190, 190, 190, 255, textW)
              : (TxtLine){ 0, 0, 0 };
-  l3 = support[0] ? txt_line_cut(TXT_COND_CAPTION2, support, c3, c3, c3, 255, supportW)
+  l3 = support[0] ? txt_line_cut(TXT_COND_CAPTION2, support, 170, 170, 170, 255, supportW)
                 : (TxtLine){ 0, 0, 0 };
   // The third line has the BADGE's height when there is a badge: the text centers on it.
   l3h = badgesW > 0.0f ? BADGE_H : (float)l3.h;
@@ -1453,13 +1461,18 @@ static void drawContent(const AgItem *it, float xCont, float xDir,
   blockH = (float)t.h + (l2.h ? 7.0f + (float)l2.h : 0.0f)
                       + (l3h > 0.0f ? 6.0f + l3h : 0.0f);
   yb = y + (AG_LINE_H - blockH) * 0.5f;
-  txt_draw(t, tx, yb); yb += (float)t.h;
-  if (l2.h) { yb += 7.0f; txt_draw(l2, tx, yb); yb += (float)l2.h; }
+  txt_draw_ink(TXT_COND_HEADLINE, it->title_text[0] ? it->title_text : i18n(it->movie ? "Filme" : "TV Show"),
+               textW, 246, inkF, f, tx, yb, 1.0f);
+  yb += (float)t.h;
+  if (l2.h) { yb += 7.0f; txt_draw_ink(TXT_COND_CAPTION, ep, textW, 190, inkF2, f, tx, yb, 1.0f); yb += (float)l2.h; }
   if (l3h > 0.0f) {
     float sx = tx;
     yb += 6.0f;
-    if (l3.h) { txt_draw(l3, tx, yb + (l3h - (float)l3.h) * 0.5f); sx += (float)l3.w + BADGE_GAP; }
-    if (imdbW > 0.0f) badge_imdb(sx, yb, imdb_ep_rating_item(ci), emFocus, 1.0f);
+    if (l3.h) { txt_draw_ink(TXT_COND_CAPTION2, support, supportW, 170, inkF2, f, tx, yb + (l3h - (float)l3.h) * 0.5f, 1.0f); sx += (float)l3.w + BADGE_GAP; }
+    if (imdbW > 0.0f) {
+      if (f < 0.99f) badge_imdb(sx, yb, imdb_ep_rating_item(ci), 0, 1.0f);
+      if (emFocus)   badge_imdb(sx, yb, imdb_ep_rating_item(ci), 1, f);
+    }
     yb += l3h;
   }
 
@@ -1494,13 +1507,17 @@ static void drawContent(const AgItem *it, float xCont, float xDir,
       char lin[AG_SIN_MAX][512];
       const char *rest = "";
       int nl = 0, k, cl = settings_ink_focus2();
-      float alt = AG_BELL, yl;
+      float alt = AG_BELL, yl, alone = it->reminder ? 1.0f - f : 0.0f;
       if (emFocus && can)
         nl = agBreak(TXT_COND_CAPTION2, it->reminder ? i18n("Reminder on") : i18n("Remind me"),
                       AG_BELL_COL, 2, lin, &rest, cl, cl, cl) + (rest[0] ? 1 : 0);
       if (nl) alt += 8.0f + 24.0f * (float)nl;
-      yl = y + (AG_LINE_H - alt) * 0.5f;
-      drawBell(m.xBell, yl + AG_BELL * 0.5f, it->reminder, emFocus, 1.0f);
+      // A bell that is on slides from the row's middle up to make room for the
+      // caption; one that only exists on focus fades in already in place.
+      yl = y + (AG_LINE_H - alt) * 0.5f + (alt - AG_BELL) * 0.5f * alone;
+      if (it->reminder && f < 0.99f)
+        drawBell(m.xBell, yl + AG_BELL * 0.5f, 1, 0, 1.0f);
+      if (emFocus) drawBell(m.xBell, yl + AG_BELL * 0.5f, it->reminder, 1, f);
       yl += AG_BELL + 8.0f;
       for (k = 0; k < nl; k++) {
         TxtLine l = (k < nl - 1 || !rest[0])
@@ -1573,8 +1590,8 @@ static void drawNo(float xAxis, float y, const AgItem *it, int today, float f) {
           AG_TODAY_R, AG_TODAY_G, AG_TODAY_B, 0.38f);
   }
   if (today) gfx_color(no, 0.5f, AG_TODAY_R, AG_TODAY_G, AG_TODAY_B, 1.0f);
-  else if (f > 0.5f) gfx_color(no, 0.5f, ar, ag, ab, 1.0f);
-  else                  gfx_color(no, 0.5f, lum, lum, lum, 1.0f);
+  else gfx_color(no, 0.5f, lum + (ar - lum) * f, lum + (ag - lum) * f,
+                 lum + (ab - lum) * f, 1.0f);
 }
 
 // THE AXIS. Solid up to the separator, dashed after it — and the dashes are
@@ -1769,18 +1786,15 @@ static void drawNoHist(float xAxis, float y, float f, int firstOfDay) {
   float lum = (firstOfDay ? 0.52f : 0.40f) + f * 0.40f;
   GfxRect no = { xAxis - d * 0.5f, y - d * 0.5f, d, d };
   settings_accent(&ar, &ag, &ab);
-  if (f > 0.5f) gfx_color(no, 0.5f, ar, ag, ab, 1.0f);
-  else          gfx_color(no, 0.5f, lum, lum, lum, 1.0f);
+  gfx_color(no, 0.5f, lum + (ar - lum) * f, lum + (ag - lum) * f,
+            lum + (ab - lum) * f, 1.0f);
 }
 
 static void drawContentHist(int k, float xCont, float xDir, float y, float f) {
   const HistItem *h = &hist[k];
   AgMeasures m = measures(xCont, xDir);
   char ep[220], support[200], tmp[64];
-  int emFocus = f > 0.5f;
-  int c  = emFocus ? settings_ink_focus()  : 236;
-  int c2 = emFocus ? settings_ink_focus2() : 180;
-  int c3 = emFocus ? settings_ink_focus2() : 160;
+  int inkF = settings_ink_focus(), inkF2 = settings_ink_focus2();
   // No bell column on the past: the text takes the card's whole width.
   float textW = m.xCard + m.wCard - AG_CARD_PAD - m.xText, yb, blockH;
   TxtLine t, l2, l3;
@@ -1822,15 +1836,17 @@ static void drawContentHist(int k, float xCont, float xDir, float y, float f) {
     size_t n = strlen(support);
     snprintf(support + n, sizeof support - n, "%s%d", n ? " \xc2\xb7 " : "", h->year);
   }
-  t  = txt_line_cut(TXT_COND_HEADLINE, h->title_text, c, c, c, 255, textW);
-  l2 = txt_line_cut(TXT_COND_CAPTION, ep, c2, c2, c2, 255, textW);
-  l3 = support[0] ? txt_line_cut(TXT_COND_CAPTION2, support, c3, c3, c3, 255, textW)
+  t  = txt_line_cut(TXT_COND_HEADLINE, h->title_text, 236, 236, 236, 255, textW);
+  l2 = txt_line_cut(TXT_COND_CAPTION, ep, 180, 180, 180, 255, textW);
+  l3 = support[0] ? txt_line_cut(TXT_COND_CAPTION2, support, 160, 160, 160, 255, textW)
                 : (TxtLine){ 0, 0, 0 };
   blockH = (float)t.h + 7.0f + (float)l2.h + (l3.h ? 6.0f + (float)l3.h : 0.0f);
   yb = y + (AG_LINE_H - blockH) * 0.5f;
-  txt_draw(t, m.xText, yb); yb += (float)t.h + 7.0f;
-  txt_draw(l2, m.xText, yb); yb += (float)l2.h;
-  if (l3.h) { yb += 6.0f; txt_draw(l3, m.xText, yb); }
+  txt_draw_ink(TXT_COND_HEADLINE, h->title_text, textW, 236, inkF, f, m.xText, yb, 1.0f);
+  yb += (float)t.h + 7.0f;
+  txt_draw_ink(TXT_COND_CAPTION, ep, textW, 180, inkF2, f, m.xText, yb, 1.0f);
+  yb += (float)l2.h;
+  if (l3.h) txt_draw_ink(TXT_COND_CAPTION2, support, textW, 160, inkF2, f, m.xText, yb + 6.0f, 1.0f);
 }
 
 // A TAB PILL: dark at rest, the accent dimmed when it is the chosen tab, the
@@ -1876,9 +1892,9 @@ static void drawMore(float xCont, float y, float f) {
   const char *rot = history_fetching() ? i18n("Loading…") : i18n("Load more history");
   TxtLine l = txt_line(TXT_COND_CALLOUT, rot, 255, 255, 255, 255);
   GfxRect r = { xCont - AG_CARD_PAD, y + 12.0f, (float)l.w + 96.0f, AG_MORE_H - 24.0f };
-  int color = drawTab(r, f, 0);
-  TxtLine lc = txt_line(TXT_COND_CALLOUT, rot, color, color, color, 255);
-  txt_draw(lc, r.x + (r.w - (float)lc.w) * 0.5f, r.y + (r.h - (float)lc.h) * 0.5f);
+  (void)drawTab(r, f, 0);
+  txt_draw_ink(TXT_COND_CALLOUT, rot, 0.0f, 200, settings_ink_focus(), f,
+               r.x + (r.w - (float)l.w) * 0.5f, r.y + (r.h - (float)l.h) * 0.5f, 1.0f);
 }
 
 // THE WATCH HISTORY TAB: header lines, then the list — newest first, grouped by
@@ -1992,10 +2008,11 @@ void schedule_ui_draw(Uint32 now) {
       for (a = 0; a < 2; a++) {
         TxtLine l = txt_line(TXT_COND_CALLOUT, rot[a], 255, 255, 255, 255);
         GfxRect r = { px, yc + ((float)t.h - ph) * 0.5f + 4.0f, (float)l.w + 64.0f, ph };
-        int color = drawTab(r, animTab[a], tab == a);
+        int color = drawTab(r, animTab[a], tab == a), ink = settings_ink_focus();
         TxtLine lc = txt_line(TXT_COND_CALLOUT, rot[a], color, color, color, 255);
         tabX[a] = r.x; tabW[a] = r.w;
-        txt_draw(lc, r.x + (r.w - (float)lc.w) * 0.5f, r.y + (r.h - (float)lc.h) * 0.5f);
+        txt_draw_ink(TXT_COND_CALLOUT, rot[a], 0.0f, tab == a ? ink : 200, ink, animTab[a],
+                     r.x + (r.w - (float)lc.w) * 0.5f, r.y + (r.h - (float)lc.h) * 0.5f, 1.0f);
         px += r.w + 16.0f;
       } }
     // TODAY'S DATE in the top-right corner, with its baseline aligned to the

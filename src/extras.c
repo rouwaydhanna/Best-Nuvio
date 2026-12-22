@@ -1322,6 +1322,48 @@ static void forgetRequest(void) {
   pthread_mutex_unlock(&lock);
 }
 
+// THE LAST TITLES' TABS, kept whole. Back from a title opened out of "More like
+// this" returns to the page it came from (the trail in detail.c), and without
+// this that page came back bare and filled in again over a second or two.
+// Watched marks are not kept: the visit in between may have changed them. The
+// network answers as always and overwrites this.
+#define EX_KEPT_LIST(X) X(ratingTrakt) X(votesTrakt) X(nComment) X(comment) \
+  X(nRel) X(rel) X(nTemps) X(temps) X(nCol) X(col) X(colName) \
+  X(nTrailer) X(trailer) X(nStudio) X(studio) X(ratings) \
+  X(sheetStatus) X(sheetCountries) X(sheetCert) X(sheetLanc) X(sheetLangOrig) X(sheetDur) \
+  X(agStatus) X(agDataNext) X(agDataUlt) X(agNameEp) X(agTemp) X(agEp)
+#define EX_KEPT_FIELD(v) char v##_[sizeof v];
+#define EX_KEPT_SAVE(v)  memcpy(k->v##_, &v, sizeof v);
+#define EX_KEPT_LOAD(v)  memcpy(&v, k->v##_, sizeof v);
+#define EX_KEPT_MAX 6
+typedef struct { char id[24]; int series2; unsigned use; EX_KEPT_LIST(EX_KEPT_FIELD) } ExKept;
+static ExKept kept[EX_KEPT_MAX];
+static unsigned keptClock;
+// Both with the lock held.
+static void keptSave(void) {
+  ExKept *k = &kept[0];
+  int i;
+  if (!idRequest[0] || threadLive) return;   // half an answer is not worth keeping
+  for (i = 0; i < EX_KEPT_MAX; i++) {
+    if (!strcmp(kept[i].id, idRequest) && kept[i].series2 == seriesRequest) { k = &kept[i]; break; }
+    if (kept[i].use < k->use) k = &kept[i];
+  }
+  snprintf(k->id, sizeof k->id, "%s", idRequest);
+  k->series2 = seriesRequest;
+  k->use = ++keptClock;
+  EX_KEPT_LIST(EX_KEPT_SAVE)
+}
+static void keptLoad(void) {
+  int i;
+  for (i = 0; i < EX_KEPT_MAX; i++) {
+    ExKept *k = &kept[i];
+    if (!k->id[0] || strcmp(k->id, idRequest) || k->series2 != seriesRequest) continue;
+    k->use = ++keptClock;
+    EX_KEPT_LIST(EX_KEPT_LOAD)
+    return;
+  }
+}
+
 void extras_request(const char *imdb, int series2, long tmdbId) {
   char id[24];
   const char *dp;
@@ -1348,10 +1390,12 @@ void extras_request(const char *imdb, int series2, long tmdbId) {
   // must be redone via /tv and /shows (detail.c re-requests).
   if (!strcmp(idRequest, imdb) && seriesRequest == series2) {
     pthread_mutex_unlock(&lock); return; }
+  keptSave();
   snprintf(idRequest, sizeof idRequest, "%s", imdb);
   seriesRequest = series2;
   tmdbRequest = tmdbId;
   resetPublished();
+  keptLoad();
   snprintf(idEmProgress, sizeof idEmProgress, "%s", imdb);
   seriesEmProgress = series2;
   tmdbEmProgress = tmdbId;

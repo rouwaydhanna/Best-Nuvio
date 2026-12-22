@@ -1,6 +1,8 @@
 #include "available.h"
 #include "card_label.h"
 #include "see_all.h"
+#include "app.h"
+#include "detail.h"
 #include "missing_art.h"
 #include "settings.h"
 #include "lang.h"
@@ -47,6 +49,7 @@ static int   is_open_f, focus, pedOpen = -1;
 static float anim, scrollY, velY;
 static char  title_text[96];
 static const ColFolder *collection;
+static float cardFocus[VT_MAX], cardOpens[VT_MAX];   // see the update
 static int source, tabFocus, tabCursor, timeline, ranked;
 static float tabAnim[COL_SOURCE_MAX];
 static int order[VT_MAX], orderN=-1;
@@ -181,10 +184,18 @@ static void openSource(void) {
   desc_see_all_filter(base,s->type,s->catId,s->genre);
 }
 
+// The page behind stops being drawn as soon as this one is open, so fading in
+// from zero flashed an empty background. The old page fades out over it instead.
+static void arrive(void) {
+  if (!is_open_f && app_snap_screen()) anim = 1.0f;
+}
+
 void see_all_collection(const ColFolder *folder) {
   int i;
   if(!folder||!folder->nSources)return;
+  arrive();
   memset(tabAnim, 0, sizeof tabAnim);
+  memset(cardFocus, 0, sizeof cardFocus); memset(cardOpens, 0, sizeof cardOpens);
   collection=folder;source=tabCursor=0;tabFocus=folder->nSources>1;is_open_f=1;pedOpen=-1;
   timeline=!strcmp(folder->group,"Directors");
   // START ON THE FIRST SOURCE THAT HAS AN ADDRESS, and not stubbornly on source 0.
@@ -198,9 +209,11 @@ void see_all_collection(const ColFolder *folder) {
 
 void see_all_open(const char *base, const char *kind, const char *catId,
                    const char *ttl) {
+  arrive();
   is_open_f = 1; focus = 0; scrollY = 0.0f; velY = 0.0f; pedOpen = -1;
   expFocus=-1;expId[0]=expTitle[0]=0;expSince=0;expOpens=0;
   memset(tabAnim, 0, sizeof tabAnim);
+  memset(cardFocus, 0, sizeof cardFocus); memset(cardOpens, 0, sizeof cardOpens);
   snprintf(title_text, sizeof title_text, "%s", ttl ? ttl : "");
   collection=col_by_catalog(base,kind,catId);timeline=collection&&!strcmp(collection->group,"Directors");
   source=tabCursor=tabFocus=0;orderN=-1;
@@ -223,7 +236,12 @@ void see_all_event(const SDL_Event *e) {
   if (!is_open_f || e->type != SDL_KEYDOWN) return;
   k = e->key.keysym.sym;
   if (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE ||
-      e->key.keysym.scancode == NV_SCANCODE_BACK) { is_open_f = 0; return; }
+      e->key.keysym.scancode == NV_SCANCODE_BACK) {
+    // Opened from a title page (a studio): Back is that page again.
+    if (detail_return_from_see_all() || app_snap_screen()) anim = 0.0f;
+    is_open_f = 0;
+    return;
+  }
   if(collection&&tabFocus) {
     if(k==SDLK_LEFT&&tabCursor>0)tabCursor--;
     if(k==SDLK_RIGHT&&tabCursor+1<collection->nSources)tabCursor++;
@@ -237,7 +255,8 @@ void see_all_event(const SDL_Event *e) {
   if (k == SDLK_RIGHT && focus + 1 < n) focus++;
   else if (k == SDLK_LEFT && focus > 0) focus--;
   else if (k == SDLK_DOWN) { if (focus + VT_COLS < n) focus += VT_COLS;
-                             else focus = n - 1; }
+                             // Only INTO a short last row; on it, Down stays put.
+                             else if (focus / VT_COLS < (n - 1) / VT_COLS) focus = n - 1; }
   else if (k == SDLK_UP) { if (focus >= VT_COLS) focus -= VT_COLS; }
   else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
     // The grid item is NOT in the global catalog — it came from a page that
@@ -314,6 +333,18 @@ void see_all_update(float dt, Uint32 now) {
         expOpens=settings_animations_reduced()?1.0f:
                 anim_spring(expOpens,1.0f,dt,NV_SPRING_SCREEN);
     } }
+  // Focus and expansion per card, so the ring fades and the card the focus left
+  // closes, instead of both switching in one frame.
+  for (int i = 0; i < VT_MAX; i++) {
+    float t = i == focus && !tabFocus ? 1.0f : 0.0f;
+    cardFocus[i] = anim_spring(cardFocus[i], t, dt, t > 0.5f ? NV_SPRING_FOCUS : NV_SPRING_BLUR);
+    if (t > 0.5f && expOpens > 0.0f) cardOpens[i] = fmaxf(cardOpens[i], expOpens);
+    else if (cardOpens[i] > 0.0f) {
+      cardOpens[i] = settings_animations_reduced() ? 0.0f
+                   : anim_spring(cardOpens[i], 0.0f, dt, NV_SPRING_FOCUS);
+      if (cardOpens[i] < 0.005f) cardOpens[i] = 0.0f;
+    }
+  }
   lines = (n + VT_COLS - 1) / VT_COLS;
   // Aims the focused row at 30% of the usable height, as the rest of the app does.
   target = VT_TOP + (float)(focus / VT_COLS) * (VT_CARD_H + VT_GAP_Y)
@@ -522,8 +553,8 @@ static void themeHeader(float a,float x0) {
   if(noSource) {
     const char *pv=collection&&source<collection->nSources?collection->sources[source].prov:"";
     snprintf(caption,sizeof caption,"%s",
-      !strcmp(pv,"tmdb")?i18n("O TMDB não está configurado nesta TV."):
-      !strcmp(pv,"trakt")?i18n("O Trakt não está configurado nesta TV."):
+      !strcmp(pv,"tmdb")?i18n("TMDB is not set up on this TV."):
+      !strcmp(pv,"trakt")?i18n("Trakt is not set up on this TV."):
       i18n("This collection's addon is not installed on this TV."));
   }
   else if(desc_see_all_error())snprintf(caption,sizeof caption,"Could not load. OK to try again.");
@@ -571,7 +602,7 @@ static void themeHeader(float a,float x0) {
     for(int i=0;i<nTabs;i++) {
       float x=x0+pos[i]-rol;
       if(x+larg[i]<x0-6||x>x0+W+6)continue;
-      int f=tabFocus&&tabCursor==i,selected=source==i;
+      int selected=source==i;
       float fa=tabAnim[i];
       GfxRect pill={x,253,larg[i],H};
       if (selected) {
@@ -580,9 +611,10 @@ static void themeHeader(float a,float x0) {
                 a * (0.62f + 0.38f * fa));
       } else gfx_color(pill,NV_RADIUS_PILL,1,1,1,.04f*a*(1-fa));
       if(fa>.001f) focusTabSource(pill, fa, a);
-      int color=f?settings_ink_focus():selected?settings_ink_focus2():176;
+      int color=selected?settings_ink_focus2():176;
       TxtLine t=txt_line_cut(TXT_COND_HERO_META,rot[i],color,color,color,255,420);
-      txt_draw_alpha(t,x+PAD,pill.y+(H-t.h)*.5f,a);
+      txt_draw_ink(TXT_COND_HERO_META,rot[i],420,color,settings_ink_focus(),fa,
+                   x+PAD,pill.y+(H-t.h)*.5f,a);
     }gfx_no_crop();
   }
 }
@@ -635,20 +667,17 @@ void see_all_draw(Uint32 now) {
     // fixed NV_RADIUS_CARD that was here gave a different corner from the rest of the
     // app, and the grid read as another screen.
     float radius = settings_radius_poster_px() / VT_CARD_W;
-    int sel = (i == focus);
-    float extra=(VT_CARD_H*16.0f/9.0f-VT_CARD_W)*expOpens;
-    if (extra<0) extra=0;
-    if (expOpens>0 && i/VT_COLS==focus/VT_COLS && i%VT_COLS>focus%VT_COLS)
-      cx+=extra;
-    float opens=sel&&!tabFocus?expOpens:0.0f;
-    float cardW=VT_CARD_W+(sel&&!tabFocus?extra:0.0f);
+    float wide=fmaxf(VT_CARD_H*16.0f/9.0f-VT_CARD_W,0.0f);
+    float opens=i<VT_MAX?cardOpens[i]:0.0f, fCard=i<VT_MAX?cardFocus[i]:0.0f;
+    for (int k=i-i%VT_COLS;k<i&&k<VT_MAX;k++) cx+=wide*cardOpens[k];
+    float cardW=VT_CARD_W+wide*opens;
     if (cy > NV_SCREEN_H || cy + VT_CARD_H + 40.0f < VT_TOP - 12.0f) continue;
     if(timeline){timelineCard(i,cy,a,x0);continue;}
     if (!viewItem(i, &it)) continue;
     { GfxRect r = { cx, cy, cardW, VT_CARD_H };
-      if (sel && !tabFocus) {
+      if (fCard > 0.01f) {
         GfxRect ring = { cx - 4, cy - 4, cardW + 8, VT_CARD_H + 8 };
-        gfx_color(ring, settings_radius_poster_px() / (cardW + 8.0f), 1, 1, 1, a);
+        gfx_color(ring, settings_radius_poster_px() / (cardW + 8.0f), 1, 1, 1, a * fCard);
       }
       const char *art=opens>0.5f&&it.backdrop[0]?it.backdrop:
                       it.poster[0]?it.poster:it.backdrop;
@@ -661,7 +690,7 @@ void see_all_draw(Uint32 now) {
       }
       if (t) {
         gfx_tex_aspect_current = tex_aspect(art);
-        gfx_rect(r, t, GFX_CARD, sel ? 1.0f : 0.0f, 0, 0, radius, 0, 0, 0, a);
+        gfx_rect(r, t, GFX_CARD, fCard, 0, 0, radius, 0, 0, 0, a);
         gfx_tex_aspect_current = 0.0f;
       } else {
         // Skeleton while the artwork doesn't arrive — the same color as the rest of the app.
@@ -676,7 +705,7 @@ void see_all_draw(Uint32 now) {
       } }
     // AVAILABILITY BADGES, as on the Home cards (Roro, 09/12: See all lacked
     // the source labels). Same cache, so cards seen on Home show at once.
-    card_labels(&it, cx, cy, cardW, VT_CARD_H, sel && !tabFocus ? 1.0f : 0.0f, a);
+    card_labels(&it, cx, cy, cardW, VT_CARD_H, fCard, a);
     if (opens>0.5f) {
       GfxRect card={cx,cy,cardW,VT_CARD_H};
       gfx_rect(card,0,GFX_VEIL,0,0,0,radius,0,0,0,a*opens*.76f);
@@ -693,11 +722,9 @@ void see_all_draw(Uint32 now) {
           txt_draw_alpha(name,cx+20,cy+VT_CARD_H-name.h-20,a*opens);
         } }
     }
-    { int c = sel ? 255 : 214;
-      TxtLine l = txt_line_cut(TXT_COND_DET_META2, it.title_text, c, c, c, 255,
-                                   VT_CARD_W);
-      txt_draw_alpha(l, cx, cy + VT_CARD_H + 10.0f,
-                         a * (sel ? 1.0f-opens : 0.86f)); }
+    txt_draw_ink(TXT_COND_DET_META2, it.title_text, VT_CARD_W, 214, 255, fCard,
+                 cx, cy + VT_CARD_H + 10.0f,
+                 a * (0.86f + 0.14f * fCard) * (1.0f - opens));
     if(ranked) {
       char rank[8];snprintf(rank,sizeof rank,"%d",i+1);
       TxtLine edge=txt_line(TXT_RANK,rank,234,236,241,255),ink=txt_line(TXT_RANK,rank,17,18,22,255);

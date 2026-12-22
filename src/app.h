@@ -31,6 +31,11 @@ void app_draw(Uint32 now);
 int  app_wants_quit(void);
 void app_end(void);
 
+// Photographs what is on screen and fades it out over whatever is drawn from the
+// next frame on. Call it BEFORE changing the state. 0 = no fade (reduced
+// motion, video on screen): the caller keeps its own entrance.
+int  app_snap_screen(void);
+
 // Test door: opens the title (imdb) as if it came from a recommendation.
 void app_open_title(const char *imdb);
 #endif

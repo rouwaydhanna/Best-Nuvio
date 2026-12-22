@@ -338,8 +338,8 @@ static void center(TxtStyle style, const char *s, int color, float y) {
 static void button(int i, float y, const char *title_text, const char *sub,
                   const char *icon, const char *tail) {
   float f = animFocus[i], ar, ag, ab;
-  int c = f > 0.5f ? settings_ink_focus() : 242;
-  int s = f > 0.5f ? settings_ink_focus2() : 169;
+  int inkF = settings_ink_focus();
+  float c = (242.0f + ((float)inkF - 242.0f) * f) / 255.0f;
   GfxRect r = { PANEL_X, y, PANEL_W, BUTTON_H };
   gfx_color(r, 0.16f, 0.17f, 0.17f, 0.17f, 0.94f);
   if (f > 0.01f) {
@@ -348,30 +348,27 @@ static void button(int i, float y, const char *title_text, const char *sub,
   }
   if (!strcmp(icon, "aj_rows-3"))
     gfx_icon((GfxRect){r.x + 43.0f, y + 42.0f, 48.0f, 48.0f},
-              icon, c / 255.0f, c / 255.0f, c / 255.0f, 1.0f);
-  else {
-    TxtLine l = txt_line(TXT_TITLE3, icon, c, c, c, 255);
-    txt_draw(l, r.x + 34.0f, y + 33.0f);
-  }
-  { TxtLine l = txt_line(TXT_CALLOUT, title_text, c, c, c, 255);
-    txt_draw(l, r.x + 132.0f, y + 21.0f); }
-  { TxtLine l = txt_line_cut(TXT_CAPTION, sub, s, s, s, 255, r.w - 200.0f);
-    txt_draw(l, r.x + 132.0f, y + 69.0f); }
-  { TxtLine l = txt_line(TXT_HEADLINE, tail, c, c, c, 255);
-    txt_draw(l, r.x + r.w - 40.0f - l.w, y + 44.0f); }
+              icon, c, c, c, 1.0f);
+  else
+    txt_draw_ink(TXT_TITLE3, icon, 0.0f, 242, inkF, f, r.x + 34.0f, y + 33.0f, 1.0f);
+  txt_draw_ink(TXT_CALLOUT, title_text, 0.0f, 242, inkF, f, r.x + 132.0f, y + 21.0f, 1.0f);
+  txt_draw_ink(TXT_CAPTION, sub, r.w - 200.0f, 169, settings_ink_focus2(), f,
+               r.x + 132.0f, y + 69.0f, 1.0f);
+  { TxtLine l = txt_line(TXT_HEADLINE, tail, 242, 242, 242, 255);
+    txt_draw_ink(TXT_HEADLINE, tail, 0.0f, 242, inkF, f, r.x + r.w - 40.0f - l.w, y + 44.0f, 1.0f); }
 }
 
 static void optionPlugin(int i,float y,const char *title_text,const char *sub,
                         const char *value) {
   float f=animFocus[i],ar,ag,ab;
   GfxRect r={PANEL_X,y,PANEL_W,91.0f};
-  int c=f>0.5f?settings_ink_focus():239;
+  int inkF=settings_ink_focus();
   gfx_color(r,0.16f,0.17f,0.17f,0.17f,0.94f);
   if(f>0.01f) { settings_accent(&ar,&ag,&ab); gfx_color(r,0.16f,ar,ag,ab,f); }
-  txt_draw(txt_line(TXT_CALLOUT,title_text,c,c,c,255),r.x+28,y+8);
-  txt_draw(txt_line_cut(TXT_CAPTION,sub,158,158,158,255,620),r.x+28,y+50);
-  { TxtLine v=txt_line(TXT_BODY,value,c,c,c,255);
-    txt_draw(v,r.x+r.w-v.w-27,y+24); }
+  txt_draw_ink(TXT_CALLOUT,title_text,0.0f,239,inkF,f,r.x+28,y+8,1.0f);
+  txt_draw_ink(TXT_CAPTION,sub,620.0f,158,settings_ink_focus2(),f,r.x+28,y+50,1.0f);
+  { TxtLine v=txt_line(TXT_BODY,value,239,239,239,255);
+    txt_draw_ink(TXT_BODY,value,0.0f,239,inkF,f,r.x+r.w-v.w-27,y+24,1.0f); }
 }
 
 static void reorderActionDraw(GfxRect r, const char *label2, int selected,

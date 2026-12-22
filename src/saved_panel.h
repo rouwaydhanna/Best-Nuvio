@@ -16,6 +16,7 @@
 #include <SDL2/SDL.h>
 
 void spanel_open(void);
+void spanel_reopen(void);   // on the row whose title was opened last
 void spanel_close(void);
 // 1 while the layer owns the D-pad. Drops to 0 at the instant of the choice,
 // with the exit animation still running — and that is the signal for the

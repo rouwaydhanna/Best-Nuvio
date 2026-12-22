@@ -24,6 +24,7 @@
 #include "skeleton.h"
 #include "restriction.h"
 #include "detail.h"
+#include "app.h"
 #include "episodes.h"
 #include "source_pref.h"
 #include "lang.h"
@@ -1123,7 +1124,136 @@ static void txt_weight(TxtLine l, float x, float y, float a, float thickness) {
   if (thickness > 0.9f)  txt_draw_alpha(l, x + thickness, y, a);
 }
 
+// THE TRAIL: titles opened FROM a title page (More like this, a collection, an
+// actor's credit, a studio's list). Back used to leave the whole chain at once
+// and land on the Home or the Library, however deep the person was; now it
+// returns to the page before, on the card it was left from.
+#define TRAIL_MAX 8
+typedef struct {
+  CatItem copy;
+  int level, button, row, column, season, epAnchor, tabInfo, relFocus, commentEp;
+  int remembered[N_SECTIONS];
+  float scrollSec[N_SECTIONS], scrollY;
+  int person, personFocus, personLine;   // the filmography sheet was up
+  long personTmdb;
+  char personName[120], personPhoto[260];
+  int seeAll;                            // left through a studio's "See all"
+} Trail;
+static Trail trail[TRAIL_MAX];
+static int nTrail;
+static int popping;       // the next detail_open is a return, not a new step
+static int replacing;     // the next one is the same title, better identified
+static long personTmdb;
+static char personNameSeed[120], personPhotoSeed[260];
+static RevealArt revHero; // full-screen art that was not in memory yet
+
+static int nButtons(void);
+static void openPerson(long tmdb, const char *name_str, const char *photo) {
+  if (name_str != personNameSeed) snprintf(personNameSeed, sizeof personNameSeed, "%s", name_str);
+  if (photo != personPhotoSeed) snprintf(personPhotoSeed, sizeof personPhotoSeed, "%s", photo);
+  personTmdb = tmdb;
+  person_request(tmdb, personNameSeed, personPhotoSeed);
+  personIsOpen = 1; personFocus = 0; personLine = 0;
+}
+
+static void trailPush(int seeAll) {
+  Trail *p;
+  const CatItem *ci = cat_item(idx);
+  int same = ci && !strcmp(ci->imdb, idxImdb);
+  if (!idxImdb[0] || (!same && !idxHasCopy)) return;
+  if (nTrail == TRAIL_MAX) {
+    memmove(trail, trail + 1, sizeof trail[0] * (TRAIL_MAX - 1));
+    nTrail--;
+  }
+  p = &trail[nTrail++];
+  p->copy = same ? *ci : idxCopy;
+  p->level = level; p->button = button;
+  p->row = focus.row; p->column = focus.column;
+  p->season = season; p->epAnchor = epAnchor;
+  p->tabInfo = tabInfo; p->relFocus = relFocus; p->commentEp = commentEp;
+  memcpy(p->remembered, focus.columnRemembered, sizeof p->remembered);
+  memcpy(p->scrollSec, scrollSec, sizeof p->scrollSec);
+  p->scrollY = scrollY;
+  p->person = personIsOpen; p->personFocus = personFocus; p->personLine = personLine;
+  p->personTmdb = personTmdb;
+  snprintf(p->personName, sizeof p->personName, "%s", personNameSeed);
+  snprintf(p->personPhoto, sizeof p->personPhoto, "%s", personPhotoSeed);
+  p->seeAll = seeAll;
+}
+
+static int trailPop(void) {
+  static Trail p;
+  HomeItem it;
+  const CatItem *ci;
+  int i;
+  if (nTrail < 1) return 0;
+  p = trail[--nTrail];
+  i = cat_index_by_imdb(p.copy.imdb);
+  if (i < 0) i = cat_append(&p.copy);
+  ci = cat_item(i);
+  if (!ci) return 0;
+  memset(&it, 0, sizeof it);
+  it.idx_ = i;
+  it.rect = (GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H };
+  it.art_img = ci->backdrop[0] ? ci->backdrop : ci->poster;
+  it.title_text = ci->title_text; it.genre_name = ci->genre_name; it.meta = ci->meta;
+  popping = 1;
+  detail_open(&it);
+  popping = 0;
+  season = p.season; epAnchor = p.epAnchor;
+  tabInfo = p.tabInfo; relFocus = p.relFocus; commentEp = p.commentEp;
+  for (i = 0; i < 8; i++) tabSelA[i] = i == tabInfo ? 1.0f : 0.0f;
+  button = p.button < nButtons() ? p.button : 0;
+  // tabInfo decides how many columns the tab row has: count again with it.
+  for (i = 0; i < N_SECTIONS; i++) focus.nColumns[i] = sectionColumns(i);
+  memcpy(focus.columnRemembered, p.remembered, sizeof p.remembered);
+  // A section still waiting for the network has nothing to stand on: then the
+  // page opens at its top, and never jumps later under the person's thumb.
+  if (p.level > 0 && p.row >= 0 && p.row < N_SECTIONS && sectionColumns(p.row) > 0) {
+    int c = p.column < sectionColumns(p.row) ? p.column : sectionColumns(p.row) - 1;
+    const CatEp *ep;
+    level = p.level; focus.row = p.row; focus.column = c; pg = 1.0f;
+    memcpy(scrollSec, p.scrollSec, sizeof p.scrollSec);
+    scrollY = p.scrollY;
+    if (c < N_ITEMS) animFocus[p.row][c] = 1.0f;
+    ep = p.row == SEC_EPISODES ? cat_episode(idx, epAbsolute(c)) : NULL;
+    if (ep) { withEpT = ep->season; withEpE = ep->episode2; }
+  }
+  if (p.person) {
+    openPerson(p.personTmdb, p.personName, p.personPhoto);
+    personFocus = p.personFocus; personLine = p.personLine;
+  }
+  printf("[detail] back to %s\n", idxImdb); fflush(stdout);
+  return 1;
+}
+
+// Back at the top of the page.
+static void leavePage(void) {
+  if (nTrail > 0 && !(trail[nTrail - 1].seeAll && see_all_is_open()) && trailPop()) return;
+  leaving = 1;
+}
+
+// A studio's "See all" is closing: back to the title it was opened from.
+int detail_return_from_see_all(void) {
+  if (is_open || nTrail < 1 || !trail[nTrail - 1].seeAll) return 0;
+  app_snap_screen();
+  return trailPop();
+}
+// The open title is about to be opened again under its real id.
+void detail_replace_next(void) { replacing = is_open && !leaving; }
+void detail_forget_trail(void) { nTrail = 0; }
+const char *detail_imdb(void) { return is_open && !leaving ? idxImdb : ""; }
+
 void detail_open(const HomeItem *it) {
+  int chain = is_open && !leaving;
+  { const CatItem *c0 = cat_item(it->idx_);
+    int same = c0 && !strcmp(c0->imdb, idxImdb);
+    if (is_open) app_snap_screen();
+    if (!popping) {
+      if (!chain) { if (!see_all_is_open()) nTrail = 0; }
+      else if (!same && !replacing) trailPush(0);
+    }
+    replacing = 0; }
   drawT = drawE = 0;
   milestone("detail_abrir");
   // THE PREVIOUS TITLE MAY HAVE LEFT A THREAD IN FLIGHT. Switching title from
@@ -1138,7 +1268,11 @@ void detail_open(const HomeItem *it) {
   audIsOpen = 0; audTempIsOpen = -1; audTempView = -1; phrasesIsOpen = 0;
   item = *it;
   is_open = 1; leaving = 0; level = 0; button = 0;
-  t = 0.0f; pg = 0.0f; scrollY = 0.0f; velY = 0.0f; epSpotA = 0.0f; tabInfo = 0; personIsOpen = 0;
+  // From one title page to another there is no Home to grow out of: starting at
+  // zero showed whatever screen is underneath for a few frames in between.
+  t = chain || popping ? 1.0f : 0.0f;
+  memset(&revHero, 0, sizeof revHero);
+  pg = 0.0f; scrollY = 0.0f; velY = 0.0f; epSpotA = 0.0f; tabInfo = 0; personIsOpen = 0;
   for (int k = 0; k < 16; k++) lineFocusA[k] = 1.0f;
   relFocus = 0; pedOpen = -1; ratTemp = 0; ratSync = 0;
   trailer_close(); trailerSince = 0; trailerTried = 0; trailerFade = 0.0f;
@@ -2037,11 +2171,13 @@ void detail_event(const SDL_Event *e) {
           return;
         case SDLK_DOWN:
           if (personFocus + PES_BY_LINE < n) personFocus += PES_BY_LINE;
+          // A short last row: land on its last title instead of refusing.
+          else if (personFocus / PES_BY_LINE < (n - 1) / PES_BY_LINE) personFocus = n - 1;
           // The grid SCROLLS when the focus goes past the second visible row. Two
           // rows fit on screen; the third onward comes in pushing.
           if (personFocus / PES_BY_LINE > personLine + 1) personLine++;
           return;
-        case SDLK_AC_BACK: personIsOpen = 0; return;
+        case SDLK_AC_BACK: case SDLK_ESCAPE: case SDLK_BACKSPACE: personIsOpen = 0; return;
         case SDLK_RETURN:
         case SDLK_KP_ENTER: {
           // Opens the title, when it is one the catalog already has a meta for.
@@ -2054,16 +2190,16 @@ void detail_event(const SDL_Event *e) {
           // meta on demand is separate work.
           const char *id = person_credit_imdb(personFocus);
           int target = id[0] ? cat_index_by_imdb(id) : -1;
-          if (target >= 0) { pedOpen = target; personIsOpen = 0; }
+          // The sheet stays up until the title opens: Back returns to it (trail).
+          if (target >= 0) pedOpen = target;
           // Not in the catalog: fetches the meta and opens it when it arrives. The
           // one who finishes the job is the router, which already follows the
           // result. The credit almost never carries an imdb_id, so the normal
           // path is through the TMDB id.
-          else if (id[0]) { desc_request_title(id); personIsOpen = 0; }
+          else if (id[0]) desc_request_title(id);
           else if (person_credit_tmdb(personFocus) > 0) {
             desc_request_title_tmdb(person_credit_tmdb(personFocus),
                                    person_credit_kind(personFocus));
-            personIsOpen = 0;
           }
           return; }
         default: break;
@@ -2256,12 +2392,9 @@ void detail_event(const SDL_Event *e) {
       // nothing.
       const CatItem *ci = cat_item(idx);
       if (ci && focus.column < ci->nCast && ci->cast[focus.column].tmdb > 0) {
-        person_request(ci->cast[focus.column].tmdb,
-                     ci->cast[focus.column].name_str,
-                     ci->cast[focus.column].photo);
-        personIsOpen = 1;
-        personFocus = 0;
-        personLine = 0;
+        openPerson(ci->cast[focus.column].tmdb,
+                   ci->cast[focus.column].name_str,
+                   ci->cast[focus.column].photo);
       }
     } else if (focus.row == SEC_TABS_INFO) {
       tabInfo = focus.column;
@@ -2320,12 +2453,14 @@ void detail_event(const SDL_Event *e) {
         snprintf(folder.sources[0].media, sizeof folder.sources[0].media,
                  "%s", ehSeries() ? "TV" : "MOVIE");
         folder.nSources = 1;
+        trailPush(1);
         see_all_collection(&folder);
         // vertudo lives BELOW the detail in the screen stack: events only reach it
         // when the detail is not open, and the drawing likewise. Without
         // `saindo` the list opened hidden behind the page — and only showed up
-        // when the person gave up and went back to the home.
-        leaving = 1;
+        // when the person gave up and went back to the home. `t` at zero closes
+        // the page in this same frame; Back from the list reopens it (trail).
+        leaving = 1; t = 0.0f;
       }
     } else if (focus.row == SEC_EPISODES) {
       // LONG PRESS OPENS THE WATCHED MENU; the short tap keeps opening the
@@ -2337,7 +2472,6 @@ void detail_event(const SDL_Event *e) {
       // the detail page — which is where anyone would look for it — held the
       // card and saw the sources.
       const CatEp *ep = cat_episode(idx, epAbsolute(focus.column));
-      const CatItem *ci = cat_item(idx);
       if (dur >= NV_HOLD_MS && ep)
         episodes_menu_watched(idx, ep->season, ep->episode2, ep->name_str);
       else
@@ -2380,7 +2514,7 @@ void detail_event(const SDL_Event *e) {
 
   if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
       k == SDLK_DELETE) {
-    if (level > 0) level = 0; else leaving = 1;
+    if (level > 0) level = 0; else leavePage();
     return;
   }
   if (level == 0) {
@@ -4422,12 +4556,20 @@ static void drawSeason(GfxRect r, int c, float f, float a) {
           bb = sel ? fb * 0.6f : 0.133f;
     gfx_color(r, radius, br + (fr - br) * f, bg + (fg - bg) * f, bb + (fb - bb) * f, a); }
   // Text: light gray on the one that is nothing; over the highlight, the ink
-  // that contrasts with it (ti), stepped in the middle of the spring.
+  // that contrasts with it (ti).
   { int t = (int)(ti * 255.0f + 0.5f);
-    int color = (sel || f > 0.5f) ? t : 179;
-    TxtLine l = txt_line(TXT_COND_PLR_BODY, rot, color, color, color, 255);
-    // 500 weight on Inter Regular: a second pass half a pixel to the right.
-    txt_weight(l, r.x + (r.w - l.w) * 0.5f, r.y + (r.h - l.h) * 0.5f, a, 0.5f); }
+    // Both inks crossfaded: flipping halfway read as a flicker of the label.
+    float w = sel ? 1.0f : f < 0.01f ? 0.0f : f > 0.99f ? 1.0f : f;
+    int k;
+    for (k = 0; k < 2; k++) {
+      int color = k ? t : 179;
+      float al = k ? w : 1.0f - w;
+      TxtLine l;
+      if (al <= 0.0f) continue;
+      l = txt_line(TXT_COND_PLR_BODY, rot, color, color, color, 255);
+      // 500 weight on Inter Regular: a second pass half a pixel to the right.
+      txt_weight(l, r.x + (r.w - l.w) * 0.5f, r.y + (r.h - l.h) * 0.5f, a * al, 0.5f);
+    } }
 }
 
 // The `.series-episode-overlay` gradient: vertical linear from rgba(0,0,0,0.06)
@@ -6497,8 +6639,12 @@ static void drawDetail(Uint32 now) {
   // with the scroll, which is the missing pair: the web erases the art to 15%
   // AND removes the vignette at the same time. The fallback poster uses a
   // contained composition, with no cover crop.
+  // Art that was still decoding fades in when it lands instead of popping.
+  float rv = reveal_art(&revHero, tex != 0, now);
+  if (tex && rv < 1.0f)
+    gfx_color(target, 0.0f, NV_COLOR_BG_R, NV_COLOR_BG_G, NV_COLOR_BG_B, aEntry);
   drawArtDetail(target, tex, art_img, artPoster,
-                     tex ? aEntry * (1.0f - 0.85f * pg) : 1.0f, pg);
+                     tex ? rv * aEntry * (1.0f - 0.85f * pg) : 1.0f, pg);
   // The show's art comes back at full strength behind the episode spotlight,
   // with Home's ramps: dark under the text on the left and under the cards.
   if (epSpotA > 0.005f && tex && !artPoster && !trailer_is_open()) {

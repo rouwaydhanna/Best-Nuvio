@@ -2602,7 +2602,10 @@ void home_update(float dt, Uint32 now) {
       int i = rowItemIndex(&rows[focus.row], focus.column);
       if (rows[focus.row].kind == ROW_CATALOGS)
         i = -1;
-      else if (focus.column >= rows[focus.row].n) i = -1;
+      // The "See all" card has no art of its own: it keeps the last title's. The
+      // carousel used to take over there and swap in titles from outside the row.
+      else if (focus.column >= rows[focus.row].n)
+        i = rows[focus.row].n > 0 ? rowItemIndex(&rows[focus.row], rows[focus.row].n - 1) : -1;
       if (i >= 0 && i < cat_n()) target = i;
     }
     // ONLY SWAPS WITH FOCUS AT REST. `heroPending` is the candidate; while the
@@ -4760,13 +4763,12 @@ void home_draw(Uint32 now) {
           { TxtLine ls = txt_line(TXT_TITLE2, "\xe2\x86\x92",
                                     236, 237, 242, 255);
             TxtLine lr = txt_line(TXT_COND_ROW_TITLE, "See all",
-                                    f > 0.5f ? 255 : 190, f > 0.5f ? 255 : 194,
-                                    f > 0.5f ? 255 : 203, 255);
+                                    190, 194, 203, 255);
             float block = ls.h + 14.0f + lr.h;
             float by = py + (h - block) * 0.5f;
             txt_draw_alpha(ls, px + (w - ls.w) * 0.5f, by, 0.95f);
-            txt_draw_alpha(lr, px + (w - lr.w) * 0.5f,
-                               by + ls.h + 14.0f, 1.0f); }
+            txt_draw_ink(TXT_COND_ROW_TITLE, "See all", 0.0f, 194, 255, f,
+                         px + (w - lr.w) * 0.5f, by + ls.h + 14.0f, 1.0f); }
         }
       }
 

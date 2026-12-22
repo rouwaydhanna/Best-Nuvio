@@ -305,6 +305,9 @@ static void refilter(void) {
     expSince = 0; expOpens = 0;
   }
   memset(animRes, 0, sizeof animRes); memset(revRes, 0, sizeof revRes);
+  // Another add-on answered while the person is on a result: the ring is already
+  // there and does not shrink and grow again.
+  if (prev >= 0 && panel == 1 && nRow > 0) animRes[focusRes.row][focusRes.column] = 1.0f;
   if (!sameQuery) {
     memset(scrollX, 0, sizeof scrollX); memset(velX, 0, sizeof velX);
     scrollY = scrollTarget = 0.0f; velY = 0.0f;
@@ -911,11 +914,10 @@ static void drawRecent(Uint32 now) {
   nRecLayout = 0;
   for (i = 0; i <= n && i < BU_REC_ITEMS; i++) {
     float f = animRec[i];
-    int ink = f > 0.5f ? settings_ink_focus() : 235;
     float w;
     TxtLine l = { 0 };
     if (i < n) {
-      l = txt_line_cut(TXT_DET_BUTTON, recent_searches_term(i), ink, ink, ink, 255,
+      l = txt_line_cut(TXT_DET_BUTTON, recent_searches_term(i), 235, 235, 235, 255,
                           maxW - 2.0f * BU_REC_PADX);
       w = (float)l.w + 2.0f * BU_REC_PADX;
     } else {
@@ -931,7 +933,8 @@ static void drawRecent(Uint32 now) {
       button_light(recRect[i], f, 1.0f);
       if (f > 0.01f) gfx_color(recRect[i], NV_RADIUS_PILL, ar, ag, ab, f);
       if (f < 0.99f) gfx_color(recRect[i], NV_RADIUS_PILL, 0.10f, 0.11f, 0.13f, 1.0f - f);
-      txt_draw(l, x + BU_REC_PADX, y + (BU_REC_H - l.h) * 0.5f);
+      txt_draw_ink(TXT_DET_BUTTON, recent_searches_term(i), maxW - 2.0f * BU_REC_PADX,
+                   235, settings_ink_focus(), f, x + BU_REC_PADX, y + (BU_REC_H - l.h) * 0.5f, 1.0f);
     } else {
       button_pill(recRect[i], clear, NULL, f, 0, 0, 1.0f);
     }

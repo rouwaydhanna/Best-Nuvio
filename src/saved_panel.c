@@ -671,9 +671,23 @@ static void openMenu(void) {
   ctx_open_saved(&c);
 }
 
+// Back from the title opened here: the panel again, on the row it was opened
+// from, or on the one that took its place if it left the list.
+static char openedId[64];
+static int  openedAt;
+void spanel_reopen(void) {
+  int i;
+  if (!openedId[0]) return;   // opened from the other tabs
+  spanel_open();
+  focus = openedAt < nLines ? openedAt : nLines > 0 ? nLines - 1 : 0;
+  for (i = 0; i < nLines; i++) if (!strcmp(lines[i].id, openedId)) { focus = i; break; }
+}
+
 // The usual short press: hands over the IMDb and closes, app.c opens the title.
 static void openLine(void) {
   if (focus >= 0 && focus < nLines) {
+    snprintf(openedId, sizeof openedId, "%s", lines[focus].id);
+    openedAt = focus;
     snprintf(request, sizeof request, "%s", lines[focus].id);
     hasRequest = 1;
     is_open = 0;
@@ -797,7 +811,7 @@ void spanel_event(const SDL_Event *e) {
           // knows neither detail.c nor discovery, exactly as before.
           if (social[focus].idx >= 0 && social[focus].idx < nRecs) {
             snprintf(request, sizeof request, "%s", recs[social[focus].idx].imdb);
-            hasRequest = 1;
+            hasRequest = 1; openedId[0] = 0;
             is_open = 0;
           }
           return;
@@ -842,6 +856,7 @@ void spanel_update(float dt, Uint32 now) {
     if (id && is_open) {
       snprintf(request, sizeof request, "%s", id);
       hasRequest = 1;
+      snprintf(openedId, sizeof openedId, "%s", id); openedAt = focus > 0 ? focus : 0;
       is_open = 0;
     } }
   // The menu left and the list already rebuilt what it had to rebuild: the focus

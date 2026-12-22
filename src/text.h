@@ -162,6 +162,11 @@ float txt_measure_emphasis(TxtStyle style, const char *s, TxtFamily family,
 // Desenha no canto superior esquerdo (x,y).
 void txt_draw(TxtLine l, float x, float y);
 void txt_draw_alpha(TxtLine l, float x, float y, float alpha);
+// Text whose gray follows a focus spring: the resting ink and the focused ink
+// are two cached rasters, crossfaded by `f`. Flipping the colour at the middle
+// of the spring reads as a flicker. `maxW` 0 = no cut.
+void txt_draw_ink(TxtStyle style, const char *s, float maxW, int rest, int focused,
+                  float f, float x, float y, float alpha);
 
 // Draws with SPACING between letters (tracking) and returns the total width.
 // SDL_ttf has no tracking, and the tvOS page title depends on it: without the

@@ -733,9 +733,12 @@ static void requestSource(void) {
   remap(0);
 }
 
-static int started;
+static int started, startedProfile;
 int library_start(void) {
-  // Zeroed ONCE per process, and not on every entry.
+  // Zeroed ONCE per process, and not on every entry. The Type and Sort chosen
+  // stay for the session too: picking "Movies" again on every visit was a chore.
+  if (!started || startedProfile != profiles_active()) { kind = KIND_ALL; order = ORD_ADDED; }
+  startedProfile = profiles_active();
   if (!started) {
     memset(bought, 0, sizeof bought);
     started = 1;
@@ -743,7 +746,7 @@ int library_start(void) {
   prefProfile = -1;
   readPref();
   lst_start();
-  mode = MODE_SAVED; kind = KIND_ALL; order = ORD_ADDED;
+  mode = MODE_SAVED;
   pickSel = 0; hasIsOpen = 0; actionSel = 0; message[0] = 0; messageUntil = 0.0f;
   searchIsOpen = 0;
   memset(animMode, 0, sizeof animMode);
@@ -809,6 +812,9 @@ static void toggleDisplay(void) {
   remap(0);
 }
 
+// Where the list of lists was when one was opened, and Back returns to.
+static int   listsAt;
+static float listsScroll;
 static void closeIsOpen(void) {
   hasIsOpen = 0;
   // The message was for the action done INSIDE the list ("Adicionada à Home"). Leaving it
@@ -816,13 +822,22 @@ static void closeIsOpen(void) {
   // it appeared like this in the capture, over the Simkl tab.
   message[0] = 0; messageUntil = 0.0f;
   remap(0);
-  focus.row = BIB_ROW_GRADE;
-  focus.column = 0;
+  // Back on the list it came from, not on the first one.
+  { int nc = columns(), at = listsAt < nCells ? listsAt : nCells - 1;
+    if (at < 0) at = 0;
+    focus.row = BIB_ROW_GRADE + at / nc;
+    focus.column = at % nc;
+    if (focus.row >= focus.nRows) { focus.row = BIB_ROW_GRADE; focus.column = 0; }
+    else {
+      scrollY = listsScroll;
+      if (at / nc < BIB_MAX_LINES && at % nc < NV_BIB_COLUMNS) animFocus[at / nc][at % nc] = 1.0f;
+    } }
 }
 
 static void openList(int i) {
   const LstList *l = lst_list(i);
   if (!l) return;
+  listsAt = i; listsScroll = scrollY;
   is_open_f = *l;
   snprintf(isOpenMedia, sizeof isOpenMedia, "%s",
            l->media[0] ? l->media : "MOVIE");
@@ -1159,6 +1174,12 @@ static int pill(GfxRect r, float radius, float f, int chosen) {
   // the way — which is the "light-on-light" defect already seen in this app.
   return f > 0.5f ? settings_ink_focus() : 200;
 }
+// The label of a pill whose ink changes with the focus: both inks, crossfaded.
+// Flipping the colour halfway through the spring read as a flicker of the text.
+static void pillLabel(TxtStyle s, const char *t, float x, float y, float f, int chosen) {
+  int c = settings_ink_focus();
+  txt_draw_ink(s, t, 0.0f, chosen ? c : 200, c, f, x, y, 1.0f);
+}
 
 // THE SURFACE OF A LIST ROW: at rest 0.10/0.11/0.13 (a blue-gray
 // one step above the #0D0D0D background, and not the #222 of the buttons — the row is
@@ -1277,22 +1298,20 @@ static void drawPicker(int p, float f) {
   float w = pickerWidth(p);
   GfxRect r = { pickerX(p), NV_BIB_PICK_Y, w, BIB_PICK_H };
   (void)pill(r, radiusPx(BIB_PICK_RADIUS, r.w, r.h), f, 0);
-  { int value = f > 0.5f ? settings_ink_focus() : 235;
-    int label2 = f > 0.5f ? settings_ink_focus2() : 150;
-    int sepColor = f > 0.5f ? settings_ink_focus2() : 150;
+  { int i1 = settings_ink_focus(), i2 = settings_ink_focus2();
     TxtLine tr, tv, sep;
     float x, y;
     pickerText(p, &rot, &val);
-    tr = txt_line(TXT_COND_CAPTION2, rot, label2, label2, label2, 255);
-    sep = txt_line(TXT_COND_CAPTION2, "·", sepColor, sepColor, sepColor, 255);
-    tv = txt_line(TXT_COND_CALLOUT, val, value, value, value, 255);
+    tr = txt_line(TXT_COND_CAPTION2, rot, 150, 150, 150, 255);
+    sep = txt_line(TXT_COND_CAPTION2, "·", 150, 150, 150, 255);
+    tv = txt_line(TXT_COND_CALLOUT, val, 235, 235, 235, 255);
     x = r.x + BIB_PICK_PADX;
     y = r.y + (r.h - (float)tv.h) * 0.5f;
-    txt_draw_alpha(tr, x, r.y + (r.h - (float)tr.h) * 0.5f, 1.0f);
+    txt_draw_ink(TXT_COND_CAPTION2, rot, 0.0f, 150, i2, f, x, r.y + (r.h - (float)tr.h) * 0.5f, 1.0f);
     x += tr.w + BIB_PICK_SEP_GAP;
-    txt_draw_alpha(sep, x, r.y + (r.h - (float)sep.h) * 0.5f, 1.0f);
+    txt_draw_ink(TXT_COND_CAPTION2, "·", 0.0f, 150, i2, f, x, r.y + (r.h - (float)sep.h) * 0.5f, 1.0f);
     x += sep.w + BIB_PICK_SEP_GAP;
-    txt_draw_alpha(tv, x, y, 1.0f); }
+    txt_draw_ink(TXT_COND_CALLOUT, val, 0.0f, 235, i1, f, x, y, 1.0f); }
 }
 
 // Action bar of an open list. Three wide pills: pin, take to the
@@ -1316,7 +1335,7 @@ static void drawActions(void) {
                        rot = strcasecmp(isOpenMedia, "TV") ? "Movies" : "TV Shows"; }
     color = pill(r, NV_RADIUS_PILL, animPick[a], on);
     { TxtLine l = txt_line(TXT_COND_CAPTION2, rot, color, color, color, 255);
-      txt_draw_alpha(l, r.x + (r.w - l.w) * 0.5f, r.y + (r.h - l.h) * 0.5f, 1.0f); }
+      pillLabel(TXT_COND_CAPTION2, rot, r.x + (r.w - l.w) * 0.5f, r.y + (r.h - l.h) * 0.5f, animPick[a], on); }
     x += W[a] + 24.0f;
   }
 }
@@ -1652,10 +1671,10 @@ static void drawRating(const CatItem *ci, float xDir, float yCenter,
                f > 0.5f, a);
     return;
   }
-  if (f > 0.5f) {
+  if (f > 0.01f) {
     int c = settings_ink_focus2();
     TxtLine t = txt_line(TXT_COND_HEADLINE, "›", c, c, c, 255);
-    txt_draw_alpha(t, xDir - t.w, yCenter - t.h * 0.5f, a);
+    txt_draw_alpha(t, xDir - t.w, yCenter - t.h * 0.5f, a * f);
   } else {
     (void)ink;
   }
@@ -1699,27 +1718,22 @@ static void drawRating(const CatItem *ci, float xDir, float yCenter,
 //
 // MEMORY: the thumbnail requests tex_get_larg(96), not tex_get — the
 // decoding ceiling comes from the drawn width, and only the VISIBLE row gets here.
-static void drawLineTitle(const CatItem *ci, float y, float f, float a) {
-  GfxRect r = { bibX(), y, bibW(), BIB_LIN_H };
-  int color = surfaceLine(r, radiusPx(18.0f, r.w, r.h), f, a);
+// A focused row changes ink. Everything written on it is drawn in the resting ink
+// and in the focused one, crossfaded by the spring (txt_draw_ink's rule, for
+// rows that carry several texts).
+#define BIB_TWO_INKS(f, a, rest, CALL) do { \
+    float inkF = anim_clamp(f, 0.0f, 1.0f); int color; float pa; \
+    if (inkF < 0.99f) { color = (rest); pa = (a) * (1.0f - inkF); CALL; } \
+    if (inkF > 0.01f) { color = settings_ink_focus(); pa = (a) * inkF; CALL; } \
+  } while (0)
+
+static void lineTitleText(const CatItem *ci, GfxRect r, GfxRect mini, int color, float f, float a) {
   int sr, sg, sb;
-  float yc = y + BIB_LIN_H * 0.5f;
+  float yc = r.y + BIB_LIN_H * 0.5f;
   float xRatingDir = r.x + bibW() - BIB_COL_DIR;
   float xRatingIni = xRatingDir - widthRating(ci);
   float xProgDir = xRatingIni - BIB_COL_PROG_GAP;
-  GfxRect mini = { r.x + BIB_LIN_PAD, y + (BIB_LIN_H - BIB_LIN_MINI_H) * 0.5f,
-                   BIB_LIN_MINI_W, BIB_LIN_MINI_H };
-  const char *art_img = (ci && ci->poster[0]) ? ci->poster : NULL;
-  GLuint tex = art_img ? tex_get_larg(art_img, BIB_LIN_MINI_W) : 0;
-  float radiusMini = radiusPx(8.0f, mini.w, mini.h);
   inkSecondary(color, &sr, &sg, &sb);
-  if (tex) {
-    gfx_tex_aspect_current = tex_aspect(art_img);
-    gfx_rect(mini, tex, GFX_CARD, 0.0f, 0.0f, 0.0f, radiusMini, 0, 0, 0, a);
-    gfx_tex_aspect_current = 0.0f;
-  } else gfx_color(mini, radiusMini, NV_COLOR_SKELETON_R, NV_COLOR_SKELETON_G,
-                 NV_COLOR_SKELETON_B, a);
-  if (!ci) return;
 
   // RESUME BAR.
   //
@@ -1760,12 +1774,13 @@ static void drawLineTitle(const CatItem *ci, float y, float f, float a) {
     t = txt_line_cut(TXT_COND_HEADLINE, ci->title_text, color, color, color, 255,
                       wSource > 0.0f ? larg - wSource - 28.0f : larg);
     sl = txt_line_cut(TXT_COND_CAPTION2, sub, sr, sg, sb, 255, larg);
-    if (f > 0.5f && ci->synopsis[0])
+    if (f > 0.02f && ci->synopsis[0])
       ss = txt_line_cut(TXT_COND_CAPTION, ci->synopsis, sr, sg, sb, 255, larg);
     { float hBlock = (float)t.h + 7.0f + (float)sl.h;
-      if (ss.h) hBlock += 6.0f + (float)ss.h;
+      if (ss.h) hBlock += (6.0f + (float)ss.h) * f;
       // The block is centered on the row: the synopsis only appears when the row
-      // is really in focus, without stealing height from the resting rows.
+      // has the focus, and the title rises to make room WITH the focus: showing it
+      // at the middle of the spring made the whole block hop.
       float ty = yc - hBlock * 0.5f;
       txt_draw_alpha(t, tx, ty, a);
       if (wSource > 0.0f)
@@ -1773,7 +1788,24 @@ static void drawLineTitle(const CatItem *ci, float y, float f, float a) {
       txt_draw_alpha(sl, tx, ty + (float)t.h + 7.0f, a * 0.95f);
       if (ss.h)
         txt_draw_alpha(ss, tx, ty + (float)t.h + 7.0f + (float)sl.h + 6.0f,
-                           a * 0.90f); } }
+                           a * 0.90f * f); } }
+}
+
+static void drawLineTitle(const CatItem *ci, float y, float f, float a) {
+  GfxRect r = { bibX(), y, bibW(), BIB_LIN_H };
+  (void)surfaceLine(r, radiusPx(18.0f, r.w, r.h), f, a);
+  GfxRect mini = { r.x + BIB_LIN_PAD, y + (BIB_LIN_H - BIB_LIN_MINI_H) * 0.5f,
+                   BIB_LIN_MINI_W, BIB_LIN_MINI_H };
+  const char *art_img = (ci && ci->poster[0]) ? ci->poster : NULL;
+  GLuint tex = art_img ? tex_get_larg(art_img, BIB_LIN_MINI_W) : 0;
+  float radiusMini = radiusPx(8.0f, mini.w, mini.h);
+  if (tex) {
+    gfx_tex_aspect_current = tex_aspect(art_img);
+    gfx_rect(mini, tex, GFX_CARD, 0.0f, 0.0f, 0.0f, radiusMini, 0, 0, 0, a);
+    gfx_tex_aspect_current = 0.0f;
+  } else gfx_color(mini, radiusMini, NV_COLOR_SKELETON_R, NV_COLOR_SKELETON_G,
+                 NV_COLOR_SKELETON_B, a);
+  if (ci) BIB_TWO_INKS(f, a, 235, lineTitleText(ci, r, mini, color, f, pa));
 }
 
 static const char *labelSource(int f) {
@@ -1827,13 +1859,11 @@ static float badgeSource(const LstList *l, float x, float y, float h,
 // LIST CARD. See the note on the measures at the top for what left and why.
 // What remains answers the only question the grid asks — "is it this one?": the NAME,
 // in up to two lines, and the size of the list with the owner.
-static void drawCardList(const LstList *l, GfxRect r, float f, float a) {
-  int color = pill(r, radiusPx(20.0f, r.w, r.h), f, 0);
+static void drawCardListText(const LstList *l, GfxRect r, int color, float a) {
   int sr, sg, sb;
   char sub[220];
   float larg = r.w - BIB_LC_PAD * 2.0f;
   float y = r.y + BIB_LC_PAD;
-  if (!l) return;
   inkSecondary(color, &sr, &sg, &sb);
   subtitleList(l, sub, sizeof sub);
   { float wBrand = badgeSource(l, r.x + BIB_LC_PAD, y, 22.0f, color, a);
@@ -1857,14 +1887,15 @@ static void drawCardList(const LstList *l, GfxRect r, float f, float a) {
       txt_draw_alpha(fx, r.x + r.w - BIB_LC_PAD - (float)fx.w, yBase, a * 0.95f);
     } }
 }
+static void drawCardList(const LstList *l, GfxRect r, float f, float a) {
+  (void)pill(r, radiusPx(20.0f, r.w, r.h), f, 0);
+  if (l) BIB_TWO_INKS(f, a, 200, drawCardListText(l, r, color, pa));
+}
 
-static void drawLineList(const LstList *l, float y, float f, float a) {
-  GfxRect r = { bibX(), y, bibW(), BIB_LL_H };
-  int color = surfaceLine(r, radiusPx(14.0f, r.w, r.h), f, a);
+static void drawLineListText(const LstList *l, GfxRect r, float y, int color, float a) {
   int sr, sg, sb;
   char sub[220];
   float tx = r.x + 24.0f;
-  if (!l) return;
   inkSecondary(color, &sr, &sg, &sb);
   subtitleList(l, sub, sizeof sub);
   { float w = badgeSource(l, tx, y + (BIB_LL_H - 26.0f) * 0.5f, 26.0f, color, a);
@@ -1881,6 +1912,11 @@ static void drawLineList(const LstList *l, float y, float f, float a) {
       txt_draw_alpha(fx, xDir - (float)s2.w - (float)fx.w - 32.0f,
                          y + (BIB_LL_H - (float)fx.h) * 0.5f, a * 0.95f);
     } }
+}
+static void drawLineList(const LstList *l, float y, float f, float a) {
+  GfxRect r = { bibX(), y, bibW(), BIB_LL_H };
+  (void)surfaceLine(r, radiusPx(14.0f, r.w, r.h), f, a);
+  if (l) BIB_TWO_INKS(f, a, 235, drawLineListText(l, r, y, color, pa));
 }
 
 // Screen header. With an open list it becomes a path back ("Listas ›

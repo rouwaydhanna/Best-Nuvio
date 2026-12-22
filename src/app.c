@@ -393,6 +393,8 @@ static Uint32 enteringProfileEm;
 // The detail page needs the REAL rectangle the card came from so the flight
 // starts there. Each screen that opens a title gives its own; when none does
 // (menu, or an index from outside), it falls back to the whole screen.
+// Open page being re-identified: see swapOfTitleIfRequested.
+static char resolvingId[48];
 static void openTitle(const HomeItem *it) {
   const CatItem *c;
   if (!it || !it->art_img) return;
@@ -417,6 +419,7 @@ static void openTitle(const HomeItem *it) {
       desc_key_tmdb()[0] && !desc_title_fetching()) {
     desc_request_title_tmdb(c->tmdb > 0 ? c->tmdb : atol(c->imdb + 5),
                            !strcmp(c->kind, "series") ? "tv" : "movie");
+    snprintf(resolvingId, sizeof resolvingId, "%s", c->imdb);
   }
   detail_open(it);
 }
@@ -488,11 +491,17 @@ static int swapPhase;
 static Uint32 swapEm;
 static float swapT;
 
+// The same fade for pages that open OVER the screen (title page to title page,
+// "See all"): see app_snap_screen in app.h.
+static int overOn, overSkip;
+static Uint32 overEm;
+static float overT;
+
 static void swapScreen(Screen_ new2) {
   if (new2 == screen) return;
   // Only between screens that actually draw something under the bar: login
   // and profile pick have their own entrances.
-  swapPhase = 0;
+  swapPhase = 0; overOn = 0;
   if (!anim_policy_reduced && gfx_snap_ok() &&
       screen != SCREEN_LOGIN && screen != SCREEN_CHOICE_PROFILE &&
       new2 != SCREEN_LOGIN && new2 != SCREEN_CHOICE_PROFILE) {
@@ -515,6 +524,8 @@ static void swapScreen(Screen_ new2) {
     default: break;
   }
 }
+
+static int panelReturn;   // the open title came from the Saved panel
 
 // The episode a Continue watching card / the spotlight's Resume plays: the
 // card's own, or the NEXT one when the card's has finished (next_to_item).
@@ -1371,6 +1382,38 @@ static void markWatchedIfRequested(void) {
            c->title_text); fflush(stdout); }
 }
 
+// A TITLE FETCHED ON DEMAND TAKES SECONDS, and the person may have moved on. It
+// used to open wherever they were by then: leaving a page and having another one
+// jump in front. Now it opens only if they are still where they asked for it.
+// The same wait also had no sign on screen, so OK looked ignored.
+static char fetchPlace[80];
+static int  fetchLive;
+static Uint32 fetchSince, fetchFailed;
+
+static void placeNow(char *dst, size_t n) {
+  snprintf(dst, n, "%d|%s|%d|%d", (int)screen, detail_imdb(),
+           see_all_is_open(), player_is_open());
+}
+
+static void drawFetching(Uint32 now) {
+  const char *s;
+  float a;
+  TxtLine l;
+  GfxRect r;
+  if (fetchLive && !resolvingId[0] && screen != SCREEN_EXPLORE && now - fetchSince > 250u) {
+    s = i18n("Opening…");
+    a = anim_smooth((float)(now - fetchSince - 250u) / 180.0f);
+  } else if (fetchFailed && now - fetchFailed < 2600u) {
+    Uint32 d = now - fetchFailed;
+    s = i18n("Couldn't open this title");
+    a = d > 2200u ? 1.0f - anim_smooth((float)(d - 2200u) / 400.0f) : 1.0f;
+  } else return;
+  l = txt_line(TXT_CAPTION2, s, 245, 245, 245, 255);
+  r = (GfxRect){ (NV_SCREEN_W - l.w) * 0.5f - 28.0f, NV_SCREEN_H - 132.0f, l.w + 56.0f, l.h + 24.0f };
+  gfx_color(r, NV_RADIUS_PILL, 0.06f, 0.06f, 0.07f, 0.88f * a);
+  txt_draw_alpha(l, r.x + 28.0f, r.y + 12.0f, a);
+}
+
 static void swapOfTitleIfRequested(void) {
   int target = detail_asked_open();
   if (target >= 0) { openByIndex(target); return; }
@@ -1378,7 +1421,29 @@ static void swapOfTitleIfRequested(void) {
   // thread and signals here when it arrived. Opening on the network thread
   // would touch the screen from another thread; this is the only place that
   // opens titles.
-  { int new_one = desc_title_ready();
+  { int live = desc_title_fetching(), new_one = desc_title_ready(), was = fetchLive, here;
+    char place[80];
+    placeNow(place, sizeof place);
+    if (live && !fetchLive) {
+      snprintf(fetchPlace, sizeof fetchPlace, "%s", place);
+      fetchSince = SDL_GetTicks(); fetchFailed = 0;
+    }
+    fetchLive = live;
+    here = !was || !strcmp(place, fetchPlace);
+    if (resolvingId[0]) {
+      // The page was already opened with what the result had; this is the same
+      // title with its real id, so it takes the page's place.
+      if (new_one >= 0) {
+        if (strcmp(detail_imdb(), resolvingId) || player_is_open()) new_one = -1;
+        else detail_replace_next();
+      }
+      if (!live || new_one >= 0) resolvingId[0] = 0;
+    } else if (new_one >= 0 && !here) {
+      printf("[app] title fetched too late, the person moved on\n"); fflush(stdout);
+      new_one = -1; queuePlay = 0; panelReturn = 0;
+    } else if (new_one < 0 && was && !live && here && screen != SCREEN_EXPLORE) {
+      fetchFailed = SDL_GetTicks(); panelReturn = 0;
+    }
     // Request from inside the PLAYER (a related title not in the catalog): the
     // detail page opened under the video and nobody saw it — "I click and
     // nothing happens". The path for a title ALREADY in the catalog
@@ -1812,8 +1877,18 @@ void app_update(float dt, Uint32 now) {
   { int c = notices_asked();
     if (c == NOTICES_OPEN_SAVED && !spanel_is_open()) spanel_open();
     else if (c == NOTICES_OPEN_UPDATE) update_open(); }
+  // A title opened from the Saved panel: Back is the panel, on that same row.
+  { static int wasDetail;
+    int d = detail_is_open();
+    if (!d && wasDetail) {
+      if (panelReturn && screen == SCREEN_HOME && !see_all_is_open() && !player_is_open())
+        spanel_reopen();
+      panelReturn = 0;
+    }
+    wasDetail = d; }
   if (!detail_is_open() && !player_is_open()) {
     const char *target = spanel_asked_open();
+    if (target) panelReturn = 1;
     if (!target) target = recommend_asked_open();   // same contract, another origin
     if (!target) target = notices_asked_open();
     const char *kindTarget = NULL;
@@ -2724,7 +2799,9 @@ void app_update(float dt, Uint32 now) {
       it.title_text = ci ? ci->title_text : NULL;
       it.genre_name = ci ? ci->genre_name : NULL;
       it.meta   = ci ? ci->meta : NULL;
+      overSkip = 1;   // the video was on screen, not the page under it
       detail_open(&it);
+      overSkip = 0;
     } }
 
   // WATCH QUEUE (queue.c): a movie that played to its END hands over to the next
@@ -2743,8 +2820,10 @@ void app_update(float dt, Uint32 now) {
           queuePlay = queue_binge();
           milestone("fila: proximo titulo");
           player_end();
+          // The queue is one evening, not a trail to walk back title by title.
           k = cat_index_by_imdb(px->imdb);
-          if (k >= 0) openByIndex(k); else desc_request_title(px->imdb);
+          if (k >= 0) { detail_replace_next(); overSkip = 1; openByIndex(k); overSkip = 0; }
+          else desc_request_title(px->imdb);
         }
       }
     }
@@ -2759,7 +2838,8 @@ void app_update(float dt, Uint32 now) {
       milestone("fila: escolhido no player");
       player_end();
       k = cat_index_by_imdb(px);
-      if (k >= 0) openByIndex(k); else desc_request_title(px);
+      if (k >= 0) { detail_replace_next(); overSkip = 1; openByIndex(k); overSkip = 0; }
+      else desc_request_title(px);
     } }
   if (queuePlay && detail_is_open()) {
     const CatItem *d = cat_item(detail_index());
@@ -2974,6 +3054,41 @@ static void drawSwap(Uint32 now) {
   gfx_snap_draw_alpha(u * u * u);
 }
 
+static void drawBehindOfPanel(void *ctx);
+int app_snap_screen(void) {
+  Uint32 now = SDL_GetTicks();
+  int skip = overSkip;
+  overSkip = 0;
+  if (skip || anim_policy_reduced || !gfx_snap_ok() || player_is_open() ||
+      spanel_visible() || trailer_is_open() || enteringProfile ||
+      screen == SCREEN_LOGIN || screen == SCREEN_CHOICE_PROFILE) { overOn = 0; return 0; }
+  swapPhase = 0; overOn = 0;   // neither may draw from the texture being written
+  gfx_snap_begin();
+  gfx_no_crop();
+  glClearColor(NV_COLOR_BG_R, NV_COLOR_BG_G, NV_COLOR_BG_B, 1.0f);
+  glClear(GL_COLOR_BUFFER_BIT);
+  drawBehindOfPanel(&now);
+  gfx_no_crop();
+  gfx_snap_finish();
+  overOn = 1; overEm = 0; overT = 0.0f;
+  return 1;
+}
+
+static void drawOver(Uint32 now) {
+  float u;
+  Uint32 d;
+  if (!overOn) return;
+  if (player_is_open() || spanel_visible() || !gfx_snap_ok()) { overOn = 0; return; }
+  // Frame deltas, capped: see drawSwap.
+  d = overEm ? now - overEm : 0u;
+  overEm = now ? now : 1u;
+  if (d > 33u) d = 33u;
+  overT += (float)d / NV_SWAP_MS;
+  if (overT >= 1.0f) { overOn = 0; return; }
+  u = 1.0f - overT;
+  gfx_snap_draw_alpha(u * u * u);
+}
+
 static void drawBehindOfPanel(void *ctx) {
   Uint32 now = *(const Uint32 *)ctx;
   // "See all" fully covers the screen behind (opaque background), so Home
@@ -3007,6 +3122,7 @@ static void drawBehindOfPanel(void *ctx) {
     menu_draw(now);
   }
   if (screen == SCREEN_HOME && !detail_is_open()) home_draw_about(now);
+  drawOver(now);
 }
 
 static void drawScreens(Uint32 now) {
@@ -3066,7 +3182,7 @@ static void drawScreens(Uint32 now) {
   }
 
   if ((modalSettings || modalAddons) && !player_is_open() && !detail_is_open() && !spanel_visible()) {
-    swapPhase = 0;   // the modal reuses the snapshot FBO
+    swapPhase = 0; overOn = 0;   // the modal reuses the snapshot FBO
     GfxRect screenWhole = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
     int canBlur = gfx_snap_ok() && gfx_blur_available(2);
     float entry;
@@ -3154,6 +3270,7 @@ void app_draw(Uint32 now) {
   app_draw_(now);
   trailer_draw_sound(now);   // speaker cue after a sound toggle
   if (screen == SCREEN_HOME) home_draw_message(now);
+  drawFetching(now);
   crash_draw(now);
 }
 static void app_draw_(Uint32 now) {
