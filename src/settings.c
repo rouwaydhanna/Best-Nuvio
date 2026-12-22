@@ -1316,6 +1316,16 @@ static int rowTop;              // first drawn line (scroll)
 // "skip the section header" a sum instead of a map of rows.
 static float animItem[AJ_N_SCREEN];
 static float scrollY = 0.0f;
+// APPEARANCE KEEPS ITS HEADER while the list scrolls: the help line of the focused
+// row lives there, and scrolled rows used to pass under it. The other categories
+// have their help in the column on the right and let the header go.
+static int headPinned(void) { return secCurrent == 1; }
+static float listTop(void) { return headPinned() ? AJ_TOP + AJ_SEC_HEADER - 14.0f : AJ_TOP; }
+// A row leaving through the top fades before it meets the header; under a header
+// that stays, the clip is enough.
+static float topFade(float y) {
+  return headPinned() ? 1.0f : anim_clamp((y - (AJ_TOP - 70.0f)) / 60.0f, 0.0f, 1.0f);
+}
 // Speed of the scroll's 2nd-order spring (anim_spring2): soft start and
 // exponential tail, the SAME curve the home measures. The 1st-order one that was
 // here started at maximum speed and the first frame already jumped 12%.
@@ -2609,8 +2619,10 @@ static int inactive(int op) {
     case AJ_ONE_ROW:      return !settings_hero_on() || !settings_style16();
     case AJ_HERO_FULL: case AJ_HERO_ROTATION:
       return settings_one_row() && settings_hero_on();
-    case AJ_MENU_DISCOVER: return settings_three_places();
-    case AJ_COLOR_FROM:   return value[AJ_COLOR] == 0;
+    // Neither does the bar with three places have the profile picture.
+    case AJ_MENU_DISCOVER: case AJ_BAR_RIGHT: return settings_three_places();
+    // With the accent itself on "The picture" there is no other color to take.
+    case AJ_COLOR_FROM:   return value[AJ_COLOR] == 0 || themeDynamic();
     case AJ_CW_OK: case AJ_CW_SOURCE:
     case AJ_CW_STYLE: case AJ_CW_THUMB: case AJ_CW_FURTHEST:
     case AJ_CW_NOT_SHOWN: case AJ_CW_ORDER:
@@ -3911,8 +3923,10 @@ void settings_update(float dt, Uint32 now) {
     } }
   if (pageReady)
     pageA = settings_animations_reduced() ? 1.0f : anim_ramp(pageA, 1.0f, dt, 220.0f);
+  if (headPinned()) base += 14.0f;      // air under the row, and a hint that there is more
   if (base - target > AJ_BASE - AJ_TOP) target = base - (AJ_BASE - AJ_TOP);
-  if (top - target < 0.0f)              target = top;
+  { float head = headPinned() ? AJ_SEC_HEADER : 0.0f;
+    if (top - target < head)            target = top - head; }
   if (target < 0.0f) target = 0.0f;
   // WHOLE HEADER OR NONE. A category that exceeds the height by a little
   // (Avancado, with the speed test and the "Diagnóstico" label) scrolled only
@@ -3920,7 +3934,7 @@ void settings_update(float dt, Uint32 now) {
   // it looked like a drawing defect. When scrolling, scroll until the header is gone; only if the
   // focused item stays whole on screen (top >= h0).
   { float h0 = yOfItem(firstDaSection(secCurrent));
-    if (target > 0.0f && target < h0 && top >= h0) target = h0; }
+    if (!headPinned() && target > 0.0f && target < h0 && top >= h0) target = h0; }
   scrollY = anim_spring2_reduced(&velY, scrollY, target, dt, NV_SPRING2_SCROLL,
                                 settings_animations_reduced());
 }
@@ -4129,10 +4143,10 @@ static void drawTheme(float y, float f, float dx, float a) {
 static void drawLine(int item, float y, float f, float dx, float aPage) {
   int op = SCREEN[item].op;
   float height_px = op == AJ_THEME ? AJ_THEME_H : AJ_LINE_H;
-  if (y + height_px < AJ_TOP - 40.0f || y > AJ_BASE + 40.0f) return;
+  if (y + height_px < listTop() - 40.0f || y > AJ_BASE + 40.0f) return;
   // Disappears before crossing the screen title, like the sections of the detail page:
   // text passing under text reads as a blur.
-  float a = anim_clamp((y - (AJ_TOP - 70.0f)) / 60.0f, 0.0f, 1.0f) * aPage;
+  float a = topFade(y) * aPage;
   if (a <= 0.005f) return;
   if (op == AJ_THEME) { drawTheme(y, f, dx, a); return; }
 
@@ -4220,8 +4234,8 @@ static void drawLine(int item, float y, float f, float dx, float aPage) {
 // COLLAPSIBLE GROUP: title and description on the left, chevron on the right.
 // The icon changes direction with the state and is independent of the chosen font.
 static void drawGroup(int item, float y, float f, float dx, float aPage) {
-  if (y + AJ_GROUP_H < AJ_TOP - 40.0f || y > AJ_BASE + 40.0f) return;
-  float a = anim_clamp((y - (AJ_TOP - 70.0f)) / 60.0f, 0.0f, 1.0f) * aPage;
+  if (y + AJ_GROUP_H < listTop() - 40.0f || y > AJ_BASE + 40.0f) return;
+  float a = topFade(y) * aPage;
   if (a <= 0.005f) return;
   GfxRect line = { AJ_LIST_X + dx, y, AJ_LIST_W, AJ_GROUP_H };
   int is_open = groupIsOpen[secOfItem[item]] == item;
@@ -5341,7 +5355,7 @@ void settings_draw(Uint32 now) {
   drawIndex();
   // The glass card behind the options: from the first row to the last one on
   // screen, so a short category gets a short card, like on 1.6.
-  { float ini = AJ_TOP - scrollY + AJ_SEC_HEADER - 14.0f;
+  { float ini = headPinned() ? listTop() : AJ_TOP - scrollY + AJ_SEC_HEADER - 14.0f;
     float end_pos = AJ_TOP - scrollY + yOfItem(secEnd(sec) - 1) + heightItem(secEnd(sec) - 1) + 6.0f;
     if (ini < AJ_TOP) ini = AJ_TOP;
     if (end_pos > AJ_BASE) end_pos = AJ_BASE;
@@ -5410,8 +5424,8 @@ void settings_draw(Uint32 now) {
   }
   infoFirst = 0;
 
-  gfx_crop(AJ_LIST_X - NV_RING_FOCUS, AJ_TOP,
-               AJ_LIST_W + NV_RING_FOCUS * 2, AJ_BASE - AJ_TOP);
+  if (!headPinned()) gfx_crop(AJ_LIST_X - NV_RING_FOCUS, AJ_TOP,
+                              AJ_LIST_W + NV_RING_FOCUS * 2, AJ_BASE - AJ_TOP);
   float y = AJ_TOP - scrollY;
   int warmsPage = !pageReady;
   float aPage = warmsPage ? 1.0f : anim_smooth(pageA);
@@ -5422,14 +5436,17 @@ void settings_draw(Uint32 now) {
     // CATEGORY HEADER: title and subtitle, the web's `settings-content-header`.
     // The subtitle is what says what the category covers before
     // going down through it.
-    float aC = anim_clamp((y - (AJ_TOP - 70.0f)) / 60.0f, 0.0f, 1.0f) * aPage;
-    if (aC > 0.005f && y < AJ_BASE) {
+    float yH = headPinned() ? AJ_TOP : y;
+    float aC = anim_clamp((yH - (AJ_TOP - 70.0f)) / 60.0f, 0.0f, 1.0f) * aPage;
+    if (aC > 0.005f && yH < AJ_BASE) {
       TxtLine ts = txt_line(TXT_HEADLINE, itSec->title_text, 236, 238, 242, 255);
       TxtLine tsub = txt_line_cut(TXT_CAPTION, itSec->sub, 160, 163, 172, 255,
                                       AJ_LIST_W - AJ_PAD * 2.0f);
-      txt_draw_alpha(ts, AJ_LIST_X + AJ_PAD + dxPage, y, aC);
-      txt_draw_alpha(tsub, AJ_LIST_X + AJ_PAD + dxPage, y + ts.h + 8.0f, aC);
+      txt_draw_alpha(ts, AJ_LIST_X + AJ_PAD + dxPage, yH, aC);
+      txt_draw_alpha(tsub, AJ_LIST_X + AJ_PAD + dxPage, yH + ts.h + 8.0f, aC);
     }
+    if (headPinned()) gfx_crop(AJ_LIST_X - NV_RING_FOCUS, listTop(),
+                               AJ_LIST_W + NV_RING_FOCUS * 2, AJ_BASE - listTop());
     y += AJ_SEC_HEADER;
     for (i = secIni[sec] + 1; i < secEnd(sec); i++) {
       const Item *it = &SCREEN[i];
@@ -5437,7 +5454,7 @@ void settings_draw(Uint32 now) {
       if (it->kind == IT_ROT) {
         // Block label plus a thin rule: without the rule, a grey label in the middle of
         // dark rows reads as one more disabled row.
-        float aS = anim_clamp((y - (AJ_TOP - 70.0f)) / 60.0f, 0.0f, 1.0f) * aPage;
+        float aS = topFade(y) * aPage;
         if (aS > 0.005f && y < AJ_BASE) {
           TxtLine tsub = txt_line(TXT_CAPTION, it->title_text, 156, 159, 168, 255);
           GfxRect thread = { AJ_LIST_X + AJ_PAD + tsub.w + 18.0f + dxPage,
@@ -5463,12 +5480,12 @@ void settings_draw(Uint32 now) {
       pageReady = 1;
   }
 
-  float total = yOfItem(secEnd(sec) - 1) + heightItem(secEnd(sec) - 1);
-  float window = AJ_BASE - AJ_TOP;
+  float total = yOfItem(secEnd(sec) - 1) + heightItem(secEnd(sec) - 1) - (listTop() - AJ_TOP);
+  float window = AJ_BASE - listTop();
   if (total > window) {
     float height_px = window * window / total;
-    float sy = AJ_TOP + (window - height_px) * anim_clamp(scrollY / (total - window), 0, 1);
-    gfx_color((GfxRect){ AJ_LIST_X + AJ_LIST_W + 18, AJ_TOP, 3, window },
+    float sy = listTop() + (window - height_px) * anim_clamp(scrollY / (total - window), 0, 1);
+    gfx_color((GfxRect){ AJ_LIST_X + AJ_LIST_W + 18, listTop(), 3, window },
             0.5f, 0.60f, 0.62f, 0.66f, 0.14f);
     gfx_color((GfxRect){ AJ_LIST_X + AJ_LIST_W + 18, sy, 3, height_px },
             0.5f, 0.80f, 0.82f, 0.86f, 0.8f);
