@@ -1,0 +1,6 @@
+tt9900004	From	/home/claude/Best-Nuvio/deploy/app/art/poster/04.jpg	1	3	2	When We Go	2026-12-22	2026-12-15	1797979230	Synopsis of the next episode.	standard	HBO	52	3	Horror	3	1	1797973200	3	2	0	0
+tt9900029	It: Welcome to Derry	/home/claude/Best-Nuvio/deploy/app/art/poster/29.jpg	1	1	8	Winter Fire	2026-12-23	2026-12-02	1797979230	Synopsis of the next episode.	standard	HBO	52	1	Horror	1	7	1798059600	1	8	0	0
+tt9900023	The Terminal List	/home/claude/Best-Nuvio/deploy/app/art/poster/23.jpg	1	2	3	Ghosts	2026-12-24	2026-12-03	1797979230	Synopsis of the next episode.	standard	HBO	52	2	Action	2	2	1798146000	2	3	0	0
+tt9900037	The Night Manager	/home/claude/Best-Nuvio/deploy/app/art/poster/37.jpg	1	2	1	Episode 1	2026-12-26	2026-12-05	1797979230	Synopsis of the next episode.	standard	HBO	52	2	Thriller	2	1	1798318800	2	1	0	0
+tt9900033	The Day of the Jackal	/home/claude/Best-Nuvio/deploy/app/art/poster/33.jpg	1	2	1	Return	2026-12-31	2026-12-10	1797979230	Synopsis of the next episode.	standard	HBO	52	2	Thriller	2	1	1798750800	2	1	0	0
+tt9900001	Widow's Bay	/home/claude/Best-Nuvio/deploy/app/art/poster/01.jpg	1	1	6	The Tide	2026-12-28	2026-12-07	1797979230	Synopsis of the next episode.	standard	HBO	52	1	Horror	1	5	1798491600	1	6	0	0

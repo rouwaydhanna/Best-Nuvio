@@ -478,6 +478,7 @@ static const char *FS_BODY[GFX_NMODES] = {
   "    av = clamp((y-0.32)/0.64,0.0,1.0); av *= 1.35 - 0.35*av;\n"
   "    ah = 0.94 * clamp(1.0 - vUv.x/0.70,0.0,1.0);\n"
   "    ah = max(ah, 0.45 * clamp(1.0 - y/0.15,0.0,1.0));\n"
+  "    ah *= 1.0 - uFoco; av *= 1.0 - uFoco;\n"
   "  }\n"
   "  if (uPar.x > 0.5) { gl_FragColor = nv_dither(bg, clamp(ah + av - ah*av, 0.0, 1.0) * uCor.a); return; }\n"
   "  if (uVaza > 0.5) { gl_FragColor = nv_dither(c, uCor.a * (1.0 - clamp(ah + av - ah*av, 0.0, 1.0))); return; }\n"
