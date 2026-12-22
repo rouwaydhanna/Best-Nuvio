@@ -611,7 +611,11 @@ static void themeHeader(float a,float x0) {
                 a * (0.62f + 0.38f * fa));
       } else gfx_color(pill,NV_RADIUS_PILL,1,1,1,.04f*a*(1-fa));
       if(fa>.001f) focusTabSource(pill, fa, a);
-      int color=selected?settings_ink_focus2():176;
+      int color=176;
+      if (selected) {   // over the pill at rest, 62% of the source color
+        float sr, sg, sb; colorFocusSource(&sr, &sg, &sb);
+        color=settings_ink_on(sr*.62f,sg*.62f,sb*.62f)<128?60:238;
+      }
       TxtLine t=txt_line_cut(TXT_COND_HERO_META,rot[i],color,color,color,255,420);
       txt_draw_ink(TXT_COND_HERO_META,rot[i],420,color,settings_ink_focus(),fa,
                    x+PAD,pill.y+(H-t.h)*.5f,a);

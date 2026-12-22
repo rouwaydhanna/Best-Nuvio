@@ -84,8 +84,8 @@ static void lchOf(const float rgb[3], float *L, float *C, float *h) {
 }
 
 // THE HIGHLIGHT HAS TO FIT THE RULE THAT ALREADY EXISTS, and not get a rule
-// of its own. The ink over the accent is ALWAYS WHITE when the accent is not white
-// (settings_accent_ink, the owner's rule of 21/09/2026), so the extracted color
+// of its own. The ink over a colored accent is white unless the color is light
+// (settings_accent_ink), and the extracted color stays on the white side, so it
 // has to hold white text; and on the other side it is a focus ring over
 // #0D0D0D, which below 3:1 disappears.
 //

@@ -1862,7 +1862,8 @@ static int drawTab(GfxRect r, float f, int chosen) {
   if (chosen) {
     float k = 0.55f + 0.45f * f;
     gfx_color(r, radius, ar * k, ag * k, ab * k, 1.0f);
-    return settings_ink_focus();
+    // The ink at REST, over the dimmed accent; the caller crossfades to the focus one.
+    return settings_ink_on(ar * 0.55f, ag * 0.55f, ab * 0.55f);
   }
   if (f > 0.01f) gfx_color(r, radius, ar, ag, ab, f);
   gfx_color(r, radius, 0.133f, 0.133f, 0.133f, 1.0f - f);
@@ -2011,7 +2012,7 @@ void schedule_ui_draw(Uint32 now) {
         int color = drawTab(r, animTab[a], tab == a), ink = settings_ink_focus();
         TxtLine lc = txt_line(TXT_COND_CALLOUT, rot[a], color, color, color, 255);
         tabX[a] = r.x; tabW[a] = r.w;
-        txt_draw_ink(TXT_COND_CALLOUT, rot[a], 0.0f, tab == a ? ink : 200, ink, animTab[a],
+        txt_draw_ink(TXT_COND_CALLOUT, rot[a], 0.0f, tab == a ? color : 200, ink, animTab[a],
                      r.x + (r.w - (float)lc.w) * 0.5f, r.y + (r.h - (float)lc.h) * 0.5f, 1.0f);
         px += r.w + 16.0f;
       } }

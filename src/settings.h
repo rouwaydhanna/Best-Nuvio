@@ -138,6 +138,8 @@ float settings_accent_ink(float *r, float *g, float *b);
 // settings_accent() writes with these two — never with a hard-coded 20.
 int   settings_ink_focus(void);
 int   settings_ink_focus2(void);
+// Same, over a surface that is not the full accent (a dimmed chosen tab).
+int   settings_ink_on(float r, float g, float b);
 // "Automática", "4K", "1080p" or "720p" — the displayed label, so that whoever selects
 // the video source shows exactly what the user chose.
 const char *settings_quality(void);

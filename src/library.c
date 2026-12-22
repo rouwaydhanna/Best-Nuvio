@@ -1164,15 +1164,11 @@ static void inkSecondary(int main_, int *r, int *g, int *b) {
 //   not chosen          -> #222, as it always was
 //
 // THE TEXT INK OVER THE HIGHLIGHT IS settings_ink_focus(), and not a
-// local calculation. This file had its own luminance with a step at 0.42, which
-// put BLACK text over pink and over yellow; the owner's rule (21/09/2026)
-// is one for the whole app — white over any highlight, dark only over a
-// white highlight — and lives in settings.c so there are not two versions of it.
+// local calculation: the rule is one for the whole app and lives in settings.c.
 //
-// Over the 60% highlight (chosen without focus) the same ink is still right: 60%
-// of a color is darker than the color, so white wins contrast; and 60% of white
-// is gray 153, where the dark that settings_ink_focus returns for the
-// white highlight still reads.
+// Over the 60% highlight (chosen without focus) it is settings_ink_on() of the
+// dimmed color: 60% of gold is dark enough to ask for white, and 60% of white is
+// gray 153, which still takes the dark. The two inks crossfade with the focus.
 
 // How much of the highlight remains in the "chosen, but focus is elsewhere" state.
 // 0.60 measured in the capture: below that it gets too close to the #222 of the not
@@ -1203,6 +1199,13 @@ static void glowFocus(GfxRect r, float slack, float f, float a) {
   gfx_rect(light, 0, GFX_SHADOW, 1.0f, 0, 0, 0.5f, ar, ag, ab, 0.35f * f * a);
 }
 
+// The ink of a chosen pill at rest, over the dimmed highlight.
+static int inkChosen(void) {
+  float ar, ag, ab;
+  settings_accent(&ar, &ag, &ab);
+  return settings_ink_on(ar * BIB_CHOSEN_DIM, ag * BIB_CHOSEN_DIM, ab * BIB_CHOSEN_DIM);
+}
+
 static int pill(GfxRect r, float radius, float f, int chosen) {
   float ar, ag, ab;
   settings_accent(&ar, &ag, &ab);
@@ -1214,7 +1217,7 @@ static int pill(GfxRect r, float radius, float f, int chosen) {
     float m = anim_clamp(f, 0.0f, 1.0f);
     float k = BIB_CHOSEN_DIM + (1.0f - BIB_CHOSEN_DIM) * m;
     gfx_color(r, radius, ar * k, ag * k, ab * k, 1.0f);
-    return settings_ink_focus();
+    return settings_ink_on(ar * k, ag * k, ab * k);
   }
   if (f > 0.01f) gfx_color(r, radius, ar, ag, ab, f);
   gfx_color(r, radius, 0.133f, 0.133f, 0.133f, 1.0f - f);
@@ -1226,8 +1229,7 @@ static int pill(GfxRect r, float radius, float f, int chosen) {
 // The label of a pill whose ink changes with the focus: both inks, crossfaded.
 // Flipping the colour halfway through the spring read as a flicker of the text.
 static void pillLabel(TxtStyle s, const char *t, float x, float y, float f, int chosen) {
-  int c = settings_ink_focus();
-  txt_draw_ink(s, t, 0.0f, chosen ? c : 200, c, f, x, y, 1.0f);
+  txt_draw_ink(s, t, 0.0f, chosen ? inkChosen() : 200, settings_ink_focus(), f, x, y, 1.0f);
 }
 
 // THE SURFACE OF A LIST ROW: at rest 0.10/0.11/0.13 (a blue-gray
@@ -1299,10 +1301,9 @@ static void drawMode(int a, int slot, float f) {
     settings_accent(&ar, &ag, &ab);
     glowFocus(r, 0.9f, f, 1.0f);
     gfx_color(r, 0.5f, ar * k, ag * k, ab * k, 1.0f);
-    l = txt_line(TXT_COND_CALLOUT, ROT_MODE[a], settings_ink_focus(),
-                  settings_ink_focus(), settings_ink_focus(), 255);
-    txt_draw_alpha(l, r.x + (r.w - l.w) * 0.5f,
-                       r.y + (r.h - l.h) * 0.5f, 1.0f);
+    txt_draw_ink(TXT_COND_CALLOUT, ROT_MODE[a], 0.0f, inkChosen(), settings_ink_focus(),
+                 anim_clamp(f, 0.0f, 1.0f), r.x + (r.w - l.w) * 0.5f,
+                 r.y + (r.h - l.h) * 0.5f, 1.0f);
   } else {
     // Inactive tab is loose text: no gray pill competes with the active one.
     txt_draw_alpha(l, center - l.w * 0.5f,

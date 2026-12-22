@@ -69,10 +69,10 @@ static void ruleOfContrast(const LiveColorPalette *p, const char *name_str) {
       ok(cg >= 3.0f, m); } }
   snprintf(m, sizeof m, "%s: destaque sobre #0D0D0D %.2f:1 (>= 3, anel de foco)", name_str, cf);
   ok(cf >= 3.0f, m);
-  // settings_accent_ink: dark ink only above 0.88 — the highlight must fall in
+  // settings_accent_ink: dark ink only above 0.62 — the highlight must fall in
   // the WHITE ink branch, otherwise the 4.5:1 above is not what appears.
-  snprintf(m, sizeof m, "%s: falls into the white ink branch (lum %.2f <= 0.88)", name_str, lumGamma);
-  ok(lumGamma <= 0.88f, m);
+  snprintf(m, sizeof m, "%s: falls into the white ink branch (lum %.2f <= 0.62)", name_str, lumGamma);
+  ok(lumGamma <= 0.62f, m);
   { float c = live_color_contrast(p->base, BG);
     snprintf(m, sizeof m, "%s: base tingida perto do #0D0D0D (%.2f:1 <= 1,25)", name_str, c);
     ok(c <= 1.25f, m); }

@@ -1379,7 +1379,8 @@ static void drawService(const VRow *f, int c, GfxRect r, float alpha) {
     settings_accent(&ar, &ag, &ab);
     GfxRect b = {r.x + r.w - d - 10, r.y + 10, d, d};
     gfx_color(b, .5f, ar, ag, ab, alpha);
-    gfx_icon((GfxRect){b.x + 5, b.y + 5, d - 10, d - 10}, "check", 1, 1, 1, alpha);
+    float ink = settings_accent_ink(NULL, NULL, NULL);
+    gfx_icon((GfxRect){b.x + 5, b.y + 5, d - 10, d - 10}, "check", ink, ink, ink, alpha);
   }
 }
 

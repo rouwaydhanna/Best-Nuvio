@@ -64,11 +64,8 @@
 #endif
 #define AJ_VERSION       NV_VERSION
 
-// TEXT OVER THE ACCENT COLOUR: WHITE, unless the accent is white (or
-// nearly). Owner's rule (21/09/2026): "if the accent is not white, the text
-// colour has to be white". Before it was a hard-coded 20, from when the accent
-// was always white; with pink the dark text looked dirty. The measure lives in
-// settings_accent_ink, which every module uses.
+// TEXT OVER THE ACCENT COLOUR: dark over a light accent, white over the others.
+// The measure lives in settings_accent_ink, which every module uses.
 #define AJ_TEXT_DARK  (inkFocus())
 #define AJ_TEXT_DARK2 (inkFocus() > 128 ? 232 : 50)   // valor, um degrau abaixo
 static int inkFocus(void) { return settings_accent_ink(NULL, NULL, NULL) > 0.5f ? 255 : 20; }
@@ -1401,6 +1398,7 @@ void settings_accent(float *r, float *g, float *b) {
   if (b) *b = THEME_ACCENT[i].b;
 }
 
+#define ACCENT_LIGHT 0.62f
 float settings_accent_ink(float *r, float *g, float *b) {
   float cr, cg, cb, lum;
   settings_accent(&cr, &cg, &cb);
@@ -1408,10 +1406,19 @@ float settings_accent_ink(float *r, float *g, float *b) {
   if (g) *g = cg;
   if (b) *b = cb;
   lum = 0.2126f * cr + 0.7152f * cg + 0.0722f * cb;
-  // Only a WHITE (or nearly) accent takes dark ink; any colour takes
-  // white. Owner's rule (21/09/2026), in place of the 0.55 cutoff that put
-  // dark text over pink and yellow.
-  return lum > 0.88f ? 0.067f : 1.0f;
+  // LIGHT accents take dark ink: white, graphite, gold, jade, arctic blue, rose
+  // gold, amber, emerald. White text on them has 1.1 to 2.4:1 of contrast (WCAG
+  // asks 3:1 of large text) and dark has 7.8:1 or more. Crimson, ocean, violet
+  // and rose keep white. It was "white over any colour" (cutoff 0.88), and the
+  // text on a yellow row could not be read (Roro's TV, 2026-12-22).
+  // The immersive accent is capped for white ink (live_color.c), so it always
+  // falls on the white side.
+  return lum > ACCENT_LIGHT ? 0.067f : 1.0f;
+}
+// The ink over an accent that was DIMMED (a chosen tab without the focus): gold
+// at 60% is already a dark mustard, and dark text over it disappears.
+int settings_ink_on(float r, float g, float b) {
+  return 0.2126f * r + 0.7152f * g + 0.0722f * b > 0.52f ? 20 : 255;
 }
 int settings_ink_focus(void)  { return settings_accent_ink(NULL, NULL, NULL) > 0.5f ? 255 : 20; }
 // Secondary over a coloured accent: 238, not 225 — at 3 m, over pink, 225
