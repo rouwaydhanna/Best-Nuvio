@@ -2460,6 +2460,7 @@ void desc_redo_resume(void) { cw_service_refresh(); }
 int desc_remove_resume(const char *id,int season,int episode) {
   return cw_service_remove(id,season,episode);
 }
+int desc_restore_resume(const char *id) { return cw_service_restore(id); }
 
 // THE ORDER OF ROW CANDIDATES, with the preferences of NOW.
 //

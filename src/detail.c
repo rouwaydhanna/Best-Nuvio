@@ -6105,8 +6105,8 @@ static float drawAudience(int band, float x, float y, float a) {
   // times would be three times the same paragraph about the same thing.
   if (!audIsOpen)
     return drawCall(x, y, "Season audience",
-                          "People who tracked each episode on Trakt — not the general audience",
-                          "One request per episode: loads when you move down here",
+                          "How many people on Trakt watched each episode",
+                          "Loads when you move down here",
                           a);
   if (band == 0) return series_audio_arc(r);
   if (band == 1) return series_audio_radar(r);
@@ -6126,8 +6126,8 @@ static float drawPhrases(float x, float y, float a) {
   float hq, hf;
   if (!phrasesIsOpen)
     return drawCall(x, y, "Quotes and production sheet",
-                          "Wikiquote and Wikidata — nothing written by us",
-                          "Two requests: loads when you move down here",
+                          "From Wikiquote and Wikidata",
+                          "Loads when you move down here",
                           a);
   hq = series_quotes_draw(q);
   hf = series_quotes_draw_facts(f);

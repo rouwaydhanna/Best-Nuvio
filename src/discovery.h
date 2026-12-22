@@ -73,6 +73,7 @@ int desc_resume_ready(int profile, unsigned versionAddons);
 // The LOCAL half of "Tirar de Continuar assistindo": progress, removal stamp
 // and the card out of the row in the same frame. No network. See discovery.c.
 int desc_remove_resume(const char *imdb, int season, int episode2);
+int desc_restore_resume(const char *imdb);   // undo of the call above
 
 // How many MORE rows the home would show if the limit were at its maximum. 0
 // when the limit is not cutting anything.

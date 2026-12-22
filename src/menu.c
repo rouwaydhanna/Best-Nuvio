@@ -554,9 +554,11 @@ void menu_draw(Uint32 now) {
   {
     float sf = animFocus[focusSettings()];
     GfxRect p = {settingsX() - 34, cy - 34, 68, 68};
-    // Same frosted glass as the capsule, so the icon reads over bright art.
-    gfx_glass_top_draw(p, .5f);
-    gfx_ring(p, .5f, 1.0f, 1, 1, 1, .10f);
+    // One frosted capsule for Settings AND the clock (1.8.0): bare digits were
+    // unreadable over bright art, and a shadow behind them looked like a smudge.
+    GfxRect both = {p.x, p.y, NAV_HOUR_RIGHT + 20.0f - p.x, p.h};
+    gfx_glass_top_draw(both, .5f);
+    gfx_ring(both, .5f, 1.0f, 1, 1, 1, .10f);
     if (sf > .01f) { button_light(p, sf, 1.0f); gfx_color(p, .5f, 1, 1, 1, .96f * sf); }
     float base = dest == MENU_SETTINGS ? 1.0f : .82f;
     float l = base + (.08f - base) * sf;
@@ -571,12 +573,7 @@ void menu_draw(Uint32 now) {
   struct tm local;
   char hour[16] = "--:--";
   if (localtime_r(&t, &local)) strftime(hour, sizeof hour, "%H:%M", &local);
-  TxtLine clock_ = txt_line(TXT_BODY, hour, 180, 184, 190, 255);
-  // A soft dark copy under the clock keeps it readable over a bright sky
-  // (no glass pill of its own: it is information, not a button).
-  { TxtLine shadow = txt_line(TXT_BODY, hour, 0, 0, 0, 255);
-    txt_draw_alpha(shadow, NAV_HOUR_RIGHT - clock_.w + 1.5f,
-                       cy - clock_.h * .5f + 2.0f, .55f); }
+  TxtLine clock_ = txt_line(TXT_BODY, hour, 236, 238, 242, 255);
   txt_draw(clock_, NAV_HOUR_RIGHT - clock_.w,
                cy - clock_.h * .5f);
 

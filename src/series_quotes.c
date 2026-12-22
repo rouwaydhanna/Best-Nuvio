@@ -1184,12 +1184,12 @@ float series_quotes_draw(GfxRect r) {
 // which is the value that wraps the most.
 float series_quotes_draw_facts(GfxRect r) {
   float y = r.y + header(r, "Production facts",
-                            i18n("Wikidata fields — not trivia written by us"));
+                            i18n("From Wikidata"));
   int i;
   if (nFacts == 0) {
     const char *s = series_quotes_loading()
                       ? "Loading…"
-                      : "Wikidata has none of these fields for this title";
+                      : "No production facts for this title";
     return y - r.y + sfBlock(TXT_BODY, s, 150, 153, 162, r.x, y, r.w, 34.0f, 2, 1);
   }
   for (i = 0; i < nFacts; i++) {

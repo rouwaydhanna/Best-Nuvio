@@ -355,7 +355,7 @@ void sintro_draw(Uint32 now) {
         "You can change this later in Settings › Interface and account.",
         144, 148, 158, 255, SI_INT);
     txt_draw_alpha(t, x, SI_Y + SI_H - 84.0f, a * 0.85f); }
-  { TxtLine t = txt_line(TXT_CAPTION2, "↑ ↓ Choose   ·   OK Confirm",
+  { TxtLine t = txt_line(TXT_CAPTION2, "OK to confirm",
                            132, 136, 146, 255);
     txt_draw_alpha(t, x, SI_Y + SI_H - 52.0f, a * 0.8f); }
 

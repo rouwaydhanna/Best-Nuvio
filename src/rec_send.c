@@ -652,10 +652,9 @@ void rec_send_draw(Uint32 now) {
     txt_draw_alpha(t, x + RE_PAD, y + alt - RE_PAD - RE_FOOTER + 4.0f,
                        a * 0.95f);
   }
-  footer = page == RE_PAGE_CONTACTS && !hasItem
-             ? "↑ ↓ Navigate   OK Select   Back Close"
-             : "↑ ↓ Navigate   OK Select   Back Previous";
-  { TxtLine t = txt_line(TXT_CAPTION2, footer, 155, 159, 169, 255);
+  // Only the step that is not obvious: Back goes one page back in here.
+  footer = page == RE_PAGE_CONTACTS && !hasItem ? NULL : "Back for the previous step";
+  if (footer) { TxtLine t = txt_line(TXT_CAPTION2, footer, 155, 159, 169, 255);
     txt_draw_alpha(t, x + RE_PAD, y + alt - RE_PAD - t.h, a * 0.86f); }
 
   // The keyboard sits ON TOP of this modal, and not in its place: it is a short

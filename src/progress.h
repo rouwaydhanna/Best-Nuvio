@@ -40,6 +40,10 @@ int prog_pending_profile(int profile, ProgLog *out2, int max, int erased);
 void prog_confirm(const ProgLog *sent, int n);
 void prog_remove(const char *key2);
 void prog_mark_removed(const char *id);
+// UNDO of prog_mark_removed: `take` keeps this title's records as they are now
+// (one title at a time), `restore` drops the deletion and puts them back.
+void prog_undo_take(const char *id);
+int prog_undo_restore(const char *id);
 int prog_removed_wins(const char *id, long long instantMs);
 void prog_forget_all(void);
 void prog_invalidate(void);

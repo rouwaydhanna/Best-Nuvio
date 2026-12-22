@@ -81,6 +81,10 @@ int  saved_has(const char *imdb);
 // bare ids would draw eight gray rectangles with no name.
 int  saved_set(const CatItem *ci, int saved);
 
+// Undo of the last saved_set(…, 0): the title goes back to the place and date it
+// had, and is no longer marked as unsaved here. Main thread only.
+void saved_undo(const char *imdb);
+
 // When this title was UNSAVED on this TV (epoch ms), or 0 if it was not, or was
 // saved again since. A source that still lists the title from before that
 // moment must not bring it back: the Nuvio account has no removal from here

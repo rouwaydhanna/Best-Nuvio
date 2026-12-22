@@ -5,6 +5,7 @@
 __attribute__((weak)) int cw_service_ready(int p,unsigned v){(void)p;(void)v;return 0;}
 __attribute__((weak)) void cw_service_refresh(void){}
 __attribute__((weak)) int cw_service_remove(const char *id,int s,int e){(void)id;(void)s;(void)e;return 0;}
+__attribute__((weak)) int cw_service_restore(const char *id){(void)id;return 0;}
 __attribute__((weak)) void cw_service_reset(void){}
 __attribute__((weak)) int cw_service_snapshot(CatItem *out,int max){(void)out;(void)max;return 0;}
 __attribute__((weak)) double prog_fraction(const ProgLog *r){

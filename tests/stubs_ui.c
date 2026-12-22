@@ -25,3 +25,11 @@ W float tex_aspect(const char *path_str) { (void)path_str; return 0.0f; }
 
 /* video.c: no stream open, so no HTTP headers. */
 W const char *video_headers_current(void) { return ""; }
+
+/* menu.c: the top bar is closed. */
+W int menu_is_open(void) { return 0; }
+
+/* undo.c: nothing is waiting to be undone. */
+W void undo_offer_resume(const char *imdb, const char *key) { (void)imdb; (void)key; }
+W void undo_offer_unsave(const char *imdb, const char *kind, int dests) { (void)imdb; (void)kind; (void)dests; }
+W void undo_forget(const char *imdb) { (void)imdb; }

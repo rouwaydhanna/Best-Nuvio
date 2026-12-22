@@ -1,3 +1,4 @@
+#include "undo.h"
 #include "queue.h"
 #include "ctxmenu.h"
 #include "episodes.h"
@@ -46,7 +47,7 @@ enum { CTX_PENDING = 1, CTX_CONFIRMED = 2, CTX_CRASH = 3 };
 #define CTX_LINE   BUTTON_H_PRIMARY // same height as the detail's primary button
 #define CTX_GAP     BUTTON_GAP         // the same rhythm between the app's actions
 #define CTX_CAB    158.0f     // title, states and the group's label
-#define CTX_FOOTER  70.0f
+#define CTX_FOOTER   0.0f   // the key hints that used to sit here are gone (1.8.0)
 
 // SAVED IS A FACT ABOUT THE TITLE, NOT THE CARD. Holding OK on a card in
 // "Trending" of a title that is in Saved offered "Save", because that
@@ -196,18 +197,6 @@ static int nextRating(int rating) {
 // requested: pairing by code and the honest empty state. The screens became
 // rec_send.c, and this file does what the detail screen also does: it opens the
 // shared modal and gets out of the way.
-
-// The remote DELETEs of "Remove from Continue watching", off the draw
-// thread. Neither is mandatory: without Trakt there is no playback id, without an
-// account there is no RPC. Both say in the log what they did.
-typedef struct { char imdb[64]; char key2[192]; } RemoveRemote;
-static void *threadRemoveRemote(void *u) {
-  RemoveRemote *tr = (RemoveRemote *)u;
-  trakt_playback_remove(tr->imdb);
-  sync_progress_remove(tr->key2);
-  free(tr);
-  return NULL;
-}
 
 static int indexCurrent(void) {
   int n = cat_n();
@@ -478,29 +467,34 @@ static void apply(void) {
       // LOCAL FIRST AND ALWAYS. It is synchronous and cannot fail over the network, so it
       // happens outside the state machinery below; see saved.h for why it
       // is the only destination that survives closing the app.
+      if (intent) undo_forget(ci->imdb);
       saved_set(ci, intent);
+      // UNSAVING WAITS FOR NO ONE: it is done here and now, and the request to
+      // Trakt or Simkl leaves when the Undo pill goes away (undo.c).
       // TRAKT CHOSEN AND NOT LINKED falls into the local branch, as Simkl without
       // a link already did. Before it was CTX_CRASH with the local list ALREADY written: the
       // title left the file, the catalog's mark stayed, and the Saved panel's
       // "Remover" (the default of "Where + saves" is Trakt) left the
       // row on screen with "Nao foi possivel". The detail's "+" (app.c) always
       // marked the local one in this case; now both doors agree.
-      if (settings_saved_no_trakt() && trakt_active()) {
+      if (intent && settings_saved_no_trakt() && trakt_active()) {
         if (!trakt_watchlist_kind(ci->imdb, ci->kind, intent))
           stateOp = CTX_CRASH;
-      } else if (settings_saved_no_simkl() && simkl_active() &&
-                 (intent || simkl_in_plantowatch(ci->imdb))) {
-        // SIMKL'S PLAN TO WATCH. The "-" only goes to Simkl when the title is
-        // in the known Plan to Watch: /sync/history/remove erases the history
-        // of the whole title (see simkl.h). Outside it the "-" is local only, through the
-        // branch below — the same as whoever saves to the Nuvio list.
+      } else if (intent && settings_saved_no_simkl() && simkl_active()) {
         opSimkl = 1;
         if (!simkl_list_kind(ci->imdb, ci->kind, intent))
           stateOp = CTX_CRASH;
       } else {
         // Simkl chosen and not linked: the local list was already written, and the
         // modal says why Simkl did not receive it.
-        noticeOp = simkl_notice_no_link(settings_saved_no_simkl());
+        if (intent) noticeOp = simkl_notice_no_link(settings_saved_no_simkl());
+        // SIMKL'S PLAN TO WATCH. The "-" only goes to Simkl when the title is
+        // in the known Plan to Watch: /sync/history/remove erases the history
+        // of the whole title (see simkl.h). Outside it the "-" is local only.
+        else undo_offer_unsave(ci->imdb, ci->kind,
+               (settings_saved_no_trakt() && trakt_active() ? UNDO_TRAKT : 0) |
+               (settings_saved_no_simkl() && simkl_active() &&
+                simkl_in_plantowatch(ci->imdb) ? UNDO_SIMKL : 0));
         // WITHOUT TRAKT THERE IS NOTHING TO WAIT FOR, and leaving CTX_PENDING here would be a
         // modal stuck forever: ctx_update only leaves the wait by querying
         // trakt_op_state, and no operation was opened there. The local write
@@ -511,7 +505,8 @@ static void apply(void) {
         cat_set_in_list(current, intent);
         cat_set_in_list_imdb(opImdb, intent);
         desc_rebuild_rows();
-        if (closeToConfirm) { is_open = 0; closeToConfirm = 0; }
+        // Unsaved: the menu leaves, the pill below says it and offers it back.
+        if (!intent) { is_open = 0; closeToConfirm = 0; }
       }
       build();
       break;
@@ -576,11 +571,10 @@ static void apply(void) {
       // COPY FIRST: `ci` points into the catalog's block, and
       // desc_remove_resume shifts that block (the next item takes its
       // place). After it, `ci->imdb` is already ANOTHER title.
-      RemoveRemote *tr = (RemoveRemote *)calloc(1, sizeof *tr);
-      char imdb[sizeof ci->imdb];
+      char imdb[sizeof ci->imdb], key2[192];
       int temp = ci->season, ep = ci->episode2;
-      pthread_t t;
       snprintf(imdb, sizeof imdb, "%s", ci->imdb);
+      prog_key(key2, sizeof key2, imdb, temp, ep);
       // Local and immediate effect, BEFORE the network: zeroes what the caption draws
       // at this index (the card may be in a catalog row with a bar) and
       // desc_remove_resume erases the record, stamps the removal and removes the card
@@ -598,21 +592,11 @@ static void apply(void) {
       // local one made the entry come back on the next cycle, from any
       // of the others: "I select remove, the prompt goes away and nothing is removed".
       //
-      // ON A THREAD, and not here: both requests were synchronous on the DRAW thread.
-      // On Samsung that is a synchronous XHR on the browser's main thread — the screen
-      // freezes until both servers answer, and the menu only closed
-      // afterwards. With the desc_remove_resume stamp the order stopped
-      // mattering: a rebuild that reads Trakt before the DELETE arrives gets
+      // The remote DELETEs leave when the Undo pill goes away (undo.c), on
+      // their own thread. With the desc_remove_resume stamp the order does not
+      // matter: a rebuild that reads Trakt before the DELETE arrives gets
       // the old paused_at, and the removal wins (prog_removed_wins).
-      if (tr) {
-        snprintf(tr->imdb, sizeof tr->imdb, "%s", imdb);
-        prog_key(tr->key2, sizeof tr->key2, imdb, temp, ep);
-        if (pthread_create(&t, NULL, threadRemoveRemote, tr) == 0) pthread_detach(t);
-        else threadRemoveRemote(tr);   // no thread: do it here, as before
-      }
-      // Simkl also stores the paused state (issue #110). It already goes out on its own thread;
-      // with no known id (an item that did not come from Simkl) it does nothing.
-      simkl_playback_remove(imdb);
+      undo_offer_resume(imdb, key2);
       is_open = 0;
       break;
     }
@@ -843,14 +827,4 @@ void ctx_draw(Uint32 now) {
     }
     button_pill(r, ops[i].rot, icon, f, 1, 1, a);
   }
-
-  { const char *footer = stateOp == CTX_PENDING
-                           ? "Back Close   Please wait..."
-                           : op != CTX_OP_NONE
-                           ? "↑ ↓ Navigate   OK Close   Back Close"
-                           : "↑ ↓ Navigate   OK Select   Back Close";
-    TxtLine t = txt_line(TXT_CAPTION2, footer,
-                           155, 159, 169, 255);
-    txt_draw_alpha(t, x + CTX_PAD,
-                       y + alt - CTX_PAD - t.h, a * 0.86f); }
 }

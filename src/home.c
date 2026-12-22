@@ -31,6 +31,7 @@
 #include "reveal.h"
 #include "layout.h"
 #include "settings.h"
+#include "menu.h"
 #include "cw_order.h"
 #include "catalog.h"
 #include "hero_art.h"
@@ -2461,7 +2462,9 @@ static void syncRows(void) {
   for (r = 0; r < nRows; r++)
     for (int a = 0; a < nOld; a++)
       if (!strcmp(rows[r].key2, old[a].key2)) {
-        if(rows[r].listContinues && old[a].listContinues)
+        // Keeps the pages already opened, but never fewer than the first page: a
+        // short list that gained a card would hide it (e.g. undoing a removal).
+        if(rows[r].listContinues && old[a].listContinues && old[a].n>rows[r].n)
           rows[r].n=old[a].n<rows[r].total?old[a].n:rows[r].total;
         if(rows[r].kind==ROW_TOP10 && old[a].kind==ROW_TOP10 &&
            !old[a].stackN && old[a].seeAll && rows[r].stackN) {
@@ -2651,6 +2654,10 @@ void home_update(float dt, Uint32 now) {
       // texture is ready — see heroWanted.
       if (heroWanted != heroPending) heroWantedEm = now;
       heroWanted = heroPending;
+    } else if (target < 0 && menu_is_open()) {
+      // IN THE TOP BAR the person is choosing where to go: the picture behind it
+      // stays still, and the wait starts over when they come back.
+      heroSwapEm = now + NV_HERO_INTERVAL_MS;
     } else if (target < 0 && now >= heroSwapEm && settings_hero_rotation() &&
                (!focusHero || now - heroUltKey >= HOME_HERO_IDLE_MS) &&
                // With the trailer playing, preparing or still within the finite

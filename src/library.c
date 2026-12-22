@@ -1417,13 +1417,12 @@ static const char *badgeBoxHigh(const char *key2) {
 // Empty state: 46/500 white and 28/400 rgb(179,179,179), centered in the usable
 // width. A blank grid looks like a broken screen.
 static void drawEmpty(void) {
-  const char *l1, *l2, *hint = "↑ Back to filters   ·   Back: menu";
+  const char *l1, *l2;
   if (state() == EST_ITEMS) {
     // INSIDE A LIST the SOURCE's notice does not apply: it talks about the request
     // that brings the lists, not about the items of this one. Reusing it here said "connect your
     // Trakt account" inside a public list that needs no account
     // at all — seen in the capture, not deduced.
-    hint = "↑ Back to the actions   ·   Back: list of lists";
     if (lst_items_loading()) { l1 = "Loading the titles"; l2 = "Just a moment."; }
     else if (lst_items_error()) { l1 = "Could not load this list";
            l2 = "The list did not answer. Go back and open it again."; }
@@ -1464,9 +1463,7 @@ static void drawEmpty(void) {
     gfx_icon((GfxRect){cx - 32.0f, y - 100.0f, 64.0f, 64.0f},
                "menu_library", 0.70f, 0.70f, 0.72f, 1.0f);
     txt_draw_alpha(t1, cx - t1.w * 0.5f, y, 0.96f);
-    txt_draw_alpha(t2, cx - t2.w * 0.5f, y + t1.h + 18.0f, 0.85f);
-    { TxtLine d = txt_line(TXT_COND_CAPTION2, hint, 150, 153, 162, 255);
-      txt_draw(d, cx - d.w * 0.5f, y + t1.h + t2.h + 58.0f); } }
+    txt_draw_alpha(t2, cx - t2.w * 0.5f, y + t1.h + 18.0f, 0.85f); }
 }
 
 // WHERE A SAVED TITLE COMES FROM (Roro, 2026-12-22). The Saved tab mixes the

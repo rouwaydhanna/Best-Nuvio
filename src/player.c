@@ -95,6 +95,7 @@ static void notifyShellIsOpen(int v) { (void)v; }
 #include <strings.h>   // strcasecmp, to compare the pipeline's hdrType
 #include <math.h>
 #include "pointer.h"
+#include "buttons.h"
 
 // How long the controls stay up without receiving a key. Measured by eye on the
 // device: close to 4s. Less than that and the user loses the bar mid-read; much
@@ -423,6 +424,12 @@ static int introIdx=-1, introT=-1, introE=-1;
 static int resumedApplied, resumePct;
 static double resumeSec;
 static int noResumed;
+// RESUME A LITTLE BEFORE WHERE IT STOPPED (1.8.0): the exact second lands in the
+// middle of a sentence. Right at the start there is nothing to go back over.
+#define PLR_RESUME_BACK_SEC 7.0
+static double resumeFrom(double sec) {
+  return sec > PLR_RESUME_BACK_SEC * 2.0 ? sec - PLR_RESUME_BACK_SEC : sec;
+}
 static void playerSeek(double position) { ass_render_gen(subtitle_gen()); video_fetch(position); }
 static ProgLog watchSession;
 static Uint32 watchSavedAt;
@@ -493,7 +500,16 @@ const CatEp *player_next_episode(void) {
 // translated by the caller; txt_line tries to translate again, finds no key and
 // leaves it as is.
 static char errorTitle[160], errorHint[160];
+// THE ERROR SCREEN'S TWO BUTTONS (1.8.0): 0 = try the next source, 1 = all
+// sources. With nothing else in the list only the second one exists.
+static int   errorButton;
+static float errorBtnA[2];
+static int errorHasNext(void) { return stream_n() > 1; }
+static void errorPress(int b) {
+  if (b == 0 && errorHasNext()) pedNextSource = 1; else pedSources = 1;
+}
 void player_error_source(void) {
+  if (!errorSource) { errorButton = 0; errorBtnA[0] = 1.0f; errorBtnA[1] = 0.0f; }
   waitingSource = 0; errorSource = 1; visible = 1; is_playing = 0; soBar = 0;
   errorTitle[0] = errorHint[0] = 0;   // an error without a reason doesn't inherit the previous one's
 }
@@ -2076,8 +2092,9 @@ static void enableButton(int id) {
       posSec += id == PLR_BACK10 ? -10.0f : 10.0f;
       if (posSec < 0.0f) posSec = 0.0f;
       if (durationSec > 0.0f && posSec > durationSec - 1.0f) posSec = durationSec - 1.0f;
-      markDelta(before, posSec); }
-      if (withVideo) playerSeek(posSec);
+      markDelta(before, posSec);
+      if (withVideo) { playerSeek(posSec); if (!ehChannel()) tracks_catch_up(before, posSec); }
+      }
       break;
     case PLR_UP_NEXT:
       next = epT > 0 ? player_next_episode() : NULL;
@@ -2141,9 +2158,11 @@ static void enableButton(int id) {
 // scrub starts and plays again by itself when it ends, if it was playing — and
 // the
 // pipeline gets ONE position, at the end, instead of one per press.
+static float scrubFrom;   // where the film was when the scrub began
 static void jump(int dir) {
   float step = PLR_JUMP_SEC;
   if (!scrubbing) {
+    scrubFrom = posSec;
     scrubbing = 1;
     scrubSteps = 0;
     scrubWasPlaying = is_playing;
@@ -2170,6 +2189,7 @@ static void finishJump(void) {
   previewUntil = SDL_GetTicks() + PLR_PREVIEW_MS;
   if (withVideo) {
     playerSeek(posSec);
+    if (!ehChannel()) tracks_catch_up(scrubFrom, posSec);
     if (scrubWasPlaying) { video_pause(0); is_playing = 1; }
   }
 }
@@ -2198,14 +2218,14 @@ void player_event(const SDL_Event *e) {
     leaving = 1; askedQuit = 1;
     return;
   }
-  // THE ERROR CARD'S ONE-PRESS FIX (1.6.22, Nuvio-KE 1.1): OK tries the next
-  // source, Up opens all of them. Channels keep their own watchdog.
+  // THE ERROR SCREEN: Left/Right between its two buttons, OK presses the lit
+  // one. Nothing else on screen answers, so the other keys stop here (Back was
+  // handled above). Channels keep their own watchdog.
   if (errorSource && !ehChannel()) {
-    if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
-      if (stream_n() > 1) pedNextSource = 1; else pedSources = 1;
-      return;
-    }
-    if (k == SDLK_UP) { pedSources = 1; return; }
+    if (k == SDLK_LEFT) errorButton = 0;
+    else if (k == SDLK_RIGHT) errorButton = 1;
+    else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) errorPress(errorButton);
+    return;
   }
 
   // PAUSE PANEL: while it's up, the key is ITS. Comes before everything else
@@ -2393,6 +2413,10 @@ void player_event(const SDL_Event *e) {
 
 void player_update(float dt, Uint32 now) {
   subtitlesPending();
+  if (errorSource)
+    for (int i = 0; i < 2; i++)
+      errorBtnA[i] = settings_animations_reduced() ? (float)(errorButton == i)
+                   : anim_spring(errorBtnA[i], errorButton == i ? 1.0f : 0.0f, dt, NV_SPRING_FOCUS);
   if (panelSide) lastInput = now;   // a side panel keeps the controls up
   // 1.6: the Audio and subtitles sheet pauses the film while it is open and
   // resumes it on close, if it was playing. The controls step aside under it
@@ -2493,8 +2517,8 @@ void player_update(float dt, Uint32 now) {
     }
     if (!resumedApplied && video_ready() && (resumeSec > 0 || d > 1.0 || resumePct <= 0)) {
       resumedApplied=1;
-      if (resumeSec > 0) playerSeek(d>1?fmin(resumeSec,d):resumeSec);
-      else if(resumePct>0) playerSeek(d*resumePct/100.0);
+      if (resumeSec > 0) playerSeek(resumeFrom(d>1?fmin(resumeSec,d):resumeSec));
+      else if(resumePct>0) playerSeek(resumeFrom(d*resumePct/100.0));
     }
     is_playing = video_playing();
   } else if (is_playing && !waitingSource && !errorSource) {
@@ -3325,6 +3349,8 @@ static void pointerFetch(int a, int b) {
   posSec = f * durationSec;
   if (withVideo) playerSeek(posSec);
 }
+static void pointerError(int b, int unused) { (void)unused; errorButton = b; }
+static void pointerErrorOk(int b, int unused) { (void)unused; errorPress(b); }
 static void pointerSkip(int a, int b) { (void)a; (void)b; skipFocus = 1; barFocus = 1; wake(); }
 
 static void drawActionsEpisode(void){
@@ -3518,7 +3544,7 @@ void player_draw(Uint32 now) {
   // Opening indicator: dots pulsing in the center, over the darkened art. A
   // spinner would require rotation in the shader; three dots in counter-phase
   // say the same thing with what already exists, and read well from afar.
-  if (player_loading()) {
+  if (player_loading() && !errorSource) {
     GfxRect dark = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
     int k;
     gfx_color(dark, 0.0f, 0, 0, 0, 0.55f * entry);
@@ -3561,7 +3587,7 @@ void player_draw(Uint32 now) {
     }
   }
   if (errorSource) {
-    gfx_color(screen,0,.02f,.02f,.025f,.65f);
+    gfx_color(screen,0,.02f,.02f,.025f,.80f*entry);
     // Clipped to width: the reason carries the addon's name, which is the
     // person's.
 #if defined(__APPLE__) && !defined(NV_MAC_VIDEO)
@@ -3575,25 +3601,30 @@ void player_draw(Uint32 now) {
     if(!errorTitle[0]) explainError(&titleError,&hintError);
     else if(!errorHint[0]) hintError="";
 #endif
-    TxtLine er=txt_line_cut(TXT_CALLOUT,titleError,240,241,243,255,NV_SCREEN_W-240);
-    txt_draw_alpha(er,(NV_SCREEN_W-er.w)*.5f,400,entry);
+    TxtLine er=txt_line_cut(TXT_HEADLINE,titleError,240,241,243,255,NV_SCREEN_W-240);
+    txt_draw_alpha(er,(NV_SCREEN_W-er.w)*.5f,424,entry);
     TxtLine aj=txt_line_cut(TXT_PG_END,hintError,192,194,200,255,NV_SCREEN_W-240);
-    txt_draw_alpha(aj,(NV_SCREEN_W-aj.w)*.5f,448,entry);
-    // The one-press fix, as a pill: what OK does here.
+    txt_draw_alpha(aj,(NV_SCREEN_W-aj.w)*.5f,488,entry);
+    // Two real buttons side by side; one alone when there is nothing to try.
     if(!ehChannel()) {
-      const char *action = stream_n() > 1 ? "OK  Try the next source   ·   ↑  All sources"
-                                        : "OK  Open Sources";
-      float ar,ag,ab; settings_accent(&ar,&ag,&ab);
-      TxtLine la=txt_line(TXT_PG_END,action,settings_ink_focus(),settings_ink_focus(),settings_ink_focus(),255);
-      GfxRect pil={(NV_SCREEN_W-la.w-56.0f)*.5f,512,(float)la.w+56.0f,(float)la.h+24.0f};
-      gfx_color(pil,.5f,ar,ag,ab,entry);
-      txt_draw_alpha(la,pil.x+28.0f,pil.y+12.0f,entry);
+      const char *label[2]={"Try next source","All sources"};
+      int first=errorHasNext()?0:1, i;
+      float w[2], total=0, bx;
+      if(errorButton<first) errorButton=first;
+      for(i=first;i<2;i++){ w[i]=button_width(label[i],NULL,1); total+=w[i]+(i>first?BUTTON_GAP:0); }
+      bx=(NV_SCREEN_W-total)*.5f;
+      for(i=first;i<2;i++) {
+        GfxRect r={bx,572,w[i],BUTTON_H_PRIMARY};
+        button_pill(r,label[i],NULL,errorBtnA[i],1,0,entry);
+        if(pointer_active()) pointer_target(r.x,r.y,r.w,r.h,pointerError,pointerErrorOk,i,0);
+        bx+=w[i]+BUTTON_GAP;
+      }
     }
   }
   // While the source opens, only the art and the loading state are visible. The
   // OSD below may still be open from the previous source and would show a bar at
   // 0:00 and controls that make no sense before the video is ready.
-  if (player_loading()) return;
+  if (player_loading() || (errorSource && !ehChannel())) return;
 
   // --- aspect mode change notice --------------------------------- It's drawn
   // BEFORE the cut by `a`: the aspect key works with the controls hidden, and a

@@ -104,6 +104,7 @@ static void colorFocusTrack(float *r, float *g, float *b) {
 static int subExternal = -1;
 static char subExternalUrl[4096],subExternalProvider[64];
 
+static double catchUntil;   // film second where borrowed subtitles go off (tracks_catch_up); 0 = none
 static int subAuto;
 static Uint32 subAutoSince;
 static int ehPgs(const VideoTrack *f) { return f && !strcmp(f->codec,"S_HDMV/PGS"); }
@@ -119,6 +120,7 @@ void tracks_restart(void) {
   if (syncDirty) storeSync(SUB_MEMO_MANUAL);
   autosync_cancel();
   syncKey[0]=0;subChoiceAuto=syncDirty=timeIsOpen=embeddedChecked=0;
+  catchUntil=0;
   subExternal=-1;subExternalUrl[0]=0;autoPending=autoRequestManual=0;check=0;is_open_f=syncSpeech=0;subAuto=1;subAutoSince=0;
   subtitle_engine_reset();
 }
@@ -461,6 +463,7 @@ static const char *labelSubtitle(int i,const char **brand) {
   const Subtitle *l=addons_subtitle(i-embedded);*brand=l&&l->provider[0]?l->provider:i18n("Subtitle");return l?i18n(l->label2):"";
 }
 static void chooseSubtitle(int i) {
+  catchUntil = 0;
   if (syncDirty) storeSync(SUB_MEMO_MANUAL);
   autosync_cancel();autoPending=0;
   player_sub_sync_clear();subExternal=-1;subExternalUrl[0]=0;
@@ -556,6 +559,61 @@ static void preferEmbedded(void) {
       return;
     }
   }
+}
+
+// CATCH A MISSED LINE. The language is the subtitle one in Settings when there
+// is one; whoever keeps subtitles off gets the language being spoken, which is
+// what "what did they say?" asks for. Text before picture (PGS) tracks: they
+// are on screen sooner. The pick is never remembered for the title.
+#define FX_CATCH_MIN   4.0
+#define FX_CATCH_MAX  45.0
+static int catchPick(void) {
+  const char *want = lang_subtitle();
+  int i, pgs = -1, best = -1, ev = -1;
+  if (!want || !*want || !strcasecmp(want, "none")) {
+    const VideoTrack *a = video_audio(video_audio_current());
+    want = a ? a->lang : NULL;
+  }
+  if (!want || !*want || !strcasecmp(want, "und") || !strcmp(want, "(null)")) want = "en";
+  for (i = 0; i < video_n_subtitle() && i < NV_TRACK_MAX; i++) {
+    const char *l = langEmbedded(i);
+    if (!l[0] || !lang_match(l, want)) continue;
+    if (!ehPgs(video_subtitle(i))) return i;
+    if (pgs < 0) pgs = i;
+  }
+  for (i = 0; i < addons_n_subtitles() && i < SUB_MAX; i++) {
+    const Subtitle *l = addons_subtitle(i);
+    int e;
+    if (!l || !l->lang[0] || !lang_match(l->lang, want)) continue;
+    e = evidenceSubtitle(i);
+    if (e > ev) { ev = e; best = video_n_subtitle() + i; }
+  }
+  return best >= 0 ? best : pgs;
+}
+void tracks_catch_up(double from, double to) {
+  int i;
+  if (catchUntil > 0) {
+    // Already helping: going back again just moves the end if it is further on.
+    if (from > catchUntil && from - to <= FX_CATCH_MAX) catchUntil = from;
+    return;
+  }
+  if (!settings_subtitle_catch_up() || is_open_f || subAuto) return;
+  if (from - to < FX_CATCH_MIN || from - to > FX_CATCH_MAX) return;
+  if (subtitleActive() >= 0 || subExternalUrl[0]) return;
+  i = catchPick();
+  if (i < 0) return;
+  printf("[subtitle] catch up: track %d until %.0f s\n", i, from);
+  fflush(stdout);
+  chooseSubtitle(i);
+  catchUntil = from;
+  player_toast(i18n("Subtitles on until you catch up"), 2600);
+}
+// Two seconds past the point they went back from: the line there has ended.
+static void catchUpStep(void) {
+  if (catchUntil <= 0) return;
+  if (!player_is_open() || !player_with_video()) { catchUntil = 0; return; }
+  if (is_open_f || video_pos() < catchUntil + 2.0) return;
+  chooseSubtitle(-1);
 }
 
 static void subtitleAuto(Uint32 now) {
@@ -1210,6 +1268,7 @@ void tracks_time_draw(Uint32 now) {
 void tracks_update(float dt,Uint32 now) {
   anim=anim_spring(anim,is_open_f?1.0f:0.0f,dt,NV_SPRING_SCREEN);
   subtitleAuto(now);
+  catchUpStep();
   preferEmbedded();
   autoSync();
   updateTime(dt);

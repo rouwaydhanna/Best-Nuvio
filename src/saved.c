@@ -255,6 +255,23 @@ void saved_start(void) {
   fflush(stdout);
 }
 
+static SavedItem gone;     // what the last unsave took out, and from where
+static int goneAt = -1;
+void saved_undo(const char *imdb) {
+  if (!imdb || !*imdb) return;
+  removedSet(imdb, 0);
+  if (goneAt >= 0 && saved_same_title(gone.id, imdb) && findLocal(imdb) < 0 &&
+      nItems < SAVED_MAX && ensure(nItems + 1)) {
+    int k = goneAt < nItems ? goneAt : nItems;
+    memmove(&items[k + 1], &items[k], sizeof(SavedItem) * (size_t)(nItems - k));
+    items[k] = gone;
+    nItems++;
+    write_out();
+  }
+  goneAt = -1;
+  revision++;
+}
+
 int saved_set(const CatItem *ci, int saved) {
   int k;
   if (!ci || !ci->imdb[0]) return 0;
@@ -290,6 +307,8 @@ int saved_set(const CatItem *ci, int saved) {
       s->rating = ci->rating;
       s->whenS = (long long)time(NULL); }
   } else {
+    goneAt = k;
+    if (k >= 0) gone = items[k];
     // Not in this TV's list, but it was in the account's or Trakt's.
     if (k < 0) { revision++; return 0; }
     // Order preserved on removal: the list is drawn in insertion order and swapping

@@ -372,9 +372,7 @@ static void menuDraw(float x, float larg, float anim) {
     if (mw > EP_W-72.0f) mw = EP_W-72.0f;
     optTop = PAD + CAB_H;
     mh = optTop + (float)(vmOptions()-1)*OPT_STEP + OPT_H
-         + 22.0f    // breathing room before the hint
-         + 26.0f    // a dica
-         + PAD;     // rodape
+         + PAD;
     if (vmDone) mh = optTop + 60.0f + PAD;   // only the check and the phrase
     { GfxRect m={x+(larg-mw)*.5f,(NV_SCREEN_H-mh)*.5f+(1.0f-vmEntry)*36.0f,mw,mh};
     if (pointer_active() && anim > .5f) {
@@ -496,17 +494,7 @@ static void menuDraw(float x, float larg, float anim) {
       // The same primary button as the app: solid accent, ink by contrast and
       // a short light behind the target, with no glass, ring or second frame.
       button_pill(r,rot,nameIcon,f,1,1,anim*ai);
-    }
-    // THE HINT STAYS BELOW THE LAST OPTION, with 22 of slack and not 8. With 8 it
-    // touched the "Fontes deste episódio" pill — in the TV capture the two lines
-    // read as one thing. The offset comes from the SAME calculation that sized
-    // the card, so changing the number of options doesn't misalign it again (that
-    // is how the footer once went OVER the third row).
-    if (!vmDone)
-    txt_block(TXT_CAPTION,"↑ ↓  Choose   ·   OK  Apply   ·   Back  Close",
-              155,159,169,m.x+28,
-              m.y+optTop+(float)(vmOptions()-1)*OPT_STEP+OPT_H+22.0f,
-              mw-56,26,anim*.86f,1); }
+    } }
   }
 }
 

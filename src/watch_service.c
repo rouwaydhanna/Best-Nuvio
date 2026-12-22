@@ -331,11 +331,29 @@ void cw_service_pump(int canPublish) {
   pthread_mutex_unlock(&snapshotMu);
   if(cards) {cat_swap_resume(cards,n);applied=see;lastCatalog=cat_revision();free(cards);}
 }
+static CatItem undoCard;static int undoAt=-1,undoProfile;
+int cw_service_restore(const char *id) {
+  if(!prog_undo_restore(id))return 0;
+  pthread_mutex_lock(&snapshotMu);
+  if(undoAt>=0 && !strcmp(undoCard.imdb,id) && undoProfile==snapshotProfile) {
+    CatItem *grown=realloc(snapshot,(size_t)(snapshotCount+1)*sizeof *snapshot);
+    if(grown) {
+      snapshot=grown;int at=undoAt<snapshotCount?undoAt:snapshotCount,there=0;
+      for(int i=0;i<snapshotCount;i++)if(!strcmp(snapshot[i].imdb,id))there=1;
+      if(!there) {
+        memmove(snapshot+at+1,snapshot+at,(size_t)(snapshotCount-at)*sizeof *snapshot);
+        snapshot[at]=undoCard;snapshotCount++;revision++;
+      }
+    }
+  }
+  undoAt=-1;pthread_mutex_unlock(&snapshotMu);cw_service_refresh();return 1;
+}
 int cw_service_remove(const char *id,int season,int episode) {
+  prog_undo_take(id);undoAt=-1;
   char key[96];prog_key(key,sizeof key,id,season,episode);prog_remove(key);prog_mark_removed(id);
   pthread_mutex_lock(&snapshotMu);
   for(int i=0;i<snapshotCount;) {
-    if(!strcmp(snapshot[i].imdb,id)){memmove(snapshot+i,snapshot+i+1,(size_t)(--snapshotCount-i)*sizeof *snapshot);revision++;}
+    if(!strcmp(snapshot[i].imdb,id)){if(undoAt<0){undoCard=snapshot[i];undoAt=i;undoProfile=snapshotProfile;}memmove(snapshot+i,snapshot+i+1,(size_t)(--snapshotCount-i)*sizeof *snapshot);revision++;}
     else i++;
   }
   pthread_mutex_unlock(&snapshotMu);int removed=cat_remove_resume(id);lastCatalog=cat_revision();cw_service_refresh();return removed;

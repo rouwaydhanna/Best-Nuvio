@@ -470,7 +470,7 @@ void rec_intro_draw(Uint32 now) {
   // --- footer: where I am and what the key does -----------------------------
   points(RI_TXT_X, RI_Y + dy + RI_H - 104.0f, a);
   { const char *hint = page < RI_PAGES - 1
-        ? "OK or → to continue · Back closes"
+        ? "OK to continue"
         : "OK to start";
     TxtLine t = txt_line_cut(TXT_CAPTION2, i18n(hint),
                                  140, 144, 154, 255, RI_TXT_W);

@@ -10,5 +10,7 @@ int cw_service_ready(int profile,unsigned addonsVersion);
 /* out == NULL returns the complete snapshot count, for exact allocation. */
 int cw_service_snapshot(CatItem *out,int max);
 int cw_service_remove(const char *id,int season,int episode);
+/* Undo of the last cw_service_remove, for the same id: record and card come back. */
+int cw_service_restore(const char *id);
 int cw_service_build(CatItem *out,int max,unsigned char *localized);
 #endif

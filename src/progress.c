@@ -241,6 +241,32 @@ void prog_mark_removed(const char *id) {
   }
   if(changed){version++;persist();}pthread_mutex_unlock(&mu);
 }
+static ProgLog *undoRows;static int undoN,undoProfile;static char undoId[64];
+void prog_undo_take(const char *id) {
+  char parent[64];prog_content_id(parent,sizeof parent,id,NULL,NULL);
+  pthread_mutex_lock(&mu);load();free(undoRows);undoRows=NULL;undoN=0;undoProfile=profiles_active();
+  snprintf(undoId,sizeof undoId,"%s",parent);
+  int n=0;for(int i=0;i<count;i++)if(rows[i].profile==undoProfile && !strcmp(rows[i].contentId,parent))n++;
+  if(n && (undoRows=malloc((size_t)n*sizeof *undoRows)))
+    for(int i=0;i<count;i++)if(rows[i].profile==undoProfile && !strcmp(rows[i].contentId,parent))undoRows[undoN++]=rows[i];
+  pthread_mutex_unlock(&mu);
+}
+int prog_undo_restore(const char *id) {
+  char parent[64];prog_content_id(parent,sizeof parent,id,NULL,NULL);int ok=0;
+  pthread_mutex_lock(&mu);load();
+  if(parent[0] && !strcmp(parent,undoId) && undoProfile==profiles_active()) {
+    for(int i=count-1;i>=0;i--)if(rows[i].profile==undoProfile && !strcmp(rows[i].contentId,parent) && rows[i].removed_one)rows[i]=rows[--count];
+    for(int k=0;k<undoN;k++) {
+      if(undoRows[k].removed_one || find(undoProfile,undoRows[k].key2)>=0)continue;
+      int i=slot();if(i<0)break;
+      rows[i]=undoRows[k];
+      /* pending: the account may already have received the deletion. */
+      rows[i].pending=1;rows[i].revision=++sequence;
+    }
+    version++;persist();ok=1;
+  }
+  free(undoRows);undoRows=NULL;undoN=0;undoId[0]=0;pthread_mutex_unlock(&mu);return ok;
+}
 int prog_removed_wins(const char *id,long long time) {
   char parent[64];prog_content_id(parent,sizeof parent,id,NULL,NULL);int profile=profiles_active(),yes=0;
   pthread_mutex_lock(&mu);load();

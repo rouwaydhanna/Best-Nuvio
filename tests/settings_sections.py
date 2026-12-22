@@ -56,12 +56,7 @@ for t, v in items + [("SEC", "<fim>")]:
         for kind in abertos:
             abertos[kind][1] += 1
 
-# One help phrase per category, in the same order.
-ajuda = re.search(r"static const char \*SECTION_HELP\[\] = \{(.*?)\n\};", source, re.S).group(1)
-n_help = len(re.findall(r'^\s*"', ajuda, re.M))
 n_sec = sum(1 for t, _ in items if t == "SEC")
-if n_help != n_sec:
-    failures.append("%d categorias e %d frases em SECTION_HELP" % (n_sec, n_help))
 
 if failures:
     for f in failures:

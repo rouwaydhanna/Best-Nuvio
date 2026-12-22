@@ -1174,7 +1174,7 @@ void notices_draw(Uint32 now) {
     gfx_light_corner(p, 28.0f / AVP_W, AVP_W * 0.9f, -AVP_W * 0.1f, AVP_W * 0.65f, ar, ag, ab, 0.22f * a); }
   { TxtLine t = txt_line(TXT_HEADLINE, i18n("Alerts"), 240, 242, 248, 255);
     txt_draw_alpha(t, AVP_X + dx + AVP_MARG, 64.0f, a); }
-  txt_block(TXT_CAPTION, i18n("Recommendations, premieres, new versions, notes from the app's maker, and what happened to the app."),
+  txt_block(TXT_CAPTION, i18n("Recommendations, premieres and app updates."),
             150, 153, 162, AVP_X + dx + AVP_MARG, 118.0f, AVP_W - 2 * AVP_MARG, 28.0f, a, 2);
   gfx_crop(AVP_X + dx, AVP_TOP - 8.0f, AVP_W, NV_SCREEN_H - 80.0f - AVP_TOP + 8.0f);
   { float areaH = NV_SCREEN_H - 80.0f - AVP_TOP;
@@ -1183,7 +1183,7 @@ void notices_draw(Uint32 now) {
     rol += (target - rol) * 0.25f; }
   notices_list_draw(AVP_X + dx + AVP_MARG, AVP_TOP - rol, AVP_W - 2 * AVP_MARG, a, focus);
   gfx_no_crop();
-  { TxtLine t = txt_line_cut(TXT_CAPTION2, i18n("↑ ↓ choose · OK act · Back closes and marks all as read"),
+  { TxtLine t = txt_line_cut(TXT_CAPTION2, i18n("Closing marks everything as read"),
                                  140, 144, 154, 255, AVP_W - 2 * AVP_MARG);
     txt_draw_alpha(t, AVP_X + dx + AVP_MARG, NV_SCREEN_H - 62.0f, a * 0.85f); }
   cardDraw();

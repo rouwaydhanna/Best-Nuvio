@@ -107,6 +107,7 @@ int settings_bar_right(void);
 int settings_ep_thin(void);
 int settings_page_tabs(void);
 int settings_subtitle_hdr_smooth(void);   // 1 = dim text subtitles on HDR/DV video
+int settings_subtitle_catch_up(void); // 1 = going back a little turns subtitles on until you catch up
 int settings_subtitle_up(void);      // 1 = subtitles rise above the player controls
 int settings_controls_hdr(void);     // 1 = dim the player controls on HDR/DV video
 int settings_art_drift(void);        // 1 = backdrops zoom and pan slowly (gfx_drift)

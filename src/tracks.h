@@ -10,6 +10,10 @@
 // Resets what belongs to the SESSION and not to the device — today, which external
 // subtitle is in effect. Called by the player when a new playback starts.
 void tracks_restart(void);
+// CATCH A MISSED LINE (1.8.0): the person went back from `from` to `to` seconds
+// with subtitles off. They come on until the film passes `from` again, then go
+// off by themselves. A long jump back is not a missed line and does nothing.
+void tracks_catch_up(double from, double to);
 
 void tracks_open(void);
 // 0 = audio, 1 = legenda.

@@ -227,6 +227,8 @@ typedef enum {
   AJ_EP_SPOTLIGHT,
   // Focused title's art behind the Schedule tab.
   AJ_SCHEDULE_ART,
+  // 1.8: subtitles come on for the seconds you go back over (tracks.c).
+  AJ_SUB_CATCH,
   AJ_N
 } OptionId;
 
@@ -706,6 +708,7 @@ static const Option OPTIONS[AJ_N] = {
   ESC("Quiet poster badges", V_ON, 2),
   ESC("Episode spotlight", V_ON, 2),
   ESC("Artwork in Schedule", V_ON, 2),
+  ESC("Subtitles when you go back", V_ON, 2),
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -834,6 +837,7 @@ static const char *KEY[] = {
   "artDriftLocal", "readyLineLocal", "watchedDimLocal", "quietBadgesLocal",
   "epSpotlightLocal",
   "scheduleArtLocal",
+  "legendaVoltarLocal",
 };
 // FOUR PARALLEL ARRAYS indexed by the same AJ_* enum: OPCOES, CHAVE,
 // valor and the sections. OPCOES is already declared [AJ_N], and `valor` silently accepts partial
@@ -914,7 +918,7 @@ static const Item SCREEN[] = {
   // which used to be split over two categories), addons, this TV (Advanced),
   // and About. The old "Layout" mixed the Home with the title page.
   SEC("Account", "Profile, sync and sign out", "aj_user-round"),
-    OPC(AJ_PROFILE_ACTIVE), OPC(AJ_RATING_MAX), OPC(AJ_BINGE), OPC(AJ_CLEAR_QUEUE),
+    OPC(AJ_PROFILE_ACTIVE), OPC(AJ_RATING_MAX),
     OPC(AJ_SYNC), OPC(AJ_QUIT),
 
   SEC("Appearance", "Style, accent color, font, language and screensaver", "aj_palette"),
@@ -966,7 +970,9 @@ static const Item SCREEN[] = {
       OPC(AJ_QUALITY), OPC(AJ_DV), OPC(AJ_ATMOS),
     ROT("Languages"),
       OPC(AJ_AUD_LANGUAGE), OPC(AJ_SUB_LANGUAGE), OPC(AJ_SUB_FAVORITES), OPC(AJ_SUB_HDR),
-      OPC(AJ_SUB_UP), OPC(AJ_CTRL_HDR),
+      OPC(AJ_SUB_UP), OPC(AJ_SUB_CATCH), OPC(AJ_CTRL_HDR),
+    ROT("Watch queue"),
+      OPC(AJ_BINGE), OPC(AJ_CLEAR_QUEUE),
 
   // Its own category since 1.5.51: the mdblist_show_* toggles rule every
   // rating badge in the app (badges.c, detail.c, home.c, pause_screen.c).
@@ -1011,22 +1017,6 @@ static const Item SCREEN[] = {
 };
 #define AJ_N_SCREEN (int)(sizeof SCREEN / sizeof *SCREEN)
 #define AJ_MAX_SECTIONS 16
-
-// WHAT THE CATEGORY CONTAINS, in one sentence, in the right-hand panel when focus
-// is on the category column. Same order as the SEC()s of TELA; checkScreen()
-// checks the count.
-static const char *SECTION_HELP[] = {
-  "The profile in use, the sync status with your account, and signing out.",
-  "The interface style, accent color, font, language, animations and screensaver.",
-  "Everything the Home shows: the spotlight, the rows, Continue watching and how posters look.",
-  "What a title page shows: episodes, date, background and trailers.",
-  "How the player picks a source, quality and audio formats, and your preferred audio and subtitle languages.",
-  "Pick which sources' ratings appear: Home, Continue watching, title page, episodes and the pause screen. Turn on several or none.",
-  "Link Trakt and Simkl, choose where + saves, and the TMDB and MDBList metadata services.",
-  "Manage the add-ons installed on this account.",
-  "Settings for this TV: navigation, resolution, image memory, diagnostics and the speed test.",
-  "The installed version, updates, and sending logs to the app's maintainer.",
-};
 
 // Derived from TELA once, at startup (buildScreen). They are only indices: nothing
 // here is user state.
@@ -1347,6 +1337,7 @@ int settings_bar_right(void)     { return value[AJ_BAR_RIGHT] == 0; }
 int settings_ep_thin(void)          { return value[AJ_EP_THIN] == 0; }
 int settings_page_tabs(void)       { return value[AJ_PAGE_TABS] == 0; }
 int settings_subtitle_hdr_smooth(void) { return value[AJ_SUB_HDR] == 0; }
+int settings_subtitle_catch_up(void) { return value[AJ_SUB_CATCH] == 0; }
 int settings_subtitle_up(void)      { return value[AJ_SUB_UP] == 0; }
 int settings_controls_hdr(void)     { return value[AJ_CTRL_HDR] == 0; }
 int settings_art_drift(void)        { return value[AJ_ART_DRIFT] == 0 && !settings_animations_reduced(); }
@@ -2002,7 +1993,7 @@ static int onlyOfThisDevice(int op) {
     case AJ_STYLE16: case AJ_SOURCE_TITLES: case AJ_FOCUS_GLOW:
     case AJ_FOCUS_DARKENS: case AJ_BG_OLED:
     case AJ_BAR_RIGHT: case AJ_EP_THIN: case AJ_PAGE_TABS:
-    case AJ_SUB_HDR: case AJ_SUB_UP: case AJ_CTRL_HDR:
+    case AJ_SUB_HDR: case AJ_SUB_UP: case AJ_SUB_CATCH: case AJ_CTRL_HDR:
     case AJ_ART_DRIFT: case AJ_READY_LINE: case AJ_WATCHED_DIM: case AJ_QUIET_BADGES:
     case AJ_EP_SPOTLIGHT: case AJ_SCHEDULE_ART:
     case AJ_SOURCE_MANUAL:
@@ -2199,9 +2190,6 @@ static void checkScreen(void) {
              i, OPTIONS[i].label2, times[i]);
   if (SCREEN[0].kind != IT_SEC)
     printf("[settings] SCREEN doesn't start with a category\n");
-  if (nSections != (int)(sizeof SECTION_HELP / sizeof *SECTION_HELP))
-    printf("[settings] %d categories and %d help phrases\n", nSections,
-           (int)(sizeof SECTION_HELP / sizeof *SECTION_HELP));
   fflush(stdout);
 }
 
@@ -2675,7 +2663,7 @@ static const char *helpOption(int op) {
     case AJ_HERO_BG: return "Where the background art of the hero, the title page and landscape cards comes from: catalog/Cinemeta, IMDb/Metahub, TMDB, Trakt, Apple TV or Anime (Kitsu/AniList). Automatic uses the catalog's. MDBList provides ratings, not images.";
     case AJ_HERO_ART_DIF: return "Off: card, hero and title page show the same image. On: the card keeps the catalog art and the hero uses a different photo — TMDB becomes another TMDB backdrop; on Automatic, or if the chosen one repeats the card, it uses Apple TV, another TMDB backdrop or anime.";
     case AJ_HERO_TRAILER: return "With the focus resting on the top hero, the title's trailer plays muted in place of the art. Moving the focus brings the art back.";
-    case AJ_ROW_LIMIT: return "How many rows Home builds. Fewer rows also mean fewer catalogs requested over the network, not invisible rows.";
+    case AJ_ROW_LIMIT: return "How many rows Home shows. Fewer rows also make Home load faster.";
     case AJ_TRAKT_ROWS: return "Your Trakt watchlist, recommendations, collection and personal lists as Home rows, no addon needed. Opens the rows list on \"Not on Home\": press OK to add a row to Home.";
     case AJ_ROW_ORDER: return "Opens the row list to reorder, enable, disable and pick each row's card. It is also where you can see where each row comes from.";
     case AJ_RAIL: return "The left navigation bar stays open, or stays collapsed until you move onto it.";
@@ -2768,6 +2756,7 @@ static const char *helpOption(int op) {
     case AJ_FOCUS_GLOW: return "A soft glow in the accent color around the focused card.";
     case AJ_FOCUS_DARKENS: return "Cards that are not in focus get a little darker, so the focus stands out from across the room.";
     case AJ_BAR_RIGHT: return "Removes the profile avatar from the top bar. To switch profiles, use Account > Manage profiles. Off puts the avatar back in the left corner.";
+    case AJ_SUB_CATCH: return "With subtitles off, going back a few seconds turns them on until you reach the point you left, then they turn off again.";
     case AJ_SUB_UP: return "When on, subtitles move up above the progress bar and buttons while the player controls are on screen, and move back down when they hide.";
     case AJ_CTRL_HDR: return "On HDR or Dolby Vision video, the white player controls glare on an OLED TV. When on, they get a little darker on those videos only.";
     case AJ_ART_DRIFT: return "The background picture on Home and on title pages moves and zooms very slowly instead of standing still. Off when Animations is set to Reduced.";
@@ -2841,7 +2830,7 @@ static const char *effectOption(int op) {
   if (inactive(op)) return NULL;
   switch (op) {
     case AJ_ROW_LIMIT:
-      return "Applies to this TV only. Each extra row is one more network request when the Home screen builds.";
+      return "Applies to this TV only. More rows make Home take longer to load.";
     case AJ_ROW_ORDER:
       return "Applies to this TV only: it does not change the Home screen on your other devices.";
     case AJ_CW_OK:
@@ -3521,9 +3510,6 @@ static void drawSearch(void) {
       // What the focused option does: the same sentence the list shows.
       txt_block(TXT_CAPTION, helpOption(searchOps[searchFocus - 1]), 200, 203, 210,
                 card.x + 48.0f, y, w - 96.0f, 30, 1.0f, 3);
-    } else {
-      TxtLine l = txt_line(TXT_CAPTION, i18n("↑ ↓ choose · OK go to the setting · Back close"), 160, 164, 172, 255);
-      txt_draw(l, card.x + 48.0f, y);
     }
   }
 }
@@ -4320,11 +4306,6 @@ static void drawChoice(void) {
                    line.y + (line.h - check.h) * 0.5f);
     }
   }
-  { TxtLine hint = txt_line(TXT_CAPTION,
-                               "↑ ↓ Navigate   OK Select   Back Close",
-                               156, 157, 162, 255);
-    txt_draw(hint, card.x + (card.w - hint.w) * 0.5f,
-                 card.y + height_px - 43.0f); }
   if (n > AJ_CHOICE_VISIBLE) {
     char account[48];
     snprintf(account, sizeof account, i18n("%d of %d"), choiceFocus + 1, n);
@@ -4337,7 +4318,7 @@ static void drawChoice(void) {
 static void drawFavorites(void) {
   int n = lang_favorite_n() + 2;
   int vis = n < AJ_CHOICE_VISIBLE ? n : AJ_CHOICE_VISIBLE;
-  float height_px = 146.0f + vis * 74.0f + 64.0f;
+  float height_px = 146.0f + vis * 74.0f + 24.0f;
   GfxRect screen = {0, 0, NV_SCREEN_W, NV_SCREEN_H};
   GfxRect card = {(NV_SCREEN_W - 800.0f) * 0.5f,
                     (NV_SCREEN_H - height_px) * 0.5f, 800.0f, height_px};
@@ -4442,11 +4423,9 @@ static void drawIndex(void) {
     if (f) gfx_color(b, 0.5f, ar, ag, ab, 1.0f);
     else gfx_color(b, 0.5f, 1.0f, 1.0f, 1.0f, 0.10f);
     gfx_icon((GfxRect){ b.x + 16.0f, b.y + 16.0f, 32.0f, 32.0f }, "menu_search", ci, ci, ci, 1.0f); }
-  { const char *control = focusIndex && focusSearch ? i18n("OK   Search settings · ↓   Categories")
-                        : focusIndex ? i18n("↑ ↓   Pick a category · →   Enter")
-                        : emEdition ? i18n("← →   Change the value · OK   Confirm")
-                        : i18n("↑ ↓   Navigate · ←   Categories");
-    TxtLine hint = txt_line_cut(TXT_CAPTION, control, 226, 228, 234, 255,
+  // Only the one thing the arrows do that is not plain moving around.
+  if (emEdition) {
+    TxtLine hint = txt_line_cut(TXT_CAPTION, i18n("← →   Change the value · OK   Confirm"), 226, 228, 234, 255,
                                     AJ_SIDE_W - 60.0f);
     txt_draw(hint, AJ_SIDE_X + 30.0f, AJ_SIDE_Y + AJ_SIDE_H - 50.0f); }
 }
@@ -5217,6 +5196,18 @@ static float drawPreview(int op, float x, float y, float w) {
   (void)y0;
 }
 
+// What a closed group holds, in the words of its own rows: "Show hero, Hero
+// catalogs, …". Its title and description are already on the row.
+static const char *groupContents(int g) {
+  static char out[420];
+  size_t k = 0;
+  int i, end_pos = secEnd(secCurrent);
+  out[0] = 0;
+  for (i = g + 1; i < end_pos && SCREEN[i].kind == IT_OPC && k + 1 < sizeof out; i++)
+    k += (size_t)snprintf(out + k, sizeof out - k, "%s%s", k ? ", " : "", i18n(OPTIONS[SCREEN[i].op].label2));
+  return out;
+}
+
 void settings_draw(Uint32 now) {
   // Own opaque background: the screen covers everything and cannot depend on whoever drew
   // before it — without this the home shows between the list rows.
@@ -5237,8 +5228,10 @@ void settings_draw(Uint32 now) {
   const Item *itSec = &SCREEN[secIni[sec]];
   const Item *itFocus = &SCREEN[focusItem];
   int noGroup = !focusIndex && itFocus->kind == IT_GRP;
-  const char *help = focusIndex ? SECTION_HELP[sec]
-                    : noGroup ? itFocus->sub
+  // A category or a group already says what it is on its own row: the column on
+  // the right says what is INSIDE a group, and stays empty for a category.
+  const char *help = focusIndex ? ""
+                    : noGroup ? groupContents(focusItem)
                     : focusOp >= 0 ? helpOption(focusOp) : itSec->sub;
   drawIndex();
   // The glass card behind the options: from the first row to the last one on
@@ -5269,13 +5262,14 @@ void settings_draw(Uint32 now) {
   if (!infoReady) { gfx_opacity_group = 0.0f; txt_boost(8); }
   else if (!settings_animations_reduced() && now - infoReadyEm < 140u)
     gfx_opacity_group = groupAnt * (float)(now - infoReadyEm) / 140.0f;
-  if (sec == 1) {
+  if (focusIndex) {
+  } else if (sec == 1) {
     TxtLine hint = txt_line_cut(TXT_CAPTION, help, 214, 214, 218, 255, 750.0f);
     txt_draw(hint, 1816.0f - hint.w, AJ_TOP + 20.0f);
   } else {
     GfxRect info = { AJ_INFO_X, AJ_TOP + AJ_SEC_HEADER - 14.0f,
                      NV_SCREEN_W - AJ_INFO_X - 56.0f, AJ_BASE - AJ_TOP - AJ_SEC_HEADER };
-    const char *name_str = focusIndex ? itSec->title_text
+    const char *name_str = focusIndex ? ""
                      : noGroup ? itFocus->title_text : OPTIONS[focusOp].label2;
     float ix = info.x, iw = info.w, iy = info.y + 10.0f;
     gfx_crop(info.x - 4.0f, info.y, info.w + 8.0f, info.h);

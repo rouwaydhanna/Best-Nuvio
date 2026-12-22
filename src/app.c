@@ -78,6 +78,7 @@
 #include "whatsnew148.h"
 #include "telemetry.h"
 #include "notices.h"
+#include "undo.h"
 #include "rec_intro.h"
 #include "update.h"
 #include "pip_intro.h"
@@ -1225,6 +1226,7 @@ void app_event(const SDL_Event *e) {
   // BLUE key panel — the three doors that open it. Below the notice card, which
   // is a question about another recommendation.
   if (rec_send_is_open()) { rec_send_event(e); return; }
+  if (!player_is_open() && undo_event(e)) return;
 
   // The sources sheet sits above everything: it's a question, and while it's up
   // nothing else should answer the D-pad.
@@ -2212,16 +2214,23 @@ void app_update(float dt, Uint32 now) {
       // LOCAL ALWAYS, and first. It's the only target that survives closing the
       // app without depending on any account; see saved.h. Without this,
       // someone without Trakt linked pressed "+" and saved nothing.
+      if (c && enter) undo_forget(c->imdb);
       if (c) saved_set(c, enter);
       // TRAKT ONLY IF THE PERSON ASKED. The choice comes from the first-run
       // explainer and stays in Settings › Interface and account ("Where +
       // saves"). The default is on, so nothing changes for existing users.
-      if (c && c->imdb[0] && settings_saved_no_trakt())
+      // UNSAVING goes out later, when the Undo pill is gone (undo.c).
+      if (c && c->imdb[0] && !enter)
+        undo_offer_unsave(c->imdb, c->kind,
+          (settings_saved_no_trakt() && trakt_active() ? UNDO_TRAKT : 0) |
+          (settings_saved_no_simkl() && simkl_active() &&
+           simkl_in_plantowatch(c->imdb) ? UNDO_SIMKL : 0));
+      if (c && c->imdb[0] && enter && settings_saved_no_trakt())
         trakt_watchlist(c->imdb, enter);
       // SIMKL, by the same rule (issue #110). Without a link nothing goes out and
       // the log says so — the Library and the Saved panel say "Link Simkl in
       // Settings" (simkl.h), and the title stayed in this TV's list anyway.
-      if (c && c->imdb[0] && settings_saved_no_simkl()) {
+      if (c && c->imdb[0] && enter && settings_saved_no_simkl()) {
         if (!simkl_active()) printf("[simkl] + no link: only in this TV's list\n");
         else simkl_list_kind(c->imdb, c->kind, enter);
       }
@@ -2858,6 +2867,7 @@ void app_update(float dt, Uint32 now) {
   guide_update(dt, now);
   if (player_is_open()) epg_step();
   ctx_update(dt, now);
+  undo_update(dt, now);
   // "Start from beginning" in the Resume row's poster menu: the same path as
   // OK on that card (open the page, play the card's episode), with the
   // resume lock of the "Watch from the beginning" button.
@@ -3272,6 +3282,7 @@ void app_draw(Uint32 now) {
   trailer_draw_sound(now);   // speaker cue after a sound toggle
   if (screen == SCREEN_HOME) home_draw_message(now);
   drawFetching(now);
+  if (!player_is_open()) undo_draw(now);
   crash_draw(now);
 }
 static void app_draw_(Uint32 now) {
@@ -3364,6 +3375,7 @@ static void app_draw_(Uint32 now) {
 int app_wants_quit(void) { return quit; }
 
 void app_end(void) {
+  undo_flush();
   notices_end();   // clean exit: removes the live session mark
   if (threadSourceLive) {
     // Shutdown happens after the drawing loop: here we can wait for the

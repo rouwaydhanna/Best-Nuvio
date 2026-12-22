@@ -86,6 +86,7 @@ static Focus  focusRes;
 // 0 = teclado, 1 = resultados, 2 = buscas recentes, 3 = Descobrir, 4 = atalhos.
 static int   panel = 0;
 static int   focusShortcut = 0;
+static float shortcutA[8];   // focus spring of each interest pill
 static const char *shortcutsSearch[] = {
   "For you", "TV Shows", "Comedies", "Action", "Horror", "Documentaries"
 };
@@ -516,11 +517,16 @@ void search_event(const SDL_Event *e) {
       if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE)
         panel = 0;
       else if (k == SDLK_UP) {
-        if (focusShortcut > 0) focusShortcut--;
+        if (focusShortcut > 1) focusShortcut -= 2;
         else panel = 0;
-      } else if (k == SDLK_DOWN && focusShortcut + 1 < BU_SHORTCUTS_N) focusShortcut++;
-      else if (k == SDLK_LEFT) panel = 0;
-      else if (k == SDLK_RIGHT) panel = 3;
+      } else if (k == SDLK_DOWN) {
+        if (focusShortcut + 2 < BU_SHORTCUTS_N) focusShortcut += 2;
+      } else if (k == SDLK_LEFT) {
+        if (focusShortcut % 2) focusShortcut--;
+      } else if (k == SDLK_RIGHT) {
+        if (focusShortcut % 2 == 0) focusShortcut++;
+        else panel = 3;
+      }
       else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
         discover_shortcut(focusShortcut);
         panel = 3;
@@ -667,6 +673,10 @@ void search_event(const SDL_Event *e) {
 
 void search_update(float dt, Uint32 now) {
   if (nQuery == 0) discover_update(dt, now);
+  for (int i = 0; i < BU_SHORTCUTS_N; i++) {
+    float on = panel == 4 && focusShortcut == i ? 1.0f : 0.0f;
+    shortcutA[i] = settings_animations_reduced() ? on : anim_spring(shortcutA[i], on, dt, NV_SPRING_FOCUS);
+  }
   // THE NETWORK RESULT ARRIVES AFTER THE KEY. refilter() only runs when the
   // owner types, so without this the addon's response arrived, stayed stored
   // and NEVER appeared — the screen kept showing the local filter from the moment
@@ -852,20 +862,16 @@ static void drawKeyboard(void) {
     }
   }
   if(nQuery == 0) {
-    float y=BU_KB_Y+BU_KB_ROWS*BU_KB_STEP+66.0f;   // below the glass panel
-    TxtLine title_text=txt_line(TXT_COND_CAPTION2,"Explore by interest",168,172,180,255);
+    float y=BU_KB_Y+BU_KB_ROWS*BU_KB_STEP+82.0f;   // below the glass panel
+    TxtLine title_text=txt_line(TXT_COND_BODY,"Explore by interest",206,209,216,255);
     txt_draw_alpha(title_text,BU_KB_X,y,1);
-    for(int i=0;i<BU_SHORTCUTS_N;i++) {
-      float yy=y+38+i*42;
-      int sel=panel==4 && focusShortcut==i;
-      if(sel) {
-        float ar,ag,ab; settings_accent(&ar,&ag,&ab);
-        gfx_color((GfxRect){BU_KB_X-12,yy+6,4,28},.5f,ar,ag,ab,1);
-      }
-      int c=sel?248:190;
-      TxtLine label=txt_line(TXT_COND_PG_END,shortcutsSearch[i],c,c,c,255);
-      txt_draw_alpha(label,BU_KB_X,yy,1);
-    }
+    // TWO COLUMNS OF PILLS (1.8.0): six lines of small text were hard to read
+    // from the sofa. Same width as the keyboard above, so the edges line up.
+    { float w=(BU_KB_W-14.0f)*.5f, h=58.0f, y0=y+(float)title_text.h+16.0f;
+      for(int i=0;i<BU_SHORTCUTS_N;i++) {
+        GfxRect r={BU_KB_X+(float)(i%2)*(w+14.0f), y0+(float)(i/2)*(h+12.0f), w, h};
+        button_pill(r,shortcutsSearch[i],NULL,shortcutA[i],1,0,1.0f);
+      } }
   } else {
     float y=BU_KB_Y+BU_KB_ROWS*BU_KB_STEP+18.0f;
     const char *d1=nRow?i18n("→   Results"):i18n("OK   Type");
