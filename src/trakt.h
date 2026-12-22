@@ -121,6 +121,8 @@ int  trakt_collection_state(void);
 // Is this title in the owner's Trakt watchlist? 1 yes, 0 no, -1 while Trakt has
 // not answered with this credential yet. Any thread.
 int  trakt_in_watchlist(const char *imdb);
+// When it entered the watchlist (epoch ms); 0 when absent or not known.
+long long trakt_watchlist_ms(const char *imdb);
 
 // Adds or removes the title from the owner's WATCHLIST. Doesn't block. The read
 // state already comes in CatItem.inList, filled in by trakt_list during discovery —

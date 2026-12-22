@@ -81,6 +81,13 @@ int  saved_has(const char *imdb);
 // bare ids would draw eight gray rectangles with no name.
 int  saved_set(const CatItem *ci, int saved);
 
+// When this title was UNSAVED on this TV (epoch ms), or 0 if it was not, or was
+// saved again since. A source that still lists the title from before that
+// moment must not bring it back: the Nuvio account has no removal from here
+// (see sync.c), and a Trakt read already in flight still carries it. A save on
+// another device after it is newer and wins.
+long long saved_removed_ms(const char *id);
+
 // Marks in the catalog (inList) everything that is in the local list. Returns
 // how many ended up marked. MAIN THREAD only.
 //

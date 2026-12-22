@@ -3301,8 +3301,8 @@ static void drawButton(GfxRect r, const char *rot, int icon, int focused, float 
 static const char *labelCircular(int action) {
   const CatItem *ci = cat_item(idx);
   switch (action) {
-    case ACTION_LIST:      return (ci && ci->inList) ? "In My List · OK to remove"
-                                                     : "Add to My List";
+    case ACTION_LIST:      return (ci && ci->inList) ? "Saved · OK to remove"
+                                                     : "Save to Library";
     case ACTION_WATCHED:  return cat_item_watched(ci) ? "Watched · OK to unmark"
                                                     : "Mark as watched";
     case ACTION_SOURCES:     return "Choose a source";
@@ -3883,6 +3883,7 @@ static void heroWeb(float a, float offset) {
       }
     } }
 
+  float centerBtn[DET_NBTN_ANIM] = { 0 };   // where each button's caption goes
   { float cyBtn = yActions + NV_DETW2_BTN_H * 0.5f;
     int nb = 0, n = nButtons();
     // Switching title with the focus on the last circular of a MOVIE and landing
@@ -3907,6 +3908,7 @@ static void heroWeb(float a, float offset) {
       const CatItem *ciL = cat_item(idx);
       GfxRect rs = { bx, cyBtn - NV_DETW2_CIRC * 0.5f,
                      NV_DETW2_CIRC, NV_DETW2_CIRC };
+      if (nb < DET_NBTN_ANIM) centerBtn[nb] = rs.x + rs.w * 0.5f;
       drawReminderF(rs, ciL && schedule_reminder(ciL->imdb),
                        focusBtnA[nb], a);
       if (a > 0.3f) pointer_target(rs.x, rs.y, rs.w, rs.h, pointerDetail, NULL, -1, nb);
@@ -3915,6 +3917,7 @@ static void heroWeb(float a, float offset) {
     for (; nb < n; nb++) {
       GfxRect rc = { bx, cyBtn - NV_DETW2_CIRC * 0.5f,
                      NV_DETW2_CIRC, NV_DETW2_CIRC };
+      if (nb < DET_NBTN_ANIM) centerBtn[nb] = rc.x + rc.w * 0.5f;
       drawButtonF(rc, NULL, actionEm(nb), nb < DET_NBTN_ANIM ? focusBtnA[nb] : 0.0f, a);
       if (a > 0.3f) pointer_target(rc.x, rc.y, rc.w, rc.h, pointerDetail, NULL, -1, nb);
       bx += NV_DETW2_CIRC + NV_DETW2_BTN_GAP;
@@ -3976,10 +3979,15 @@ static void heroWeb(float a, float offset) {
     for (int nb = 1; nb < n && nb < DET_NBTN_ANIM; nb++) {
       const char *lg = labelCircular(actionEm(nb));
       if (!lg || focusBtnA[nb] <= 0.01f) continue;
-      float y = hasResume > 0.0f ? yResume : yActions - NV_DETW_GAP_RESUME - NV_DETW_RESUME_H;
-      TxtLine l = txt_line(TXT_COND_CAPTION, i18n(lg), 255, 255, 255, 255);
-      txt_draw_alpha(l, NV_DETW2_X, y + (NV_DETW_RESUME_H - l.h) * 0.5f,
-                         a * 0.92f * focusBtnA[nb]);
+      // ON ITS OWN DARK PILL, right above the button it names. Loose white text
+      // at the start of the row vanished over bright art (Roro, 2026-12-22).
+      float ac = a * focusBtnA[nb];
+      TxtLine l = txt_line(TXT_COND_CALLOUT, i18n(lg), 255, 255, 255, 255);
+      GfxRect p = { 0, yActions - 18.0f - 52.0f, (float)l.w + 48.0f, 52.0f };
+      p.x = centerBtn[nb] - p.w * 0.5f;
+      if (p.x < NV_DETW2_X) p.x = NV_DETW2_X;
+      gfx_color(p, NV_RADIUS_PILL, 0.06f, 0.065f, 0.08f, 0.92f * ac);
+      txt_draw_alpha(l, p.x + 24.0f, p.y + (p.h - l.h) * 0.5f, ac);
     }
   }
 

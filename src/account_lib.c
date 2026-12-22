@@ -1,4 +1,5 @@
 #include "account_lib.h"
+#include "saved.h"
 #include "watched_ep.h"
 #include "catalog.h"
 #include "js.h"
@@ -323,7 +324,10 @@ int account_lib_apply_catalog(void) {
 
   memset(missing, 0, sizeof missing);
   for (i = 0; i < nItems && i < ACCOUNT_LIB_MAX; i++) {
-    int k = cat_index_by_imdb(items[i].id);
+    int k;
+    // Unsaved on this TV after the account got it: it stays out (saved.h).
+    if (saved_removed_ms(items[i].id) > items[i].addedMs) continue;
+    k = cat_index_by_imdb(items[i].id);
     if (k >= 0) { cat_set_in_list(k, 1); marked++; last = k; }
     else { missing[i] = 1; nMissing++; }
   }

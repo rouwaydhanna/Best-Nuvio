@@ -227,6 +227,9 @@ static const char *ROT_KIND[BIB_N_KINDS] = { "All", "Movies", "TV Shows" };
 // Seletor "Ordenar".
 enum { ORD_ADDED, ORD_TITLE, ORD_YEAR, BIB_N_ORD };
 static const char *ROT_ORD[BIB_N_ORD] = { "List order", "Title: A to Z", "Year: newest first" };
+// In Saved the first order is by date: what was saved last comes first,
+// wherever it was saved (Roro, 2026-12-22).
+#define ROT_ORD_SAVED "Recently saved"
 // "Exibição" selector.
 enum { VIS_POSTER, VIS_LIST, BIB_N_VIS };
 static const char *ROT_VIS[BIB_N_VIS] = { "Artwork", "List" };
@@ -410,16 +413,22 @@ static float stepColumn(void) {
 // for the drawing loop and for the scrollY calculation in library_update.
 // A title row (168) and a list row (96) do not have the same height,
 // and that is why the list display asks for the state.
+// The source line under the title, in Saved with posters (see drawSource).
+#define BIB_SOURCE_H 36.0f
+static float sourceH(void) {
+  return state() == EST_TITLES && mode == MODE_SAVED && display == VIS_POSTER
+           ? BIB_SOURCE_H : 0.0f;
+}
 static float heightLine(void) {
   if (display == VIS_LIST) return state() == EST_LISTS ? BIB_LL_H : BIB_LIN_H;
   if (state() == EST_LISTS) return BIB_LC_H;
   // poster + gap + titulo (32/500, lh 1.18 -> 37.8)
-  return NV_BIB_POSTER_H + NV_BIB_TITLE_GAP + 37.8f;
+  return NV_BIB_POSTER_H + NV_BIB_TITLE_GAP + 37.8f + sourceH();
 }
 static float stepLine(void) {
   if (display == VIS_LIST) return state() == EST_LISTS ? BIB_LL_STEP : BIB_LIN_STEP;
   if (state() == EST_LISTS) return BIB_LC_LINE;
-  return NV_BIB_LINE_STEP;
+  return NV_BIB_LINE_STEP + sourceH();
 }
 static float gradeY(void) {
   return state() == EST_ITEMS ? BIB_GRADE_Y_IS_OPEN : BIB_GRADE_Y_TITLES;
@@ -530,6 +539,51 @@ static int alreadyNoFilter(const char *id) {
   return 0;
 }
 
+static const char *idFilter(int v) {
+  const CatItem *c; const SavedItem *s;
+  if (v >= 0) { c = cat_item(v); return c ? c->imdb : ""; }
+  s = saved_item(-v - 1); return s ? s->id : "";
+}
+
+// The account's entry for a title, unless it was unsaved here after getting in.
+static const AccountLibItem *accountOf(const char *id) {
+  long long gone = saved_removed_ms(id);
+  int i;
+  for (i = 0; i < account_lib_n(); i++) {
+    const AccountLibItem *s = account_lib_item(i);
+    if (saved_same_title(s->id, id)) return gone > s->addedMs ? NULL : s;
+  }
+  return NULL;
+}
+// When the title was last saved, by any source (epoch ms); 0 = nobody says.
+static long long savedMs(const char *id) {
+  const AccountLibItem *acc = accountOf(id);
+  long long ms = trakt_watchlist_ms(id);
+  int i;
+  if (acc && acc->addedMs > ms) ms = acc->addedMs;
+  for (i = 0; i < saved_n(); i++) {
+    const SavedItem *s = saved_item(i);
+    if (!saved_same_title(s->id, id)) continue;
+    if (s->whenS * 1000LL > ms) ms = s->whenS * 1000LL;
+    break;
+  }
+  return ms;
+}
+// Newest first. Titles without a date go last, in the order they came.
+static void sortByDate(void) {
+  static long long when[CAT_MAX + SAVED_MAX];
+  int i, j;
+  for (i = 0; i < nFilter; i++) when[i] = savedMs(idFilter(filter[i]));
+  for (i = 1; i < nFilter; i++) {
+    long long w = when[i];
+    int v = filter[i];
+    for (j = i - 1; j >= 0 && when[j] < w; j--) {
+      when[j + 1] = when[j]; filter[j + 1] = filter[j];
+    }
+    when[j + 1] = w; filter[j + 1] = v;
+  }
+}
+
 // Rebuilds the visible list of TITLES (Salvos and Coleção modes).
 static void rebuild(void) {
   int n = cat_n();
@@ -591,6 +645,7 @@ static void rebuild(void) {
     }
   }
 
+  if (order == ORD_ADDED && mode == MODE_SAVED) sortByDate();
   // Insertion sort — it is a few dozen items, once per switch.
   if (order != ORD_ADDED) {
     for (int i = 1; i < nFilter; i++) {
@@ -608,6 +663,51 @@ static void rebuild(void) {
     }
   }
   remap(0);
+}
+
+// THE LIST CHANGES UNDER THE PERSON WITHOUT MOVING THEM. A title unsaved on its
+// page, a sync that finished: the focus stays on the same title, or, when that
+// one left, on the one that took its place. `anchorId` is the focused title as of
+// the last frame, because after a catalog swap filter[] points elsewhere.
+static char anchorId[64];
+static unsigned seenCat, seenItems, seenSaved;
+static Uint32 seenWhen;
+static void seenNow(void) {
+  seenCat = cat_revision(); seenItems = cat_revision_items();
+  seenSaved = saved_revision(); seenWhen = SDL_GetTicks();
+}
+static void anchorRecord(void) {
+  int i = (focus.row - BIB_ROW_GRADE) * columns() + focus.column;
+  if (state() != EST_TITLES) return;
+  if (focus.row < BIB_ROW_GRADE || i < 0 || i >= nFilter) { anchorId[0] = 0; return; }
+  snprintf(anchorId, sizeof anchorId, "%s", idFilter(filter[i]));
+}
+static void rebuildKeep(void) {
+  int row2 = focus.row, col2 = focus.column, nc = columns(), i, at = -1;
+  float sy = scrollY, vy = velY;
+  rebuild();
+  seenNow();
+  if (row2 < BIB_ROW_GRADE) { focus.row = row2; focus.column = col2; return; }
+  if (nFilter < 1) { focus.row = BIB_ROW_PICK; focus.column = pickSel; return; }
+  for (i = 0; i < nFilter && at < 0 && anchorId[0]; i++)
+    if (saved_same_title(idFilter(filter[i]), anchorId)) at = i;
+  if (at < 0) at = (row2 - BIB_ROW_GRADE) * nc + col2;
+  if (at >= nFilter) at = nFilter - 1;
+  if (at >= BIB_MAX_LINES * nc) at = BIB_MAX_LINES * nc - 1;
+  focus.row = BIB_ROW_GRADE + at / nc;
+  focus.column = at % nc;
+  scrollY = sy; velY = vy;
+  // The ring is already there: it does not grow again on a list that only shifted.
+  if (at / nc < BIB_MAX_LINES && at % nc < NV_BIB_COLUMNS) animFocus[at / nc][at % nc] = 1.0f;
+  anchorRecord();
+}
+// Follows the catalog and the saved list. A swapped catalog invalidates filter[]
+// at once; marks and progress change in bursts, so those wait half a second.
+static void followSources(void) {
+  if (state() != EST_TITLES || cat_n() < 1) return;
+  if (cat_revision() == seenCat && saved_revision() == seenSaved &&
+      (cat_revision_items() == seenItems || SDL_GetTicks() - seenWhen < 500u)) return;
+  rebuildKeep();
 }
 
 // Asks the lists module for the chosen source. Each one costs at most ONE
@@ -640,6 +740,7 @@ int library_start(void) {
   memset(animPick, 0, sizeof animPick);
   quit = 0; request = -1;
   rebuild();
+  seenNow(); anchorId[0] = 0;
   // Focus is born on the modes bar: whoever enters is still choosing the cut.
   focus.row = BIB_ROW_MODE;
   focus.column = mode;
@@ -661,7 +762,7 @@ void library_toggle_list(int i) {
   // point that talks to Trakt (app.c) — having TWO owners of the same state was
   // what left the library disagreeing with the detail's "+" button.
   (void)i;
-  if (mode != MODE_LISTS) rebuild();
+  if (mode != MODE_LISTS) rebuildKeep();
 }
 
 int library_wants_quit(void) { int v = quit; quit = 0; return v; }
@@ -892,20 +993,14 @@ void library_update(float dt, Uint32 now) {
   // THE GRID GROWS BY ITSELF when the network delivers more. Without remapear, the new rows
   // exist in the module and focus reaches none of them.
   if (countCells() != nCells || columns() != ncMap) remap(1);
+  followSources();
   // Trakt answered whether a saved series is finished: rebuild the grid.
   {
     static unsigned gerConc;
     unsigned g = trakt_done_gen();
     if (g != gerConc) {
       gerConc = g;
-      if (mode == MODE_SAVED && state() != EST_ITEMS) {
-        int fr = focus.row, co = focus.column;
-        rebuild();
-        if (fr < focus.nRows) {
-          focus.row = fr;
-          focus.column = co < focus.nColumns[fr] ? co : (focus.nColumns[fr] > 0 ? focus.nColumns[fr] - 1 : 0);
-        }
-      }
+      if (mode == MODE_SAVED) rebuildKeep();
     }
   }
 
@@ -943,6 +1038,7 @@ void library_update(float dt, Uint32 now) {
   }
   if (target < 0.0f) target = 0.0f;
   scrollY = anim_spring2(&velY, scrollY, target, dt, NV_SPRING2_SCROLL);
+  anchorRecord();
 }
 
 // ---------------------------------------------------------------- desenho
@@ -1140,7 +1236,8 @@ static void pickerText(int p, const char **rot, const char **val) {
     *val = p == 0 ? ROT_SOURCE[source2] : p == 1 ? ROT_VIS[display] : "Search";
   } else {
     *rot = p == 0 ? "Type" : p == 1 ? "Sort" : "Display";
-    *val = p == 0 ? ROT_KIND[kind] : p == 1 ? ROT_ORD[order] : ROT_VIS[display];
+    *val = p == 0 ? ROT_KIND[kind] : p == 1 ? (order == ORD_ADDED && mode == MODE_SAVED
+                                             ? ROT_ORD_SAVED : ROT_ORD[order]) : ROT_VIS[display];
   }
 }
 
@@ -1286,9 +1383,52 @@ static void drawEmpty(void) {
       txt_draw(d, cx - d.w * 0.5f, y + t1.h + t2.h + 58.0f); } }
 }
 
+// WHERE A SAVED TITLE COMES FROM (Roro, 2026-12-22). The Saved tab mixes the
+// Trakt watchlist, the Nuvio account's library, Simkl's Plan to Watch and this
+// TV's own list. A coloured dot per service, then its name in full words, on the
+// page and not over the art, where no poster can swallow it. The "+" always
+// writes to this TV too, so "This TV only" shows when nobody else has the title.
+// Nothing while Trakt has not answered: a label that corrects itself is worse.
+// `measure` = only the width. Returns the width used.
+static float drawSourceIn(const CatItem *ci, float x, float yc, float maxW,
+                          int ink, float a, int measure) {
+  static const float COLOR[4][3] = {
+    { 0.929f, 0.110f, 0.141f }, { 0.251f, 0.561f, 1.0f },     // Trakt, Nuvio
+    { 0.95f, 0.95f, 0.95f }, { 0.60f, 0.61f, 0.64f } };       // Simkl, this TV
+  char text[96];
+  int has[4] = { 0, 0, 0, 0 }, i, tk;
+  float x0 = x;
+  const float d = 12.0f;
+  TxtLine l;
+  if (mode != MODE_SAVED || state() != EST_TITLES || !ci || !ci->imdb[0]) return 0.0f;
+  tk = trakt_in_watchlist(ci->imdb);
+  if (tk < 0) return 0.0f;
+  has[0] = tk;
+  has[1] = accountOf(ci->imdb) != NULL;
+  has[2] = simkl_active() && simkl_in_plantowatch(ci->imdb);
+  has[3] = !has[0] && !has[1] && !has[2] && saved_has(ci->imdb);
+  if (has[3]) snprintf(text, sizeof text, "%s", i18n("This TV only"));
+  else snprintf(text, sizeof text, "%s%s%s%s%s", has[0] ? "Trakt" : "",
+                has[0] && has[1] ? " + " : "", has[1] ? i18n("Nuvio account") : "",
+                has[2] && (has[0] || has[1]) ? " + " : "", has[2] ? "Simkl" : "");
+  if (!text[0]) return 0.0f;
+  for (i = 0; i < 4; i++) {
+    if (!has[i]) continue;
+    if (!measure) gfx_color((GfxRect){ x, yc - d * 0.5f, d, d }, 0.5f,
+                            COLOR[i][0], COLOR[i][1], COLOR[i][2], a);
+    x += d + 6.0f;
+  }
+  x += 4.0f;
+  l = txt_line_cut(TXT_COND_CAPTION, text, ink, ink, ink, 255, maxW - (x - x0));
+  if (!measure) txt_draw_alpha(l, x, yc - l.h * 0.5f, a);
+  return x - x0 + (float)l.w;
+}
+static float drawSource(const CatItem *ci, float x, float yc, float maxW, int ink, float a) {
+  return drawSourceIn(ci, x, yc, maxW, ink, a, 0);
+}
+
 // A TITLE, in poster display. It is still what the screen has always
 // drawn: the focus outline is INSIDE the poster and obeys Ajustes.
-static const char *savedSource(const CatItem *ci);
 static void drawPoster(const CatItem *ci, GfxRect base, float f, float a,
                           RevealArt *rv, Uint32 now) {
   float esc = 1.0f + NV_BIB_FOCUS_SCALE * f;
@@ -1335,15 +1475,11 @@ static void drawPoster(const CatItem *ci, GfxRect base, float f, float a,
     gfx_ring(card, radius, NV_BIB_POSTER_BORDER, ar, ag, ab, f * a);
   }
   if (ci) {
-    const char *source = savedSource(ci);
-    if (source[0])
-      badge_draw(card.x + 14.0f, card.y + card.h - BADGE_H - 14.0f, source,
-                 BADGE_NEUTRAL, a);
-  }
-  if (ci) {
     TxtLine tl = txt_line_cut(TXT_COND_CALLOUT, ci->title_text, 255, 255, 255, 255,
                                   base.w);
     txt_draw_alpha(tl, base.x, base.y + base.h + NV_BIB_TITLE_GAP, a * 0.98f);
+    drawSource(ci, base.x, base.y + base.h + NV_BIB_TITLE_GAP + 37.8f + BIB_SOURCE_H * 0.5f,
+               base.w, 205, a);
   }
 }
 
@@ -1480,27 +1616,6 @@ static void lineMeta(const CatItem *ci, char *dst, size_t n) {
   }
 }
 
-// WHERE A SAVED TITLE COMES FROM (Roro, 2026-12-22). The Saved tab mixes the
-// Trakt watchlist, the Nuvio account's library, Simkl's Plan to Watch and this
-// TV's own list. The "+" always writes to this TV too, so "This TV" only shows
-// when the title is nowhere else. "" outside the Saved tab, and while Trakt has
-// not answered yet: a label that corrects itself seconds later is worse than none.
-static const char *savedSource(const CatItem *ci) {
-  static char buf[64];
-  int i, tk, sk, nuvio = 0;
-  if (mode != MODE_SAVED || !ci || !ci->imdb[0]) return "";
-  tk = trakt_in_watchlist(ci->imdb);
-  sk = simkl_active() && simkl_in_plantowatch(ci->imdb);
-  for (i = 0; i < account_lib_n() && !nuvio; i++)
-    nuvio = saved_same_title(account_lib_item(i)->id, ci->imdb);
-  if (tk < 0) return "";
-  if (!tk && !sk && !nuvio) return saved_has(ci->imdb) ? i18n("This TV") : "";
-  snprintf(buf, sizeof buf, "%s%s%s%s%s", tk ? "Trakt" : "",
-           tk && nuvio ? " + " : "", nuvio ? "Nuvio" : "",
-           sk && (tk || nuvio) ? " + " : "", sk ? "Simkl" : "");
-  return buf;
-}
-
 // The IMDb seal is the same helper used on the other screens. Without a rating, the column
 // does not get a decorative dash: the focused row receives only a chevron, which
 // answers visually to OK to open; at rest the space stays clean.
@@ -1616,10 +1731,13 @@ static void drawLineTitle(const CatItem *ci, float y, float f, float a) {
     float larg = xProgDir - BIB_COL_PROG_W - 28.0f - tx;
     char sub[220];
     TxtLine t, sl, ss = { 0, 0, 0 };
+    float wSource;
     lineMeta(ci, sub, sizeof sub);
-    { size_t k = strlen(sub); appendMeta(sub, sizeof sub, &k, savedSource(ci)); }
     if (larg < 80.0f) larg = 80.0f;
-    t = txt_line_cut(TXT_COND_HEADLINE, ci->title_text, color, color, color, 255, larg);
+    // In Saved the source sits beside the title, which gives up the room for it.
+    wSource = drawSourceIn(ci, 0, 0, 420.0f, color, a, 1);
+    t = txt_line_cut(TXT_COND_HEADLINE, ci->title_text, color, color, color, 255,
+                      wSource > 0.0f ? larg - wSource - 28.0f : larg);
     sl = txt_line_cut(TXT_COND_CAPTION2, sub, sr, sg, sb, 255, larg);
     if (f > 0.5f && ci->synopsis[0])
       ss = txt_line_cut(TXT_COND_CAPTION, ci->synopsis, sr, sg, sb, 255, larg);
@@ -1629,6 +1747,8 @@ static void drawLineTitle(const CatItem *ci, float y, float f, float a) {
       // is really in focus, without stealing height from the resting rows.
       float ty = yc - hBlock * 0.5f;
       txt_draw_alpha(t, tx, ty, a);
+      if (wSource > 0.0f)
+        drawSource(ci, tx + (float)t.w + 28.0f, ty + (float)t.h * 0.5f, 420.0f, color, a);
       txt_draw_alpha(sl, tx, ty + (float)t.h + 7.0f, a * 0.95f);
       if (ss.h)
         txt_draw_alpha(ss, tx, ty + (float)t.h + 7.0f + (float)sl.h + 6.0f,

@@ -59,6 +59,7 @@
 #include "schedule_notice.h"
 #include "profile.h"
 #include "saved.h"
+#include "account_lib.h"
 #include "recommend.h"
 #include "rec_send.h"
 #include "saved_panel.h"
@@ -1385,6 +1386,32 @@ static void swapOfTitleIfRequested(void) {
     if (new_one >= 0) { if (player_is_open()) player_end(); openByIndex(new_one); } }
 }
 
+// WHAT WAS UNSAVED HERE STAYS UNSAVED (see saved_removed_ms). A republish, the
+// cached catalog or a Trakt read that started before the removal mark the title
+// again; this takes the mark off unless some source got it after the removal.
+static void unsavedReconcile(void) {
+  static unsigned seen;
+  unsigned rev = cat_revision_items();
+  int i, n = cat_n();
+  if (rev == seen) return;
+  for (i = 0; i < n; i++) {
+    const CatItem *c = cat_item(i);
+    long long ms;
+    if (!c || !c->inList || !(ms = saved_removed_ms(c->imdb))) continue;
+    if (trakt_watchlist_ms(c->imdb) > ms) continue;
+    // Simkl gives no date. A confirmed removal leaves its list by itself.
+    if (simkl_active() && simkl_in_plantowatch(c->imdb) &&
+        (long long)time(NULL) * 1000LL - ms > 600000LL) continue;
+    { int k, back = 0;
+      for (k = 0; k < account_lib_n() && !back; k++) {
+        const AccountLibItem *s = account_lib_item(k);
+        back = s->addedMs > ms && saved_same_title(s->id, c->imdb);
+      }
+      if (!back) cat_set_in_list(i, 0); }
+  }
+  seen = cat_revision_items();
+}
+
 void app_update(float dt, Uint32 now) {
   // Reduced motion applies to EVERY spring and ramp in the app (anim.h), not
   // just the screens that remembered to ask. One read per frame.
@@ -1757,6 +1784,7 @@ void app_update(float dt, Uint32 now) {
   // cycle; this one must be per frame because the local list also changes by the
   // owner's actions, not only when sync ends).
   saved_reconcile();
+  unsavedReconcile();
 
   // During the check, don't replace the list the workers query.
   if (waitingSource != 2) addons_state();
@@ -2105,7 +2133,6 @@ void app_update(float dt, Uint32 now) {
       // changed. It's the same discipline ctxmenu.c already applies (and that
       // the contract test enforces there).
       int enter = c ? !c->inList : 0;
-      library_toggle_list(i);
       // LOCAL ALWAYS, and first. It's the only target that survives closing the
       // app without depending on any account; see saved.h. Without this,
       // someone without Trakt linked pressed "+" and saved nothing.
@@ -2122,7 +2149,10 @@ void app_update(float dt, Uint32 now) {
         if (!simkl_active()) printf("[simkl] + no link: only in this TV's list\n");
         else simkl_list_kind(c->imdb, c->kind, enter);
       }
-      if (c) cat_set_in_list(i, enter);
+      // EVERY COPY of the title, and only then the Library: rebuilt before the
+      // mark changed, it kept showing what had just been unsaved.
+      if (c) { cat_set_in_list(i, enter); cat_set_in_list_imdb(c->imdb, enter); }
+      library_toggle_list(i);
     }
     if (detail_asked_sources()) {
       // The remembered one is located BEFORE opening, so the sheet draws the

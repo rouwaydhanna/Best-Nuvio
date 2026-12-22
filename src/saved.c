@@ -9,6 +9,9 @@
 #include <time.h>
 
 #define SAVED_FILE "salvos.txt"
+// Titles unsaved on this TV, "id<TAB>epoch seconds", newest last.
+#define REMOVED_FILE "saved-removed.txt"
+#define REMOVED_MAX  300
 
 static SavedItem *items;
 static int nItems, capItems;
@@ -58,7 +61,12 @@ static int suffixEp(const char *r) {
 
 int saved_same_title(const char *a, const char *b) {
   char ka[64], kb[64];
+  const char *x = a, *y = b;
   if (!a || !b || !a[0] || !b[0]) return 0;
+  // Two ids of one title agree up to the first ':'. Nearly every comparison ends
+  // here, before cutting suffixes: the Library runs hundreds per title.
+  while (*x == *y && *x && *x != ':') { x++; y++; }
+  if ((*x && *x != ':') || (*y && *y != ':')) return 0;
   if (!strcmp(a, b)) return 1;
   saved_id_title(a, ka, sizeof ka);
   saved_id_title(b, kb, sizeof kb);
@@ -115,6 +123,61 @@ int saved_has(const char *imdb) { return findLocal(imdb) >= 0; }
 // using the app — that is how settings.c protected itself (see the KEY note
 // there).
 
+static struct { char id[24]; long long whenS; } removed[REMOVED_MAX];
+static int nRemoved;
+
+static int removedFind(const char *id) {
+  int i;
+  for (i = 0; i < nRemoved; i++)
+    if (saved_same_title(removed[i].id, id)) return i;
+  return -1;
+}
+static void removedWrite(void) {
+  char *buf = (char *)malloc((size_t)nRemoved * 48u + 1u);
+  size_t k = 0;
+  int i;
+  if (!buf) return;
+  buf[0] = 0;
+  for (i = 0; i < nRemoved; i++)
+    k += (size_t)snprintf(buf + k, 48u, "%s\t%lld\n", removed[i].id, removed[i].whenS);
+  data_write(REMOVED_FILE, buf);
+  free(buf);
+}
+// `on` = just unsaved; otherwise saved again. The oldest leaves when full.
+static void removedSet(const char *id, int on) {
+  int k = removedFind(id);
+  if (!on && k < 0) return;
+  if (k < 0 && nRemoved >= REMOVED_MAX) k = 0;
+  if (k >= 0) {
+    memmove(&removed[k], &removed[k + 1], sizeof removed[0] * (size_t)(nRemoved - k - 1));
+    nRemoved--;
+  }
+  if (on) {
+    saved_id_title(id, removed[nRemoved].id, sizeof removed[0].id);
+    removed[nRemoved++].whenS = (long long)time(NULL);
+  }
+  removedWrite();
+}
+static void removedRead(void) {
+  char *b = data_read(REMOVED_FILE), *line, *next;
+  nRemoved = 0;
+  for (line = b; line && *line && nRemoved < REMOVED_MAX; line = next) {
+    char *end_pos = strchr(line, '\n'), *t;
+    next = end_pos ? end_pos + 1 : NULL;
+    if (end_pos) *end_pos = 0;
+    t = strchr(line, '\t');
+    if (!t || t == line) continue;
+    *t = 0;
+    snprintf(removed[nRemoved].id, sizeof removed[0].id, "%s", line);
+    removed[nRemoved++].whenS = atoll(t + 1);
+  }
+  free(b);
+}
+long long saved_removed_ms(const char *id) {
+  int k = id && nRemoved ? removedFind(id) : -1;
+  return k >= 0 ? removed[k].whenS * 1000LL : 0;
+}
+
 static void write_out(void) {
   // ~800 bytes of fields per item + slack, sized to the list AS IT IS NOW. On the
   // heap and not on the stack: the main thread's stack on webOS does not have
@@ -150,6 +213,7 @@ void saved_start(void) {
   if (loaded) return;
   loaded = 1;
   nItems = 0;
+  removedRead();
   b = data_read(SAVED_FILE);
   if (!b) return;
   for (line = b; line && *line && nItems < SAVED_MAX; line = next) {
@@ -199,6 +263,7 @@ int saved_set(const CatItem *ci, int saved) {
   // whole file. Reading first costs once.
   if (!loaded) saved_start();
   k = findLocal(ci->imdb);
+  removedSet(ci->imdb, !saved);
   if (saved) {
     if (k >= 0) return 0;
     // FULL: the OLDEST goes out (the first one, the list is in insertion order) and
@@ -225,7 +290,8 @@ int saved_set(const CatItem *ci, int saved) {
       s->rating = ci->rating;
       s->whenS = (long long)time(NULL); }
   } else {
-    if (k < 0) return 0;
+    // Not in this TV's list, but it was in the account's or Trakt's.
+    if (k < 0) { revision++; return 0; }
     // Order preserved on removal: the list is drawn in insertion order and swapping
     // the removed one for the last would reorder the panel under the finger of
     // whoever just pressed OK.
@@ -402,6 +468,8 @@ void saved_forget(void) {
   brandId[0] = 0;
   revision++;
   data_erase(SAVED_FILE);
+  nRemoved = 0;
+  data_erase(REMOVED_FILE);
   // The file was deleted: reading again gives empty, and lets saved_start
   // count for the next user instead of getting stuck on "already loaded".
   loaded = 0;

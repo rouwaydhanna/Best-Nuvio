@@ -52,6 +52,9 @@ static int catN;
 // i18n.sh, which sweeps the keys; here it only must not break the link.
 const char *i18n(const char *s) { return s; }
 
+// saved.c's answer: titles unsaved on this TV (id, epoch ms).
+static const char *goneId = ""; static long long goneMs;
+long long saved_removed_ms(const char *id) { return !strcmp(id, goneId) ? goneMs : 0; }
 int cat_n(void) { return catN; }
 
 const CatItem *cat_item(int i) {

@@ -73,7 +73,8 @@ static int bodyEmptyList(const char *b);
 // from: CatItem.inList mixes Trakt, the Nuvio account, Simkl and this TV.
 // Replaced only by a complete answer, and kept in step with the "+" writes.
 static pthread_mutex_t lockWl = PTHREAD_MUTEX_INITIALIZER;
-static char (*wlIds)[24];
+typedef struct { char id[24]; long long ms; } WlId;
+static WlId *wlIds;
 static int nWlIds, wlKnown;
 
 static void wlForget(void) {
@@ -81,11 +82,14 @@ static void wlForget(void) {
   free(wlIds); wlIds = NULL; nWlIds = 0; wlKnown = 0;
   pthread_mutex_unlock(&lockWl);
 }
-static void wlStore(const CatItem *v, int n) {
-  char (*ids)[24] = malloc(sizeof *ids * (size_t)(n > 0 ? n : 1));
+static void wlStore(const CatItem *v, const long long *ms, int n) {
+  WlId *ids = malloc(sizeof *ids * (size_t)(n > 0 ? n : 1));
   int i;
   if (!ids) return;
-  for (i = 0; i < n; i++) snprintf(ids[i], sizeof ids[i], "%.23s", v[i].imdb);
+  for (i = 0; i < n; i++) {
+    snprintf(ids[i].id, sizeof ids[i].id, "%.23s", v[i].imdb);
+    ids[i].ms = ms ? ms[i] : 0;
+  }
   pthread_mutex_lock(&lockWl);
   free(wlIds); wlIds = ids; nWlIds = n; wlKnown = 1;
   pthread_mutex_unlock(&lockWl);
@@ -99,7 +103,7 @@ static int wlFind(const char *imdb) {
   size_t L = wlIdLen(imdb);
   int i;
   for (i = 0; i < nWlIds; i++)
-    if (strlen(wlIds[i]) == L && !strncmp(wlIds[i], imdb, L)) return i;
+    if (!strncmp(wlIds[i].id, imdb, L) && !wlIds[i].id[L]) return i;
   return -1;
 }
 static void wlMark(const char *imdb, int add) {
@@ -109,13 +113,14 @@ static void wlMark(const char *imdb, int add) {
     i = wlFind(imdb);
     if (!add && i >= 0) {
       nWlIds--;
-      if (i != nWlIds) memcpy(wlIds[i], wlIds[nWlIds], sizeof *wlIds);
+      if (i != nWlIds) wlIds[i] = wlIds[nWlIds];
     } else if (add && i < 0) {
-      char (*bigger)[24] = realloc(wlIds, sizeof *wlIds * (size_t)(nWlIds + 1));
+      WlId *bigger = realloc(wlIds, sizeof *wlIds * (size_t)(nWlIds + 1));
       if (bigger) {
         wlIds = bigger;
-        snprintf(wlIds[nWlIds++], sizeof *wlIds, "%.*s",
+        snprintf(wlIds[nWlIds].id, sizeof wlIds->id, "%.*s",
                  (int)wlIdLen(imdb), imdb);
+        wlIds[nWlIds++].ms = (long long)time(NULL) * 1000LL;
       }
     }
   }
@@ -128,6 +133,17 @@ int trakt_in_watchlist(const char *imdb) {
   r = wlKnown ? wlFind(imdb) >= 0 : -1;
   pthread_mutex_unlock(&lockWl);
   return r;
+}
+
+long long trakt_watchlist_ms(const char *imdb) {
+  long long ms = 0;
+  int i;
+  if (!on || !imdb || !imdb[0]) return 0;
+  pthread_mutex_lock(&lockWl);
+  i = wlFind(imdb);
+  if (i >= 0) ms = wlIds[i].ms;
+  pthread_mutex_unlock(&lockWl);
+  return ms;
 }
 
 static int bodyEmptyList(const char *b) {
@@ -1580,13 +1596,16 @@ int trakt_profile(ProfileData *d) {
   return 1;
 }
 
+static long long tkElemWhen(const char *p, const char *f);
 int trakt_list(const char *which, CatItem *out2, int max) {
   const char *cab[4];
   char aut[200], key2[140], url[160], *body_text;
   const char *p;
   int n = 0, step, empty = 0, lists = 0;
   char tokenIni[sizeof token];
-  if (!on) return 0;
+  long long *ms;
+  if (!on || max < 1) return 0;
+  ms = calloc((size_t)max, sizeof *ms);
   snprintf(tokenIni, sizeof tokenIni, "%s", token);
   snprintf(aut, sizeof aut, "Authorization: Bearer %s", tokenIni);
   snprintf(key2, sizeof key2, "trakt-api-key: %s", client);
@@ -1623,6 +1642,7 @@ int trakt_list(const char *which, CatItem *out2, int max) {
           snprintf(d->kind, sizeof d->kind, "%s", step ? "series" : "movie");
           if (!strcmp(which, "watchlist")) d->inList = 1;
           else                            d->inCollection = 1;
+          if (ms) ms[n] = tkElemWhen(p, f);
           // Artwork WITHOUT querying: deterministic metahub by IMDb (see
           // art_metahub.h). One query per item limited the list to ten.
           art_metahub_fill(d);
@@ -1637,7 +1657,8 @@ int trakt_list(const char *which, CatItem *out2, int max) {
     free(body_text);
   }
   if (!strcmp(which, "watchlist") && lists == 2 && !strcmp(token, tokenIni))
-    wlStore(out2, n);
+    wlStore(out2, ms, n);
+  free(ms);
   // A profile switch during the request makes this answer someone else's.
   if (!strcmp(which, "collection") && !strcmp(token, tokenIni)) {
     if (n > 0)           stateWrite(&collectionState, TRAKT_COL_FILLED);

@@ -298,6 +298,17 @@ int main(void) {
     r0 = saved_revision();
     saved_forget();
     check("esquecer sobe", saved_revision() != r0, 1); }
+  printf("\nunsaving leaves a dated mark, and saving again clears it:\n");
+  { saved_forget();
+    saved_start();
+    check("nothing removed yet", saved_removed_ms("tt0000888") == 0, 1);
+    saved_set(withId("tt0000888", "Account only"), 0);
+    check("a title that was never local is marked too", saved_removed_ms("tt0000888") > 0, 1);
+    check("the episode id is the same title", saved_removed_ms("tt0000888:1:2") > 0, 1);
+    check("another title is not", saved_removed_ms("tt00008881") == 0, 1);
+    saved_set(withId("tt0000888", "Account only"), 1);
+    check("saving again clears it", saved_removed_ms("tt0000888") == 0, 1);
+    saved_forget(); }
   printf("\n%s\n", failures ? "FALHOU" : "PASSOU");
   return failures ? 1 : 0;
 }
