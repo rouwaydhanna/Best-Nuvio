@@ -477,7 +477,7 @@ static void *sendPaste(void) {
   static const char *const cab[] = { "Content-Type: application/x-www-form-urlencoded",
                                      "User-Agent: BestNuvio-log/1.0", NULL };
   if (!raw) { free(ant); free(atu); sendState = 3; return NULL; }
-  nb = (size_t)snprintf(raw, 512, "Best Nuvio %s log\n\n===== PREVIOUS SESSION =====\n", NV_VERSION);
+  nb = (size_t)snprintf(raw, 512, "Roroflix %s log\n\n===== PREVIOUS SESSION =====\n", NV_VERSION);
   if (ant) { memcpy(raw + nb, ant, n1); nb += n1; }
   nb += (size_t)sprintf(raw + nb, "\n\n===== THIS SESSION =====\n");
   if (atu) { memcpy(raw + nb, atu, n2); nb += n2; }
@@ -681,7 +681,7 @@ void notices_start(void) {
     { char id[72], ttl[160], txt[420];
       snprintf(id, sizeof id, "crash:%s", crashWhen);
       snprintf(ttl, sizeof ttl, "%s", i18n("The app closed on its own"));
-      snprintf(txt, sizeof txt, i18n("At %s Nuvio stopped without warning. If you like, send that session's log to help find the cause."), crashWhen);
+      snprintf(txt, sizeof txt, i18n("At %s Roroflix stopped without warning. If you like, send that session's log to help find the cause."), crashWhen);
       // NO CARD AND NO TOAST AT STARTUP (owner, 23/09/2026: "remove the
       // message about sending the log when entering the app, we already have the
       // logs"). The crash stays only in the Avisos list, silently; whoever turned
@@ -790,7 +790,7 @@ static void cardDraw(void) {
   gfx_icon((GfxRect){ x + 69.0f, y + 69.0f, 30.0f, 30.0f }, "fluxo", 0.62f, 0.80f, 0.96f, a);
   { TxtLine t = txt_line(TXT_TITLE3, i18n("The app closed on its own"), 246, 247, 252, 255);
     txt_draw_alpha(t, x + 136.0f, y + 52.0f, a); }
-  snprintf(txt, sizeof txt, i18n("At %s Nuvio stopped without warning. That session's log (the last 200 KB, no passwords or keys) helps find the cause. Send it?"), crashWhen);
+  snprintf(txt, sizeof txt, i18n("At %s Roroflix stopped without warning. That session's log (the last 200 KB, no passwords or keys) helps find the cause. Send it?"), crashWhen);
   txt_block(TXT_BODY, txt, 200, 203, 210, x + 56.0f, y + 132.0f, W - 112.0f, 34.0f, a, 3);
   bx = x + 56.0f;
   if (sendState == 1) {

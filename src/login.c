@@ -111,24 +111,20 @@ static void linePanel(TxtStyle est, const char *s, int r, int g, int b,
 void login_draw(Uint32 now) {
   SesState st = session_state();
   GfxRect panel = { LG_PANEL_X, LG_PANEL_Y, LG_PANEL_W, LG_PANEL_H };
-  const char *brand = extras_path_brand_name("best_nuvio");
+  const char *brand = extras_path_brand_name("roroflix");
   GLuint logo = tex_get_larg(brand, LG_BRAND_W);
   (void)now;
 
   { GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
     gfx_color(screen, 0.0f, 0.032f, 0.035f, 0.041f, 1.0f); }
-  // The mark is the same as the profile picker's. The file has the symbol and NUVIO;
-  // BEST takes the space above the wordmark, without creating another art in the package.
+  // The mark is the same as the profile picker's (tools/brand/make-brand.cjs).
   if (logo) gfx_rect((GfxRect){ LG_BRAND_X, LG_BRAND_Y, LG_BRAND_W, LG_BRAND_H },
                      logo, GFX_TEXT, 0, 0, 0, 0, 1, 1, 1, 1);
-  txt_tracking(TXT_CAPTION, "BEST", 252, 249, 246,
-               LG_BRAND_X + LG_BRAND_W * 0.355f, LG_BRAND_Y + 10.0f,
-               1.0f, 22.0f);
   { TxtLine t = txt_line_cut(TXT_TITLE2, "Sign in with QR code",
                                  250, 250, 252, 255, 730.0f);
     txt_draw(t, LG_BRAND_X, 580.0f); }
   { TxtLine t = txt_line_cut(TXT_BODY,
-                                 "Use your phone to sign in to Best Nuvio.",
+                                 "Use your phone to sign in to Roroflix.",
                                  170, 173, 182, 255, 710.0f);
     txt_draw(t, LG_BRAND_X, 670.0f); }
 

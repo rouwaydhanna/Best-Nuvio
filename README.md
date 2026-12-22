@@ -1,6 +1,6 @@
-# Best Nuvio
+# Roroflix
 
-Best Nuvio is a personal fork of [Better Nuvio](https://github.com/alenkpedro/Better-Nuvio), a streaming client for LG webOS with previews for macOS and experimental work on other platforms. It is distributed under [GPL-3.0](LICENSE); attribution notices are in [NOTICE.md](NOTICE.md).
+Roroflix (Best Nuvio until 2.0.0) is a personal fork of [Better Nuvio](https://github.com/alenkpedro/Better-Nuvio), a streaming client for LG webOS with previews for macOS and experimental work on other platforms. It is distributed under [GPL-3.0](LICENSE); attribution notices are in [NOTICE.md](NOTICE.md).
 
 ## Installing on LG webOS
 
@@ -36,7 +36,7 @@ Special thanks to **[iqui27](https://github.com/iqui27)**, creator of **[Nuvio N
 
 Credit also to **[NuvioMedia](https://github.com/NuvioMedia)** for Nuvio and its original ecosystem.
 
-Attribution notices are in [NOTICE.md](NOTICE.md). Best Nuvio is an unofficial project with no affiliation with NuvioMedia. See also the licenses of the libraries and fonts in their respective directories.
+Attribution notices are in [NOTICE.md](NOTICE.md). Roroflix is an unofficial project with no affiliation with NuvioMedia. See also the licenses of the libraries and fonts in their respective directories.
 
 ## Rebuilt engines
 

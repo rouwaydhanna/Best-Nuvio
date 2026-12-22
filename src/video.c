@@ -3,6 +3,7 @@
 // the player's plain-language error card (1.6.22).
 static int errorCode;
 int video_error_code(void) { return errorCode; }
+void (*video_before_load)(void);   // see video.h
 #include "media_clock.h"
 #include <time.h>
 #include "lang.h"
@@ -2173,6 +2174,7 @@ static int playInner(const char *url, int withDV) {
     } }
   printf("[video] URL: %s\n", url); fflush(stdout);
   msOfLoad = nowMs();
+  if (video_before_load) video_before_load();
   callCtx("load", load, toLoad, (void *)(uintptr_t)mySession);
   return 1;
 }
@@ -2349,7 +2351,7 @@ static void *launchYtPub(void *arg) {
   }
   return NULL;
 }
-// BACK TO BEST NUVIO AFTER YOUTUBE (Roro, 09/12: "clicking back did not go
+// BACK TO THE APP AFTER YOUTUBE (Roro, 09/12: "clicking back did not go
 // back to nuvio"). webOS has no "return to the caller" (LG on its developer
 // forum, 01/2025: "Currently, no API is provided to return to the app"), and
 // YouTube's Back leaves to the LG Home. So the app watches which app is in
@@ -2357,7 +2359,7 @@ static void *launchYtPub(void *arg) {
 // bus) while YouTube plays, and the moment YouTube stops being the front app
 // and something that isn't an app (the Home/launcher, or nothing) takes its
 // place, it brings itself back. Another app opened from YouTube is left
-// alone. Gives up after 3 hours or once Best Nuvio is in front again.
+// alone. Gives up after 3 hours or once Roroflix is in front again.
 static volatile int ytWatchdogLive;
 static int ehStartLg(const char *id) {
   return !id[0] || strstr(id, "com.webos.app.home") != NULL || strstr(id, "launcher") != NULL;
@@ -2393,7 +2395,7 @@ static void *watchYt(void *arg) {
     if (!strcmp(id, "youtube.leanback.v4")) { sawYt = 1; continue; }
     if (!sawYt) continue;
     if (ehStartLg(id)) {
-      printf("[video] youtube left for %s: back to Best Nuvio\n", id[0] ? id : "(none)");
+      printf("[video] youtube left for %s: back to Roroflix\n", id[0] ? id : "(none)");
       fflush(stdout);
       system("/usr/bin/luna-send-pub -n 1 luna://com.webos.applicationManager/launch "
              "'{\"id\":\"" NV_APP_ID "\"}' >/dev/null 2>&1");
