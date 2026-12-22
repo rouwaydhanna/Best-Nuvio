@@ -107,6 +107,7 @@
   { "%s answered: it doesn't have this title", "%s respondeu: não tem este título" },
   { "%s didn't answer", "%s não respondeu" },
   { "%s has no source for this channel right now", "%s não tem fonte para este canal agora" },
+  { "%s in %s", "%s de %s" },
   { "%s is downloading this torrent", "O %s está baixando este torrent" },
   { "%s is downloading this torrent (%d%%)", "O %s está baixando este torrent (%d%%)" },
   { "%s is now your friend", "%s agora é seu amigo" },
