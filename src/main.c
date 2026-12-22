@@ -83,6 +83,7 @@ static void toSignalFinish(int sig) {
 #include "layout.h"
 #include "sleep.h"
 #include "screensaver.h"
+#include "opening.h"
 #include "crash.h"
 #ifdef __ANDROID__
 #include <SDL2/SDL_system.h>
@@ -581,7 +582,7 @@ int main(int argc, char **argv) {
     if (wants4k) { printf("[4k] requesting %dx%d — the `window=` line below says the "
                          "the TV granted\n", asksW, asksH); fflush(stdout); } }
   SDL_Window *win;
-  win = SDL_CreateWindow("Best Nuvio", SDL_WINDOWPOS_CENTERED,
+  win = SDL_CreateWindow("Roroflix", SDL_WINDOWPOS_CENTERED,
                                      SDL_WINDOWPOS_CENTERED,
                                      asksW, asksH, flags);
   if (!win) { printf("window: %s\n", SDL_GetError()); return 1; }
@@ -772,6 +773,7 @@ int main(int argc, char **argv) {
   settings_sync_rating();
   if (!app_start(dirArt)) return 1;
   screensaver_start();
+  opening_start(dirArt);
   // Live color: the last scene's palette comes back BEFORE the first frame, so
   // whoever uses the dynamic theme already opens the app in the last title's color.
   live_color_load();
@@ -913,6 +915,7 @@ int main(int argc, char **argv) {
       // app_event as if it came from the D-pad.
       // SCREENSAVER: every input counts as activity, and with it up the key
       // that wakes it is swallowed (screensaver.h).
+      if (opening_event(&e)) continue;   // any key skips the opening
       if (screensaver_event(&e)) continue;
       if (pointer_event(&e, app_event)) continue;
       // webOS's BACK arrives with its own scancode (482), not as AC_BACK, and
@@ -1064,6 +1067,7 @@ int main(int argc, char **argv) {
     pointer_frame(now);
     app_draw(now);
     pointer_draw();
+    opening_draw();
     // A GIF NOBODY DREW for 1.5 s is dropped from memory (profiles screen
     // closed, focus off the poster). See gif_idle in gif.h.
     gif_idle();

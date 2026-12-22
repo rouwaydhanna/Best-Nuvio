@@ -1068,6 +1068,7 @@ void gfx_tex_forget(GLuint tex) {
   // because the name may come back from glGenTextures with ANOTHER image.
   if (tex) desfForgetSource(tex);
 }
+void gfx_program_lost(void) { progCurrent = -1; texCurrent = 0; }
 
 int    gfx_n_rect = 0, gfx_n_prog = 0, gfx_n_bind = 0, gfx_n_others = 0;
 double gfx_ms_rect = 0.0, gfx_ms_others = 0.0;

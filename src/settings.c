@@ -229,6 +229,8 @@ typedef enum {
   AJ_SCHEDULE_ART,
   // 1.8: subtitles come on for the seconds you go back over (tracks.c).
   AJ_SUB_CATCH,
+  // 2.0: the Roroflix opening when the app starts (opening.c).
+  AJ_OPENING,
   AJ_N
 } OptionId;
 
@@ -284,6 +286,7 @@ static const char *V_PROT_SOURCE[]  = { "Mix", "Continue Watching", "My list",
                                        "Home rows", "Clock only" };
 static const char *V_PROT_SWAP[]  = { "10 s", "20 s", "30 s", "1 min" };
 static const int   PROT_SWAP_OF[] = { 10, 20, 30, 60 };
+static const char *V_OPENING[]    = { "With sound", "Silent", "Off" };   // OPENING_*
 static const char *V_PROT_CLOCK[] = { "Time and date", "Time only", "Off" };
 // THE ORDER MATTERS: index 0 is the default (see the defaults list, which is
 // positional), and the default must be 1080p. On a TV that does NOT grant the
@@ -709,6 +712,7 @@ static const Option OPTIONS[AJ_N] = {
   ESC("Episode spotlight", V_ON, 2),
   ESC("Artwork in Schedule", V_ON, 2),
   ESC("Subtitles when you go back", V_ON, 2),
+  ESC("Opening animation", V_OPENING, 3),
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -838,6 +842,7 @@ static const char *KEY[] = {
   "epSpotlightLocal",
   "scheduleArtLocal",
   "legendaVoltarLocal",
+  "openingLocal",
 };
 // FOUR PARALLEL ARRAYS indexed by the same AJ_* enum: OPCOES, CHAVE,
 // valor and the sections. OPCOES is already declared [AJ_N], and `valor` silently accepts partial
@@ -924,7 +929,7 @@ static const Item SCREEN[] = {
   SEC("Appearance", "Style, accent color, font, language and screensaver", "aj_palette"),
     OPC(AJ_STYLE16), OPC(AJ_SOURCE_TITLES), OPC(AJ_FOCUS_GLOW),
     OPC(AJ_FOCUS_DARKENS), OPC(AJ_BG_OLED), OPC(AJ_ART_DRIFT), OPC(AJ_SCHEDULE_ART), OPC(AJ_BAR_RIGHT),
-    OPC(AJ_THEME), OPC(AJ_SOURCE_APP), OPC(AJ_LANG), OPC(AJ_ANIM),
+    OPC(AJ_THEME), OPC(AJ_SOURCE_APP), OPC(AJ_LANG), OPC(AJ_ANIM), OPC(AJ_OPENING),
     ROT("Screensaver"),
       OPC(AJ_PROT_DELAY), OPC(AJ_PROT_SOURCE), OPC(AJ_PROT_SWAP),
       OPC(AJ_PROT_CLOCK), OPC(AJ_PROT_INFO), OPC(AJ_PROT_SEE),
@@ -1346,6 +1351,7 @@ int settings_watched_dim(void)      { return value[AJ_WATCHED_DIM] == 0; }
 int settings_quiet_badges(void)     { return value[AJ_QUIET_BADGES] == 0; }
 int settings_ep_spotlight(void)     { return value[AJ_EP_SPOTLIGHT] == 0; }
 int settings_schedule_art(void)     { return value[AJ_SCHEDULE_ART] == 0; }
+int settings_opening(void)          { return value[AJ_OPENING]; }
 
 // THE PRESET behind "Estilo da interface". It writes the rows that make the
 // 1.6 look (or bring back the old one) in one go; every row stays editable
@@ -1995,7 +2001,7 @@ static int onlyOfThisDevice(int op) {
     case AJ_BAR_RIGHT: case AJ_EP_THIN: case AJ_PAGE_TABS:
     case AJ_SUB_HDR: case AJ_SUB_UP: case AJ_SUB_CATCH: case AJ_CTRL_HDR:
     case AJ_ART_DRIFT: case AJ_READY_LINE: case AJ_WATCHED_DIM: case AJ_QUIET_BADGES:
-    case AJ_EP_SPOTLIGHT: case AJ_SCHEDULE_ART:
+    case AJ_EP_SPOTLIGHT: case AJ_SCHEDULE_ART: case AJ_OPENING:
     case AJ_SOURCE_MANUAL:
     case AJ_SOURCE_AUTO:
     case AJ_SOURCE_REFILL:
@@ -2761,6 +2767,7 @@ static const char *helpOption(int op) {
     case AJ_CTRL_HDR: return "On HDR or Dolby Vision video, the white player controls glare on an OLED TV. When on, they get a little darker on those videos only.";
     case AJ_ART_DRIFT: return "The background picture on Home and on title pages moves and zooms very slowly instead of standing still. Off when Animations is set to Reduced.";
     case AJ_READY_LINE: return "Once your add-ons have answered, shows beside Play what will start: resolution, HDR format, Atmos and size.";
+    case AJ_OPENING: return "The three seconds of Roroflix when the app starts. Any button skips it. Off when Animations is set to Reduced.";
     case AJ_SCHEDULE_ART: return "In the Schedule tab, the art of the title you are on appears softly behind the timeline.";
     case AJ_EP_SPOTLIGHT: return "While you move along the episodes, the focused one is shown big above the row: name, runtime, date, rating and synopsis, over the show's art. Needs Clean episode cards.";
     case AJ_WATCHED_DIM: return "Posters of titles you have finished get darker on Home, so what is left to watch stands out. The focused one shows in full.";
@@ -2788,7 +2795,7 @@ static const char *helpOption(int op) {
     case AJ_QUIT: return "Signs out on this TV and erases the stored session, add-ons and progress from here.";
     case AJ_SPACE: return "Memory currently used by the image cache, not space taken on the TV's storage.";
     case AJ_TEX_MB: return "How much memory the image cache may use. Automatic picks by the TV's RAM. A value above what this TV supports is capped at its maximum; the panel on the side shows the ceiling in effect.";
-    case AJ_VERSION_I: return "App version. This information cannot be changed.";
+    case AJ_VERSION_I: return "App version. Roroflix is built on Better Nuvio and Nuvio, under the GPL-3 license.";
     case AJ_UPDATE: return "Opens the new version card, with what changed and the install button. Dimmed when there is no new version.";
     case AJ_SEND_LOG: return "Uploads this session's and the previous session's logs (no passwords, keys or e-mails) to a temporary dpaste.com page that is deleted after 1 day, and shows the link here. Send that link to whoever is helping.";
     case AJ_SEND_AUTO: return "On, the app uploads the log by itself: the previous session's when it opens and this one's every minute. No passwords or keys; it is what finds what freezes Samsung TVs. Turn it off whenever you want.";
@@ -4280,7 +4287,8 @@ static void drawChoice(void) {
   gfx_rect(card, 0, GFX_RING, 0, 0.002f, 0,
            28.0f / height_px, 0.44f, 0.44f, 0.46f, 0.52f);
   snprintf(title_text, sizeof title_text, i18n("Choose %s"), i18n(OPTIONS[choiceOp].label2));
-  { TxtLine t = txt_line_cut(TXT_TITLE2, title_text, 250, 250, 250, 255,
+  { int big = txt_line(TXT_TITLE2, title_text, 250, 250, 250, 255).w <= card.w - 96.0f;
+    TxtLine t = txt_line_cut(big ? TXT_TITLE2 : TXT_TITLE3, title_text, 250, 250, 250, 255,
                                  card.w - 96.0f);
     txt_draw(t, card.x + 48.0f, card.y + 45.0f); }
   for (i = 0; i < vis; i++) {

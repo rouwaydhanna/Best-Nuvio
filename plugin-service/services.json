@@ -1,6 +1,6 @@
 {
   "id": "com.bestnuvio.app.plugin",
-  "description": "Executor local de plugins JavaScript do Best Nuvio",
+  "description": "Executor local de plugins JavaScript do Roroflix",
   "services": [{
     "name": "com.bestnuvio.app.plugin",
     "commands": [{"name":"ping","public":true}]

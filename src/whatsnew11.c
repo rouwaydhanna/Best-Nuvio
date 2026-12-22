@@ -854,7 +854,7 @@ void whatsnew11_draw(Uint32 now) {
               "The alarm clock beside the play button marks the next episode. Green when it is on.", ap);
         y += feature(fx, y, fw, "oculto",
               "The reminder lives in the app",
-              "No TV wakes a closed app. On the day of the episode, the reminder appears as soon as you open Nuvio.", ap);
+              "No TV wakes a closed app. On the day of the episode, the reminder appears as soon as you open Roroflix.", ap);
         y += feature(fx, y, fw, "check",
               "Focus got clearer",
               "What is selected is now filled, never outlined, across the whole interface.", ap);
@@ -910,7 +910,7 @@ void whatsnew11_draw(Uint32 now) {
               "Update now hands the package to the Homebrew Channel. The bar shows progress to the end.", ap);
         y += feature(fx, y, fw, "oculto",
               "Without it, the notice and the address",
-              "Nuvio does not run as root and cannot reach the TV's installer. The card shows where to download.", ap);
+              "Roroflix does not run as root and cannot reach the TV's installer. The card shows where to download.", ap);
         y += feature(fx, y, fw, "pause",
               "On Samsung, always manual",
               "The .wgt lives inside the TV's browser, which installs no widgets. There the card is notice only.", ap);

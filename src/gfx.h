@@ -314,6 +314,9 @@ void gfx_end(void);
 // rebinds. Whoever binds or destroys a texture OUTSIDE it must notify it:
 // pass the destroyed name, or 0 for "forget everything" (after an upload).
 void gfx_tex_forget(GLuint tex);
+// Call after using a GL program of your own (opening.c): gfx_rect caches which
+// program and texture are current, and both changed behind its back.
+void gfx_program_lost(void);
 
 // Draws a rectangle. `foco` 0..1 controls specular/shadow; `parx/pary`
 // shift the art inside the card (parallax); `raio` as a fraction of the shorter side.

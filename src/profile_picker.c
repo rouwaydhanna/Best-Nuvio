@@ -955,7 +955,7 @@ static void drawEditor(void) {
 void profile_picker_draw(Uint32 now) {
   int i, m = profiles_n(), total = m + hasAdd(m);
   float d, will, width, x, rise, a;
-  const char *brand = extras_path_brand_name("best_nuvio");
+  const char *brand = extras_path_brand_name("roroflix");
   GLuint logo;
   (void)now;
 
@@ -968,14 +968,6 @@ void profile_picker_draw(Uint32 now) {
   if (logo) gfx_rect((GfxRect){ PS_BRAND_X, PS_BRAND_Y + rise,
                                PS_BRAND_W, PS_BRAND_H }, logo,
                      GFX_TEXT, 0, 0, 0, 0, 1, 1, 1, a);
-  {
-    const char *s = "BEST";
-    // The reference aligns BEST to the start of the wordmark, not to its center.
-    // The spacing follows the proportion of the package's transparent mark.
-    txt_tracking(TXT_CAPTION, s, 252, 249, 246,
-                 PS_BRAND_X + PS_BRAND_W * 0.355f,
-                 PS_BRAND_Y + 7.0f + rise, a, 22.0f);
-  }
 
   { const char *title_text = modeManage ? "Manage Profiles" : "Who's watching?";
     TxtLine t = txt_line(TXT_COND_TITLE1, title_text, 255, 255, 255, 255);
@@ -1062,7 +1054,7 @@ void profile_picker_draw(Uint32 now) {
   }
 
   { const char *s = focus == m && hasAdd(m)
-      ? "Add profiles in Best Nuvio"
+      ? "Add profiles in Roroflix"
       : (modeManage ? "Select a profile to manage." :
                          "Select a profile to continue.");
     TxtLine l = txt_line(TXT_COND_CALLOUT, s, 142, 135, 133, 255);

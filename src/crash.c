@@ -446,7 +446,7 @@ void crash_draw(Uint32 now) {
   (void)now;
   if (!is_open_f) return;
   gfx_color(screen, 0.0f, 0.04f, 0.04f, 0.05f, 0.97f);
-  { TxtLine t = txt_line(TXT_BODY, i18n("Nuvio closed unexpectedly last time. Please take a photo of this screen."),
+  { TxtLine t = txt_line(TXT_BODY, i18n("Roroflix closed unexpectedly last time. Please take a photo of this screen."),
                            255, 210, 120, 255);
     txt_draw_alpha(t, 64.0f, y, 1.0f); y += t.h + 18.0f; }
   for (i = 0; i < nLines && y < NV_SCREEN_H - 80.0f; i++) {

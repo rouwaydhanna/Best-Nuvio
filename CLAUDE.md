@@ -1,7 +1,9 @@
-# Best Nuvio
+# Roroflix
 
-Personal fork of Nuvio for an LG C4 (webOS). Native C app (SDL2, GLES2,
-FFmpeg, libass) plus a Node plugin service. Full guide: docs/DEVELOPING.md.
+Personal app for an LG C4 (webOS), grown out of a Nuvio fork. Called Best Nuvio
+until 2.0.0; the repository and the app id keep that name. Native C app (SDL2,
+GLES2, FFmpeg, libass) plus a Node plugin service. Full guide:
+docs/DEVELOPING.md.
 
 - Build check (Linux): `bash tools/build-linux.sh`
 - Tests: `bash tools/test-all.sh` (or `... name1 name2`). Known failures in

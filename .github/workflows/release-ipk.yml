@@ -185,7 +185,7 @@ jobs:
           git push origin "v$NEW"
           # The release must exist before main points Homebrew Channel at it.
           gh release create "v$NEW" "com.bestnuvio.app_${NEW}_arm.ipk" \
-            --title "Best Nuvio $NEW" \
+            --title "Roroflix $NEW" \
             --notes-file /tmp/notes.md
           # main may have moved while the build ran, and an earlier release run
           # may have rewritten homebrew/: keep this run's (newer) files there.

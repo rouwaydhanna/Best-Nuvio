@@ -232,7 +232,7 @@ static const N1312Feature n1312_features[] = {
   { "menu_guide", "TV Guide",
     "The TV Guide opens instantly" },
   { "play", "Trailers inside the app",
-    "The trailer plays in place of the artwork, without leaving Nuvio." },
+    "The trailer plays in place of the artwork, without leaving Roroflix." },
   { "recomendar", "The Social tab",
     "Friend recommendations now arrive in Saved." },
   { "menu_profile", "Profile backdrop",
