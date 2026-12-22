@@ -297,4 +297,8 @@ void video_force_sdr(void);
 
 void video_end(void);
 
+// Called right before the TV is asked to load a film or trailer. opening.c uses
+// it to let go of the audio device: one media at a time per app.
+extern void (*video_before_load)(void);
+
 #endif

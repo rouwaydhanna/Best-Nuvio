@@ -114,6 +114,9 @@ int settings_art_drift(void);        // 1 = backdrops zoom and pan slowly (gfx_d
 int settings_ready_line(void);       // 1 = best source's quality beside Play
 int settings_watched_dim(void);      // 1 = watched posters darker on Home
 int settings_schedule_art(void);     // 1 = focused title's art behind the Schedule tab
+// The three seconds when the app starts (opening.h).
+enum { OPENING_SOUND = 0, OPENING_SILENT = 1, OPENING_OFF = 2 };
+int settings_opening(void);
 int settings_ep_spotlight(void);     // 1 = focused episode big above the row (title page)
 // 2.0
 int settings_one_row(void);          // 1 = Home and title pages: full picture, one row at a time

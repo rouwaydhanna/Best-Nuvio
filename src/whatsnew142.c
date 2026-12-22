@@ -366,7 +366,7 @@ void whatsnew142_draw(Uint32 now) {
     gfx_color((GfxRect){ N142_TXT_X, yFillet, N142_TXT_W, 1.5f }, 0.0f,
             1.0f, 1.0f, 1.0f, 0.08f * a);
     txt_block(TXT_BODY,
-              i18n("It takes 1 minute: it measures this TV, tunes the app on its own and sends the report so we can make Nuvio better for everyone."),
+              i18n("It takes 1 minute: it measures this TV, tunes the app on its own and sends the report so we can make Roroflix better for everyone."),
               214, 219, 230, N142_TXT_X, yFillet + 26.0f, N142_TXT_W, 34.0f, a * 0.98f, 3);
     button_pill(bS, rotS, NULL, focus == B_AFTER ? 1.0f : 0.0f, 0, 0, a);
     button_pill(bP, rotP, NULL, focus == B_DIAGNOSTICS ? 1.0f : 0.0f, 1, 0, a);

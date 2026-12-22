@@ -1,4 +1,4 @@
-# Developing Best Nuvio
+# Developing Roroflix
 
 How to build, test, preview and release this app, and the rules learned the
 hard way on the TV. Commands run from the repository root, on Linux (cloud
@@ -34,6 +34,25 @@ ripgrep xvfb xauth imagemagick ffmpeg libsdl2-dev libsdl2-image-dev
 libsdl2-ttf-dev libass-dev libavcodec-dev libavformat-dev libavutil-dev
 libswscale-dev libswresample-dev libcurl4-openssl-dev zlib1g-dev libgl-dev
 libgles-dev libegl-dev libx11-dev libxtst-dev`.
+
+## Name, icon and opening
+
+The app is called Roroflix since 2.0.0. The id `com.bestnuvio.app`, the
+`.plugin` service, the repository name and the data files keep the old name:
+another id installs as a second app without the settings, and the TV's Homebrew
+Channel and the notices point at the repository.
+
+- `node tools/brand/make-brand.cjs [look] [sound]` draws the icons, the launch
+  picture, the wordmark, the opening's letters and its sound. The drawings are
+  in `tools/brand/looks.js`, the sounds in `tools/brand/sounds.py` (all
+  synthesised, nothing sampled).
+- `src/opening.c` plays the opening over the real app. Its first frame is
+  `splash.png`, so the launch picture seems to come alive. The timeline in
+  `scene()` follows the same look in `looks.js`: change both.
+- The sound is plain SDL audio, not LG's media pipeline (one media at a time),
+  and is closed before any video loads. If the app dies while the audio device
+  opens, `abertura-som.txt` keeps that version silent from then on.
+- `NV_OPENING_AT=1.5` freezes the opening at that second, for screenshots.
 
 ## Test
 

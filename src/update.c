@@ -585,7 +585,7 @@ void update_draw(Uint32 now) {
                            150, 154, 165, 255);
     txt_draw_alpha(t, x, y, a * 0.92f); }
   y += 30.0f;
-  snprintf(buf, sizeof buf, i18n("Best Nuvio %s"), tagNew);
+  snprintf(buf, sizeof buf, i18n("Roroflix %s"), tagNew);
   { TxtLine t = txt_line(TXT_TITLE1, buf, 246, 247, 252, 255);
     txt_draw_alpha(t, x, y, a); y += t.h + 6.0f; }
   // THE VARIANT ON THE CARD. Without this the person reads "You are on 1.1.2" and

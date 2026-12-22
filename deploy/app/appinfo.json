@@ -1,17 +1,17 @@
 {
   "id": "com.bestnuvio.app",
   "version": "1.8.0",
-  "vendor": "Best Nuvio",
+  "vendor": "Roroflix",
   "type": "native",
   "main": "nuvio-proto",
   "services": ["com.bestnuvio.app.plugin"],
-  "title": "Best Nuvio",
+  "title": "Roroflix",
   "icon": "icon.png",
   "largeIcon": "icon-large.png",
   "splashBackground": "splash.png",
   "resolution": "1920x1080",
   "bgColor": "#141416",
-  "iconColor": "#141416",
+  "iconColor": "#000",
   "disableBackHistoryAPI": true,
   "requiredPermissions": [
     "all"
