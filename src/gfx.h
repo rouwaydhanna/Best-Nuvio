@@ -27,6 +27,8 @@ typedef enum {
   // of the preference: they cover more of the screen and are deeper. Two modes
   // and not one parameterized because the stops are annotated alongside the
   // measurements, and that is how this shader has been maintained.
+  // pary = 1 picks the 2.0 ramps: the picture is behind the whole screen, with
+  // the text on the left and one row at the bottom.
   GFX_HERO_FULL = 12,
   // Hollow outline, solid or dashed. Uses the same SDF as the other modes —
   // the stroke is `-thickness < d < 0`, INSIDE the rect —, so it works for

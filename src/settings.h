@@ -115,6 +115,11 @@ int settings_ready_line(void);       // 1 = best source's quality beside Play
 int settings_watched_dim(void);      // 1 = watched posters darker on Home
 int settings_schedule_art(void);     // 1 = focused title's art behind the Schedule tab
 int settings_ep_spotlight(void);     // 1 = focused episode big above the row (title page)
+// 2.0
+int settings_one_row(void);          // 1 = Home and title pages: full picture, one row at a time
+int settings_tonight(void);          // 1 = the mixed "Tonight" row first on Home
+int settings_three_places(void);     // 1 = top bar with Home, Find and Yours
+int settings_corner(void);           // 1 = Back shrinks a movie or episode into a corner
 int settings_quiet_badges(void);     // 1 = poster badges coloured only on focus
 
 // FOCUS RING COLOUR, chosen in "Cor de destaque" or inherited from the account

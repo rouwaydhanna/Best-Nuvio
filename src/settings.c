@@ -229,6 +229,11 @@ typedef enum {
   AJ_SCHEDULE_ART,
   // 1.8: subtitles come on for the seconds you go back over (tracks.c).
   AJ_SUB_CATCH,
+  // 2.0 (Roro, 2026-12-22). AJ_STYLE20 is the visible "Interface style" and the
+  // preset; AJ_STYLE16 stays as the internal "modern look" flag that both 2.0
+  // and 1.6 turn on. The rows after it are what 2.0 is made of, each on its own.
+  AJ_STYLE20, AJ_COLOR, AJ_COLOR_FROM, AJ_ONE_ROW, AJ_TONIGHT, AJ_THREE_PLACES,
+  AJ_CORNER,
   AJ_N
 } OptionId;
 
@@ -275,6 +280,9 @@ static const char *V_TRAIL_SOURCE[] = { "Automatic", "Apple TV", "iTunes", "YouT
 static const char *V_LANG[]    = { "Portuguese", "English" };
 static const char *V_SOURCE_APP[] = { "Inter", "DM Sans", "Open Sans" };
 static const char *V_ANIM[]      = { "Full", "Reduced" };
+static const char *V_STYLE20[]  = { "2.0", "1.6", "Classic" };
+static const char *V_COLOR[]    = { "Off", "Soft", "Rich" };
+static const char *V_COLOR_FROM[] = { "The picture", "Accent color" };
 static const char *V_STYLE16[]  = { "1.6", "Classic" };
 static const char *V_SOURCE_TITLE[] = { "Same as interface", "Condensed" };
 // Screensaver. The ORDER is what ajustes.txt saves: append, never insert.
@@ -410,7 +418,7 @@ static int themeIndex(int pos2) {
 static const char *V_THEME[] = {
   "White", "Crimson", "Ocean", "Violet", "Emerald", "Amber",
   "Rose", "Gold", "Jade", "Rose gold", "Arctic blue", "Graphite",
-  "Matching immersive"
+  "The picture"
 };
 _Static_assert(sizeof V_THEME / sizeof *V_THEME == AJ_N_THEMES_OPC,
                "V_TEMA: os doze temas da conta e o dinamico imersivo");
@@ -685,7 +693,7 @@ static const Option OPTIONS[AJ_N] = {
   ESC("Chart ratings",         V_RATINGS_CHART, 2), // local: ver settings_ratings_chart_imdb
   ESC("Row movement",       V_ON, 2),
   ESC("Auto-rotate spotlight", V_ON, 2),
-  ESC("Interface style",        V_STYLE16, 2),
+  ESC("1.6 look",               V_STYLE16, 2),
   ESC("Title font",          V_SOURCE_TITLE, 2),
   ESC("Focus glow",             V_ON, 2),
   ESC("Dim what's not in focus", V_ON, 2),
@@ -709,6 +717,13 @@ static const Option OPTIONS[AJ_N] = {
   ESC("Episode spotlight", V_ON, 2),
   ESC("Artwork in Schedule", V_ON, 2),
   ESC("Subtitles when you go back", V_ON, 2),
+  ESC("Interface style", V_STYLE20, 3),
+  ESC("Color", V_COLOR, 3),
+  ESC("Color from", V_COLOR_FROM, 2),
+  ESC("One row at a time", V_ON, 2),
+  ESC("Tonight row", V_ON, 2),
+  ESC("Three places in the top bar", V_ON, 2),
+  ESC("Keep playing in a corner", V_ON, 2),
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -838,6 +853,9 @@ static const char *KEY[] = {
   "epSpotlightLocal",
   "scheduleArtLocal",
   "legendaVoltarLocal",
+  // LOCAL: the 2.0 look and the corner belong to this TV.
+  "style20Local", "colorLocal", "colorFromLocal", "oneRowLocal", "tonightLocal",
+  "threePlacesLocal", "cornerLocal",
 };
 // FOUR PARALLEL ARRAYS indexed by the same AJ_* enum: OPCOES, CHAVE,
 // valor and the sections. OPCOES is already declared [AJ_N], and `valor` silently accepts partial
@@ -922,9 +940,15 @@ static const Item SCREEN[] = {
     OPC(AJ_SYNC), OPC(AJ_QUIT),
 
   SEC("Appearance", "Style, accent color, font, language and screensaver", "aj_palette"),
-    OPC(AJ_STYLE16), OPC(AJ_SOURCE_TITLES), OPC(AJ_FOCUS_GLOW),
-    OPC(AJ_FOCUS_DARKENS), OPC(AJ_BG_OLED), OPC(AJ_ART_DRIFT), OPC(AJ_SCHEDULE_ART), OPC(AJ_BAR_RIGHT),
-    OPC(AJ_THEME), OPC(AJ_SOURCE_APP), OPC(AJ_LANG), OPC(AJ_ANIM),
+    OPC(AJ_STYLE20),
+    ROT("Color"),
+      OPC(AJ_COLOR), OPC(AJ_COLOR_FROM), OPC(AJ_THEME), OPC(AJ_BG_OLED),
+    ROT("Layout"),
+      OPC(AJ_ONE_ROW), OPC(AJ_THREE_PLACES), OPC(AJ_BAR_RIGHT),
+    ROT("Focus and motion"),
+      OPC(AJ_FOCUS_GLOW), OPC(AJ_FOCUS_DARKENS), OPC(AJ_ART_DRIFT), OPC(AJ_SCHEDULE_ART), OPC(AJ_ANIM),
+    ROT("Text"),
+      OPC(AJ_LANG), OPC(AJ_SOURCE_APP), OPC(AJ_SOURCE_TITLES),
     ROT("Screensaver"),
       OPC(AJ_PROT_DELAY), OPC(AJ_PROT_SOURCE), OPC(AJ_PROT_SWAP),
       OPC(AJ_PROT_CLOCK), OPC(AJ_PROT_INFO), OPC(AJ_PROT_SEE),
@@ -935,7 +959,7 @@ static const Item SCREEN[] = {
       OPC(AJ_HERO_ART_DIF), OPC(AJ_HERO_TRAILER), OPC(AJ_HERO_ROTATION),
     GRP("Rows", "Which rows show up, in which order and with which labels.", "aj_rows-3"),
       // The rows sheet (1.5.44): where the Trakt rows are switched on.
-      OPC(AJ_ROW_ORDER), OPC(AJ_ROW_LIMIT), OPC(AJ_MENU_DISCOVER),
+      OPC(AJ_TONIGHT), OPC(AJ_ROW_ORDER), OPC(AJ_ROW_LIMIT), OPC(AJ_MENU_DISCOVER),
       OPC(AJ_LABELS), OPC(AJ_NAME_ADDON), OPC(AJ_SUFFIX_KIND),
       OPC(AJ_RATINGS_HOME), OPC(AJ_PS_BG),
     GRP("Continue Watching", "Set up next episodes and the order.", "aj_rotate-ccw-clock"),
@@ -962,7 +986,7 @@ static const Item SCREEN[] = {
   // The web's blocks (playback_section_*) as LABELS and not groups: the most
   // used rows (quality, languages) cannot be left behind one more OK.
   SEC("Playback", "Player, sources, audio and subtitles", "aj_circle-play"),
-    OPC(AJ_PAUSE_OVERLAY), OPC(AJ_NEXT_AUTO),
+    OPC(AJ_PAUSE_OVERLAY), OPC(AJ_NEXT_AUTO), OPC(AJ_CORNER),
     ROT("Player and source selection"),
       OPC(AJ_SOURCE_MANUAL), OPC(AJ_SOURCE_AUTO), OPC(AJ_SOURCE_REFILL),
       OPC(AJ_SEEKR_KEY),
@@ -1346,6 +1370,11 @@ int settings_watched_dim(void)      { return value[AJ_WATCHED_DIM] == 0; }
 int settings_quiet_badges(void)     { return value[AJ_QUIET_BADGES] == 0; }
 int settings_ep_spotlight(void)     { return value[AJ_EP_SPOTLIGHT] == 0; }
 int settings_schedule_art(void)     { return value[AJ_SCHEDULE_ART] == 0; }
+// 2.0. The layout ones only make sense on top of the modern look.
+int settings_one_row(void)      { return value[AJ_ONE_ROW] == 0 && settings_style16(); }
+int settings_tonight(void)      { return value[AJ_TONIGHT] == 0; }
+int settings_three_places(void) { return value[AJ_THREE_PLACES] == 0; }
+int settings_corner(void)       { return value[AJ_CORNER] == 0; }
 
 // THE PRESET behind "Estilo da interface". It writes the rows that make the
 // 1.6 look (or bring back the old one) in one go; every row stays editable
@@ -1366,12 +1395,33 @@ static void applyPreset16(int classic) {
   live_color_bg_oled(!classic);
 }
 
+// "Interface style": 2.0 is the 1.6 look plus its own layout and color. The other
+// two take the 2.0 rows off again. White was the accent nobody chose, so on 2.0
+// it follows the picture; a color someone picked stays.
+static void applyPreset20(int style) {
+  int on = style == 0;
+  applyPreset16(style == 2);
+  value[AJ_STYLE20]      = style;
+  value[AJ_COLOR]        = on ? 1 : 0;
+  value[AJ_COLOR_FROM]   = 0;
+  value[AJ_ONE_ROW]      = on ? 0 : 1;
+  value[AJ_TONIGHT]      = on ? 0 : 1;
+  value[AJ_THREE_PLACES] = on ? 0 : 1;
+  if (on && value[AJ_THEME] == 0) value[AJ_THEME] = AJ_THEME_IMMERSIVE;
+}
+
 // 1 = the chosen theme is the immersive dynamic one, which only exists on this TV.
 static int themeDynamic(void) {
   return value[AJ_THEME] == AJ_THEME_IMMERSIVE;
 }
 int settings_color_live(void) {
-  return themeDynamic() ? LIVE_COLOR_IMMERSIVE : LIVE_COLOR_OFF;
+  int i = value[AJ_THEME], fixed;
+  if (value[AJ_COLOR] <= 0) return themeDynamic() ? LIVE_COLOR_SIMPLE : LIVE_COLOR_OFF;
+  fixed = value[AJ_COLOR_FROM] == 1 && !themeDynamic() && i >= 0 && i < AJ_N_THEMES;
+  { float c[3] = { 1, 1, 1 };
+    if (fixed) { c[0] = THEME_ACCENT[i].r; c[1] = THEME_ACCENT[i].g; c[2] = THEME_ACCENT[i].b; }
+    live_color_tint(value[AJ_COLOR] == 1 ? 0.5f : 1.0f, fixed ? c : NULL); }
+  return LIVE_COLOR_IMMERSIVE;
 }
 int settings_color_logo(void) { return themeDynamic(); }
 
@@ -1708,14 +1758,15 @@ void settings_dir(const char *dir) {
   f = fopen(path_str, "r");
   // FIRST START ON 1.6: a fresh install, or an ajustes.txt written before 1.6
   // (no "estilo16Local"), gets the 1.6 preset once. After that the file rules.
-  if (!f) { applyPreset16(0); return; }
-  int sawStyle16 = 0, saw161 = 0, sawTabs = 0;
+  if (!f) { applyPreset20(0); return; }
+  int sawStyle16 = 0, saw161 = 0, sawTabs = 0, saw20 = 0;
   while (fgets(line, sizeof line, f)) {
     char key2[64]; int v, i;
     if (sscanf(line, "%63s %d", key2, &v) != 2) continue;
     if (!strcmp(key2, "estilo16Local")) sawStyle16 = 1;
     if (!strcmp(key2, "barraDireitaLocal")) saw161 = 1;
     if (!strcmp(key2, "paginaAbasLocal")) sawTabs = 1;
+    if (!strcmp(key2, "style20Local")) saw20 = 1;
     if (!strcmp(key2, "legendaFavoritos")) {
       lang_favorites_set(v);
       continue;
@@ -1754,6 +1805,19 @@ void settings_dir(const char *dir) {
     if (!sawTabs) { value[AJ_PAGE_TABS] = value[AJ_STYLE16] ? 1 : 0; write_out(); }
     txt_set_editorial(value[AJ_SOURCE_TITLES] == 1);
     live_color_bg_oled(value[AJ_BG_OLED] == 0);
+  }
+  // First start of 2.0 on a TV that already had the app: the new layout and color
+  // come on, and everything the person had set by hand stays. Someone who had
+  // gone back to Classic stays there.
+  if (!saw20) {
+    int classic = value[AJ_STYLE16] == 1;
+    value[AJ_STYLE20] = classic ? 2 : 0;
+    value[AJ_COLOR] = classic ? 0 : themeDynamic() ? 2 : 1;
+    value[AJ_COLOR_FROM] = 0;
+    value[AJ_ONE_ROW] = value[AJ_TONIGHT] = value[AJ_THREE_PLACES] = classic ? 1 : 0;
+    if (!classic && value[AJ_THEME] == 0) value[AJ_THEME] = AJ_THEME_IMMERSIVE;
+    write_out();
+    sync_protect_settings_local();
   }
 #if defined(__EMSCRIPTEN__) && !defined(NV_TRAILER_AUTO_TIZEN)
   // ONE-TIME MIGRATION (1.3.10): the 1.3.9 .wgt came out of a build with
@@ -1996,6 +2060,8 @@ static int onlyOfThisDevice(int op) {
     case AJ_SUB_HDR: case AJ_SUB_UP: case AJ_SUB_CATCH: case AJ_CTRL_HDR:
     case AJ_ART_DRIFT: case AJ_READY_LINE: case AJ_WATCHED_DIM: case AJ_QUIET_BADGES:
     case AJ_EP_SPOTLIGHT: case AJ_SCHEDULE_ART:
+    case AJ_STYLE20: case AJ_COLOR: case AJ_COLOR_FROM: case AJ_ONE_ROW:
+    case AJ_TONIGHT: case AJ_THREE_PLACES: case AJ_CORNER:
     case AJ_SOURCE_MANUAL:
     case AJ_SOURCE_AUTO:
     case AJ_SOURCE_REFILL:
@@ -2751,7 +2817,13 @@ static const char *helpOption(int op) {
     // --- Interface e conta
     case AJ_LANG: return "The language of the whole interface. It does not change subtitle or audio language.";
     case AJ_SOURCE_APP: return "Choose the font for menus, titles and other interface text.";
-    case AJ_STYLE16: return "The 1.6 look: upright posters, one typeface, a glowing focus and true black. Classic brings back the previous look. Each row below can still be changed on its own.";
+    case AJ_STYLE20: return "2.0: one picture, one row. 1.6: the look before. Classic: the first one.";
+    case AJ_COLOR: return "How much color the background takes. Off keeps it black.";
+    case AJ_COLOR_FROM: return "The picture of the title you are on, or always your accent color.";
+    case AJ_ONE_ROW: return "The picture fills the screen, with one row under it. Down changes it.";
+    case AJ_TONIGHT: return "What you were watching, new episodes and saved movies you can now stream.";
+    case AJ_THREE_PLACES: return "Home, Find (Search and Discover) and Yours (Library and Schedule).";
+    case AJ_CORNER: return "Back shrinks the video and it keeps playing. BLUE brings it back.";
     case AJ_SOURCE_TITLES: return "Titles and cards in the interface font, or in the condensed font of the classic look.";
     case AJ_FOCUS_GLOW: return "A soft glow in the accent color around the focused card.";
     case AJ_FOCUS_DARKENS: return "Cards that are not in focus get a little darker, so the focus stands out from across the room.";
@@ -2769,7 +2841,7 @@ static const char *helpOption(int op) {
     case AJ_PAGE_TABS: return "Below the episodes, a tab bar: Cast, Ratings, More like this and Details (trailers, comments, studios and quotes). Instead of one long page, only the chosen tab shows.";
     case AJ_EP_THIN: return "Episodes show a clean picture with the name, runtime and rating below it. The synopsis appears on the focused card. Off brings back the card with text over the picture.";
     case AJ_BG_OLED: return "True black behind content and in Settings. Looks best on OLED TVs.";
-    case AJ_THEME: return "With Immersive Dynamic, the accent, buttons and ambient light follow the title artwork. The logo supplies the accent when it has a usable color.";
+    case AJ_THEME: return "The color of highlights and buttons. The picture takes it from each title's logo or art.";
     case AJ_COLOR_LOGO: return "With a matching theme, the color comes from the title's logo instead of the background art. A white or black logo uses the art.";
     case AJ_ANIM: return "Use Reduced for gentler movement as you navigate the interface.";
     case AJ_RESOLUTION: return "Draws the interface in 4K on TVs that allow it. Many ignore the request and stay at 1080p — the log says which. Worth restarting the app after changing it. Video is already 4K either way.";
@@ -3243,7 +3315,7 @@ static void applyChoice(int op, int new_one) {
   if (op == AJ_LANG) desc_repeat();
   if (op == AJ_SOURCE_APP && !txt_set_source_app(value[op]))
     value[op] = prev;
-  if (op == AJ_STYLE16) applyPreset16(new_one == 1);
+  if (op == AJ_STYLE20) applyPreset20(new_one);
   if (op == AJ_SOURCE_TITLES) txt_set_editorial(new_one == 1);
   if (op == AJ_BG_OLED) live_color_bg_oled(new_one == 0);
   if (op == AJ_CW_SOURCE) desc_repeat();
@@ -3959,7 +4031,7 @@ static void drawTheme(float y, float f, float dx, float a) {
     gfx_rect(panel, 0, GFX_RING, 0, 0.025f, 0,
              22.0f / panel.h, ar, ag, ab, f * a);
   title_text = txt_line(TXT_CALLOUT, OPTIONS[AJ_THEME].label2, 245, 244, 241, 255);
-  sub = txt_line(TXT_CAPTION, i18n("Choose a fixed color or Immersive Dynamic"),
+  sub = txt_line(TXT_CAPTION, i18n("The picture follows each title. Or pick one color"),
                   165, 163, 160, 255);
   hint = txt_line(TXT_CAPTION, emEdition ? i18n("← →   Change the value")
                                            : i18n("OK   Change the value"),
@@ -4002,7 +4074,7 @@ static void drawTheme(float y, float f, float dx, float a) {
                          dot.y + (dot.h - check.h) * 0.5f, a);
     }
     name_str = txt_line_cut(TXT_CAPTION,
-                           idx_ == AJ_THEME_IMMERSIVE ? i18n("Immersive") : V_THEME[idx_],
+                           idx_ == AJ_THEME_IMMERSIVE ? i18n("Picture") : V_THEME[idx_],
                            active ? 243 : 183,
                            active ? 242 : 182, active ? 239 : 179, 255,
                            card.w - 14.0f);

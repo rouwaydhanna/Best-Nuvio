@@ -111,5 +111,9 @@ void live_color_reset(void);
 // 1.6 "Fundo preto (OLED)": the neutral background becomes true black and an
 // art-tinted one sits much closer to black. Set by settings.c.
 void live_color_bg_oled(int on);
+// 2.0 "Color" and "Color from": `amount` 0..1 scales the tint and the ambient
+// light (1 = Rich); `fixed` (sRGB, or NULL) replaces the art as their source.
+// The highlight color isn't touched. Only matters with LIVE_COLOR_IMMERSIVE.
+void live_color_tint(float amount, const float *fixed);
 
 #endif

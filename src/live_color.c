@@ -488,6 +488,35 @@ static const float WHITE[3] = { 1.0f, 1.0f, 1.0f };
 static float BG[3]  = { 0.051f, 0.051f, 0.051f };
 static int bgOled;
 void live_color_bg_oled(int on) { bgOled = on ? 1 : 0; }
+// 2.0 "Color": how much of the art's color reaches the background (1 = Rich,
+// about half = Soft), and an optional fixed color to take it from instead.
+static float tintAmount = 1.0f;
+static float tintFixed[3];
+static int   tintHasFixed;
+void live_color_tint(float amount, const float *fixed) {
+  tintAmount = amount < 0.0f ? 0.0f : amount > 1.0f ? 1.0f : amount;
+  tintHasFixed = fixed != NULL;
+  if (fixed) memcpy(tintFixed, fixed, sizeof tintFixed);
+}
+// The base and the four region lights of ONE color, for when it doesn't come from
+// an art: the same hue all around, turned a little from side to side so the
+// background still reads as light and not as a flat paint.
+static void fixedPalette(const float c[3], LiveColorPalette *p) {
+  static const float TURN[4] = { 0.0f, 0.42f, -0.30f, 0.20f };
+  static const float LUM[4]  = { 0.46f, 0.34f, 0.40f, 0.44f };
+  float lab[3], ch, hue;
+  int i;
+  live_color_srgb_to_oklab(c, lab);
+  ch = sqrtf(lab[1] * lab[1] + lab[2] * lab[2]);
+  hue = ch > 0.0001f ? atan2f(lab[2], lab[1]) : 0.0f;
+  if (ch > 0.12f) ch = 0.12f;
+  for (i = 0; i < 4; i++) {
+    float l[3] = { LUM[i], ch * cosf(hue + TURN[i]), ch * sinf(hue + TURN[i]) };
+    live_color_oklab_to_srgb(l, p->region[i]);
+  }
+  { float l[3] = { 0.17f, ch * 0.35f * cosf(hue), ch * 0.35f * sinf(hue) };
+    live_color_oklab_to_srgb(l, p->base); }
+}
 float nv_color_bg_live[3] = { 0.051f, 0.051f, 0.051f };
 float nv_accent_live[3] = { 1.0f, 1.0f, 1.0f };
 float nv_grad_live[3][3] = { { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 } };
@@ -562,11 +591,18 @@ void live_color_frame(float dt, int mode, int useLogo, int reduced) {
   memcpy(new_one[1], (sourceOk && mode >= LIVE_COLOR_STYLED && scene.ok) ? scene.base : BG, sizeof new_one[1]);
   // OLED: an art-tinted background keeps its hue but sits much closer to black.
   if (bgOled && sourceOk && mode >= LIVE_COLOR_STYLED && scene.ok)
-    for (k = 0; k < 3; k++) new_one[1][k] *= 0.45f;
+    for (k = 0; k < 3; k++) new_one[1][k] *= 0.45f * tintAmount;
   for (k = 0; k < 3; k++) memcpy(new_one[2 + k], sourceOk ? source2->grad[k] : WHITE, sizeof new_one[0]);
   for (k = 0; k < 4; k++) memcpy(new_one[5 + k], hasScene ? scene.region[k] : BG, sizeof new_one[0]);
-  grad = sourceOk && mode >= LIVE_COLOR_GRADIENT;
-  force = (mode == LIVE_COLOR_IMMERSIVE && hasScene) ? 1.0f : 0.0f;
+  grad = sourceOk && mode >= LIVE_COLOR_GRADIENT && tintAmount > 0.99f;
+  force = (mode == LIVE_COLOR_IMMERSIVE && hasScene) ? tintAmount : 0.0f;
+  if (tintHasFixed && mode == LIVE_COLOR_IMMERSIVE) {
+    LiveColorPalette fx;
+    fixedPalette(tintFixed, &fx);
+    for (k = 0; k < 3; k++) new_one[1][k] = fx.base[k] * (bgOled ? 0.45f * tintAmount : 1.0f);
+    for (k = 0; k < 4; k++) memcpy(new_one[5 + k], fx.region[k], sizeof new_one[0]);
+    force = tintAmount;
+  }
 
   if (memcmp(new_one, target, sizeof target) || force != targetForce || !started) {
     memcpy(target, new_one, sizeof target);
