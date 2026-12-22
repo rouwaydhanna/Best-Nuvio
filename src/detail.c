@@ -26,6 +26,7 @@
 #include "detail.h"
 #include "app.h"
 #include "episodes.h"
+#include "card_label.h"
 #include "source_pref.h"
 #include "lang.h"
 #include "badges.h"
@@ -3668,6 +3669,28 @@ static void drawPoint(float x, float yCenter, float lum, float a) {
   gfx_color(pt, 0.5f, lum, lum, lum, a);
 }
 
+// IS THE WHOLE TITLE WATCHED? A movie: the same answer as its Home check. A
+// show: its history, never `progress` (that is one episode's). When the last
+// aired episode is marked or played here, the history learns it on the spot, so
+// the eye button and the Home check agree without waiting for the next sync.
+static int titleWatched(const CatItem *ci) {
+  if (!ci) return 0;
+  if (!ehSeries()) return cat_item_watched(ci);
+  if (cat_item_history(ci)) return 1;
+  if (!episodes_show_complete(idx)) return 0;
+  cat_item_set_watched(ci, 1);
+  return 1;
+}
+
+// The watched disc and the word beside it. Returns the width.
+static float drawWatched(float x, float yc, float a) {
+  float d = 30.0f;
+  TxtLine l = txt_line(TXT_COND_DET_META2, i18n("Watched"), 255, 255, 255, 255);
+  card_watched_disc(x, yc - d * 0.5f, d, a);
+  txt_draw_alpha(l, x + d + 12.0f, yc - l.h * 0.5f, a);
+  return d + 12.0f + l.w;
+}
+
 // THE LOGO ALONE, in the bottom-left corner, as the other app does while the
 // trailer plays: half the size of the hero's logo, base 96 px from the bottom.
 static void logoCinema(float a) {
@@ -3837,10 +3860,8 @@ static void heroWeb(float a, float offset) {
   // duration — and the IMDb badge sat alone against the right edge of the
   // screen, half a meter from the block of text it belongs to.
   // Progress at 90% or more is a finished title, not a resume (the player
-  // uses the same 90% line): "Resume available 100%" on a finished movie
-  // (Roro, 1.5.76) becomes "Watched"; a finished episode shows nothing here.
-  int watchedMovie = ci && !ehSeries() && ci->progress >= 90;
-  float hasResume = (ci && ((ci->progress > 0 && ci->progress < 90) || watchedMovie)) ? 1.0f : 0.0f;
+  // uses the same 90% line). "Watched" is written on the last meta line.
+  float hasResume = (ci && ci->progress > 0 && ci->progress < 90) ? 1.0f : 0.0f;
   float hSin = 0.0f;
   if (sin) hSin = txt_block(TXT_COND_DET_SIN, sin, 255, 255, 255, -1.0f, 0.0f,
                             NV_DETW2_TEXT_W, NV_DETW2_LD_SIN, 0.0f,
@@ -4146,9 +4167,7 @@ static void heroWeb(float a, float offset) {
   // ------------------------------------------------------------
   if (hasResume > 0.0f && aSub < 0.999f) {
     char ln[160];
-    if (watchedMovie)
-      snprintf(ln, sizeof ln, "%s", i18n("Watched"));
-    else if (ci->season > 0)
+    if (ci->season > 0)
       snprintf(ln, sizeof ln, i18n("Resume available   %d%%   Episode S%dE%d"),
                ci->progress, ci->season, ci->episode2);
     else
@@ -4298,7 +4317,8 @@ static void heroWeb(float a, float offset) {
     // Trakt's denominator ("aired") already discounts what is yet to air. It
     // also does not show on a movie, where the question is different and the
     // resume bar already answers it.
-    if (ehSeries()) {
+    // Nor on a fully watched show: the line below already says "Watched".
+    if (ehSeries() && !titleWatched(ci)) {
       int vis = 0, disp = 0;
       if (extras_progress_series(&vis, &disp)) {
         char pct[48];
@@ -4337,6 +4357,12 @@ static void heroWeb(float a, float offset) {
     float x = NV_DETW2_X, yc = yMeta2 + NV_DETW2_BADGE_H * 0.5f;
     int something = 0;
     const char *status=NULL,*raw=extras_sheet_status();
+    // WATCHED: the movie, or every aired episode of the show (Roro,
+    // 2026-12-22). First on the line, where the eye lands under the synopsis.
+    if (titleWatched(ci)) {
+      x += drawWatched(x, yc, a);
+      something = 1;
+    }
     if(ehSeries()) {
       if(!strcmp(raw,"canceled")||!strcmp(raw,"Canceled"))status="CANCELED";
       else if(!strcmp(raw,"ended")||!strcmp(raw,"Ended"))status="ENDED";
@@ -4344,6 +4370,7 @@ static void heroWeb(float a, float offset) {
       else if(!strcmp(raw,"renewed"))status="RENEWED";
     }
     if ((ci && ci->age_rating[0]) || status) {
+      if (something) x += 26.0f;
       x += drawBadgeMeta(x, yMeta2, ci && ci->age_rating[0] ? ci->age_rating : status,
                            ci && ci->age_rating[0] ? status : NULL, a);
       something = 1;
@@ -4522,6 +4549,7 @@ static void summarySeason(float x, float yPills, float a) {
 //   focused     #f5f5f5  text #111, no border
 // Without the middle state, the user loses track of which season they are in as
 // soon as the focus goes down to the list.
+#define SEASON_CHECK 26.0f
 static void drawSeason(GfxRect r, int c, float f, float a) {
   char rot[32]; labelSeason(c, rot, sizeof rot);
   int sel = (c == season);
@@ -4560,6 +4588,10 @@ static void drawSeason(GfxRect r, int c, float f, float a) {
   { int t = (int)(ti * 255.0f + 0.5f);
     // Both inks crossfaded: flipping halfway read as a flicker of the label.
     float w = sel ? 1.0f : f < 0.01f ? 0.0f : f > 0.99f ? 1.0f : f;
+    // WHOLE SEASON WATCHED (Roro, 2026-12-22): a check before the label. It fits
+    // in the pill's side padding, so the pill keeps its width and the row does
+    // not move when the history arrives or the season is marked.
+    float ck = episodes_season_watched(idx, seasonEm(c)) ? SEASON_CHECK + 10.0f : 0.0f;
     int k;
     for (k = 0; k < 2; k++) {
       int color = k ? t : 179;
@@ -4568,7 +4600,11 @@ static void drawSeason(GfxRect r, int c, float f, float a) {
       if (al <= 0.0f) continue;
       l = txt_line(TXT_COND_PLR_BODY, rot, color, color, color, 255);
       // 500 weight on Inter Regular: a second pass half a pixel to the right.
-      txt_weight(l, r.x + (r.w - l.w) * 0.5f, r.y + (r.h - l.h) * 0.5f, a * al, 0.5f);
+      float lx = r.x + (r.w - l.w - ck) * 0.5f;
+      if (ck > 0.0f)
+        gfx_icon((GfxRect){ lx, r.y + (r.h - SEASON_CHECK) * 0.5f, SEASON_CHECK, SEASON_CHECK },
+                 "check", color / 255.0f, color / 255.0f, color / 255.0f, a * al);
+      txt_weight(l, lx + ck, r.y + (r.h - l.h) * 0.5f, a * al, 0.5f);
     } }
 }
 
@@ -4738,11 +4774,8 @@ static void drawEpisodeClean(GfxRect r, int c, float f, float a, Uint32 now) {
   }
   if (watched) {
     float d = 32.0f;
-    GfxRect badge = { th.x + th.w - d - 14.0f, th.y + 14.0f, d, d };
     gfx_color(th, radiusTh, 0.0f, 0.0f, 0.0f, 0.22f * a);
-    gfx_color(badge, 0.5f, 1, 1, 1, 0.92f * a);
-    gfx_icon((GfxRect){ badge.x + 6.0f, badge.y + 6.0f, d - 12.0f, d - 12.0f }, "check",
-              0.05f, 0.05f, 0.05f, a);
+    card_watched_disc(th.x + th.w - d - 14.0f, th.y + 14.0f, d, a);
   }
   if (epNotShown(ep)) {
     const char *rot = epData ? i18n("AIRS") : i18n("NOT AIRED");
@@ -4866,14 +4899,8 @@ static void drawEpisode(GfxRect r, int c, float f, float a, Uint32 now) {
   if (ep && series2 && series2->imdb[0] &&
       watched_ep_state(cat_id_source(series2), ep->season, ep->episode2) == 1) {
     float d = 36.0f;
-    GfxRect badge = { th.x + th.w - d - 16.0f, th.y + 16.0f, d, d };
     gfx_color(th, radiusTh, 0.0f, 0.0f, 0.0f, 0.22f * a);
-    gfx_color(badge, 0.5f, 1, 1, 1, 0.92f * a);
-    // The check is the icon (art/icones/check.png, the same as the home card), no
-    // longer two strokes made of stair-stepped little squares — at 36 px that was
-    // the "low-resolution tick" of #74.
-    gfx_icon((GfxRect){ badge.x + 7.0f, badge.y + 7.0f, d - 14.0f, d - 14.0f }, "check",
-              0.05f, 0.05f, 0.05f, a);
+    card_watched_disc(th.x + th.w - d - 16.0f, th.y + 16.0f, d, a);
   }
 
   // NO INVENTED FALLBACK. Here the four lines fell into a demonstration table
@@ -6517,6 +6544,8 @@ static void drawEpSpotlight(float a, Uint32 now) {
   // runtime · date · ratings, and how much is left when it was started
   { float cx = x, yc = y + 16.0f;
     const char *parts[2] = { ep->duration, ep->data };
+    if (watched_ep_state(cat_id_source(ci), ep->season, ep->episode2) == 1)
+      cx += drawWatched(cx, yc, a);
     for (int i = 0; i < 2; i++) {
       if (!parts[i][0]) continue;
       if (cx > x) { drawPoint(cx + NV_DETW2_SEP, yc, 0.502f, a); cx += NV_DETW2_SEP * 2 + NV_DETW2_POINT_D; }

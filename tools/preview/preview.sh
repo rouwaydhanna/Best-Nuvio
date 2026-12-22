@@ -9,7 +9,8 @@
 # Keys: steps separated by spaces, keys inside a step by commas. One
 # screenshot is taken at start (00.png) and one after each step (01.png ...).
 # Key names are X keysyms: Up Down Left Right Return Escape BackSpace, plus
-# F1..F12; a number waits that many ms (e.g. "Return,3000").
+# F1..F12; a number waits that many ms (e.g. "Return,3000"); "hold" before a
+# key makes it a long press ("hold,Return").
 # The remote's coloured keys, as the app reads them on the PC build: see
 # docs/DEVELOPING.md.
 #

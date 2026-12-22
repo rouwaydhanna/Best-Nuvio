@@ -158,6 +158,51 @@ static int nLines(void) {
   }
   return n;
 }
+int episodes_season_watched(int idxCat, int t) {
+  const CatItem *c = cat_item(idxCat);
+  int i, n = cat_n_episodes(idxCat), total = 0;
+  if (!c || !c->imdb[0]) return 0;
+  for (i = 0; i < n; i++) {
+    const CatEp *e = cat_episode(idxCat, i);
+    if (!e || e->season != t) continue;
+    if (watched_ep_state(cat_id_source(c), e->season, e->episode2) != 1) return 0;
+    total++;
+  }
+  return total > 0;
+}
+
+// A regular episode that has already aired, by the open title's schedule.
+static int epAired(const CatEp *e) {
+  int t = extras_schedule_season(), n = extras_schedule_episode();
+  if (!e || e->season < 1 || e->episode2 < 1) return 0;
+  if (t <= 0 || n <= 0) return 1;
+  return e->season != t ? e->season < t : e->episode2 < n;
+}
+
+int episodes_show_complete(int idxCat) {
+  const CatItem *c = cat_item(idxCat);
+  int i, n = cat_n_episodes(idxCat), total = 0;
+  if (!c || !c->imdb[0]) return 0;
+  for (i = 0; i < n; i++) {
+    const CatEp *e = cat_episode(idxCat, i);
+    if (!epAired(e)) continue;
+    if (watched_ep_state(cat_id_source(c), e->season, e->episode2) != 1) return 0;
+    total++;
+  }
+  return total > 0;
+}
+
+void episodes_show_marked(int idxCat, int watched) {
+  const CatItem *c = cat_item(idxCat);
+  int i, n = cat_n_episodes(idxCat);
+  if (!c || !c->imdb[0] || !strcmp(c->kind, "movie")) return;
+  if (!watched) { watched_ep_unmark_show(cat_id_source(c)); return; }
+  for (i = 0; i < n; i++) {
+    const CatEp *e = cat_episode(idxCat, i);
+    if (epAired(e)) watched_ep_set(cat_id_source(c), e->season, e->episode2, 1);
+  }
+}
+
 // THE BATCH COMES FROM THE CATALOG AND THE MAP, TOGETHER.
 //
 // Before it came only from the map (watched_ep_season / watched_ep_until_here), and
@@ -219,6 +264,9 @@ static int applyWatched(int mode, int watched) {
   if (n < 1) return 0;
   changed = watched_ep_mark_batch(cat_id_source(ci), batch, n, watched);
   if (!changed) return 0;
+  // An episode taken back means the show is no longer fully watched. The other
+  // way (the last one marked) is noticed by the title page.
+  if (!watched && cat_item_history(ci)) cat_item_set_watched(ci, 0);
   watched_episodes(cat_id_source(ci), ci->kind[0] ? ci->kind : "series", batch, n, watched,
                   watched_dests());
   return changed;
@@ -692,7 +740,13 @@ void episodes_draw(void) {
     // thumbnails.
     char s[48]; snprintf(s,sizeof s,i18n("Season %d"),numSeason(i));
     TxtLine l=txt_line(TXT_PG_LABEL,s,br,bg,bb,255);
-    txt_draw_alpha(l,tx+(196-l.w)*.5f,138,anim);
+    // Whole season watched: the same check as the title page's season tabs.
+    float ck = episodes_season_watched(title_text, numSeason(i)) ? 26.0f : 0.0f;
+    float lx = tx+(196-l.w-ck)*.5f;
+    if (ck > 0.0f)
+      gfx_icon((GfxRect){lx,138+(l.h-18)*.5f,18,18},"check",
+               br/255.0f,bg/255.0f,bb/255.0f,anim);
+    txt_draw_alpha(l,lx+ck,138,anim);
     if (sel) {
       float rail = l.w + 16.0f;
       gfx_color((GfxRect){tx+(196-rail)*.5f,180,rail,3},1.5f,ar,ag,ab,

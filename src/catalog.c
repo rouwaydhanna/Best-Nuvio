@@ -255,7 +255,10 @@ int cat_history_state_id(const char *imdb, const char *kind) {
 // was looked up.
 int cat_item_watched(const CatItem *c) {
   if (!c || !c->imdb[0]) return 0;
-  if (c->progress >= 90) return 1;
+  return c->progress >= 90 || cat_item_history(c);
+}
+int cat_item_history(const CatItem *c) {
+  if (!c || !c->imdb[0]) return 0;
   if (cat_history_state_id(c->imdb, c->kind) == 1) return 1;
   if (c->imdbSource[0] && cat_history_state_id(c->imdbSource, c->kind) == 1) return 1;
   if (c->tmdb > 0 && strncmp(c->imdb, "tmdb:", 5)) {

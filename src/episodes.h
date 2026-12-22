@@ -41,6 +41,17 @@ void episodes_menu_consume_ok(void);
 // temporada como assistida" and "Desmarcar temporada". `temporada` is the
 // NUMBER. Events and drawing through the same episodes_menu_event/desenhar.
 void episodes_menu_season(int idxCat, int season);
+// 1 when EVERY episode the catalog lists for season `season` (number, not tab
+// index) is marked as watched. An episode still to air is not watched, so a
+// season on the air never counts as finished. 0 while the list is not here yet.
+int  episodes_season_watched(int idxCat, int season);
+// 1 when every episode that has AIRED is watched (specials don't count). Only
+// for the title whose page is open: the airing schedule comes from extras.h.
+int  episodes_show_complete(int idxCat);
+// The person marked or unmarked the WHOLE show: its episodes follow at once, on
+// this TV only (the server is told by the caller). Marking needs the episode
+// list, so call it from the title page; unmarking works anywhere.
+void episodes_show_marked(int idxCat, int watched);
 // 1 with the menu open in season mode (for testing).
 int  episodes_menu_mode_season(void);
 // The batch that "whole season" applies: catalog + map, without what hasn't

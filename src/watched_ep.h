@@ -79,6 +79,8 @@ int  watched_ep_season(const char *imdb, int season, WatchedPair *out2, int max)
 int  watched_ep_batch(const char *imdb, int untilHere, int season, int episode2,
                   const WatchedPair *cat, int nCat, int agT, int agE,
                   WatchedPair *out2, int max);
+// The whole show was unmarked: every episode of it in the map becomes not watched.
+void watched_ep_unmark_show(const char *imdb);
 int  watched_ep_n(void);          // total episodes in the map, for log and test
 void watched_ep_forget(void);   // logout
 

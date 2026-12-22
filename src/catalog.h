@@ -140,6 +140,9 @@ typedef struct {
 // Watched check of a card (catalog.c): finished progress or watched history
 // under its IMDb or TMDB id. And the matching setter for mark/unmark.
 int  cat_item_watched(const CatItem *c);
+// Only the history half of the answer above: on a series `progress` is the
+// episode being watched, which says nothing about the whole show.
+int  cat_item_history(const CatItem *c);
 void cat_item_set_watched(const CatItem *c, int watched);
 
 static inline const char *cat_id_source(const CatItem *item) {

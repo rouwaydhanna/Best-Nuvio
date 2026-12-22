@@ -1,5 +1,6 @@
 #include "queue.h"
 #include "ctxmenu.h"
+#include "episodes.h"
 #include "catalog.h"
 #include "discovery.h"
 #include "sync_progress.h"
@@ -433,6 +434,9 @@ static void mirrorWatched(int current, const CatItem *ci, int intent) {
     // also "watched" (cat_item_watched), and the check would stay.
     prog_mark_removed(ci->imdb);
     cat_reset_progress(current);
+    // And a show's episodes, or its page would find them all watched and mark
+    // the show again.
+    episodes_show_marked(current, 0);
   }
 }
 

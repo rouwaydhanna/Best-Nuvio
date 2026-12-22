@@ -2,7 +2,7 @@
 <widget xmlns="http://www.w3.org/ns/widgets"
         xmlns:tizen="http://tizen.org/ns/widgets"
         id="http://nuvio.tv/native"
-        version="1.7.7"
+        version="1.7.8"
         viewmodes="maximized">
 
   <!-- required_version 5.5: it's from this one on that the TV runs WebAssembly

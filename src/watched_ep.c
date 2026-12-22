@@ -257,6 +257,15 @@ static int watched_ep_batch_u(const char *imdb, int untilHere, int season, int e
   return k;
 }
 
+void watched_ep_unmark_show(const char *imdb) {
+  char id[16];
+  base(imdb, id, sizeof id);
+  if (!id[0]) return;
+  lock_it();
+  for (int i = 0; i < n; i++) if (!strcmp(map[i].id, id)) map[i].watched = 0;
+  release();
+}
+
 int watched_ep_n(void) { return n; }
 
 void watched_ep_forget(void) {

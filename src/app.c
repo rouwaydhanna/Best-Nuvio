@@ -1370,6 +1370,7 @@ static void markWatchedIfRequested(void) {
       cat_save_progress(i, dur, dur);
     }
     cat_item_set_watched(c, !watched);
+    episodes_show_marked(i, !watched);
     if (c->imdb[0]) {
       trakt_watched_kind(c->imdb, c->kind, !watched);
       // SIMKL AND THE NUVIO ACCOUNT too (watched.c), each if linked. Trakt goes
