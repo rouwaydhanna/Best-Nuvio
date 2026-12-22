@@ -3922,12 +3922,16 @@ static void heroWeb(float a, float offset) {
     }
     drawReady(ci, bx + 8.0f, cyBtn, a); }
 
-  // How much of the 1.6 circular caption is showing (see labelCircular).
+  // How much of the 1.6 circular caption is showing (see labelCircular). The
+  // SUM of the springs and not the largest: they share one stiffness, so between
+  // two circulars the sum stays at 1 while the largest dips to 0.5, and that dip
+  // flashed the state line underneath on every step (Roro, 2026-12-22).
   float aSub = 0.0f;
   if (settings_style16() && level == 0) {
     int n = nButtons();
     for (int nb = 1; nb < n && nb < DET_NBTN_ANIM; nb++)
-      if (labelCircular(actionEm(nb)) && focusBtnA[nb] > aSub) aSub = focusBtnA[nb];
+      if (labelCircular(actionEm(nb))) aSub += focusBtnA[nb];
+    if (aSub > 1.0f) aSub = 1.0f;
   }
 
   // --- AGENDA line ----------------------------------------------------------
@@ -3972,20 +3976,35 @@ static void heroWeb(float a, float offset) {
   }
 
   // --- 1.6 caption of the focused circular ---------------------------------
-  if (aSub > 0.0f) {
+  // ONE dark pill that glides from button to button, right above the one it
+  // names. Loose white text at the start of the row vanished over bright art,
+  // and a pill per button overlapped two names mid-step (Roro, 2026-12-22).
+  if (aSub > 0.01f) {
     int n = nButtons();
+    float total = 0.0f, center = 0.0f, width = 0.0f;
     for (int nb = 1; nb < n && nb < DET_NBTN_ANIM; nb++) {
       const char *lg = labelCircular(actionEm(nb));
-      if (!lg || focusBtnA[nb] <= 0.01f) continue;
-      // ON ITS OWN DARK PILL, right above the button it names. Loose white text
-      // at the start of the row vanished over bright art (Roro, 2026-12-22).
-      float ac = a * focusBtnA[nb];
+      if (!lg || focusBtnA[nb] <= 0.001f) continue;
       TxtLine l = txt_line(TXT_COND_CALLOUT, i18n(lg), 255, 255, 255, 255);
-      GfxRect p = { 0, yActions - 18.0f - 52.0f, (float)l.w + 48.0f, 52.0f };
-      p.x = centerBtn[nb] - p.w * 0.5f;
+      total += focusBtnA[nb];
+      center += focusBtnA[nb] * centerBtn[nb];
+      width += focusBtnA[nb] * ((float)l.w + 48.0f);
+    }
+    if (total > 0.0f) {
+      GfxRect p = { 0, yActions - 18.0f - 52.0f, width / total, 52.0f };
+      p.x = center / total - p.w * 0.5f;
       if (p.x < NV_DETW2_X) p.x = NV_DETW2_X;
-      gfx_color(p, NV_RADIUS_PILL, 0.06f, 0.065f, 0.08f, 0.92f * ac);
-      txt_draw_alpha(l, p.x + 24.0f, p.y + (p.h - l.h) * 0.5f, ac);
+      gfx_color(p, NV_RADIUS_PILL, 0.06f, 0.065f, 0.08f, 0.92f * a * aSub);
+      for (int nb = 1; nb < n && nb < DET_NBTN_ANIM; nb++) {
+        const char *lg = labelCircular(actionEm(nb));
+        // Only the name holding more than half of the focus is written, so two
+        // names are never on screen together.
+        float k = lg ? (focusBtnA[nb] / total - 0.5f) * 2.0f : 0.0f;
+        if (k <= 0.0f) continue;
+        TxtLine l = txt_line(TXT_COND_CALLOUT, i18n(lg), 255, 255, 255, 255);
+        txt_draw_alpha(l, p.x + (p.w - l.w) * 0.5f, p.y + (p.h - l.h) * 0.5f,
+                       a * aSub * k);
+      }
     }
   }
 
