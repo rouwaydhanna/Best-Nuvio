@@ -61,6 +61,83 @@ int trakt_op_state(int kind) {
 
 int trakt_active(void) { return on; }
 
+// See trakt.h. Written by the discovery thread, read by the Library.
+static volatile int collectionState;
+int trakt_collection_state(void) { return stateRead(&collectionState); }
+
+// 1 when the body is exactly an empty JSON list. An error body is an object or
+// blank, so it never counts as an empty collection.
+static int bodyEmptyList(const char *b);
+
+// THE IDS OF THE WATCHLIST, so the Library can say where a saved title comes
+// from: CatItem.inList mixes Trakt, the Nuvio account, Simkl and this TV.
+// Replaced only by a complete answer, and kept in step with the "+" writes.
+static pthread_mutex_t lockWl = PTHREAD_MUTEX_INITIALIZER;
+static char (*wlIds)[24];
+static int nWlIds, wlKnown;
+
+static void wlForget(void) {
+  pthread_mutex_lock(&lockWl);
+  free(wlIds); wlIds = NULL; nWlIds = 0; wlKnown = 0;
+  pthread_mutex_unlock(&lockWl);
+}
+static void wlStore(const CatItem *v, int n) {
+  char (*ids)[24] = malloc(sizeof *ids * (size_t)(n > 0 ? n : 1));
+  int i;
+  if (!ids) return;
+  for (i = 0; i < n; i++) snprintf(ids[i], sizeof ids[i], "%.23s", v[i].imdb);
+  pthread_mutex_lock(&lockWl);
+  free(wlIds); wlIds = ids; nWlIds = n; wlKnown = 1;
+  pthread_mutex_unlock(&lockWl);
+}
+// Under lockWl. "tt123:1:2" (an episode in progress) is the title "tt123".
+static size_t wlIdLen(const char *imdb) {
+  size_t p = !strncmp(imdb, "tmdb:", 5) ? 5 : 0;
+  return p + strcspn(imdb + p, ":");
+}
+static int wlFind(const char *imdb) {
+  size_t L = wlIdLen(imdb);
+  int i;
+  for (i = 0; i < nWlIds; i++)
+    if (strlen(wlIds[i]) == L && !strncmp(wlIds[i], imdb, L)) return i;
+  return -1;
+}
+static void wlMark(const char *imdb, int add) {
+  int i;
+  pthread_mutex_lock(&lockWl);
+  if (wlKnown) {
+    i = wlFind(imdb);
+    if (!add && i >= 0) {
+      nWlIds--;
+      if (i != nWlIds) memcpy(wlIds[i], wlIds[nWlIds], sizeof *wlIds);
+    } else if (add && i < 0) {
+      char (*bigger)[24] = realloc(wlIds, sizeof *wlIds * (size_t)(nWlIds + 1));
+      if (bigger) {
+        wlIds = bigger;
+        snprintf(wlIds[nWlIds++], sizeof *wlIds, "%.*s",
+                 (int)wlIdLen(imdb), imdb);
+      }
+    }
+  }
+  pthread_mutex_unlock(&lockWl);
+}
+int trakt_in_watchlist(const char *imdb) {
+  int r;
+  if (!on || !imdb || !imdb[0]) return 0;
+  pthread_mutex_lock(&lockWl);
+  r = wlKnown ? wlFind(imdb) >= 0 : -1;
+  pthread_mutex_unlock(&lockWl);
+  return r;
+}
+
+static int bodyEmptyList(const char *b) {
+  b += strspn(b, " \t\r\n");
+  if (*b != '[') return 0;
+  b++;
+  b += strspn(b, " \t\r\n");
+  return *b == ']';
+}
+
 // Defined alongside trakt_social; declared here because trakt_set calls it.
 void trakt_social_reevaluate(void);
 
@@ -102,6 +179,8 @@ void trakt_forget(void) {
   token[0] = 0;
   client[0] = 0;
   on = 0;
+  stateWrite(&collectionState, TRAKT_COL_UNKNOWN);
+  wlForget();
   // AND IT IS WHAT THE LAST READ LEFT BEHIND. Forgetting also applies on a
   // PROFILE SWITCH (trakt_auth_swap_profile), and there the "up next" and the
   // previous profile's playback ids would keep answering
@@ -122,6 +201,8 @@ int trakt_credential_same(const char *tk, const char *cli) {
 
 int trakt_set(const char *tk, const char *cli) {
   if (!tk || !*tk) return 0;
+  // Another token may be another account: its collection has not answered yet.
+  if (strcmp(token, tk)) { stateWrite(&collectionState, TRAKT_COL_UNKNOWN); wlForget(); }
   snprintf(token, sizeof token, "%s", tk);
   if (cli && *cli) snprintf(client, sizeof client, "%s", cli);
   on = token[0] && client[0];
@@ -1503,9 +1584,11 @@ int trakt_list(const char *which, CatItem *out2, int max) {
   const char *cab[4];
   char aut[200], key2[140], url[160], *body_text;
   const char *p;
-  int n = 0, step;
+  int n = 0, step, empty = 0, lists = 0;
+  char tokenIni[sizeof token];
   if (!on) return 0;
-  snprintf(aut, sizeof aut, "Authorization: Bearer %s", token);
+  snprintf(tokenIni, sizeof tokenIni, "%s", token);
+  snprintf(aut, sizeof aut, "Authorization: Bearer %s", tokenIni);
   snprintf(key2, sizeof key2, "trakt-api-key: %s", client);
   cab[0] = aut; cab[1] = "trakt-api-version: 2"; cab[2] = key2; cab[3] = NULL;
 
@@ -1516,6 +1599,8 @@ int trakt_list(const char *which, CatItem *out2, int max) {
     snprintf(url, sizeof url, "https://api.trakt.tv/sync/%s/%s", which, kind);
     body_text = net_download_with(url, 25, cab);
     if (!body_text) continue;
+    empty += bodyEmptyList(body_text);
+    lists += body_text[strspn(body_text, " \t\r\n")] == '[';
     p = strchr(body_text, '[');
     p = p ? p + 1 : NULL;
     while (p && *p && n < max) {
@@ -1550,6 +1635,13 @@ int trakt_list(const char *which, CatItem *out2, int max) {
       p = js_next(f);
     }
     free(body_text);
+  }
+  if (!strcmp(which, "watchlist") && lists == 2 && !strcmp(token, tokenIni))
+    wlStore(out2, n);
+  // A profile switch during the request makes this answer someone else's.
+  if (!strcmp(which, "collection") && !strcmp(token, tokenIni)) {
+    if (n > 0)           stateWrite(&collectionState, TRAKT_COL_FILLED);
+    else if (empty == 2) stateWrite(&collectionState, TRAKT_COL_EMPTY);
   }
   printf("[trakt] %s: %d\n", which, n);
   fflush(stdout);
@@ -1659,6 +1751,7 @@ static void *sendList(void *u) {
            add ? "" : "/remove");
   resp = net_post_st(url, 20, cab, body_text, &status);
   confirmed = status >= 200 && status < 300;
+  if (confirmed) wlMark(id, add);
   stateWrite(&listState, confirmed ? TK_OP_CONFIRMED : TK_OP_CRASH);
   printf("[trakt] watchlist %s %s (%s) -> %s (HTTP %d)\n",
          add ? "add" : "del", id, kindItemBuf,
@@ -1782,7 +1875,9 @@ int trakt_watchlist_kind(const char *imdb, const char *kind, int add) {
     pthread_mutex_unlock(&lockList);
     return 0;
   }
+  // "tmdb:238" keeps its number, as in trakt_watched_kind.
   dp = strchr(imdb, ':');
+  if (dp && !strncmp(imdb, "tmdb:", 5)) dp = strchr(dp + 1, ':');
   { size_t k = dp ? (size_t)(dp - imdb) : strlen(imdb);
     if (k >= sizeof targetList) k = sizeof targetList - 1;
     memcpy(targetList, imdb, k); targetList[k] = 0; }

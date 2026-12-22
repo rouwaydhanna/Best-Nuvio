@@ -111,6 +111,17 @@ void trakt_mark(const char *imdb, double posSec, double durSec);
 // "watchlist" or "collection". BLOCKS — call from the discovery thread.
 int  trakt_list(const char *which, CatItem *out2, int max);
 
+// What Trakt last said about the owner's collection (its "Library"). EMPTY only
+// when both the movies and the shows request answered with an empty list: a
+// failed request keeps the previous answer. UNKNOWN until the first answer of
+// this credential.
+enum { TRAKT_COL_UNKNOWN, TRAKT_COL_EMPTY, TRAKT_COL_FILLED };
+int  trakt_collection_state(void);
+
+// Is this title in the owner's Trakt watchlist? 1 yes, 0 no, -1 while Trakt has
+// not answered with this credential yet. Any thread.
+int  trakt_in_watchlist(const char *imdb);
+
 // Adds or removes the title from the owner's WATCHLIST. Doesn't block. The read
 // state already comes in CatItem.inList, filled in by trakt_list during discovery —
 // what was missing was writing back: the "+" button only touched a local vector and the

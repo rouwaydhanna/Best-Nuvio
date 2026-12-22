@@ -2071,6 +2071,7 @@
   { "There will be network tests and data usage. The technical report will be sent automatically to support.", "Haverá testes de rede e consumo de dados. O relatório técnico será enviado automaticamente ao suporte." },
   { "They do not see what you watch, what you saved or what you recommended. None of that leaves this TV.", "Eles não veem o que você assiste, o que você salvou nem o que você recomendou. Nada disso sai desta TV." },
   { "They will appear here after syncing.", "Eles aparecerão aqui após a sincronização." },
+  { "This TV", "Esta TV" },
   { "This TV can't play this source's audio. Switch the source or the audio track.", "Esta TV não toca o áudio desta fonte. Troque a fonte ou o áudio." },
   { "This TV is already on the chosen profile", "Esta TV já está no perfil escolhido" },
   { "This TV resources", "Recursos desta TV" },

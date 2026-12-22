@@ -287,6 +287,9 @@ static char bought[CAT_MAX];
 // Whoever switches profile on the "Quem esta assistindo?" screen does not inherit the display
 // of the other, and the file without suffix keeps serving whoever never chose a profile.
 static int prefProfile = -1;
+// Trakt's last answer about the collection was "empty" (TRAKT_COL_EMPTY). Kept
+// on disk so the tab does not show for a few seconds and vanish on every start.
+static int colEmpty;
 static const char *filePref(void) {
   static char name_str[64];
   int p = profiles_active();
@@ -300,18 +303,42 @@ static void readPref(void) {
   if (p == prefProfile) return;
   prefProfile = p;
   display = VIS_POSTER;
+  colEmpty = 0;
   b = data_read(filePref());
   if (!b) return;
   { const char *s = strstr(b, "exibicao\t");
-    if (s) display = atoi(s + 9) ? VIS_LIST : VIS_POSTER; }
+    if (s) display = atoi(s + 9) ? VIS_LIST : VIS_POSTER;
+    s = strstr(b, "colecaoVazia\t");
+    if (s) colEmpty = atoi(s + 13) != 0; }
   free(b);
 }
 static void writePref(void) {
   char txt[160];
   snprintf(txt, sizeof txt,
            "# Exibicao da Biblioteca neste perfil. 0 = cartazes, 1 = lista.\n"
-           "exibicao\t%d\n", display);
+           "exibicao\t%d\ncolecaoVazia\t%d\n", display, colEmpty);
   data_write(filePref(), txt);
+}
+
+// THE COLLECTION TAB HIDES WHEN TRAKT SAYS THE COLLECTION IS EMPTY (Roro,
+// 2026-12-22). Only on a real empty answer: with Trakt unlinked or not
+// answering the tab stays. It never vanishes from under the focus either, so
+// whoever is on it leaves first.
+static void collectionFollow(void) {
+  int st = trakt_collection_state(), empty = st == TRAKT_COL_EMPTY;
+  if (st == TRAKT_COL_UNKNOWN || empty == colEmpty) return;
+  readPref();
+  colEmpty = empty;
+  writePref();
+}
+static int modeVisible(int m) {
+  return m != MODE_CLOUD || mode == MODE_CLOUD || !colEmpty || !trakt_active();
+}
+// The next visible tab in direction `d`, or the current one at the end.
+static int modeStep(int d) {
+  int m = mode + d;
+  while (m >= 0 && m < BIB_N_MODES && !modeVisible(m)) m += d;
+  return m >= 0 && m < BIB_N_MODES ? m : mode;
 }
 
 // ---------------------------------------------------------------- geometria
@@ -771,9 +798,9 @@ void library_event(const SDL_Event *e) {
   // wrong order returned focus to column 0 on every movement.
   if (focus.row == BIB_ROW_MODE) {
     if (k == SDLK_UP) { quit = 1; return; }
-    if ((k == SDLK_RIGHT && mode < BIB_N_MODES - 1) ||
-        (k == SDLK_LEFT  && mode > 0)) {
-      mode += (k == SDLK_RIGHT) ? 1 : -1;
+    if ((k == SDLK_RIGHT || k == SDLK_LEFT) &&
+        modeStep(k == SDLK_RIGHT ? 1 : -1) != mode) {
+      mode = modeStep(k == SDLK_RIGHT ? 1 : -1);
       message[0] = 0;
       if (mode == MODE_LISTS) requestSource(); else rebuild();
       focus.row = BIB_ROW_MODE; focus.column = mode;
@@ -851,6 +878,7 @@ void library_update(float dt, Uint32 now) {
   int lines, r, c, ini = gradeIni();
   (void)now;
   readPref();
+  collectionFollow();
   if (keyboard_is_open()) keyboard_update(dt, now);
   if (searchIsOpen && !keyboard_is_open()) {
     // The result is CONSUMED ON READ (keyboard.h contract): asking
@@ -1084,8 +1112,8 @@ static float brandTrakt(float x, float y, float h, int ink, float alpha) {
   return w;
 }
 
-static void drawMode(int a, float f) {
-  float center = bibX() + a * NV_BIB_MODE_STEP + NV_BIB_MODE_W * 0.5f;
+static void drawMode(int a, int slot, float f) {
+  float center = bibX() + slot * NV_BIB_MODE_STEP + NV_BIB_MODE_W * 0.5f;
   int sel = (a == mode);
   TxtLine l = txt_line(TXT_COND_CALLOUT, ROT_MODE[a], 235, 235, 235, 255);
   if (sel) {
@@ -1260,6 +1288,7 @@ static void drawEmpty(void) {
 
 // A TITLE, in poster display. It is still what the screen has always
 // drawn: the focus outline is INSIDE the poster and obeys Ajustes.
+static const char *savedSource(const CatItem *ci);
 static void drawPoster(const CatItem *ci, GfxRect base, float f, float a,
                           RevealArt *rv, Uint32 now) {
   float esc = 1.0f + NV_BIB_FOCUS_SCALE * f;
@@ -1304,6 +1333,12 @@ static void drawPoster(const CatItem *ci, GfxRect base, float f, float a,
     // Thickness in PIXELS: it was NV_BIB_POSTER_BORDER / card.w, but the ring measures
     // as a fraction of the HEIGHT, and on a 2:3 poster that gave 6 px and not 4.
     gfx_ring(card, radius, NV_BIB_POSTER_BORDER, ar, ag, ab, f * a);
+  }
+  if (ci) {
+    const char *source = savedSource(ci);
+    if (source[0])
+      badge_draw(card.x + 14.0f, card.y + card.h - BADGE_H - 14.0f, source,
+                 BADGE_NEUTRAL, a);
   }
   if (ci) {
     TxtLine tl = txt_line_cut(TXT_COND_CALLOUT, ci->title_text, 255, 255, 255, 255,
@@ -1445,6 +1480,27 @@ static void lineMeta(const CatItem *ci, char *dst, size_t n) {
   }
 }
 
+// WHERE A SAVED TITLE COMES FROM (Roro, 2026-12-22). The Saved tab mixes the
+// Trakt watchlist, the Nuvio account's library, Simkl's Plan to Watch and this
+// TV's own list. The "+" always writes to this TV too, so "This TV" only shows
+// when the title is nowhere else. "" outside the Saved tab, and while Trakt has
+// not answered yet: a label that corrects itself seconds later is worse than none.
+static const char *savedSource(const CatItem *ci) {
+  static char buf[64];
+  int i, tk, sk, nuvio = 0;
+  if (mode != MODE_SAVED || !ci || !ci->imdb[0]) return "";
+  tk = trakt_in_watchlist(ci->imdb);
+  sk = simkl_active() && simkl_in_plantowatch(ci->imdb);
+  for (i = 0; i < account_lib_n() && !nuvio; i++)
+    nuvio = saved_same_title(account_lib_item(i)->id, ci->imdb);
+  if (tk < 0) return "";
+  if (!tk && !sk && !nuvio) return saved_has(ci->imdb) ? i18n("This TV") : "";
+  snprintf(buf, sizeof buf, "%s%s%s%s%s", tk ? "Trakt" : "",
+           tk && nuvio ? " + " : "", nuvio ? "Nuvio" : "",
+           sk && (tk || nuvio) ? " + " : "", sk ? "Simkl" : "");
+  return buf;
+}
+
 // The IMDb seal is the same helper used on the other screens. Without a rating, the column
 // does not get a decorative dash: the focused row receives only a chevron, which
 // answers visually to OK to open; at rest the space stays clean.
@@ -1561,6 +1617,7 @@ static void drawLineTitle(const CatItem *ci, float y, float f, float a) {
     char sub[220];
     TxtLine t, sl, ss = { 0, 0, 0 };
     lineMeta(ci, sub, sizeof sub);
+    { size_t k = strlen(sub); appendMeta(sub, sizeof sub, &k, savedSource(ci)); }
     if (larg < 80.0f) larg = 80.0f;
     t = txt_line_cut(TXT_COND_HEADLINE, ci->title_text, color, color, color, 255, larg);
     sl = txt_line_cut(TXT_COND_CAPTION2, sub, sr, sg, sb, 255, larg);
@@ -1813,7 +1870,8 @@ void library_draw(Uint32 now) {
   drawHeader();
   if (hasIsOpen) drawActions();
   else {
-    for (int a = 0; a < BIB_N_MODES; a++) drawMode(a, animMode[a]);
+    for (int a = 0, slot = 0; a < BIB_N_MODES; a++)
+      if (modeVisible(a)) drawMode(a, slot++, animMode[a]);
     for (int p = 0; p < 3; p++)           drawPicker(p, animPick[p]);
   }
   drawSummary();
