@@ -68,6 +68,7 @@ int player_is_open(void);
 #include <time.h>
 #include "trailer.h"
 #include "screensaver.h"
+#include "tonight.h"
 #include "trailer_imdb.h"
 #include "trailer_apple.h"
 #include "trailer_source.h"
@@ -143,9 +144,13 @@ typedef struct {
   short agT[MAX_CARDS], agE[MAX_CARDS];
   signed char agSit[MAX_CARDS];   // AgStatus, for cards with no date
   signed char agMovie[MAX_CARDS], agLanc[MAX_CARDS];   // movie card + AgLanc
+  // The "Tonight" row (tonight.c): why each card is there, written under it.
+  int  tonight;
+  signed char tnWhy[MAX_CARDS];
+  char tnText[MAX_CARDS][48];
 } Row;
 
-static int cwHome[CAT_MAX], nextHome[CAT_MAX], nNextHome;
+static int cwHome[CAT_MAX], nCwHome, nextHome[CAT_MAX], nNextHome;
 static int rowItemIndex(const Row *f, int column) {
   if (!f || column < 0 || column >= (f->listContinues ? f->total : f->n)) return -1;
   if (f->listContinues) return f->listContinues == 1 ? cwHome[column] : nextHome[column];
@@ -306,6 +311,28 @@ static float okHold = 0.0f;
 // one item at a time and fills the screen. A state bit next to focus describes
 // better what the screen does: there's a step ABOVE row 0.
 static int focusHero = 1;
+
+// --- 2.0: ONE PICTURE, ONE ROW ----------------------------------------------
+//
+// The picture of the focused title fills the screen, its text sits on the left
+// and ONE row lives at the bottom; Down slides the next one in. There is no
+// spotlight page: the first card already is it. Everything that depended on the
+// stacked layout asks these functions, so turning the setting off gives back
+// exactly the previous Home.
+#define NV_ONE_TOP      640.0f   // the row's title
+#define NV_ONE_HEAD      60.0f   // title + margin to the cards (they start at 700)
+#define NV_ONE_CARD_H   276.0f   // ceiling: below it go the caption and the next row's name
+#define NV_ONE_PITCH    398.0f   // from one row's title to the next one's (1038)
+#define NV_ONE_LOGO_H   206.0f
+#define NV_ONE_LOGO_W   620.0f
+#define NV_ONE_LOGO_BASE 366.0f
+#define NV_ONE_TEXT_Y   392.0f
+#define NV_ONE_SIN_W    820.0f
+#define NV_ONE_LD_SIN    37
+static int oneRow(void) { return settings_one_row() && settings_hero_on(); }
+static float shelfTop(void) { return oneRow() ? NV_ONE_TOP : NV_SHELF_TOP; }
+// Until the first key, focus stays on the first card even if rows arrive above.
+static int keyPressed;
 // 1.6: 0..1, how much the cards outside focus are dimmed. Eases toward 1 while
 // focus is in the rows (and the setting is on), toward 0 on the spotlight.
 static float darkenFocus;
@@ -396,6 +423,7 @@ static float expOf(int r, int c) {
 // Row that can expand: only the PORTRAIT poster one. Continue watching and
 // landscape posters already show the wide art — there's nothing to open into.
 static int canExpand(int r) {
+  if (oneRow()) return 0;      // the picture is already on the whole screen
   if (r < 0 || r >= nRows) return 0;
   if (rows[r].kind != ROW_NORMAL) return 0;
   return !settings_posters_landscape();
@@ -407,6 +435,7 @@ static int canExpand(int r) {
 // rests for the expand delay, and CH+ grows it to full screen exactly like an
 // expanded poster. Not Continue watching / resume / friends' activity.
 static int trailerNoExpand(int r) {
+  if (oneRow()) return 0;      // the trailer plays behind the row (home_trailer_step)
   if (r < 0 || r >= nRows) return 0;
   switch (rows[r].kind) {
     case ROW_HIGHLIGHT: case ROW_HIGHLIGHT_SQUARE:
@@ -682,6 +711,8 @@ static const char *artOfItem(const CatItem *item, int *ehPoster) {
 // 16:9 hero, since that crops exactly the face and the title. It stays
 // contained on the right side, with the same hero vignette, and the rest of the
 // composition stays available for the title copy.
+// 1 = GFX_HERO_FULL with the 2.0 ramps (gfx.h).
+static float heroShade;
 static int drawArtHero(GfxRect r, GfxMode mode, const CatItem *item,
                            const char *path, float alpha) {
   int ehPoster = 0;
@@ -707,7 +738,7 @@ static int drawArtHero(GfxRect r, GfxMode mode, const CatItem *item,
   gfx_tex_aspect_current = tex_aspect(art_img);
   if (!ehPoster) {
     gfx_drift(settings_art_drift());
-    gfx_rect(r, tex, mode, 0, 0, 0, 0, 0, 0, 0, alpha);
+    gfx_rect(r, tex, mode, 0, 0, heroShade, 0, 0, 0, 0, alpha);
     gfx_drift(0);
   } else {
     float ap = gfx_tex_aspect_current > 0.05f ? gfx_tex_aspect_current : (2.0f / 3.0f);
@@ -944,6 +975,15 @@ static void heroStep(int d) {
   heroSwapEm = SDL_GetTicks() + NV_HERO_INTERVAL_MS;
   { const char *hot = art_by_identity(target, 2);
     if (hot) tex_file(hot); }
+}
+
+// The card of the title the person has just left: its hold menu can dismiss it.
+static int cardResumed(int r, int c) {
+  if (r < 0 || r >= nRows) return 0;
+  if (rows[r].kind == ROW_RET) return 1;
+  return rows[r].tonight && c == 0 && resumeIndex >= 0 && rows[r].n > 0 &&
+         rows[r].tnWhy[0] == TN_LEFT &&
+         tonight_same(cat_item(rowItemIndex(&rows[r], 0))->imdb, resumeId);
 }
 
 static int focus_can_pressure_long(void) {
@@ -1195,6 +1235,24 @@ static float scaleRow(int r) {
   float e = (r >= 0 && r < MAX_ROW) ? rows[r].scale : 0.0f;
   return e > 0.05f ? e : 1.0f;
 }
+// Height before the ceiling of the one-row layout, which needs every row to fit
+// between its title and the next one's name.
+static float heightNatural(int r) {
+  float h = heightOf(rows[r].kind);
+  if (rows[r].kind == ROW_CATALOGS) {
+    if (rows[r].formatCollection == 2) h = 300.0f;
+    if (rows[r].formatCollection == 3) h = 270.0f;
+    if (rows[r].formatCollection == 4) h = 203.0f;
+  }
+  return h * scaleRow(r);
+}
+static float fitRow(int r) {
+  float h, lim = NV_ONE_CARD_H;
+  if (!oneRow()) return 1.0f;
+  if (r >= 0 && r < MAX_ROW && rows[r].schedule) lim -= 26.0f;   // the timeline strip
+  h = heightNatural(r);
+  return h > lim ? lim / h : 1.0f;
+}
 static float widthRow(int r) {
   // 680 is the width of the Top 10 STACK, which doesn't come from widthOf: it's
   // a one-card row, with the ranking inside. It was repeated in the two places
@@ -1205,17 +1263,9 @@ static float widthRow(int r) {
     if (rows[r].formatCollection == 2) w = 300.0f;
     if (rows[r].formatCollection >= 3) w = 360.0f;
   }
-  return w * scaleRow(r);
+  return w * scaleRow(r) * fitRow(r);
 }
-static float heightRow(int r) {
-  float h = heightOf(rows[r].kind);
-  if (rows[r].kind == ROW_CATALOGS) {
-    if (rows[r].formatCollection == 2) h = 300.0f;
-    if (rows[r].formatCollection == 3) h = 270.0f;
-    if (rows[r].formatCollection == 4) h = 203.0f;
-  }
-  return h * scaleRow(r);
-}
+static float heightRow(int r) { return heightNatural(r) * fitRow(r); }
 // How far card c of row r is pushed right by an open (or closing) card
 // before it. Measured with that card's focus scale: see the card loop.
 static float pushesExp(int r, int c, float lw, float artH) {
@@ -1236,6 +1286,7 @@ static float pushesExp(int r, int c, float lw, float artH) {
 static float heightTotalRow(int r) {
   // An empty Schedule row is its strip only (the message lives there).
   if (rows[r].schedule && rows[r].n < 1) return 0.0f;
+  if (rows[r].tonight) return heightRow(r) + 40.0f;
   return heightRow(r) + (hasLabel(rows[r].kind) ? NV_POSTER_COPY_H : 0.0f);
 }
 // THE SCHEDULE ROW'S TIMELINE STRIP sits between the row title and the cards:
@@ -1248,7 +1299,14 @@ static float heightTotalRow(int r) {
 #define AG_CARDS     12
 // Head of row r: title plus, on the Schedule row, the timeline strip.
 static float headRow(int r) {
-  return NV_LEGACY_ROW_HEAD_H + ((r >= 0 && r < MAX_ROW && rows[r].schedule) ? AG_TRACK_H : 0.0f);
+  return (oneRow() ? NV_ONE_HEAD : NV_LEGACY_ROW_HEAD_H) + ((r >= 0 && r < MAX_ROW && rows[r].schedule) ? AG_TRACK_H : 0.0f);
+}
+// From the top of row r to the top of the next. One row at a time: always the
+// same distance, so the focused one lands in the same place; an empty row, which
+// focus jumps over, takes none.
+static float pitchRow(int r) {
+  if (oneRow()) return focus.nColumns[r] > 0 ? NV_ONE_PITCH : 0.0f;
+  return headRow(r) + heightTotalRow(r) + rowGap();
 }
 static float stepRow(int r)       { return widthRow(r) + gapOf(rows[r].kind); }
 static void cardWindow(int r,int n,int *first,int *end_pos) {
@@ -1672,7 +1730,7 @@ static void posterDisable(void);
 void home_event(const SDL_Event *e) {
   if (e->type == SDL_QUIT) { quit = 1; return; }
   // Held rows: Down from the spotlight waits with them.
-  if (!homeFreed && e->type == SDL_KEYDOWN && focusHero &&
+  if (!homeFreed && e->type == SDL_KEYDOWN && (focusHero || oneRow()) &&
       e->key.keysym.sym == SDLK_DOWN && homeHolding(SDL_GetTicks())) return;
   // TRAILER KEYS (Roro, 07/12). On a playing poster: CH+ full screen, CH- sound.
   // On the hero: CH+ / CH- / GREEN sound. None of those keys means anything
@@ -1683,7 +1741,8 @@ void home_event(const SDL_Event *e) {
   // 09/12). Not RED: RED opens the log panel app-wide (log.c), which is
   // what Roro's 1.6.4 log shows the key doing. Only when posters expand at
   // all; the setting itself stays in Settings.
-  if (e->type == SDL_KEYDOWN && !e->key.repeat && settings_expand_poster() &&
+  if (e->type == SDL_KEYDOWN) keyPressed = 1;
+  if (e->type == SDL_KEYDOWN && !e->key.repeat && settings_expand_poster() && !oneRow() &&
       (e->key.keysym.scancode == NV_SCANCODE_YELLOW || e->key.keysym.sym == SDLK_t)) {
     int on = !settings_trailer_poster();
     settings_set_trailer_poster(on);
@@ -1775,7 +1834,7 @@ void home_event(const SDL_Event *e) {
                         rows[focus.row].catId, rows[focus.row].title_text);
         }
       } else if (dur >= NV_HOLD_MS) {
-        if (rows[focus.row].kind == ROW_RET) ctx_mark_resumed();
+        if (cardResumed(focus.row, focus.column)) ctx_mark_resumed();
         ctx_open(rowItemIndex(&rows[focus.row], focus.column));
       } else if (rowEhChannel(&rows[focus.row])) {
         // OK on a channel card opens the guide focused on it — a channel has no
@@ -1796,7 +1855,9 @@ void home_event(const SDL_Event *e) {
         // aired, and no addon has a source for it. OK opens the page.
         if (settings_cw_ok_plays() && strcmp(fl->key2, "upcoming_section") &&
             (fl->kind == ROW_CONTINUE || fl->kind == ROW_RET ||
-             !strcmp(fl->key2, "continue_watching")))
+             !strcmp(fl->key2, "continue_watching") ||
+             (fl->tonight && focus.column < fl->n &&
+              (fl->tnWhy[focus.column] == TN_LEFT || fl->tnWhy[focus.column] == TN_NEXT))))
           requestPlay = 1;
         else
           requestOpen = 1;
@@ -1830,7 +1891,16 @@ void home_event(const SDL_Event *e) {
     // 2. Already in the corner, the first Back only ASKS, for 3 s. Only the
     //   second
     // within the window exits.
-    if (!focusHero) {
+    if (oneRow() && !focusHero) {
+      // One row at a time: the first card of the first row IS the top.
+      if (focus.row > 0 || focus.column > 0) {
+        focus.columnRemembered[focus.row] = focus.column;
+        focus.row = 0;
+        focus.column = focus.columnRemembered[0] = 0;
+        quitAskedEm = 0;
+        return;
+      }
+    } else if (!focusHero) {
       // The top-left corner became the SPOTLIGHT: going up to row 0 and
       // stopping there would leave an invisible step between "the top" and "the
       // real top", and the second Back would close the app with the person
@@ -1891,7 +1961,8 @@ void home_event(const SDL_Event *e) {
     }
     if (k == SDLK_UP) { requestMenu = 1; return; }
   } else if (k == SDLK_UP && focus.row == 0) {
-    focusHero = 1;
+    if (oneRow()) requestMenu = 1;
+    else focusHero = 1;
     return;
   }
   if (k == SDLK_RIGHT) {
@@ -1926,7 +1997,9 @@ static int signaturePrefs(void) {
        | (settings_labels_poster() ? 16 : 0)
        // Sorting (issue #127): "Separate upcoming" splits the row in two
        // without discovery publishing anything new when the list is the same.
-       | (settings_cw_order() << 5);
+       | (settings_cw_order() << 5)
+       | (settings_tonight() ? 128 : 0)
+       | (oneRow() ? 256 : 0);
 }
 
 // THE UPCOMING "CONTINUE WATCHING" CARDS with Sorting on "Separate upcoming"
@@ -2051,6 +2124,51 @@ static int scheduleBuildRow(Row *v) {
   return q;
 }
 
+// Puts the "Tonight" row on top of the `n` rows already arranged and returns how
+// many there are now. It takes the place of "Resume now" (its first card is that
+// title) and of Continue Watching when every card of that row is already in it.
+static int tonightPlace(int n) {
+  TonightPick v[TONIGHT_MAX];
+  static Row t;
+  int i, j, q = tonight_build(cwHome, nCwHome, resumeIndex, v, TONIGHT_MAX);
+  if (q < 1) return n;
+  memset(&t, 0, sizeof t);
+  snprintf(t.title_text, sizeof t.title_text, "Tonight");
+  snprintf(t.key2, sizeof t.key2, "tonight");
+  t.kind = ROW_NORMAL;
+  t.usesItems = 1;
+  t.tonight = 1;
+  t.scale = 1.0f;
+  for (i = 0; i < q; i++) {
+    t.items[i] = v[i].idx;
+    t.tnWhy[i] = (signed char)v[i].why;
+    snprintf(t.tnText[i], sizeof t.tnText[i], "%s", v[i].text);
+  }
+  t.n = q;
+  for (i = 0, j = 0; i < n; i++) {
+    int drop = !strcmp(rows[i].key2, "last_session");
+    if (!strcmp(rows[i].key2, "continue_watching") && rows[i].listContinues == 1) {
+      int c, k, all = 1;
+      for (c = 0; c < nCwHome && all; c++) {
+        const CatItem *a = cat_item(cwHome[c]);
+        for (k = 0; k < q && a; k++) {
+          const CatItem *b = cat_item(v[k].idx);
+          if (b && tonight_same(a->imdb, b->imdb)) break;
+        }
+        if (k >= q) all = 0;
+      }
+      drop = all;
+    }
+    if (drop) continue;
+    if (j != i) rows[j] = rows[i];
+    j++;
+  }
+  n = j < MAX_ROW ? j : MAX_ROW - 1;
+  memmove(rows + 1, rows, sizeof(Row) * (size_t)n);
+  rows[0] = t;
+  return n + 1;
+}
+
 static void syncRows(void) {
   int nCat = cat_n_rows(), r, dest = 0;
   int sign = signaturePrefs();
@@ -2071,12 +2189,14 @@ static void syncRows(void) {
   // already weighs it.
   unsigned cwoRev = cwo_revision();
   // The Schedule row is built from the Agenda list, which moves on its own.
-  static unsigned ultAgRev;
+  static unsigned ultAgRev, ultTnRev;
   unsigned agRev = schedule_list_revision();
+  // Tonight also changes when an episode is watched or a saved movie arrives.
+  unsigned tnRev = settings_tonight() ? tonight_signature() : 0;
   if (nCat == rowsApplied && sign == prefsApplied &&
       catRev == ultCatRev && rowRev == ultRowRev &&
       colRev == ultColRev && rowLim == ultRowLim && cwoRev == ultCwoRev &&
-      agRev == ultAgRev &&
+      agRev == ultAgRev && tnRev == ultTnRev &&
       resumeApplied == resumeRev &&
       ultCatRev) {   // ultCatRev=0: primeira chamada, cai no hash
     ultRowRev = rowRev; ultColRev = colRev; ultRowLim = (unsigned)rowLim;
@@ -2085,8 +2205,10 @@ static void syncRows(void) {
   ultCatRev = catRev; ultRowRev = rowRev; ultColRev = colRev; ultRowLim = (unsigned)rowLim;
   ultCwoRev = cwoRev;
   ultAgRev = agRev;
+  ultTnRev = tnRev;
   unsigned revision = 2166136261u;
   revision = (revision ^ agRev) * 16777619u;
+  revision = (revision ^ tnRev) * 16777619u;
   // The LOCAL row choice goes into the same signature as the catalog: order,
   // on/off, shape, size and limit change the list as much as a new network row.
   // Without this, leaving Settings would leave Home unchanged until discovery's
@@ -2143,6 +2265,7 @@ static void syncRows(void) {
   int hasHighlight = 0;
   int highlightIndex = -1;
   nNextHome = 0;
+  nCwHome = 0;
   for (r = 0; r < nCat && dest < MAX_ROW - 1; r++) {
     const CatRow *cf = cat_row(r);
     if (!cf) break;
@@ -2158,6 +2281,7 @@ static void syncRows(void) {
     // inheriting that previous build's indexes.
     rows[dest].usesItems = 0;
     rows[dest].schedule = 0;
+    rows[dest].tonight = 0;
     rows[dest].listContinues = rows[dest].total = 0;
     snprintf(rows[dest].title_text, sizeof rows[dest].title_text, "%s", cf->title_text);
     // "Continue watching" is the only landscape one: it's the profile's
@@ -2199,6 +2323,7 @@ static void syncRows(void) {
           nextHome[nNextHome++] = idx;
         else cwHome[nm++] = idx;
       }
+      nCwHome=nm;
       cw->listContinues=1;cw->total=nm;cw->n=nm<CW_PAGE?nm:CW_PAGE;
       cw->seeAll=0;
     }
@@ -2449,6 +2574,7 @@ static void syncRows(void) {
       }
     }
   }
+  if (settings_tonight()) dest = tonightPlace(dest);
   nRows = dest;
   resumeApplied = resumeRev;
   lastRevision = revision;
@@ -2492,6 +2618,10 @@ static void syncRows(void) {
       cols[k] = rows[k].n + (rows[k].seeAll ? 1 : 0);
     focus_start(&focus, nRows, cols);
     posApplyTable(posLive, nPosLive, posLiveFocus, posLiveCol);
+    if (oneRow() && !keyPressed) {
+      for (k = 0; k < nRows - 1 && cols[k] < 1; k++) { }
+      focus.row = k; focus.column = focus.columnRemembered[k] = 0;
+    }
   }
   // ALSO says the limit and how many came from the catalog. With one number, a
   // 5-row Home couldn't tell "the limit is 5" from "only 5 catalogs answered" —
@@ -2503,6 +2633,7 @@ static void syncRows(void) {
 int home_has_rows(void) { return nRows > 0; }
 
 void home_update(float dt, Uint32 now) {
+  static int oneBefore = -1;
   syncRows();
   { float target = (!focusHero && settings_focus_darkens()) ? 1.0f : 0.0f;
     if (settings_animations_reduced()) darkenFocus = target;
@@ -2514,6 +2645,15 @@ void home_update(float dt, Uint32 now) {
       if (settings_animations_reduced()) { pointA[i] = target; pointV[i] = 0; }
       else pointA[i] = anim_spring2(&pointV[i], pointA[i], target, dt, NV_SPRING2_SCROLL);
     } }
+  // One row at a time has no spotlight page: as soon as there is a row, focus is
+  // on it. Turning the setting off mid-session goes back to the spotlight.
+  if (oneRow() != oneBefore) {
+    oneBefore = oneRow();
+    focusHero = !(oneBefore && nRows > 0);
+    if (nRows > 0) { focus.row = 0; focus.column = focus.columnRemembered[0] = 0; }
+    velY = 0.0f; scrollY = 0.0f;
+  }
+  if (oneBefore) focusHero = nRows < 1 || focus.nColumns[focus.row] < 1;
   if(!focusHero)homeFreeUntil(focus.row,focus.column+1);
   updateFormatCollections();
   // First beat of the live Home: anchors the carousel idle to "now", not the
@@ -2558,7 +2698,7 @@ void home_update(float dt, Uint32 now) {
     okSince = 0;
     // The context menu still owns the actions and UI. Home only fires once at
     // the threshold and consumes the following KEYUP.
-    if (!focusHero && rows[focus.row].kind == ROW_RET) ctx_mark_resumed();
+    if (!focusHero && cardResumed(focus.row, focus.column)) ctx_mark_resumed();
     ctx_open(focusHero ? heroCurrent : rowItemIndex(&rows[focus.row], focus.column));
   }
 
@@ -2780,11 +2920,11 @@ void home_update(float dt, Uint32 now) {
     // them down is the usual movement with the sign flipped — the existing
     // spring does both ways, and there's no second clock to get out of sync
     // with the first.
-    targetY = -NV_HOME_HERO_PUSHES;
+    targetY = oneBefore ? 0.0f : -NV_HOME_HERO_PUSHES;
   } else {
     int r = focus.row;
     for (int i = 0; i < r && i < nRows; i++)
-      targetY += headRow(i) + heightTotalRow(i) + rowGap();
+      targetY += pitchRow(i);
   }
   scrollY = anim_spring2_reduced(&velY, scrollY, targetY, dt,
                                 NV_SPRING2_SCROLL, motionReduced);
@@ -2813,6 +2953,104 @@ void home_hero_rect(float *x, float *y, float *w, float *h) {
   *w = heroArtRect.w; *h = heroArtRect.h;
 }
 
+// THE TEXT OF THE ONE-ROW LAYOUT. Anchored at the top (the logo stands on
+// NV_ONE_LOGO_BASE and the lines go down from there), so that what changes from
+// card to card is the content and not the place: logo, why the title is here (in
+// the accent color), the facts line and the synopsis.
+static void drawCopyOne(const CatItem *ci, const char *titleLocal, const char *metaLine,
+                        const char *synopsis, const char *badge, int ratingShow, int ratingEp,
+                        int cont, int follows, float a, float dy) {
+  const float x = settings_content_x();
+  float y = NV_ONE_TEXT_Y + dy;
+  char why[200];
+  int ir, ig, ib;
+  why[0] = 0;
+  if (!ci) return;
+
+  { const char *url = (detail_is_open() || player_is_open())
+                    ? hero_art_logo_session(ci) : hero_art_logo_session_observe(ci);
+    int translated = titleLocal && strcmp(titleLocal, ci->title_text);
+    GLuint t = (url && !translated) ? tex_get_larg_any(url, NV_ONE_LOGO_W) : 0;
+    if (url) live_color_set_logo(url, LIVE_COLOR_HOME);
+    if (t) {
+      float ap = tex_aspect(url), h, w;
+      if (ap <= 0.0f) ap = 4.0f;
+      h = NV_ONE_LOGO_H; w = h * ap;
+      if (w > NV_ONE_LOGO_W) { w = NV_ONE_LOGO_W; h = w / ap; }
+      gfx_tex_aspect_current = 0.0f;
+      gfx_rect((GfxRect){ x, NV_ONE_LOGO_BASE + dy - h, w, h }, t,
+               tex_brand_dark(url) ? GFX_BRAND : GFX_TEXT, 0, 0, 0, 0.0f, 1, 1, 1, a * heroEnters);
+    } else if (translated || !url || tex_failed(url)) {
+      const char *name = titleLocal ? titleLocal : ci->title_text;
+      TxtLine l = txt_line(TXT_COND_TITLE1, name[0] ? name : " ", 255, 255, 255, 255);
+      if (l.w <= 1000.0f)
+        txt_draw_alpha(l, x, NV_ONE_LOGO_BASE + dy - (float)l.h, a);
+      else {
+        float h = txt_block(TXT_COND_TITLE2, name, 255, 255, 255, -1, 0, 1000.0f, 64, 0.0f, 2);
+        txt_block(TXT_COND_TITLE2, name, 255, 255, 255, x, NV_ONE_LOGO_BASE + dy - h,
+                  1000.0f, 64, a, 2);
+      }
+    } }
+
+  // WHY IT IS HERE. The Tonight card already knows; elsewhere, what is left of
+  // the episode or when the next one airs.
+  if (focus.row >= 0 && focus.row < nRows && rows[focus.row].tonight) {
+    const Row *f = &rows[focus.row];
+    int k;
+    for (k = 0; k < f->n; k++) if (f->items[k] == heroCurrent) break;
+    if (k < f->n && f->tnWhy[k] == TN_LEFT && ci->nameEpisode[0])
+      snprintf(why, sizeof why, i18n("%s in %s"), f->tnText[k], ci->nameEpisode);
+    else if (k < f->n) snprintf(why, sizeof why, "%s", f->tnText[k]);
+  } else if (cont) {
+    char left[48];
+    if (ci->remainingMin > 0) tonight_text_left(ci->remainingMin, left, sizeof left);
+    else snprintf(left, sizeof left, "%s", i18n("Resume"));
+    if (ci->nameEpisode[0] && ci->remainingMin > 0)
+      snprintf(why, sizeof why, i18n("%s in %s"), left, ci->nameEpisode);
+    else snprintf(why, sizeof why, "%s", left);
+  } else if (follows) {
+    char when[32];
+    if (cwo_e_future(ci->imdb) &&
+        cwo_data_short(cwo_premiere(ci->imdb), (long long)time(NULL) * 1000LL,
+                       settings_lang_english(), 0, when, sizeof when))
+      snprintf(why, sizeof why, i18n("Airs %s"), when);
+    else snprintf(why, sizeof why, "%s", i18n("Up next"));
+  }
+  if (why[0]) {
+    settings_accent_text(&ir, &ig, &ib);
+    { TxtLine l = txt_line_cut(TXT_COND_CALLOUT, why, ir, ig, ib, 255, NV_ONE_SIN_W);
+      txt_draw_alpha(l, x, y, a); }
+    y += 42.0f;
+  }
+
+  // The facts, with the ratings at the end of the same line.
+  { float wb = 0.0f, cx = x, lim, h = 28.0f;
+    char et[24];
+    et[0] = 0;
+    if (badge) wb += badge_width(badge) + 14.0f;
+    if (ratingShow > 0) wb += badge_imdb_width(ratingShow) + 14.0f;
+    if (ratingEp > 0) {
+      badge_imdb_ep_tag(et, sizeof et, ci->season, ci->episode2);
+      wb += badge_imdb_ep_width(et, ratingEp) + 14.0f;
+    }
+    lim = NV_ONE_SIN_W + 60.0f - wb;
+    cx += badges_draw(badges_provider(ci->provName), x, y, 150, 24, a);
+    if (metaLine[0]) {
+      TxtLine l = txt_line_cut(TXT_COND_HERO_META, metaLine, 205, 207, 212, 255, lim - (cx - x));
+      txt_draw_alpha(l, cx, y, a);
+      cx += l.w + 22.0f;
+      h = l.h;
+    }
+    { float by = y + (h - BADGE_H) * 0.5f;
+      if (badge) cx += badge_draw(cx, by, badge, BADGE_NEUTRAL, a) + 14.0f;
+      if (ratingShow > 0) cx += badge_imdb(cx, by, ratingShow, 0, a) + 14.0f;
+      if (ratingEp > 0) badge_imdb_ep(cx, by, et, ratingEp, 0, a); }
+    if (metaLine[0] || wb > 0.0f) y += 48.0f; }
+
+  if (synopsis[0])
+    txt_block(TXT_COND_HERO_SIN, synopsis, 236, 237, 241, x, y, NV_ONE_SIN_W, NV_ONE_LD_SIN, a, 3);
+}
+
 // `saida` = 0..1 of how much the detail page has taken the screen. Only the
 // hero's TEXT leaves (goes down and fades); the art stays still, because it's
 // the same art the detail page will use. That's what was missing for the
@@ -2828,7 +3066,8 @@ static void drawHero(Uint32 now, float out2) {
   // two states of the SAME screen, not two layouts — and each has its own
   // gradient ramp, measured separately (see GFX_HERO and GFX_HERO_FULL in
   // gfx.c).
-  int full = settings_hero_full();
+  int full = settings_hero_full() || oneRow();
+  heroShade = oneRow() ? 1.0f : 0.0f;
   // In full screen the block rises 70px (see layout.h).
   GfxMode modeHero = full ? GFX_HERO_FULL : GFX_HERO;
   GfxRect r = full ? (GfxRect){ 0, 0, NV_SCREEN_W, NV_HERO_FULL_H }
@@ -3002,7 +3241,7 @@ static void drawHero(Uint32 now, float out2) {
           // The block starts right below the name and ENDS before the row
           // header (NV_SHELF_TOP): the number of bio lines is what gives.
           // Width 780: stays short of the cover card (which starts at 1096).
-          float yy=endTitle+30,ceiling=NV_SHELF_TOP-30,larg=780;
+          float yy=endTitle+30,ceiling=shelfTop()-30,larg=780;
           const char *meta=director_meta(folder->title),*bio=director_bio(folder->title),*con=director_known(folder->title);
           float fixed=(meta[0]?38:0)+(con[0]?38:0)+34;   // meta + conhecido + legenda
           int lines=(int)((ceiling-yy-fixed-12)/31);if(lines>3)lines=3;
@@ -3172,6 +3411,8 @@ static void drawHero(Uint32 now, float out2) {
     GfxRect hole = r;
     if (hole.y + hole.h > NV_SCREEN_H) hole.h = NV_SCREEN_H - hole.y;
     gfx_hole(hole);
+    // The text and the row are over the video: it gets the picture's shade.
+    if (oneRow()) gfx_rect(hole, 0, GFX_HERO_FULL, 0, 1.0f, 1.0f, 0, 0, 0, 0, aTrailer);
     aArt *= (1.0f - aTrailer);
   }
   if (tAnt) {
@@ -3284,6 +3525,11 @@ static void drawHero(Uint32 now, float out2) {
 
   const char *synopsis = synopsisLocal ? synopsisLocal :
                         (ci && ci->synopsis[0]) ? ci->synopsis : "";
+  if (oneRow()) {
+    drawCopyOne(ci, titleLocal, metaLine, synopsis, badge, ratingShow, ratingEp, contHero,
+                followHero, aText, descentCopy);
+    return;
+  }
 
   // --- stacking bottom to top, like CSS flex-end ---
   //
@@ -3301,7 +3547,7 @@ static void drawHero(Uint32 now, float out2) {
   float pushes = scrollY < 0.0f ? -scrollY : 0.0f;
   float aButton = anim_clamp(pushes / NV_HOME_HERO_PUSHES, 0.0f, 1.0f);
   float fallbackButton = aButton * (NV_HOME_HERO_BUTTON_GAP + NV_HERO_BUTTON_H + 24.0f);
-  float base = NV_SHELF_TOP - NV_HERO_COPY_GAP + descentCopy
+  float base = shelfTop() - NV_HERO_COPY_GAP + descentCopy
              + pushes - fallbackButton;
   float hSin = synopsis[0] ? txt_block(TXT_COND_HERO_SIN, synopsis, 255, 255, 255, -1, 0,
                                       NV_HERO_SIN_W, NV_LD_HERO_SIN, 0.0f, 3)
@@ -3571,7 +3817,7 @@ static void pointerHero(int a, int b) {
 // Only the VISIBLE part of the card: above the rows viewport (home_draw's
 // gfx_crop) the card is clipped and underneath lives the spotlight.
 static void targetCard(float x, float y, float w, float h, int r, int c) {
-  float top = NV_SHELF_TOP - 96;
+  float top = shelfTop() - 96;
   if (!pointer_active()) return;
   if (y < top) { h -= top - y; y = top; }
   pointer_target(x, y, w, h, pointerCard, NULL, r, c);
@@ -4345,7 +4591,7 @@ void home_trailer_step(int top, float dt, Uint32 now) {
   Uint32 elapsed;
   if (posterFullStep(top, now)) return;   // poster trailer in full screen
   if (!trailer_supported()) return;
-  ready = top && focusHero && settings_hero_on() && settings_trailer_hero() &&
+  ready = top && (focusHero || oneRow()) && settings_hero_on() && settings_trailer_hero() &&
            !screensaver_active() &&
            heroWanted < 0 && heroCurrent >= 0 && heroEnters >= 0.999f && heroLeaves <= 0.001f &&
            !(focus.row >= 0 && focus.row < nRows &&
@@ -4562,7 +4808,7 @@ void home_draw(Uint32 now) {
   float pd = detail_progress();
   if (settings_hero_on()) drawHero(now, pd);
   if (settings_hero_on())
-    pointer_target(0, 0, NV_SCREEN_W, NV_SHELF_TOP - 96, pointerHero, NULL, 0, 0);
+    if (!oneRow()) pointer_target(0, 0, NV_SCREEN_W, shelfTop() - 96, pointerHero, NULL, 0, 0);
 
   // DETAIL OPENING: the rows GO DOWN and fade; the background art stays.
   //
@@ -4586,7 +4832,7 @@ void home_draw(Uint32 now) {
   // hero doesn't scroll: only its content changes with focus.
   if (nRows > 0 && homeHolding(now)) {
     // Three dots breathing in turn, and the word: the rows are coming.
-    float x = settings_content_x(), yy = NV_SHELF_TOP - scrollY + 10.0f + descent;
+    float x = settings_content_x(), yy = shelfTop() - scrollY + 10.0f + descent;
     if (settings_style16()) {
       // 1.6: the SHAPE of the rows that are coming, shimmering, not a word.
       left_row(x, yy, NV_CARD_W, NV_CARD_H, 24.0f, 9, 14.0f, 0.9f);
@@ -4605,8 +4851,8 @@ void home_draw(Uint32 now) {
     gfx_border_focus_current = 1.0f;
     return;
   }
-  gfx_crop(0, NV_SHELF_TOP-96, NV_SCREEN_W, NV_SCREEN_H - NV_SHELF_TOP+96);
-  float y = NV_SHELF_TOP - scrollY + descent;
+  gfx_crop(0, shelfTop()-96, NV_SCREEN_W, NV_SCREEN_H - shelfTop()+96);
+  float y = shelfTop() - scrollY + descent;
   // NO ROWS. It's not startup (there Home shows the package's or the cache's
   // catalog): it's the case where the person turned them all off in Settings.
   // With no text, the hero alone with the rest of the screen empty reads as a
@@ -4614,10 +4860,10 @@ void home_draw(Uint32 now) {
   if (nRows < 1) {
     float tx = settings_content_x();
     TxtLine t = txt_line(TXT_COND_ROW_TITLE, "No active rows", 240, 241, 245, 255);
-    txt_draw(t, tx, NV_SHELF_TOP);
+    txt_draw(t, tx, shelfTop());
     txt_block(TXT_COND_CAPTION,
               "Enable rows in Settings, under Home rows.",
-              183, 186, 194, tx, NV_SHELF_TOP + t.h + 14.0f,
+              183, 186, 194, tx, shelfTop() + t.h + 14.0f,
               NV_SCREEN_W - tx - NV_HOME_SAFE_RIGHT, 34, 1, 2);
   }
   // CASCADING ENTRANCE. Re-enters when the rows were off screen for a while —
@@ -4632,11 +4878,12 @@ void home_draw(Uint32 now) {
                                  focusHero ? -1 : focus.row * (CAT_MAX+1) + focus.column, now);
   for (int r = 0; r < nRows; r++) {
     KindRow kind = rows[r].kind;
-    float fade=anim_clamp((y-(NV_SHELF_TOP-80))/80,0,1);
+    if (oneRow() && focus.nColumns[r] < 1) continue;   // focus jumps over it: no page
+    float fade=anim_clamp((y-(shelfTop()-80))/80,0,1);
     gfx_opacity_group=fade*fade*(3-2*fade);
     const float groupRow = gfx_opacity_group;
     { int n = rows[r].n;
-      int visible = y < NV_SCREEN_H && y + headRow(r) + heightRow(r) > NV_SHELF_TOP - 96;
+      int visible = y < NV_SCREEN_H && y + headRow(r) + heightRow(r) > shelfTop() - 96;
       // A row that just got items (the catalog arrived) or the return after an
       // absence. Only the VISIBLE ones: the ones below will already be settled
       // when focus gets down to them.
@@ -4692,14 +4939,15 @@ void home_draw(Uint32 now) {
       TxtLine tl = txt_line_cut(TXT_COND_ROW_TITLE, rotRow, 245, 246, 249, 255,
                                     NV_SCREEN_W - settings_content_x() - 180);
       // Titles of the rows the focus is not in step back, on a spring.
-      { float want = (settings_style16() && settings_focus_darkens() &&
+      { float want = (settings_style16() && (settings_focus_darkens() || oneRow()) &&
                       (focusHero || focus.row != r)) ? 0.0f : 1.0f;
         if (titleRowEm[r] == 0) titleRowA[r] = want;
         titleRowA[r] = anim_spring(titleRowA[r], want,
                                    titleRowEm[r] ? (float)(now - titleRowEm[r]) / 1000.0f : 0.0f,
                                    NV_SPRING_FOCUS);
         titleRowEm[r] = now; }
-      const float aTitle = 0.62f + 0.38f * titleRowA[r];
+      const float rest = oneRow() ? 0.45f : 0.62f;
+      const float aTitle = rest + (1.0f - rest) * titleRowA[r];
       txt_draw_alpha(tl, settings_content_x(), y, aTitle);
       if (rowKind[0]) {
         TxtLine tk = txt_line(TXT_COND_ROW_TITLE, rowKind, 139, 142, 150, 255);
@@ -4737,7 +4985,7 @@ void home_draw(Uint32 now) {
       }
       if (kind == ROW_CATALOGS) {
         drawShortcuts(r, cardY);
-        y += headRow(r) + heightTotalRow(r) + rowGap();
+        y += pitchRow(r);
         continue;
       }
 
@@ -4779,7 +5027,7 @@ void home_draw(Uint32 now) {
         }
       }
 
-      if (rows[r].schedule) drawTrackSchedule(r, y + NV_LEGACY_ROW_HEAD_H, lw, step);
+      if (rows[r].schedule) drawTrackSchedule(r, y + headRow(r) - AG_TRACK_H, lw, step);
       // One fade-in per row, once ALL its cards are answered: badges never
       // trickle in card by card (available.h).
       const float availAlpha = lineAvailAlpha(r, now);
@@ -5158,7 +5406,21 @@ void home_draw(Uint32 now) {
           // covering 54% of the height, with 14 side inset and 12 from the base
           // (.home-poster-landscape-copy). PORTRAIT card: goes BELOW the poster,
           // in a 74-high block with 8 top padding (.home-poster-copy).
-          if (kind != ROW_CONTINUE && kind != ROW_RET && !editorial(kind) && settings_labels_poster() && cItem) {
+          // TONIGHT: why the card is here, under it, and how far it was watched.
+          if (rows[r].tonight && cItem) {
+            TxtLine tw = txt_line_cut(TXT_COND_CAPTION2, rows[r].tnText[c], 245, 246, 250, 255, w);
+            txt_draw_alpha(tw, px, py + h + 14.0f, 0.55f + 0.45f * f);
+            if (cItem->progress > 0 && cItem->progress < 90) {
+              float ar, ag, ab, fx = px + 12.0f, fw = w - 24.0f, fy = py + h - 20.0f;
+              settings_accent(&ar, &ag, &ab);
+              gfx_rect(card, 0, GFX_VEIL, 0, 0, 0, radius, 0, 0, 0, 0.55f);
+              gfx_color((GfxRect){ fx, fy, fw, 6.0f }, 0.5f, 1, 1, 1, 0.28f);
+              gfx_color((GfxRect){ fx, fy, fw * (float)cItem->progress / 100.0f, 6.0f }, 0.5f,
+                        ar, ag, ab, inkOutside);
+            }
+          }
+          if (kind != ROW_CONTINUE && kind != ROW_RET && !editorial(kind) && !rows[r].tonight &&
+              settings_labels_poster() && cItem) {
             const char *name_str = cItem->title_text[0] ? cItem->title_text : NULL;
             const char *sub  = cItem->genre_name[0] ? cItem->genre_name : NULL;
             if (landscape && name_str) {
@@ -5183,7 +5445,7 @@ void home_draw(Uint32 now) {
               // .home-poster-title e .home-poster-subtitle.
               TxtLine tn = txt_line_cut(TXT_COND_CAPTION2, name_str, 245, 246, 250, 255, maxW);
               txt_draw_alpha(tn, bx, by, 0.98f);
-              if (sub) {
+              if (sub && !oneRow()) {   // one row: the next row's name is right below
                 TxtLine ts = txt_line_cut(TXT_MINI, sub, 255, 255, 255, 255, maxW);
                 txt_draw_alpha(ts, bx, by + tn.h + 2.0f, 0.70f);
               }
@@ -5338,12 +5600,12 @@ void home_draw(Uint32 now) {
           // NEW EPISODE of a followed series (new_episode.h), bottom centre. The
           // resume rows already say which episode is next; the open card
           // hands the bottom over to its logo and facts.
-          if (cItem && kind != ROW_CONTINUE && kind != ROW_RET && !editorial(kind))
+          if (cItem && kind != ROW_CONTINUE && kind != ROW_RET && !editorial(kind) && !rows[r].tonight)
             new_episode_draw(cItem, px, py, w, h, 1.0f - opens);
         }
       }
     }
-    y += headRow(r) + heightTotalRow(r) + rowGap();
+    y += pitchRow(r);
   }
 
   // AVAILABILITY PRELOAD: every row, nearest to the focus first: the focused

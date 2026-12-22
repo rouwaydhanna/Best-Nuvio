@@ -142,6 +142,7 @@ float settings_accent_ink(float *r, float *g, float *b);
 // THE SAME INK IN 0..255, for whoever builds txt_line: primary (255 or 20)
 // and secondary (one step below: 225 or 60). Every surface painted with
 // settings_accent() writes with these two — never with a hard-coded 20.
+void  settings_accent_text(int *r, int *g, int *b);   // the accent as text over the art
 int   settings_ink_focus(void);
 int   settings_ink_focus2(void);
 // Same, over a surface that is not the full accent (a dimmed chosen tab).

@@ -1456,6 +1456,24 @@ float settings_accent_ink(float *r, float *g, float *b) {
   // falls on the white side.
   return lum > ACCENT_LIGHT ? 0.067f : 1.0f;
 }
+// THE ACCENT AS TEXT over the dark art: lifted until it can be read, and only
+// swapped once the live color has settled — the text cache is keyed by color, and
+// a color that moves every frame would raster the same line every frame.
+void settings_accent_text(int *r, int *g, int *b) {
+  static float before[3] = { -1, -1, -1 };
+  static int ink[3] = { 255, 255, 255 };
+  float c[3], lum, k;
+  int i, still;
+  settings_accent(&c[0], &c[1], &c[2]);
+  still = fabsf(c[0] - before[0]) + fabsf(c[1] - before[1]) + fabsf(c[2] - before[2]) < 0.004f;
+  if (still || before[0] < 0.0f) {
+    lum = 0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2];
+    k = lum < 0.60f ? (0.60f - lum) / (1.0f - lum) : 0.0f;
+    for (i = 0; i < 3; i++) ink[i] = (int)((c[i] + (1.0f - c[i]) * k) * 255.0f + 0.5f);
+  }
+  for (i = 0; i < 3; i++) before[i] = c[i];
+  *r = ink[0]; *g = ink[1]; *b = ink[2];
+}
 // The ink over an accent that was DIMMED (a chosen tab without the focus): gold
 // at 60% is already a dark mustard, and dark text over it disappears.
 int settings_ink_on(float r, float g, float b) {
