@@ -24,4 +24,3 @@ texbruto            # GL texture upload timing under llvmpipe
 texlento            # needs libjpeg scaled decode
 subtitle_playback   # fixture server on :28444 never starts
 watch_playback      # segfault in the video pipeline under Xvfb
-showcase_my        # intermittent segfault at exit

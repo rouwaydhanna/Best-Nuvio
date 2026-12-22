@@ -678,7 +678,7 @@ static void *fetchSubtitles(void *u) {
         if(d->fps<=0)d->fps=js_num(q,f,"fpsMilli",0)/1000.0;
         if(d->fps<15 || d->fps>120)d->fps=0;
         snprintf(d->provider,sizeof d->provider,"%s",addon[c.indices[i]].name_str);
-        snprintf(d->label2,sizeof d->label2,"%s",lang_name(d->lang));
+        snprintf(d->label2,sizeof d->label2,"%s",lang_name(d->lang)); // i18n-ok: fetch thread, i18n() isn't safe here; tracks.c translates when drawing
         int duplicate=0;
         for(int j=0;j<count[i];j++)if(!strcmp(d->url,byAddon[i][j].url) && !strcasecmp(d->lang,byAddon[i][j].lang)){duplicate=1;break;}
         if(!duplicate)count[i]++;

@@ -70,7 +70,10 @@ int main(void) {
   pthread_mutex_lock(&lock); pointNew(); pthread_mutex_unlock(&lock);
   CHECK(!rowVisible(&page2[0].row_i[rowNewF]) && !rowVisible(&page2[0].row_i[rowNewS]), "no services: rows hidden");
 
-  if (failures) { printf("%d failure(s)\n", failures); return 1; }
-  printf("vitrine_meus: ok\n");
-  return 0;
+  if (failures) printf("%d failure(s)\n", failures);
+  else printf("vitrine_meus: ok\n");
+  /* The showcase worker is still running on a detached thread; a normal exit
+     tears down the libraries under it and crashes now and then. */
+  fflush(stdout);
+  _exit(failures ? 1 : 0);
 }

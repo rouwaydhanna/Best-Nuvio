@@ -175,18 +175,12 @@ IGNORAR_FUNC = {
     # header (`const char *ling_nome(const char *c) {`) — it is not a
     # CALL, and the regex doesn't tell the difference. It only exists once in this file.
     "langs.c",
-    # settings.c:167 keeps ling_nome() RAW on purpose: rotulosDeIdioma() runs
-    # once per screen opening, not per frame. What really translates is
-    # desenhaLinha->txt_linha_corta, every frame, with the CURRENT language —
-    # exactly like this screen's other labels (V_QUALIDADE etc.), which
-    # also stay in Portuguese in the vector and only become English at draw time. i18n()
-    # here would pin the list to the language from when the screen opened.
-    "settings.c:167",
-    # addons.c:680 runs on the subtitle fetch thread, where i18n() is not safe.
-    # The stored Portuguese language name is translated when drawn, in
-    # tracks.c rotuloLegenda().
-    "addons.c:680",
 }
+
+# A single call that is right WITHOUT i18n() says so itself, in a comment on the
+# same line: `// i18n-ok: <reason>`. Never list "file.c:123" here: any edit
+# above the call shifts the line and the check fails for nothing.
+MARK_OK = "i18n-ok:"
 
 def find_label_no_i18n(txt, line_of, ctx_fn, re_desenho, re_not_e_screen, name_file):
     """Every call to a FUNCOES_ROTULO_PT that is neither i18n(...), nor a
@@ -207,7 +201,8 @@ def find_label_no_i18n(txt, line_of, ctx_fn, re_desenho, re_not_e_screen, name_f
         if re_desenho.search(ctx) or re_not_e_screen.search(ctx):
             continue
         ln = line_of(m.start())
-        if f"{name_file}:{ln}" in IGNORAR_FUNC:
+        end = txt.find("\n", m.end())
+        if MARK_OK in txt[m.end():end if end >= 0 else len(txt)]:
             continue
         achados.append((m.group(1), ln))
     return achados
