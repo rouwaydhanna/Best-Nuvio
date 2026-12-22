@@ -55,6 +55,8 @@ static void testTraktMy(void) {
   CHECK(a && a->items == 42, "item_count 42 (veio %d)", a ? a->items : -1);
   CHECK(a && a->likes == 3, "likes 3 (veio %d)", a ? a->likes : -1);
   CHECK(b && b->traktId == 2200311, "id of the second");
+  // A list of shows opened empty while the default was movies.
+  CHECK(a && !strcmp(a->media, "ALL"), "opens with movies and shows (got %s)", a ? a->media : "");
   free(j);
 }
 
@@ -125,6 +127,9 @@ static void testPinSurvives(void) {
   lst_request_pinned();
   CHECK(lst_n() == 1, "the Pinned tab shows one (got %d)", lst_n());
   CHECK(lst_list(0) && lst_list(0)->traktId == 1049904, "e a certa");
+  // listTrakt() pins as MOVIE, the way every file from before "ALL" says it.
+  CHECK(lst_list(0) && !strcmp(lst_list(0)->media, "ALL"),
+          "an old MOVIE pin opens with everything");
 }
 
 // --------------------------------------------------- 3. isolation per profile

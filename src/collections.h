@@ -14,7 +14,7 @@ typedef struct {
   char prov[8];
   char tmdbKind[16];   // LIST|COLLECTION|PERSON|DIRECTOR|COMPANY|NETWORK; empty = discover
   long tmdbId;         // list/collection/person/company/network id; 0 = plain discover
-  char media[8];       // "MOVIE" | "TV" — picks the endpoint and the item's type
+  char media[8];       // "MOVIE" | "TV" | "ALL" (Trakt only) — picks the endpoint and the item's type
   char sort[48];    // TMDB's sort_by / the Trakt list's sort_by
   char order[8];       // sort_how do Trakt: "asc" | "desc"
   long traktList;     // list id on Trakt

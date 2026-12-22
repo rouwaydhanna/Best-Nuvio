@@ -4636,7 +4636,7 @@ static int ofMetaTmdb(const char *p, const char *f, const char *kindDefault,
 // has them) — trakt_decorate_batch fills it after parsing the page.
 static int ofMetaTrakt(const char *p, const char *f, const char *media,
                        CatItem *d) {
-  char raw[1400], ids[400], v[64];
+  char raw[4096], ids[400], v[64];
   const char *e, *fe;
   int series2;
   memset(d, 0, sizeof *d);
@@ -4758,6 +4758,45 @@ static const char *tmdbBuildUrl(const ColSource *f, int page,
   }
 }
 
+// One page of a Trakt list. "ALL" asks for movies and shows together, in the
+// owner's order.
+//
+// WHO ASKS MATTERS. With only the app's key, Trakt hides PRIVATE lists: the
+// owner's own list showed up in the Library (read with the token) and opened
+// empty (read without it). So with Trakt linked the token goes first, then the
+// owner's own address, and the key alone stays as the last resort: a public
+// list must keep opening with an expired token or no account at all.
+static char *traktListPage(const ColSource *s, int page) {
+  const char *type = !strcasecmp(s->media, "ALL") ? "movie,show"
+                   : !strcasecmp(s->media, "TV") ? "show" : "movie";
+  char tail[160], url[320], aut[200], key2[160], *body_text, *empty = NULL;
+  const char *cab[4];
+  int step;
+  snprintf(tail, sizeof tail, "%ld/items/%s?page=%d&limit=40&sort_by=%s&sort_how=%s",
+           s->traktList, type, page, s->sort[0] ? s->sort : "rank",
+           s->order[0] ? s->order : "asc");
+  for (step = 0; step < 3; step++) {
+    if (step < 2 ? !trakt_headers(cab, aut, sizeof aut, key2, sizeof key2)
+                 : !trakt_headers_public(cab, key2, sizeof key2)) continue;
+    snprintf(url, sizeof url, "https://api.trakt.tv/%s/%s",
+             step == 1 ? "users/me/lists" : "lists", tail);
+    body_text = net_download_with(url, 12, cab);
+    if (body_text && *body_text == '[' && js_root_array(body_text)) {
+      free(empty);
+      return body_text;
+    }
+    printf("[see_all] trakt list %ld page %d, try %d: %s\n", s->traktList, page,
+           step + 1, !body_text ? "no reply" : *body_text == '[' ? "empty" : "not a list");
+    fflush(stdout);
+    // An empty answer is only believed when no other way brings titles. Past
+    // the first page it is simply the end of the list.
+    if (body_text && *body_text == '[' && !empty) empty = body_text;
+    else free(body_text);
+    if (empty && page > 1) break;
+  }
+  return empty;
+}
+
 static void *threadSeeAll(void *u) {
   (void)u;
   for (;;) {
@@ -4805,32 +4844,18 @@ static void *threadSeeAll(void *u) {
         ok=1;
       }
     } else {
-      // Public Trakt list: only needs the app's client id, not the person's
-      // token (the web does the same — buildTraktHeaders).
-      const char *cli=cloud_trakt_client();
-      if (cli[0]) {
-        char key2[160];
-        const char *cab[]={"trakt-api-version: 2",NULL,NULL};
-        snprintf(key2,sizeof key2,"trakt-api-key: %s",cli);
-        cab[1]=key2;
-        snprintf(url,sizeof url,
-          "https://api.trakt.tv/lists/%ld/items/%s?page=%d&limit=40&sort_by=%s&sort_how=%s",
-          source2.traktList,!strcasecmp(source2.media,"TV")?"show":"movie",
-          skip,source2.sort[0]?source2.sort:"rank",
-          source2.order[0]?source2.order:"asc");
-        body_text=net_download_with(url,12,cab);
-        if (body_text) {
-          const char *p=*body_text=='['?js_root_array(body_text):NULL;
-          for(;p&&nl<48;p=js_next(js_end(p))) {
-            const char *f=js_end(p);raw++;
-            if (ofMetaTrakt(p,f,source2.media,&batch[nl])) nl++;
-          }
-          // net_download doesn't return headers; fewer than a full page is the
-          // end of the list (the web reads X-Pagination-Page-Count, same
-          // effect).
-          if (raw<40) noMore=1;
-          ok=1;
+      body_text=traktListPage(&source2,skip);
+      if (body_text) {
+        const char *p=js_root_array(body_text);
+        for(;p&&nl<48;p=js_next(js_end(p))) {
+          const char *f=js_end(p);raw++;
+          if (ofMetaTrakt(p,f,source2.media,&batch[nl])) nl++;
         }
+        // net_download doesn't return headers; fewer than a full page is the
+        // end of the list (the web reads X-Pagination-Page-Count, same
+        // effect).
+        if (raw<40) noMore=1;
+        ok=1;
       }
     }
     free(body_text);

@@ -901,11 +901,12 @@ static void runAction(int a) {
                                      : "Removed from Home");
     return;
   }
-  // TYPE. /lists/<id>/items asks for ONE type at a time — and that is how discovery.c
-  // builds the URL, and Simkl separates /sync/all-items/movies from /shows the same
-  // way. So the switch is explicit instead of pretending to be a mixed list.
+  // TYPE. A Trakt list opens with everything and the switch narrows it. Simkl
+  // separates /sync/all-items/movies from /shows, so there it is one or the other.
   snprintf(isOpenMedia, sizeof isOpenMedia, "%s",
-           strcasecmp(isOpenMedia, "TV") ? "TV" : "MOVIE");
+           !strcasecmp(isOpenMedia, "ALL") ? "MOVIE"
+         : !strcasecmp(isOpenMedia, "MOVIE") ? "TV"
+         : is_open_f.source2 == LST_TRAKT ? "ALL" : "MOVIE");
   lst_open(&is_open_f, isOpenMedia);
   remap(0);
 }
@@ -1381,7 +1382,8 @@ static void drawActions(void) {
                        rot = !lst_accepts_home(&is_open_f, &because) ? "Add to Home"
                            : on ? "On Home" : "Add to Home"; }
     else             { on = 0;
-                       rot = strcasecmp(isOpenMedia, "TV") ? "Movies" : "TV Shows"; }
+                       rot = !strcasecmp(isOpenMedia, "ALL") ? "Movies and shows"
+                           : strcasecmp(isOpenMedia, "TV") ? "Movies" : "TV Shows"; }
     color = pill(r, NV_RADIUS_PILL, animPick[a], on);
     { TxtLine l = txt_line(TXT_COND_CAPTION2, rot, color, color, color, 255);
       pillLabel(TXT_COND_CAPTION2, rot, r.x + (r.w - l.w) * 0.5f, r.y + (r.h - l.h) * 0.5f, animPick[a], on); }
@@ -1422,8 +1424,12 @@ static void drawEmpty(void) {
     // at all — seen in the capture, not deduced.
     hint = "↑ Back to the actions   ·   Back: list of lists";
     if (lst_items_loading()) { l1 = "Loading the titles"; l2 = "Just a moment."; }
+    else if (lst_items_error()) { l1 = "Could not load this list";
+           l2 = "The list did not answer. Go back and open it again."; }
     else { l1 = "Nothing in this list";
-           l2 = "A Trakt list comes one type at a time: try switching between Movies and Shows."; }
+           l2 = !strcasecmp(isOpenMedia, "ALL")
+              ? "It has no movies or shows yet."
+              : "Try switching between Movies and TV Shows."; }
   } else if (state() == EST_LISTS) {
     // THE SOURCE'S NOTICE COMES FROM THE MODULE and says what is missing (no Trakt account, no
     // Simkl link, nothing pinned). A generic sentence here would hide

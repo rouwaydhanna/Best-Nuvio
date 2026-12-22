@@ -52,7 +52,7 @@ typedef struct {
   long traktId;           // numeric id of the list on Trakt; 0 for the others
   char colId[96];         // id of the collection folder (Nuvio)
   char state[16];        // estado do Simkl ("plantowatch", "watching", ...)
-  char media[8];          // "MOVIE" | "TV" — ver a nota sobre tipo em lists.c
+  char media[8];          // "ALL" (Trakt) | "MOVIE" | "TV" — ver a nota sobre tipo em lists.c
   int  items;             // -1 when the source does not report it
   int  likes;          // only Trakt reports it; -1 otherwise
 } LstList;
@@ -130,6 +130,7 @@ void lst_open(const LstList *l, const char *media);
 int  lst_items_n(void);
 int  lst_item(int i, CatItem *dst);
 int  lst_items_loading(void);
+int  lst_items_error(void);     // the source did not answer (not "empty")
 // Requests the next page, when the source paginates. No effect on Simkl (a single
 // round) and when the previous one came back short.
 void lst_items_more(void);

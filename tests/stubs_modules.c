@@ -29,6 +29,10 @@
 
 /* trakt.c / trakt_map.c: not connected. */
 W int trakt_active(void) { return 0; }
+W int trakt_headers(const char **cab, char *aut, size_t nAut, char *key2, size_t nKey) {
+  (void)cab; (void)aut; (void)nAut; (void)key2; (void)nKey; return 0; }
+W int trakt_headers_public(const char **cab, char *key2, size_t nKey) {
+  (void)cab; (void)key2; (void)nKey; return 0; }
 W int trakt_row(const char *which, const char *kind, CatItem *out2, int max, int *answered) {
   (void)which; (void)kind; (void)out2; (void)max; if (answered) *answered = 0; return 0; }
 W int trakt_lists_personal(TraktListInfo *v, int max) { (void)v; (void)max; return 0; }

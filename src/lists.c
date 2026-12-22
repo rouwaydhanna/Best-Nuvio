@@ -125,6 +125,10 @@ static void readPinned(void) {
       f->source2 = sourceOfName(field[0]);
       snprintf(f->id, sizeof f->id, "%s", field[1]);
       if (strcmp(field[2], "-")) snprintf(f->media, sizeof f->media, "%s", field[2]);
+      // Lines from before "ALL" say MOVIE because that was the only default,
+      // never because someone chose it: they open with everything too.
+      if (f->source2 == LST_TRAKT && !strcmp(f->media, "MOVIE"))
+        snprintf(f->media, sizeof f->media, "ALL");
       f->inHome = atoi(field[3]) ? 1 : 0;
       snprintf(f->title_text, sizeof f->title_text, "%s", field[4]);
       if (c > 5) snprintf(f->author, sizeof f->author, "%s", field[5]);
@@ -229,7 +233,7 @@ static void applyHome(void) {
       s->traktList = atol(pinned[i].id);
       snprintf(s->title, sizeof s->title, "%s", pinned[i].title_text);
       snprintf(s->media, sizeof s->media, "%s",
-               pinned[i].media[0] ? pinned[i].media : "MOVIE");
+               pinned[i].media[0] ? pinned[i].media : "ALL");
       snprintf(s->sort, sizeof s->sort, "rank");
       snprintf(s->order, sizeof s->order, "asc");
       v->nSources = 1; }
@@ -374,11 +378,9 @@ static int readListTrakt(const char *p, const char *f, LstList *d) {
   d->items    = (int)js_num(p, f, "item_count", -1.0);
   d->likes = (int)js_num(p, f, "likes", -1.0);
   if (d->likes < 0) d->likes = (int)js_num(p, f, "like_count", -1.0);
-  // MEDIA TYPE: a Trakt list mixes movies and series, and /lists/<id>/items
-  // asks for ONE type at a time (that is how discovery.c already builds the URL). The default is
-  // movie and the screen offers the switch — inventing "both" here would be promising what
-  // the search path does not do.
-  snprintf(d->media, sizeof d->media, "MOVIE");
+  // MEDIA TYPE: a Trakt list mixes movies and series, so it opens with both.
+  // The default used to be movies, and a list of shows opened empty.
+  snprintf(d->media, sizeof d->media, "ALL");
   return 1;
 }
 
@@ -785,6 +787,14 @@ int lst_items_loading(void) {
   v = itSimkl ? itThreadLive : -1;
   pthread_mutex_unlock(&itLock);
   return v >= 0 ? v : desc_see_all_loading();
+}
+
+int lst_items_error(void) {
+  int simkl;
+  pthread_mutex_lock(&itLock);
+  simkl = itSimkl;
+  pthread_mutex_unlock(&itLock);
+  return !simkl && desc_see_all_error();
 }
 
 void lst_items_more(void) {
