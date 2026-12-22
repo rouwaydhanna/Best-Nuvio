@@ -142,10 +142,12 @@ static void audioConfirm(int stream) {
   pthread_mutex_unlock(&mu);atomic_store(&audioApplied,stream);
 }
 
+// The spoken line of an ASS event. Old FFmpeg writes "Dialogue: ..." with the two
+// times in it (9 commas before the text); newer ones write "ReadOrder,Layer,..."
+// without them (8).
 static const char *textAss(const char *s) {
-  int commas = 0;
-  if (strncmp(s, "Dialogue:", 9)) return s;
-  for (; *s; s++) if (*s == ',' && ++commas == 9) return s + 1;
+  int commas = 0, before = strncmp(s, "Dialogue:", 9) ? 8 : 9;
+  for (const char *c = s; *c; c++) if (*c == ',' && ++commas == before) return c + 1;
   return s;
 }
 
