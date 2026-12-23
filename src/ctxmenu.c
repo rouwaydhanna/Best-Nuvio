@@ -738,6 +738,11 @@ void ctx_draw(Uint32 now) {
   } }
   if (a < 0.01f) return;
   ci = itemCurrent();
+  // While the card fades out it stays the card of the title it was opened for:
+  // "Remove from Continue Watching" puts the next title under the same index.
+  { static CatItem shown;
+    if (is_open && ci) { if (strcmp(shown.imdb, ci->imdb)) shown = *ci; }
+    else if (!is_open && shown.imdb[0]) ci = &shown; }
   if (!ci) return;
   if (stateOp == CTX_PENDING)
     message = op == CTX_OP_LIST ? "Updating library..."

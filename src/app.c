@@ -3245,7 +3245,7 @@ int app_snap_screen(void) {
   glClearColor(NV_COLOR_BG_R, NV_COLOR_BG_G, NV_COLOR_BG_B, 1.0f);
   glClear(GL_COLOR_BUFFER_BIT);
   gfx_ambient(1.0f);        // the screens let it show through their ramps
-  if (panel) spanel_snapshot(drawBehindOfPanel, &now, now);
+  if (panel) { spanel_snapshot(drawBehindOfPanel, &now, now); drawOver(now); }
   else drawBehindOfPanel(&now);
   stream_sheet_draw(now);   // a source was just picked in it: it fades out too
   gfx_no_crop();
@@ -3284,7 +3284,7 @@ static void drawOver(Uint32 now) {
   float u;
   Uint32 d;
   if (!overOn) return;
-  if ((spanel_visible() && !detail_is_open()) || (!overBlack && !gfx_snap_ok())) { overOn = 0; return; }
+  if (!overBlack && !gfx_snap_ok()) { overOn = 0; return; }
   overDrawn = 1;
   // Frame deltas, capped: see drawSwap.
   d = overEm ? now - overEm : 0u;
@@ -3349,7 +3349,8 @@ static void drawBehindOfPanel(void *ctx) {
     menu_draw(now);
   }
   if (screen == SCREEN_HOME && !detail_is_open()) home_draw_about(now);
-  if (!player_is_open()) drawOver(now);
+  // With the Saved panel up it goes over the panel (drawScreens).
+  if (!player_is_open() && (!spanel_visible() || detail_is_open())) drawOver(now);
 }
 
 static void drawScreens(Uint32 now) {
@@ -3462,7 +3463,7 @@ static void drawScreens(Uint32 now) {
     // underneath) and dropped as soon as the panel starts closing.
     { int canStop = screen == SCREEN_HOME && !detail_is_open() && !see_all_is_open() &&
                       (!ctx_is_open() || ctx_of_panel()) && !menu_is_open() &&
-                      !player_mini_active();
+                      !player_mini_active() && !app_snap_active();
       spanel_bg(canStop, cat_revision(), drawBehindOfPanel, &now); }
     // After the menu: both "Saved" layers darken the whole screen and must sit
     // on top of everything Home drew, including the rail.
@@ -3471,6 +3472,7 @@ static void drawScreens(Uint32 now) {
       spanel_draw(now);
       LAYER_IF(ctx_is_open());
       if (ctx_is_open() || spanel_can_options_title()) ctx_draw(now);
+      if (!player_is_open()) drawOver(now);
     }
   }
   LAYER_IF(player_is_open());

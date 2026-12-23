@@ -5074,7 +5074,16 @@ void home_draw(Uint32 now) {
     KindRow kind = rows[r].kind;
     if (oneRow() && focus.nColumns[r] < 1) continue;   // focus jumps over it: no page
     float fade=anim_clamp((y-(shelfTop()-80))/80,0,1);
-    gfx_opacity_group=fade*fade*(3-2*fade);
+    fade = fade*fade*(3-2*fade);
+    // By position alone, a row coming down on a quick Up crosses the whole ramp
+    // in one frame. On its way in it takes at least 100 ms.
+    { static float shown[MAX_ROW];
+      static Uint32 em[MAX_ROW];
+      Uint32 ago = now - em[r];
+      if (em[r] && ago < 100u && !settings_animations_reduced() && fade > shown[r] + (float)ago / 100.0f)
+        fade = shown[r] + (float)ago / 100.0f;
+      shown[r] = fade; em[r] = now ? now : 1u; }
+    gfx_opacity_group = fade;
     const float groupRow = gfx_opacity_group;
     { int n = rows[r].n;
       int visible = y < NV_SCREEN_H && y + headRow(r) + heightRow(r) > shelfTop() - 96;

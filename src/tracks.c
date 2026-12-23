@@ -331,7 +331,9 @@ void tracks_open_em(int col) {
 }
 
 int tracks_is_open(void) { return is_open_f; }
-void tracks_close(void) { is_open_f = 0; }
+// The film is over: nothing is left of the panel, not even its way out, which
+// would play over the page underneath.
+void tracks_close(void) { is_open_f = 0; anim = 0.0f; }
 
 static int nSubtitles(void) {
   int n = video_n_subtitle() + addons_n_subtitles();

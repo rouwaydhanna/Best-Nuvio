@@ -15,6 +15,7 @@
 // remote's fastest shortcut would open empty for ~20 s every time the TV turns
 // on, which is precisely when someone presses it.
 #include "saved_panel.h"
+#include "app.h"
 #include "saved.h"
 #include "simkl.h"
 #include "trakt.h"
@@ -731,6 +732,7 @@ void spanel_reopen(void) {
   int i;
   if (!openedId[0]) return;   // opened from the other tabs
   spanel_open();
+  if (app_snap_active()) entry = 1.0f;   // it was there: the title page fades out over it
   focus = openedAt < nLines ? openedAt : nLines > 0 ? nLines - 1 : 0;
   for (i = 0; i < nLines; i++) if (!strcmp(lines[i].id, openedId)) { focus = i; break; }
 }

@@ -302,7 +302,9 @@ void episodes_open(int idx, int t, int e) {
 int episodes_is_open(void) { return is_open; }
 int   episodes_focus_line(void) { return focus; }
 float episodes_scroll(void) { return scroll; }
-void episodes_close(void) { is_open = 0; }
+// Only the player calls it, when it leaves: a panel sliding out would do it over
+// the page underneath.
+void episodes_close(void) { is_open = 0; anim = 0.0f; }
 int episodes_chose(int *t, int *e) {
   if (!requestE) return 0;
   *t = requestT; *e = requestE; requestE = 0; return 1;

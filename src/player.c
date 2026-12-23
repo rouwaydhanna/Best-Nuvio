@@ -985,6 +985,7 @@ static int     cnAtFull;            // where the plane is: the whole screen or c
 static PlrRect cnAt;
 static float   cnK = 1.0f;          // how open, before the easing
 static float   cnCover;             // 0..1, a sheet is on top of the corner
+static int     wasLoading;          // the opening screen (not the cover) was up
 static float   leaveK;              // 0..1, the film going down to black on the way out
 static float   cnGone;              // the corner was closed: black, fading out
 static PlrRect cnGoneAt;
@@ -1277,11 +1278,11 @@ void player_open(int indexCatalog, const char *url) {
     wantsMini = w; miniGuide = g;
   }
   int staysMini = wantsMini; wantsMini = 0;
-  // 2.0: the page the play came from fades out over the cover, which has the same
-  // picture and logo in the same places. Before anything here changes state.
-  { const CatItem *c0 = cat_item(indexCatalog);
-    if (!is_open && !staysMini && settings_one_row() && c0 &&
-        strcmp(c0->kind, "channel") && strcmp(c0->kind, "tv")) app_snap_screen(); }
+  // The page the play came from fades out over the cover, which has the same
+  // picture and logo in the same places, or over the opening screen of a channel
+  // and of the other layout. Before anything here changes state.
+  int fromPage = !is_open && !staysMini && app_snap_screen();
+  wasLoading = 0;
   int n = cat_n(); if (n < 1) n = 1;
   idx = ((indexCatalog % n) + n) % n;
   is_open = 1; leaving = 0; askedQuit = 0; barFocus = 0;
@@ -1316,7 +1317,7 @@ void player_open(int indexCatalog, const char *url) {
     // The EPG grid starts downloading right away: the OSD's "now/next" banner
     // and the guide overlay depend on it. Idempotent.
     if (channelSession) { epg_start(); guide_load(); } }
-  is_playing = 1; visible = 1; anim = 0.0f; entry = coverOn() ? 1.0f : 0.0f; soBar = 0; full = 1.0f;
+  is_playing = 1; visible = 1; anim = 0.0f; entry = coverOn() || fromPage ? 1.0f : 0.0f; soBar = 0; full = 1.0f;
   coverShot = 0; coverA = 1.0f; coverLine = 0.0f; coverSince = 0;
   pedSources = errorSource = pedTracks = pedNextT = pedNextE = pedNextSource = 0; startImage = 0;
   errorTitle[0] = errorHint[0] = 0;
@@ -2690,6 +2691,7 @@ void player_event(const SDL_Event *e) {
 }
 
 static void drawCover(const CatItem *c, float a, Uint32 now);
+static void drawLoadingShot(Uint32 now);
 static int coverOn(void) { return settings_one_row() && !channelSession && !ehChannel(); }
 
 // The cover leaves when the video is really moving: "ready" comes a little before
@@ -2778,6 +2780,10 @@ void player_update(float dt, Uint32 now) {
     return;
   }
 
+  // The opening screen without the cover fades out over the first frames.
+  { int is = !coverOn() && player_loading() && !errorSource;
+    if (wasLoading && !is && !leaving && !errorSource && withVideo) app_snap_of(drawLoadingShot);
+    wasLoading = is; }
   const float entryWas = entry;
   entry = anim_spring(entry, leaving ? 0.0f : 1.0f, dt, NV_SPRING_SCREEN);
   coverStep(dt, now);
@@ -2789,7 +2795,7 @@ void player_update(float dt, Uint32 now) {
   // Back to the page. While the source was still opening there is only a picture
   // here: the page fades in from it. A film cannot be photographed on the TV: it
   // goes down to black and the page comes up from there.
-  if (leaving && coverOn() && entry > 0.02f) {
+  if (leaving && entry > 0.02f) {
     int film = player_with_video() && !player_loading() && coverSeen() < 0.5f;
     if (film && !anim_policy_reduced && leaveK < 1.0f) {
       leaveK = anim_clamp(leaveK + (dt > 0.033f ? 0.033f : dt) / 0.18f, 0.0f, 1.0f);
@@ -2800,7 +2806,11 @@ void player_update(float dt, Uint32 now) {
       entry = 0.0f;
     }
   } else leaveK = 0.0f;
-  if (leaving && entry < 0.02f) { is_open = 0; leaving = 0; entry = 0.0f; notifyShellIsOpen(0); return; }
+  if (leaving && entry < 0.02f) {
+    is_open = 0; leaving = 0; entry = 0.0f; notifyShellIsOpen(0);
+    tracks_close(); episodes_close();   // drawn on their own, player_end comes a frame later
+    return;
+  }
 
   // With a pipeline, position and duration come FROM IT; dt only serves the
   // animations. The summed clock still exists for when there's no video (on the
@@ -3853,6 +3863,87 @@ static void drawCover(const CatItem *c, float a, Uint32 now) {
     txt_draw_alpha(l, x, y + 34.0f, 0.9f * at); }
 }
 
+// What is behind the opening screen when there is no video yet.
+static void drawBackArt(const CatItem *c) {
+  GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
+  // A CHANNEL HAS NO BACKDROP, IT HAS A LOGO. The channels addon sends the
+  // SAME image in poster/background, and it's the channel's brand — a small
+  // PNG, with its own background. Stretched to 1920x1080 it becomes a giant
+  // blur behind the interface, which is what the owner saw and asked to
+  // remove: "leave the background black instead of the logo in the
+  // background". The brand is now drawn at its own size, in the center, where
+  // the name used to be in text.
+  // THE SAME FULL-SCREEN POLICY as the spotlight and the detail page: the
+  // background stored in the catalog is the card's, and here it takes 1920.
+  const char *art_img = (c && c->backdrop[0] && !player_id_channel()[0])
+                   ? hero_art_url(c) : NULL;
+  GLuint tex = art_img ? tex_get_hero(art_img) : 0;   // takes the whole screen
+  if (tex) {
+    gfx_tex_aspect_current = tex_aspect(art_img);
+    gfx_rect(screen, tex, GFX_CARD, 0, 0, 0, 0.0f, 0, 0, 0, entry);
+    gfx_tex_aspect_current = 0.0f;
+  } else if (player_id_channel()[0]) {
+    // Real BLACK on the channel, and not the interface's near-black: with the
+    // video coming in behind the page, any paint here is one more layer over
+    // the hardware plane.
+    gfx_color(screen, 0.0f, 0.0f, 0.0f, 0.0f, entry);
+  } else {
+    gfx_color(screen, 0.0f, 0.04f, 0.04f, 0.05f, entry);
+  }
+}
+
+// Opening indicator: dots pulsing in the center, over the darkened art. A
+// spinner would require rotation in the shader; three dots in counter-phase
+// say the same thing with what already exists, and read well from afar.
+static void drawLoading(const CatItem *c, Uint32 now) {
+  GfxRect dark = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
+  int k;
+  gfx_color(dark, 0.0f, 0, 0, 0, 0.55f * entry);
+  // THE CHANNEL BRAND COMES FROM THE BACKDROP WHEN THERE'S NO `logo`.
+  // FrostView (and channel addons in general) doesn't fill `logo`: it sends
+  // the brand in poster and background. Without this line it fell back to the
+  // name in text — which is exactly the text the owner asked to replace with
+  // the brand.
+  const char *brand = c ? hero_art_logo_session(c) : NULL;
+  if (!brand && c && player_id_channel()[0] && c->backdrop[0]) brand = c->backdrop;
+  // Home/detail already normalize TMDB logos; the player was the only
+  // consumer that used raw c->logo and created a second key for the same art.
+  GLuint logo = brand ? tex_get_larg_any(brand, 520) : 0;
+  if (logo) {
+    float ar = tex_aspect(brand), w = 520, h = ar > 0 ? w / ar : 120;
+    if (h > 160) { h = 160; w = h * ar; }
+    gfx_rect((GfxRect){(NV_SCREEN_W-w)*.5f,NV_SCREEN_H*.5f-h-60,w,h},logo,
+             tex_brand_dark(brand)?GFX_BRAND:GFX_TEXT,0,0,0,0,.95f,.95f,.97f,entry);
+  } else {
+    TxtLine t = txt_line_cut(TXT_COND_TITLE2,c?c->title_text:"Playing",240,241,244,255,680);
+    txt_draw_alpha(t,(NV_SCREEN_W-t.w)*.5f,NV_SCREEN_H*.5f-150,entry);
+  }
+  // Ring with a glowing tail, animated without new textures per frame.
+  { float fr, fg, fb;
+    colorFocusPlayer(&fr, &fg, &fb);
+    for (k = 0; k < 12; k++) {
+    float ang = k * 6.2831853f / 12.0f + now * .006f;
+    float br = .18f + .82f * k / 11.0f;
+    GfxRect pt = {NV_SCREEN_W*.5f + cosf(ang)*24 - 4,
+                  NV_SCREEN_H*.5f + sinf(ang)*24 - 4,8,8};
+    gfx_color(pt,.5f,fr,fg,fb,br*entry);
+    }
+  }
+  { TxtLine lc = txt_line(TXT_COND_CALLOUT, "Opening source", 236, 237, 242, 255);
+    txt_draw_alpha(lc, NV_SCREEN_W * 0.5f - lc.w * 0.5f,
+                       NV_SCREEN_H * 0.5f + 50, 0.85f * entry); }
+  if (lineEp[0]) {
+    TxtLine le = txt_line_cut(TXT_COND_PG_END,lineEpShown(),196,198,204,255,680);
+    txt_draw_alpha(le,(NV_SCREEN_W-le.w)*.5f,NV_SCREEN_H*.5f+94,entry);
+  }
+}
+// Both, for the photograph that fades out over the first frames.
+static void drawLoadingShot(Uint32 now) {
+  const CatItem *c = item();
+  drawBackArt(c);
+  drawLoading(c, now);
+}
+
 void player_draw(Uint32 now) {
   (void)now;
   if (!is_open) return;
@@ -3881,7 +3972,10 @@ void player_draw(Uint32 now) {
   // radius 0 is the full-screen quad: the shader's crop (cover) is what stops
   // the 16:9 art from stretching when the screen isn't exactly 16:9.
   GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
-  if (player_with_video() && !player_loading()) {
+  // The source can become ready between the update and this frame: the opening
+  // screen stays until its photograph is taken.
+  int loading = player_loading() || (wasLoading && !coverOn());
+  if (player_with_video() && !loading) {
 #if defined(NV_MAC_VIDEO)
     gfx_color(screen, 0, 0, 0, 0, 1);
     mac_video_draw();
@@ -3914,79 +4008,12 @@ void player_draw(Uint32 now) {
     // 2.0: nothing changes on the screen between OK and the first frame.
     drawCover(c, entry, now);
   } else {
-    // A CHANNEL HAS NO BACKDROP, IT HAS A LOGO. The channels addon sends the
-    // SAME image in poster/background, and it's the channel's brand — a small
-    // PNG, with its own background. Stretched to 1920x1080 it becomes a giant
-    // blur behind the interface, which is what the owner saw and asked to
-    // remove: "leave the background black instead of the logo in the
-    // background". The brand is now drawn at its own size, in the center, where
-    // the name used to be in text.
-    // THE SAME FULL-SCREEN POLICY as the spotlight and the detail page: the
-    // background stored in the catalog is the card's, and here it takes 1920.
-    const char *art_img = (c && c->backdrop[0] && !player_id_channel()[0])
-                     ? hero_art_url(c) : NULL;
-    GLuint tex = art_img ? tex_get_hero(art_img) : 0;   // takes the whole screen
-    if (tex) {
-      gfx_tex_aspect_current = tex_aspect(art_img);
-      gfx_rect(screen, tex, GFX_CARD, 0, 0, 0, 0.0f, 0, 0, 0, entry);
-      gfx_tex_aspect_current = 0.0f;
-    } else if (player_id_channel()[0]) {
-      // Real BLACK on the channel, and not the interface's near-black: with the
-      // video coming in behind the page, any paint here is one more layer over
-      // the hardware plane.
-      gfx_color(screen, 0.0f, 0.0f, 0.0f, 0.0f, entry);
-    } else {
-      gfx_color(screen, 0.0f, 0.04f, 0.04f, 0.05f, entry);
-    }
+    drawBackArt(c);
   }
 
   if (coverOn() && player_with_video() && !player_loading()) drawCoverOver(c, now);
 
-  // Opening indicator: dots pulsing in the center, over the darkened art. A
-  // spinner would require rotation in the shader; three dots in counter-phase
-  // say the same thing with what already exists, and read well from afar.
-  if (player_loading() && !errorSource && !coverOn()) {
-    GfxRect dark = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
-    int k;
-    gfx_color(dark, 0.0f, 0, 0, 0, 0.55f * entry);
-    // THE CHANNEL BRAND COMES FROM THE BACKDROP WHEN THERE'S NO `logo`.
-    // FrostView (and channel addons in general) doesn't fill `logo`: it sends
-    // the brand in poster and background. Without this line it fell back to the
-    // name in text — which is exactly the text the owner asked to replace with
-    // the brand.
-    const char *brand = c ? hero_art_logo_session(c) : NULL;
-    if (!brand && c && player_id_channel()[0] && c->backdrop[0]) brand = c->backdrop;
-    // Home/detail already normalize TMDB logos; the player was the only
-    // consumer that used raw c->logo and created a second key for the same art.
-    GLuint logo = brand ? tex_get_larg_any(brand, 520) : 0;
-    if (logo) {
-      float ar = tex_aspect(brand), w = 520, h = ar > 0 ? w / ar : 120;
-      if (h > 160) { h = 160; w = h * ar; }
-      gfx_rect((GfxRect){(NV_SCREEN_W-w)*.5f,NV_SCREEN_H*.5f-h-60,w,h},logo,
-               tex_brand_dark(brand)?GFX_BRAND:GFX_TEXT,0,0,0,0,.95f,.95f,.97f,entry);
-    } else {
-      TxtLine t = txt_line_cut(TXT_COND_TITLE2,c?c->title_text:"Playing",240,241,244,255,680);
-      txt_draw_alpha(t,(NV_SCREEN_W-t.w)*.5f,NV_SCREEN_H*.5f-150,entry);
-    }
-    // Ring with a glowing tail, animated without new textures per frame.
-    { float fr, fg, fb;
-      colorFocusPlayer(&fr, &fg, &fb);
-      for (k = 0; k < 12; k++) {
-      float ang = k * 6.2831853f / 12.0f + now * .006f;
-      float br = .18f + .82f * k / 11.0f;
-      GfxRect pt = {NV_SCREEN_W*.5f + cosf(ang)*24 - 4,
-                    NV_SCREEN_H*.5f + sinf(ang)*24 - 4,8,8};
-      gfx_color(pt,.5f,fr,fg,fb,br*entry);
-      }
-    }
-    { TxtLine lc = txt_line(TXT_COND_CALLOUT, "Opening source", 236, 237, 242, 255);
-      txt_draw_alpha(lc, NV_SCREEN_W * 0.5f - lc.w * 0.5f,
-                         NV_SCREEN_H * 0.5f + 50, 0.85f * entry); }
-    if (lineEp[0]) {
-      TxtLine le = txt_line_cut(TXT_COND_PG_END,lineEpShown(),196,198,204,255,680);
-      txt_draw_alpha(le,(NV_SCREEN_W-le.w)*.5f,NV_SCREEN_H*.5f+94,entry);
-    }
-  }
+  if (loading && !errorSource && !coverOn()) drawLoading(c, now);
   if (errorSource) {
     gfx_color(screen,0,.02f,.02f,.025f,.80f*entry);
     // Clipped to width: the reason carries the addon's name, which is the
@@ -4025,7 +4052,7 @@ void player_draw(Uint32 now) {
   // While the source opens, only the art and the loading state are visible. The
   // OSD below may still be open from the previous source and would show a bar at
   // 0:00 and controls that make no sense before the video is ready.
-  if (player_loading() || (errorSource && !ehChannel())) return;
+  if (loading || (errorSource && !ehChannel())) return;
 
   // --- aspect mode change notice --------------------------------- It's drawn
   // BEFORE the cut by `a`: the aspect key works with the controls hidden, and a
