@@ -1124,6 +1124,13 @@ static void drawRows(Uint32 now) {
                        NV_COLOR_SKELETON_R, NV_COLOR_SKELETON_G, NV_COLOR_SKELETON_B, a * 0.8f * (1.0f - in));
         if (in > 0.01f) drawCard(q, r, c, x, BR_CARDS_Y + dy, a * in, now, r == row && c == q->col ? shine : 0.0f);
       }
+    // The places the waiting row held past its last title leave the same way
+    for (c = q->n; x0 + (float)c * BR_STEP - q->scrollX < NV_SCREEN_W; c++) {
+      float x = x0 + (float)c * BR_STEP - q->scrollX, in = reveal_enters(q->cameAt, (x - x0) / BR_STEP * 30.0f, now);
+      if (in >= 1.0f) continue;
+      gfx_skeleton((GfxRect){ x, BR_CARDS_Y + dy, BR_CARD_W, BR_CARD_H }, 18.0f / BR_CARD_H,
+                   NV_COLOR_SKELETON_R, NV_COLOR_SKELETON_G, NV_COLOR_SKELETON_B, a * 0.8f * (1.0f - in));
+    }
   }
 }
 
