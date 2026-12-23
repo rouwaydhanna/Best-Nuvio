@@ -237,7 +237,6 @@ void  SDL_Delay(Uint32 ms)                 { usleep(ms * 1000); }
 int   settings_lang_english(void)          { return 0; }
 int   settings_cw_order(void)               { return 0; }   // Padrao (issue #127)
 int   settings_cw_show_not_shown(void) { return 1; }
-int   settings_cw_on(void)              { return 1; }
 int   settings_cw_style(void)              { return 0; }
 int   settings_posters_landscape(void)      { return 0; }
 int   settings_labels_poster(void)         { return 1; }
@@ -246,8 +245,6 @@ int   settings_cw_source(void)               { return AJ_CWF_ACCOUNT; }
 int   settings_tmdb_on(void)            { return 0; }
 int   settings_tmdb_basic(void)            { return 0; }
 int   settings_tmdb_art(void)              { return 0; }
-int   settings_tmdb_cast(void)            { return 0; }
-int   settings_tmdb_cw(void)                { return 0; }
 const char *settings_tmdb_lang(void)      { return "pt-BR"; }
 const char *settings_tmdb_key(void)       { return ""; }
 const char *i18n(const char *s)            { return s; }

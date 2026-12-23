@@ -218,6 +218,8 @@ void        player_aspect_cycle(void);       // next mode + on-screen notice
 // and saves.
 VideoSubtitleStyle *player_sub_style(void);
 void player_sub_style_changed(void);
+// A sample line in that style, centered on `cx`, at the height it has over a film.
+void player_sub_preview(float cx, const char *text);
 void player_sub_sync_clear(void);
 double player_sub_time_file(double posSec);
 // Frame-rate fix of an external subtitle (autosync): media = file * scale + delay.

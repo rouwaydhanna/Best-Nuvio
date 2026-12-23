@@ -1068,6 +1068,18 @@ quit:
 
 // ------------------------------------------------------------------ consulta
 
+void row_hide(const char *key2) {
+  int i;
+  pthread_mutex_lock(&lock);
+  ensure();
+  i = key2 && key2[0] ? find(key2) : -1;
+  if (i >= 0 && !lines[i].hidden) {
+    lines[i].hidden = 1; lines[i].queue = 0;
+    lines[i].onLocal = 0; write_out();
+  }
+  pthread_mutex_unlock(&lock);
+}
+
 int row_hidden(const char *key2) {
   int i, v = 0;
   if (!key2 || !key2[0]) return 0;

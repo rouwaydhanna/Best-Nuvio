@@ -427,9 +427,9 @@ static void photosOfCast(CatItem *d, const char *imdbSeries, int series2) {
     }
   }
 
-  // Cast with photos is `tmdb_use_credits`. The `free` lives INSIDE the if
+  // Cast with photos. The `free` lives INSIDE the if
   // because watch/providers just below doesn't depend on it.
-  if (settings_tmdb_cast()) {
+  if (settings_tmdb_on()) {
     snprintf(url, sizeof url, "%s/%s/%ld/credits?api_key=%s",
              TMDB, series2 ? "tv" : "movie", idTmdb, key2);
     body_text = net_download(url, 20);
@@ -4496,7 +4496,7 @@ static void *fetchEps(void *u) {
         }
       }
     }
-    if (epsLocalized && settings_tmdb_eps() && keyEps[0]) {
+    if (epsLocalized && settings_tmdb_on() && keyEps[0]) {
       // The shown season is the arc's series'. Only it can provide episode
       // names and images for this info.
       long tmdbId = arc && cat_id_lizzie(orig->imdb) ? 299939 :

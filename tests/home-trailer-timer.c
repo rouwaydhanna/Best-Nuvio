@@ -36,7 +36,6 @@ const CatItem *cat_item(int i) { return i == 0 ? &item : NULL; }
 
 int settings_hero_on(void) { return 1; }
 int settings_trailer_hero(void) { return trailerSetting; }
-int settings_tmdb_trailers(void) { return 1; }
 int settings_trailer_source(void) { return sourceSetting; }
 
 int trailer_supported(void) { return 1; }

@@ -288,6 +288,7 @@ void row_sort_by_addon(void);
 
 // --- consulta por chave (discovery.c e home.c) ------------------------------
 int   row_hidden(const char *key2);
+void  row_hide(const char *key2);   // takes it off Home, like row_remove
 int   row_kind(const char *key2);    // ROW_KIND_AUTO when not chosen
 float row_scale(const char *key2);  // 1.0 when not chosen
 

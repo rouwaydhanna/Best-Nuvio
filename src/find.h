@@ -1,4 +1,4 @@
-// "FIND" — Search and Discover as one page (2.0, Settings > Appearance > Three
+// "FIND" — Search and Discover as one page (2.0, Settings > Look > Three
 // places in the top bar).
 //
 // BROWSING is what opens (browse.c): a big picture with the title in focus and

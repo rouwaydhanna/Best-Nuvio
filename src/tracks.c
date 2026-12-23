@@ -441,6 +441,12 @@ static void adjustStyle(int line, int dir) {
   player_sub_style_changed();
 }
 
+static const int STYLE_LINE[TRACKS_STYLE_N] = {
+  0, 2, FX_EST_SOURCE, 1, 6, 4, 3, 5, FX_N_STYLE - 1 };
+const char *tracks_style_label(int i) { return EST_ROT[STYLE_LINE[i]]; }
+void tracks_style_value(int i, char *dst, size_t size) { valueStyle(STYLE_LINE[i], dst, size); }
+void tracks_style_adjust(int i, int dir) { adjustStyle(STYLE_LINE[i], dir); }
+
 // Label of line `i` of the subtitle column. Up to video_n_subtitle() they're
 // the embedded ones; then come the OpenSubtitles ones.
 static const char *labelSubtitle(int i,const char **brand) {

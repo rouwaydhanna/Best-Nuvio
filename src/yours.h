@@ -1,5 +1,5 @@
 // "YOURS" — Library, Schedule and Watch history as one page (2.0, Settings >
-// Appearance > Three places in the top bar).
+// Look > Three places in the top bar).
 //
 // Same layout as Home: the picture of the title in focus fills the screen and
 // there is one row at a time under it.

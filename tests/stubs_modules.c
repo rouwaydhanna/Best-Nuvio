@@ -57,8 +57,12 @@ W int addons_build_url(int i, const char *resource, char *dst, size_t size) {
   dst[0] = 0;
   return base && base[0] && snprintf(dst, size, "%s%s", base, resource) < (int)size; }
 
-/* settings.c: defaults. */
-W int settings_tmdb_eps(void) { return 0; }
+/* settings.c: defaults, without TMDB. */
+W int settings_tmdb_on(void) { return 0; }
+W void eyes_watch(float x, float y) { (void)x; (void)y; }
+
+/* cloud.c: a build without the Simkl key. */
+W const char *cloud_simkl_client(void) { return ""; }
 
 /* session.c: logged out. */
 W const char *session_token(void) { return ""; }

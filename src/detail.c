@@ -97,7 +97,7 @@ static void pointerDetail(int r, int c);   // ponteiro do Magic Remote (#99)
 // "Recomendacoes" and "Comentarios" cards. They used to sit next to the
 // functions that draw them, down below; they moved up because widthItem and
 // xItem, at the top, need them to position the new SECTIONS.
-// THE 2.0 PAGE (Settings > Appearance > One row at a time): the title's picture
+// THE 2.0 PAGE (Settings > Look > One row at a time): the title's picture
 // fills the screen, its text stays put over it and ONE group of the page sits on
 // the lower third, the same arrangement as Home. Down swaps the group instead of
 // scrolling the text away. See layoutOne().
@@ -107,7 +107,7 @@ static int   onePg(void) { return settings_one_row(); }
 #define ONE_PG_BOTTOM 1056.0f   // a taller group starts higher so it ends here
 #define ONE_PG_LOGO    NV_ONE_LOGO_BASE   // the logo stands on this line, as on Home
 #define ONE_PG_BTN     (NV_ONE_TOP - 92.0f)
-// Card size (Settings > Appearance): episodes and recommendations follow it.
+// Card size (Settings > Home): episodes and recommendations follow it.
 #define ONE_PG_K       (NV_ONE_CARD_H / 276.0f)
 // The page's left edge. In 2.0 it is Home's, so the logo does not step sideways
 // when a title opens.
@@ -2187,7 +2187,7 @@ static int hasArt(void) {
 // not grow under the focus; a title without a trailer says so on OK.
 static int hasTrailer(void) {
   const CatItem *ci = cat_item(idx);
-  if (!settings_button_trailer() || !ci || strncmp(ci->imdb, "tt", 2)) return 0;
+  if (!ci || strncmp(ci->imdb, "tt", 2)) return 0;
   return trailer_supported();
 }
 // SHUFFLE (Roro's pick, 2026-12-07; NuvioTV 1.1 has a random episode picker):

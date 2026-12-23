@@ -1,11 +1,8 @@
 #include "catalog.h"
 #include "series_alias.h"
-#include "trend.h"
 #include "art_fallback.h"
 // WEAK: the light tests compile catalog.c alone (tests/catcache.sh and five
-// siblings) and want no order history. In the whole app trend.c defines the
-// real one and wins over this.
-__attribute__((weak)) void tend_register(const CatRow *f, const CatItem *items) { (void)f; (void)items; }
+// siblings). In the whole app art_fallback.c defines the real one and wins over this.
 __attribute__((weak)) int art_fallback_register(const char *url, const char *imdb, int poster) { (void)url; (void)imdb; (void)poster; return 1; }
 #include "lang.h"
 #include "discovery.h"
@@ -1654,22 +1651,10 @@ void cat_set_all(const CatItem *list, int count,
     CatItem *new_one = malloc(sizeof(CatItem) * (size_t)(newN > 0 ? newN : 1));
     if (!new_one) return;
     if (newN > 0) memcpy(new_one, list, sizeof(CatItem) * (size_t)newN);
-    // Per-row ORDER history (trend.h), BEFORE the swap and on the parameters —
-    // reads and writes a file, and after the swap `novo` may be freed by a
-    // later publish.
     // Art from an addon host -> imdb, for the art fallback (#67).
     { int k; for (k = 0; k < newN; k++) {
         if (new_one[k].poster[0])   art_fallback_register(new_one[k].poster,   new_one[k].imdb, 1);
         if (new_one[k].backdrop[0]) art_fallback_register(new_one[k].backdrop, new_one[k].imdb, 0); } }
-    if (newRows) {
-      int k;
-      for (k = 0; k < nNew && k < CAT_ROW_MAX; k++) {
-        CatRow f = newRows[k];
-        if (f.ini < 0 || f.ini > newN || (f.n < 1 && !f.state)) continue;
-        if (f.ini + f.n > newN) f.n = newN - f.ini;
-        if (f.n > 0) tend_register(&f, new_one);
-      }
-    }
     // Rows drop TOGETHER with `n`. They're (ini,n) windows into the item array;
     // leaving the old ones standing for a frame while the array swaps makes
     // drawing read out of range.

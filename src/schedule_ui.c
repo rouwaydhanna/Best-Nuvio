@@ -784,7 +784,7 @@ static char   artId[24];        // title the focus is on
 static void artWanted(char *dst, size_t size) {
   int c;
   dst[0] = 0;
-  if (!settings_schedule_art() || !artId[0]) return;
+  if (!artId[0]) return;
   c = cat_index_by_imdb(artId);
   if (c >= 0 && cat_item(c) && cat_item(c)->backdrop[0])
     snprintf(dst, size, "%s", cat_item(c)->backdrop);
@@ -2100,7 +2100,7 @@ void schedule_ui_draw(Uint32 now) {
     if (missing) {
       const char *res = desc_key_tmdb_fallback();
       const char *msg = (res && res[0])
-        ? i18n("TMDB is off: dates and posters come from Cinemeta and may be missing for some shows · Settings › Integrations › TMDB")
+        ? i18n("TMDB is off: dates and posters come from Cinemeta and may be missing for some shows · Settings › Accounts")
         : i18n("No TMDB key: dates and posters come from Cinemeta and may be missing for some shows");
       // Muted amber and not the accent red: it is information, not an error, and
       // red is already the "HOJE" on the timeline right below.

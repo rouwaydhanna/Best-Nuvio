@@ -24,11 +24,6 @@
 int settings_lang_english(void) { return 0; }
 const char *i18n(const char *s) { return s; }
 const char *data_dir(void)     { return "/tmp"; }
-// trend.c (pulled in by catalog.c) records the order history: here there is no
-// disk or history — the doubles say "no folder" and "nothing recorded".
-char *data_path(char *dst, unsigned size, const char *name_str) { (void)dst; (void)size; (void)name_str; return 0; }
-int   data_write_light(const char *name_str, const char *content) { (void)name_str; (void)content; return 0; }
-char *data_read(const char *name_str) { (void)name_str; return 0; }
 const char *session_user(void){ return "teste"; }
 int         profiles_active(void)  { return 1; }
 const char *desc_genre_pt(const char *g) { return g; }

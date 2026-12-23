@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 WHERE = "walk"
 
-# Appearance > Interface style, as settings.c writes it (applyPreset20). In these
+# Look > Interface style, as settings.c writes it (applyPreset20). In these
 # files 0 is the first choice of the row, which for a switch means ON. A file
 # without all of them gets the app's own preset, over whatever else it says.
 def style_rows(style, classic):

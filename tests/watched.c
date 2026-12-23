@@ -46,7 +46,6 @@ int cat_index_by_imdb(const char *imdb) { (void)imdb; return -1; }
 void cat_apply_progress(int i, double p, double d, int t, int e) { (void)i; (void)p; (void)d; (void)t; (void)e; }
 void cat_history_set_id(const char *i, const char *t, int v) { (void)i; (void)t; (void)v; }
 const char *cat_kind_by_imdb(const char *imdb) { (void)imdb; return "series"; }
-int settings_tmdb_cw(void) { return 0; }
 const char *desc_key_tmdb(void) { return ""; }
 const char *desc_tmdb_lang(void) { return "pt-BR"; }
 void net_notify_401(void (*f)(const char *url)) { (void)f; }

@@ -65,7 +65,7 @@ static char baseSources[512];
 static int sourceAppChosen;
 static int sourceAppReady;
 // 1.6: the TXT_COND_* styles use Roboto Condensed only when this is on
-// (Settings > Appearance > "Fonte dos títulos"). Off, they use the interface
+// (Settings > Look > "Fonte dos títulos"). Off, they use the interface
 // font, so every screen speaks one typeface.
 static int editorialOn = 1;
 

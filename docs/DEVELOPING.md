@@ -55,7 +55,7 @@ repository.
 - `NV_OPENING_AT=1.5` freezes the opening at that second, for screenshots.
 - `src/eyes.c` is the same pair of eyes in daily use: beside the menu, the edge
   of light around the selected card, while a film opens, on empty pages, on
-  "Still watching?" and as the Night clock screensaver. Appearance > Roroflix
+  "Still watching?" and as the Night clock screensaver. Look > Roroflix
   eyes (`settings_eyes()`) says how much of it. A new card asks
   `eyes_card(rect, radius, focus, alpha)` before it draws its own frame, which
   also tells the eyes where to look; a new empty page calls `eyes_nothing()`.
@@ -169,6 +169,24 @@ commas, numbers are ms waits) and saves `00.png` (start) then one shot per step.
   `ok`, `back`, `log`, `azul`, `zero`) and a screenshot when
   `/tmp/nuvio-shot-req` exists (see `main.c`). That needs root on the TV.
 
+## Settings
+
+`settings.c` holds the options and the screen. Three tables are indexed by the same
+enum, each entry by name: `OPTIONS` (label and values), `KEY` (the name in
+`ajustes.txt`; "-" in front means never saved) and `value` (the default). `SCREEN` says
+where each one appears: eight pages, one list each, under small headings.
+
+- **A row that cannot do anything right now is not there**: say so in `hiddenNow()`.
+  What only the older layouts have goes under Look > Older layout.
+- **One choice is one row.** Two saved options shown as one row go through
+  `mergedRead()` and `mergedWrite()` (Quality badges, When you press Play...).
+- **One name per thing.** The big picture of Home with its title is the "spotlight".
+- **Every row has help** in `helpOption()`, shown in full on the right, and
+  `effectOption()` adds in green what it depends on right now.
+- An option that loses its row goes into `noRow()` with the reason. One that is deleted
+  leaves the enum: its line in an old `ajustes.txt` is ignored.
+- `tests/settings_sections.sh` and `tests/settings_defaults.sh` check all of this.
+
 ## The 2.0 layout
 
 Every piece has its own row in Settings and its own getter, and the 1.6 look and
@@ -176,10 +194,10 @@ Classic still work: check them when you touch Home, the title page or the player
 
 | Piece | Where | Setting |
 | --- | --- | --- |
-| Color taken from the picture | `live_color.c`, `gfx.c` (backdrop), `settings_color*` | Appearance > Color |
-| One picture, one row | `home.c` and `detail.c` (`oneRow()`, `onePg()`), positions `NV_ONE_*` in `layout.h` | Appearance > One row at a time |
+| Color taken from the picture | `live_color.c`, `gfx.c` (backdrop), `settings_color*` | Look > Background color |
+| One picture, one row | `home.c` and `detail.c` (`oneRow()`, `onePg()`), positions `NV_ONE_*` in `layout.h` | Look > One row at a time |
 | Tonight row | `tonight.c` picks and explains, `home.c` draws | Home > Rows |
-| Home, Find, Yours | `menu.c`, `find.c` (Search) and `browse.c` (Discover), `yours.c` (Library + Schedule) | Appearance > Three places in the top bar |
+| Home, Find, Yours | `menu.c`, `find.c` (Search) and `browse.c` (Discover), `yours.c` (Library + Schedule) | Look > Three places in the top bar |
 | Find's rows | `browse.c` draws and decides the order (`build()`), `showcase_feed()` in `showcase.c` fetches; themes are the `THEMES` table there | none |
 | Two keyboards in Find | `find.c` (letters on the page), `field.c` (`field_open_on_page`: LG's own, with the microphone) | none |
 | The picture stays until the video moves | `player.c` (`coverStep`, `drawCover`), `streams.c` | with one row at a time |
@@ -248,4 +266,4 @@ progress. CI fails on leftover `<<<<<<<` markers.
   crossfade two cached text rasters, or the UI "jumps". Text cache keys on
   colour, so per-frame colours re-rasterize every frame.
 - **Crashes:** `src/crash.c` writes a report on a signal and shows it on the
-  next launch; Settings > About > Send log uploads the logs and shows a link.
+  next launch; Settings > This TV > Send log uploads the logs and shows a link.

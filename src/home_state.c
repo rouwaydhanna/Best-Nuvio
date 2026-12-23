@@ -66,7 +66,6 @@ static unsigned hashSettings(void) {
   unsigned h = 2166136261u;
   const char *source2;
   h = hashBytes(h, &(int){row_limit()}, sizeof(int));
-  h = hashBytes(h, &(int){settings_cw_on()}, sizeof(int));
   h = hashBytes(h, &(int){settings_cw_style()}, sizeof(int));
   h = hashBytes(h, &(int){settings_posters_landscape()}, sizeof(int));
   h = hashBytes(h, &(int){settings_labels_poster()}, sizeof(int));

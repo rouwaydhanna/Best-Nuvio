@@ -19,6 +19,15 @@ void tracks_open(void);
 // 0 = audio, 1 = legenda.
 void tracks_open_em(int col);
 int  tracks_is_open(void);
+
+// SUBTITLE STYLE, for the sheet in Settings: the lines of the player's own style page
+// that make sense without a film (not the delay nor the sync).
+enum { TRACKS_STYLE_SIZE, TRACKS_STYLE_COLOR, TRACKS_STYLE_FONT, TRACKS_STYLE_BOLD,
+       TRACKS_STYLE_OUTLINE, TRACKS_STYLE_BG, TRACKS_STYLE_OPACITY, TRACKS_STYLE_POSITION,
+       TRACKS_STYLE_RESTORE, TRACKS_STYLE_N };
+const char *tracks_style_label(int i);                      // English, for i18n()
+void tracks_style_value(int i, char *dst, size_t size);
+void tracks_style_adjust(int i, int dir);                   // applies and saves
 void tracks_close(void);   // the player is closing
 void tracks_event(const SDL_Event *e);
 void tracks_update(float dt, Uint32 now);

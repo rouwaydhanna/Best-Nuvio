@@ -65,8 +65,6 @@ int   settings_cw_source(void)               { return 0; }
 int   settings_tmdb_on(void)            { return 1; }
 int   settings_tmdb_basic(void)            { return 0; }
 int   settings_tmdb_art(void)              { return 0; }
-int   settings_tmdb_cast(void)            { return 0; }
-int   settings_tmdb_cw(void)                { return 0; }
 const char *settings_tmdb_lang(void)      { return "pt-BR"; }
 const char *settings_tmdb_key(void)       { return ""; }
 void  row_write_log(void)            { }

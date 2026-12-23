@@ -54,7 +54,6 @@
 #include "discovery.h"
 #include "home_local.h"
 #include "data.h"
-#include "trend.h"
 #include <strings.h>
 // Declared by hand instead of including detail.h: that header includes THIS one
 // (because of HomeItem), and the cycle only doesn't blow up thanks to the
@@ -323,7 +322,12 @@ static int focusHero = 1;
 // stacked layout asks these functions, so turning the setting off gives back
 // exactly the previous Home.
 static int oneRow(void) { return settings_one_row() && settings_hero_on(); }
-static float shelfTop(void) { return oneRow() ? NV_ONE_TOP : NV_SHELF_TOP; }
+// "Show the spotlight" off in the older looks: the rows take its place, right
+// under the top bar, and focus has no step above the first row.
+static int noSpotlight(void) { return oneRow() || !settings_hero_on(); }
+static float shelfTop(void) {
+  return oneRow() ? NV_ONE_TOP : settings_hero_on() ? NV_SHELF_TOP : NV_SHELF_TOP_BARE;
+}
 // Until the first key, focus stays on the first card even if rows arrive above.
 static int keyPressed;
 // 1.6: 0..1, how much the cards outside focus are dimmed. Eases toward 1 while
@@ -1058,49 +1062,18 @@ static float radiusOf(float w, float h) {
 // ------------------------------------------------ The web does this with two
 // pseudo-elements over the art: a glow on the TOP edge with opacity
 // `--card-depth-edge` and a light, discreet strip — `--card-depth-sheen` —
-// across the upper part of the card. `--card-depth- coverage` fattens the edge
-// band: `12 + round(18 * coverage)` px (layoutPreferences.js:181). They're the
-// same three numbers as on the Settings screen. Info strip of the OPEN CARD —
+// across the upper part of the card. Info strip of the OPEN CARD —
 // see the call. `esc` is the card's focus scale (measurements follow the card,
 // not the screen).
-static void drawTrackIsOpen(const CatItem *ci, int r, float px, float py,
+static void drawTrackIsOpen(const CatItem *ci, float px, float py,
                                float w, float h, float esc, float opens) {
   float pad = 34.0f * esc, ch = 34.0f * esc, gap = 10.0f * esc;
   float cx = px + w - pad, cy = py + h - pad - ch;
   float a = opens;
-  int delta = 0, new_one = 0, hasTend;
   { GfxRect veil = { px, py, w, h };
     gfx_rect(veil, 0, GFX_VEIL, 0, 0, 0, NV_RADIUS_CARD, 0, 0, 0, 0.72f * opens); }
-  // Off by default since 1.5.73 (Settings > Home > Poster focus > Row movement).
-  hasTend = settings_trend_row() && (r >= 0 && r < nRows)
-          ? tend_delta(rows[r].key2, ci->imdb, &delta, &new_one) : 0;
-
   // Right to left, each chip returns the width it took.
-  // 1. Trend.
-  if (hasTend && (new_one || delta != 0)) {
-    char rot[24];
-    float cr, cg, cb;
-    TxtLine l;
-    // IN WORDS, not an arrow: the condensed caption font has no arrow glyphs,
-    // so on the TV "↓ 1" came out as a bare red "1" (Roro, 2026-12-07).
-    if (new_one) { settings_accent(&cr, &cg, &cb); snprintf(rot, sizeof rot, "%s", i18n("New in this row")); }
-    else if (delta > 0) { cr = 0.30f; cg = 0.78f; cb = 0.45f;
-                          snprintf(rot, sizeof rot, i18n("Up %d in this row"), delta); }
-    else { cr = 0.90f; cg = 0.36f; cb = 0.36f;
-           snprintf(rot, sizeof rot, i18n("Down %d in this row"), -delta); }
-    l = txt_line(TXT_COND_CAPTION, rot, 255, 255, 255, 255);
-    { float bw = l.w + 22.0f;
-      if (cx - bw < px + pad + (ci->logo[0] ? w * 0.34f : 0.0f)) goto noTend;
-      cx -= bw;
-      gfx_color((GfxRect){ cx, cy, bw, ch }, 0.5f, cr, cg, cb, 0.92f * a);
-      { float lum = 0.2126f * cr + 0.7152f * cg + 0.0722f * cb;
-        int c = lum > 0.55f ? 17 : 255;
-        TxtLine lt = txt_line(TXT_COND_CAPTION, rot, c, c, c, 255);
-        txt_draw_alpha(lt, cx + 11.0f, cy + (ch - lt.h) * 0.5f, a); }
-      cx -= gap; }
-  }
-noTend:
-  // 2. Classificacao etaria.
+  // 1. Classificacao etaria.
   if (ci->age_rating[0]) {
     TxtLine l = txt_line(TXT_COND_CAPTION, ci->age_rating, 235, 235, 240, 255);
     float bw = l.w + 22.0f;
@@ -1110,7 +1083,7 @@ noTend:
     txt_draw_alpha(l, cx + 11.0f, cy + (ch - l.h) * 0.5f, a);
     cx -= gap;
   }
-  // 3. Year · seasons (the catalog's `meta`, already formatted).
+  // 2. Year · seasons (the catalog's `meta`, already formatted).
   if (ci->meta[0]) {
     TxtLine l = txt_line(TXT_COND_CAPTION, ci->meta, 226, 228, 233, 255);
     cx -= l.w;
@@ -1163,11 +1136,8 @@ noTend:
   }
 }
 
-static void drawDepth(GfxRect card, float radius, int onHere) {
-  if (!settings_depth() || !onHere) return;
-  float border = settings_depth_border();
-  float glow = settings_depth_glow();
-  float coverage = settings_depth_coverage();
+static void drawDepth(GfxRect card, float radius) {
+  if (!settings_depth()) return;
   // BOTH ARE GRADIENTS, not flat rectangles — that was the owner's complaint:
   // "if you turn on the card glow it just puts a thick bar on top, it looks
   // weird". It was literally that: a solid white 12 to 30 px on top and another
@@ -1178,17 +1148,14 @@ static void drawDepth(GfxRect card, float radius, int onHere) {
   // (uPar.x), instead of a short rectangle with its own radius: that way the
   // highlight follows the card's rounded corners, which was the other visible
   // defect — the strip went straight over the corner.
-  if (border > 0.001f) {
-    float reach = (12.0f + 18.0f * coverage) / (card.h > 1.0f ? card.h : 1.0f);
-    gfx_rect(card, 0, GFX_GLOW_TOP, 0, reach, 0, radius,
-             1.0f, 1.0f, 1.0f, border * 0.55f);
-  }
-  if (glow > 0.001f) {
-    // The reflection goes deeper and fainter: it's `--card-depth-sheen`, a
-    // brightness down the upper part, not a second edge.
-    gfx_rect(card, 0, GFX_GLOW_TOP, 0, 0.34f, 0, radius,
-             1.0f, 1.0f, 1.0f, glow * 0.18f);
-  }
+  // The strengths are the web app's defaults (edge 28 %, sheen 10 %, coverage 0).
+  // They were three settings nobody could tell apart from the sofa.
+  gfx_rect(card, 0, GFX_GLOW_TOP, 0, 12.0f / (card.h > 1.0f ? card.h : 1.0f), 0, radius,
+           1.0f, 1.0f, 1.0f, 0.28f * 0.55f);
+  // The reflection goes deeper and fainter: it's `--card-depth-sheen`, a
+  // brightness down the upper part, not a second edge.
+  gfx_rect(card, 0, GFX_GLOW_TOP, 0, 0.34f, 0, radius,
+           1.0f, 1.0f, 1.0f, 0.10f * 0.18f);
 }
 // ZERO. MEASURED in the web app (logged-in session, owner's profile): the
 // focused card has `transform: none`, `scale: none` and the same
@@ -1807,7 +1774,7 @@ static int homeHolding(Uint32 now) {
   int cwOk, agOk;
   if (homeFreed) return 0;
   if (!since) since = now ? now : 1u;
-  cwOk = !settings_cw_on() ||
+  cwOk = row_hidden("continue_watching") ||
          desc_resume_ready(profiles_active(), addons_version());
   agOk = row_hidden(ROW_SCHEDULE_KEY) || !row_on_local(ROW_SCHEDULE_KEY) ||
          (cwOk && !schedule_updating() && schedule_pending() == 0);
@@ -1826,7 +1793,7 @@ static void posterDisable(void);
 void home_event(const SDL_Event *e) {
   if (e->type == SDL_QUIT) { quit = 1; return; }
   // Held rows: Down from the spotlight waits with them.
-  if (!homeFreed && e->type == SDL_KEYDOWN && (focusHero || oneRow()) &&
+  if (!homeFreed && e->type == SDL_KEYDOWN && (focusHero || noSpotlight()) &&
       e->key.keysym.sym == SDLK_DOWN && homeHolding(SDL_GetTicks())) return;
   // TRAILER KEYS (Roro, 07/12). On a playing poster: CH+ full screen, CH- sound.
   // Behind Home, one row at a time: the same. On the older looks' spotlight: CH+ /
@@ -1988,8 +1955,8 @@ void home_event(const SDL_Event *e) {
     // 2. Already in the corner, the first Back only ASKS, for 3 s. Only the
     //   second
     // within the window exits.
-    if (oneRow() && !focusHero) {
-      // One row at a time: the first card of the first row IS the top.
+    if (noSpotlight() && !focusHero) {
+      // No spotlight page: the first card of the first row IS the top.
       if (focus.row > 0 || focus.column > 0) {
         focus.columnRemembered[focus.row] = focus.column;
         focus.row = 0;
@@ -2058,7 +2025,7 @@ void home_event(const SDL_Event *e) {
     }
     if (k == SDLK_UP) { requestMenu = 1; return; }
   } else if (k == SDLK_UP && focus.row == 0) {
-    if (oneRow()) requestMenu = 1;
+    if (noSpotlight()) requestMenu = 1;
     else focusHero = 1;
     return;
   }
@@ -2083,13 +2050,11 @@ void home_event(const SDL_Event *e) {
 // nothing changed, so it costs one integer comparison.
 static int rowsApplied = -1;
 // Signature of the preferences that CHANGE the row list. Without this, turning
-// "Continue watching" off in Settings only took effect after the network
-// swapped the catalog — the `nCat` comparison left early and the row stayed on
-// screen.
+// one of them in Settings only took effect after the network swapped the catalog:
+// the `nCat` comparison left early and the row stayed as it was.
 static int prefsApplied = -1;
 static int signaturePrefs(void) {
-  return (settings_cw_on() ? 1 : 0)
-       | (settings_cw_style() << 1)
+  return (settings_cw_style() << 1)
        | (settings_posters_landscape() ? 8 : 0)
        | (settings_labels_poster() ? 16 : 0)
        // Sorting (issue #127): "Separate upcoming" splits the row in two
@@ -2367,10 +2332,6 @@ static void syncRows(void) {
   for (r = 0; r < nCat && dest < MAX_ROW - 1; r++) {
     const CatRow *cf = cat_row(r);
     if (!cf) break;
-    // `continueWatchingEnabled: false` removes the row from the whole Home —
-    // doesn't empty it, removes it. It's what renderModernHomeLayout does when
-    // computeContinueWatchingRenderState returns the row turned off.
-    if (!strcmp(cf->key2, "continue_watching") && !settings_cw_on()) continue;
     // The friends row was removed from Home. An old snapshot may still contain
     // the key until the next catalog build.
     if (!strcmp(cf->key2, "social_activity")) continue;
@@ -2563,6 +2524,8 @@ static void syncRows(void) {
         }
         row_register(rows[q].key2, rows[q].title_text,
                       addonName, rows[q].catKind, rows[q].n);
+        if (!strcmp(rows[q].key2, "continue_watching") && settings_cw_was_off())
+          row_hide(rows[q].key2);
       }
       ch[q] = rows[q].key2;
       ti[q] = rows[q].title_text;
@@ -2718,7 +2681,7 @@ static void syncRows(void) {
       cols[k] = rows[k].n + (rows[k].seeAll ? 1 : 0);
     focus_start(&focus, nRows, cols);
     posApplyTable(posLive, nPosLive, posLiveFocus, posLiveCol);
-    if (oneRow() && !keyPressed) {
+    if (noSpotlight() && !keyPressed) {
       for (k = 0; k < nRows - 1 && cols[k] < 1; k++) { }
       focus.row = k; focus.column = focus.columnRemembered[k] = 0;
     }
@@ -2744,7 +2707,7 @@ static void syncRows(void) {
 int home_has_rows(void) { return nRows > 0; }
 
 void home_update(float dt, Uint32 now) {
-  static int oneBefore = -1;
+  static int layoutBefore = -1, bareBefore = 0;
   syncRows();
   { float target = (!focusHero && settings_focus_darkens()) ? 1.0f : 0.0f;
     if (settings_animations_reduced()) darkenFocus = target;
@@ -2756,15 +2719,17 @@ void home_update(float dt, Uint32 now) {
       if (settings_animations_reduced()) { pointA[i] = target; pointV[i] = 0; }
       else pointA[i] = anim_spring2(&pointV[i], pointA[i], target, dt, NV_SPRING2_SCROLL);
     } }
-  // One row at a time has no spotlight page: as soon as there is a row, focus is
-  // on it. Turning the setting off mid-session goes back to the spotlight.
-  if (oneRow() != oneBefore) {
-    oneBefore = oneRow();
-    focusHero = !(oneBefore && nRows > 0);
+  // One row at a time has no spotlight page, and neither has Home with the
+  // spotlight off: as soon as there is a row, focus is on it. Changing either
+  // setting mid-session goes back to the top.
+  if (oneRow() + 2 * noSpotlight() != layoutBefore) {
+    layoutBefore = oneRow() + 2 * noSpotlight();
+    bareBefore = noSpotlight();
+    focusHero = !(bareBefore && nRows > 0);
     if (nRows > 0) { focus.row = 0; focus.column = focus.columnRemembered[0] = 0; }
     velY = 0.0f; scrollY = 0.0f;
   }
-  if (oneBefore) focusHero = nRows < 1 || focus.nColumns[focus.row] < 1;
+  if (bareBefore) focusHero = nRows < 1 || focus.nColumns[focus.row] < 1;
   if(!focusHero)homeFreeUntil(focus.row,focus.column+1);
   updateFormatCollections();
   // First beat of the live Home: anchors the carousel idle to "now", not the
@@ -3031,7 +2996,7 @@ void home_update(float dt, Uint32 now) {
     // them down is the usual movement with the sign flipped — the existing
     // spring does both ways, and there's no second clock to get out of sync
     // with the first.
-    targetY = oneBefore ? 0.0f : -NV_HOME_HERO_PUSHES;
+    targetY = bareBefore ? 0.0f : -NV_HOME_HERO_PUSHES;
   } else {
     int r = focus.row;
     for (int i = 0; i < r && i < nRows; i++)
@@ -4415,7 +4380,7 @@ static void drawShortcuts(int r, float y) {
       gfx_rect(card, tex, GFX_CARD, f, 0, 0, radius, 0, 0, 0, 1);
       gfx_tex_aspect_current = 0;
       // And depth applies here too, via the same switch as the posters.
-      drawDepth(card, radius, settings_depth_posters());
+      drawDepth(card, radius);
     }
     // The cover itself is the catalog's identity. The name/logo was being drawn
     // again on top of it and created exactly the duplication the user pointed
@@ -5157,7 +5122,7 @@ void home_draw(Uint32 now) {
     TxtLine t = txt_line(TXT_COND_ROW_TITLE, "No active rows", 240, 241, 245, 255);
     txt_draw(t, tx, shelfTop());
     txt_block(TXT_COND_CAPTION,
-              "Enable rows in Settings, under Home rows.",
+              "Turn rows on in Settings › Home › Edit Home rows.",
               183, 186, 194, tx, shelfTop() + t.h + 14.0f,
               NV_SCREEN_W - tx - NV_HOME_SAFE_RIGHT, 34, 1, 2);
   }
@@ -5541,7 +5506,7 @@ void home_draw(Uint32 now) {
           GfxRect lit = { px, py, w, h };
           // THE EDGE OF LIGHT (eyes.h) replaces the frame and the halo, not the shadow.
           int edge = f > 0.01f && eyes_card(lit, radius, f, 0.0f);
-          // 1.6 FOCUS GLOW (Settings > Appearance > Brilho no foco): a soft
+          // 1.6 FOCUS GLOW (Settings > Look > Focus glow): a soft
           // shadow under the focused card plus a halo in the accent colour
           // (the live art colour with the dynamic theme). Two GFX_SHADOW quads
           // for ONE card, so the fill cost is a fraction of a screen.
@@ -5706,11 +5671,9 @@ void home_draw(Uint32 now) {
 
           // `cardDepthEnabled` plus the per-section switch: `cardDepthPosters`
           // on catalog rows, `cardDepthContinueWatching` on the first.
-          drawDepth(card, radius,
-                              kind == ROW_CONTINUE ? settings_depth_cw()
-                                                       : settings_depth_posters());
+          drawDepth(card, radius);
           // 1.6: whatever is not in focus steps back a little (Settings >
-          // Appearance > Escurecer o que nao esta em foco). The veil follows
+          // Look > Dim what is not in focus). The veil follows
           // the card's own focus spring, so it eases instead of flipping.
           // Cards with art are dimmed by the tint above; only the artless
           // ones still need the veil.
@@ -5794,14 +5757,10 @@ void home_draw(Uint32 now) {
           // logo in the catalog the card has only the art — better than a
           // generic name over it.
           // DECISION STRIP on the open card (owner's request, 20/09/2026:
-          // "when the card opens, more info — rating, whether it rose or fell
-          // in trending, things useful for deciding"). BOTTOM RIGHT corner,
-          // opposite the logo, over the same veil: IMDb badge + rating,
-          // year/seasons, age rating and the CHANGE in the row since the last
-          // visit (trend.h): ↑n green, ↓n red, "New" in the accent color. No
-          // history yet, no chip — no inventing. Progress in course becomes a
-          // thread at the card's base.
-          if (opens > 0.01f && cItem) drawTrackIsOpen(cItem, r, px, py, w, h, esc, opens);
+          // "when the card opens, more info"). BOTTOM RIGHT corner, opposite the
+          // logo, over the same veil: IMDb badge + rating, year/seasons and age
+          // rating. Progress in course becomes a thread at the card's base.
+          if (opens > 0.01f && cItem) drawTrackIsOpen(cItem, px, py, w, h, esc, opens);
           if (opens > 0.01f && cItem && cItem->logo[0]) {
             // Width requested by the screen, not the generic 640 ceiling: the
             // logo never exceeds ~65% of the card, and decoding the whole file

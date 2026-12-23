@@ -10,7 +10,7 @@
 //                       "Still watching?"
 //   night clock         a screensaver choice: hours on one eye, minutes on the other
 //
-// Settings > Appearance > Roroflix eyes says how much of it. Never over a film that
+// Settings > Look > Roroflix eyes says how much of it. Never over a film that
 // is playing. The drawing itself is in gfx.c (gfx_eclipse_*); the mock-up they come
 // from: /mnt/project-files/roroflix/eyes-page.
 #ifndef NV_EYES_H

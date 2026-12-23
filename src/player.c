@@ -843,10 +843,12 @@ static void resetDelaySubtitle(void) {
 // can't last only until the TV is turned off.
 static int subPlayed = PLR_SUB_NOTHING;
 
+static int prefsLoaded;
 static void prefsRead(void) {
   FILE *f = fopen(prefsFile(), "r");
   char key2[64]; int v;
   int hasSize = 0, scaleWeb = 0;
+  prefsLoaded = 1;
   if (!f) return;
   while (fscanf(f, "%63s %d", key2, &v) == 2) {
     // A value from another version (or a hand-edited file) falls back to the
@@ -898,8 +900,12 @@ static void prefsWrite(void) {
   data_mark_dirty(0);   // IDBFS (Samsung): ver o gravador de settings.c
 }
 
-// Read by the tracks sheet, which is what draws the controls.
-VideoSubtitleStyle *player_sub_style(void) { return &subStyle; }
+// Read by the tracks sheet, which is what draws the controls, and by Settings before
+// any film was opened: writing the style then must not lose what the file had.
+VideoSubtitleStyle *player_sub_style(void) {
+  if (!prefsLoaded) prefsRead();
+  return &subStyle;
+}
 void player_sub_sync_clear(void) {
   subScale = 1.0;
   subPieceN = 0;
@@ -3028,7 +3034,7 @@ void player_update(float dt, Uint32 now) {
     focusB[i] = anim_spring(focusB[i], target, dt,
                          target > focusB[i] ? NV_SPRING_FOCUS : NV_SPRING_BLUR);
   }
-  { float target = (visible && !sheetIsOpen && settings_subtitle_up()) ? subUpTarget : 0.0f;
+  { float target = (visible && !sheetIsOpen) ? subUpTarget : 0.0f;
     subUpA = anim_spring(subUpA, target, dt,
                          target > subUpA ? NV_SPRING_FOCUS : NV_SPRING_BLUR);
     if (subUpA < 0.25f && target <= 0.0f) subUpA = 0.0f; }
@@ -3584,6 +3590,10 @@ static void buildBlock(const SubtitleCue *c, TxtStyle est, int r, int g, int b, 
   bl->h = bl->n * bl->lineH;
 }
 
+// Where the bottom of the subtitles is: 8vh from the edge, also with controls open.
+// Same offset as Enhanced: each 5 points rises 2vh (21.6 px at 1080).
+static float subBase(void) { return NV_SCREEN_H * .92f - (subStyle.pos2 - 5) * 4.32f; }
+
 static void drawBlock(const SubBlock *bl, float x0, float y,
                           float alphaText, float alphaShadow, int aligns) {
   int i;
@@ -3727,9 +3737,7 @@ static void drawSubtitleExternal(void){
   float alpha=(subStyle.opacity==3?.25f:subStyle.opacity==2?.5f:subStyle.opacity==1?.75f:1.f)*entry;
   // The "normal" stack (no \pos and no \an, or \an 2): stacks bottom to top
   // from the sheet's base, as SRT always did.
-  float base=NV_SCREEN_H * .92f; // bottom: 8vh, also with controls open
-  // Same offset as Enhanced: each 5 points rises 2vh (21.6 px at 1080).
-  base-=(subStyle.pos2-5)*4.32f;
+  float base=subBase();
   base-=subUpA;                    // clear of the controls while they show
   float baseTop = 80.f;             // \an8 stack (signs), top to bottom
   float baseMiddle = NV_SCREEN_H * .5f;
@@ -3759,6 +3767,18 @@ static void drawSubtitleExternal(void){
       else if (queue == 1) { drawBlock(&bl, x, baseMiddle - bl.h * .5f, alpha, entry, aligns); baseMiddle += bl.h; }
       else                { base -= bl.h; drawBlock(&bl, x, base, alpha, entry, aligns); } }
   }
+}
+
+void player_sub_preview(float cx, const char *text) {
+  static const float ALPHA[] = { 1.f, .75f, .5f, .25f };
+  const VideoSubtitleStyle *e = player_sub_style();
+  SubtitleCue c = {0};
+  SubBlock bl;
+  int r, g, b;
+  snprintf(c.text, sizeof c.text, "%s", text);
+  colorSubtitle(e->color, &r, &g, &b);
+  buildBlock(&c, (TxtStyle)(TXT_SUB_50 + (e->size2 - 50) / 10), r, g, b, &bl);
+  drawBlock(&bl, cx, subBase() - bl.h, ALPHA[e->opacity & 3], 1.f, 1);
 }
 
 // POINTER (#99). The targets touch the SAME variables as the arrows (button,
@@ -4396,8 +4416,7 @@ void player_draw(Uint32 now) {
    * AFTER that pass instead, so they keep their own level (and their own
    * "dimmer subtitles" setting) rather than changing as the bar shows. */
   int hdrUi = withVideo && controlsHdr();
-  int subAfter = hdrUi && settings_subtitle_up();
-  if (!subAfter) drawSubtitleExternal();
+  if (!hdrUi) drawSubtitleExternal();
 
   // The whole block slides together: title, bar and icons are ONE object that
   // rises. Animating each line on its own produces a staggering the device
@@ -4724,5 +4743,5 @@ void player_draw(Uint32 now) {
   if(!trackPreview)drawActionsEpisode();
   // Continuous with `a`: no step in brightness as the controls fade in/out.
   if (hdrUi) gfx_multiply(screen, 1.0f - (1.0f - PLR_HDR_UI) * a);
-  if (subAfter) drawSubtitleExternal();
+  if (hdrUi) drawSubtitleExternal();
 }

@@ -57,7 +57,7 @@ static const char *ICONS[] = {
 };
 #define NAV_MAX_DESTS ((int)(sizeof VISIBLE / sizeof VISIBLE[0]))
 enum { FOCUS_PROFILE, FOCUS_START, NAV_ITEMS = NAV_MAX_DESTS + 4 };
-// 2.0, THREE PLACES INSTEAD OF FIVE (Settings > Appearance): Find is Search and
+// 2.0, THREE PLACES INSTEAD OF FIVE (Settings > Look): Find is Search and
 // Discover in one page, Yours is Library, Schedule and history. They are written
 // out as words on the left, where the content starts, with no capsule around them.
 static int three(void) { return settings_three_places(); }
@@ -75,10 +75,10 @@ static int indexReal(int i) { return !settings_menu_discover() && i >= 2 ? i + 1
 static MenuDest destOf(int i) { return three() ? VISIBLE3[i] : VISIBLE[indexReal(i)]; }
 static const char *labelOf(int i) { return three() ? LABELS3[i] : LABELS[indexReal(i)]; }
 
-// NO PROFILE IN THE BAR (Settings > Appearance, "Perfil na barra superior"
+// NO PROFILE IN THE BAR (Settings > Look > Older layout, "Perfil na barra superior"
 // off; Roro 2026-12-09: "drop the profile icon, I will not use it"). The tabs
 // sit alone in the middle, bell + Settings + clock on the right, Settings at
-// the far right. Profiles are still switched in Settings > Account > Manage
+// the far right. Profiles are still switched in Settings > Accounts > Manage
 // profiles. On = the old layout with the avatar in the left corner.
 static int noProfile(void) { return three() || settings_bar_right(); }
 static float profileX(void)  { return NAV_PROFILE_X; }

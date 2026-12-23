@@ -334,10 +334,10 @@ int main(int argc, char **argv) {
   settings_start();
   frames(w, 10);
   touch(w, SDLK_ESCAPE);                       // coluna de categorias
-  for (i = 0; i < 12; i++) touch(w, SDLK_DOWN); // down to the last one: About
-  touch(w, SDLK_UP);                           // Advanced, which ends in Diagnostics
+  for (i = 0; i < 12; i++) touch(w, SDLK_DOWN); // down to the last one: This TV
   touch(w, SDLK_RETURN);
-  for (i = 0; i < 12; i++) touch(w, SDLK_DOWN); // its last row: Speed test
+  for (i = 0; i < 12; i++) touch(w, SDLK_DOWN); // its last row: Send log
+  touch(w, SDLK_UP);                           // and Speed test above it
   captureSettled(w, "ajustes-velocidade.png", 60);
   touch(w, SDLK_RETURN);
   check("OK em \"Teste de velocidade\" e o pedido que app.c le",

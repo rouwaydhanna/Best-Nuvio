@@ -40,14 +40,11 @@ int main(void) {
     "\"poster_labels_enabled\":{\"type\":\"boolean\",\"value\":false},"
     "\"hide_unreleased_content\":{\"type\":\"boolean\",\"value\":true},"
     "\"home_imdb_ratings_visibility\":{\"type\":\"string\",\"value\":\"HIDE_ALL\"},"
-    "\"continue_watching_enabled\":{\"type\":\"boolean\",\"value\":false},"
     "\"continue_watching_card_style\":{\"type\":\"string\",\"value\":\"POSTER\"},"
     "\"continue_watching_sort_mode\":{\"type\":\"string\",\"value\":\"streaming_style\"},"
     "\"blur_unwatched_episodes\":{\"type\":\"boolean\",\"value\":true},"
-    "\"detail_page_trailer_button_enabled\":{\"type\":\"boolean\",\"value\":false},"
     "\"focused_poster_backdrop_expand_delay_seconds\":{\"type\":\"int\",\"value\":4},"
     "\"card_depth_enabled\":{\"type\":\"boolean\",\"value\":false},"
-    "\"card_depth_edge_strength\":{\"type\":\"int\",\"value\":80},"
     "\"poster_card_width_dp\":{\"type\":\"int\",\"value\":150},"
     "\"poster_card_corner_radius_dp\":{\"type\":\"int\",\"value\":12},"
     "\"chave_que_este_app_nao_conhece\":{\"type\":\"string\",\"value\":\"x\"}"
@@ -60,12 +57,18 @@ int main(void) {
   check("modernLandscapePostersEnabled:true -> ligado", settings_posters_landscape(), 1);
   check("modernHeroFullScreenBackdropEnabled:false",    settings_hero_full(), 0);
   check("modernSidebar:false -> desligado",             settings_rail_modern(), 0);
-  check("heroSectionEnabled:false -> desligado",        settings_hero_on(), 0);
+  // The one-row look has no Home without its big picture: the account's value is kept
+  // (and goes back up as it came), but only the older layouts follow it.
+  check("heroSectionEnabled:false, one row at a time",  settings_hero_on(), 1);
+  { char *up = NULL;
+    settings_merge_blob("{\"features\":{\"layout_settings\":{\"hero_section_enabled\":"
+                        "{\"type\":\"boolean\",\"value\":true}}}}", &up);
+    check("...and still false for the account",
+          up && strstr(up, "\"hero_section_enabled\":{\"type\":\"boolean\",\"value\":false}") != NULL, 1);
+    free(up); }
   check("posterLabelsEnabled:false",                    settings_labels_poster(), 0);
   check("hideUnreleasedContent:true",                   settings_hide_not_released(), 1);
-  check("continueWatchingEnabled:false",                settings_cw_on(), 0);
   check("blurUnwatchedEpisodes:true",                   settings_blur_not_watched(), 1);
-  check("detailPageTrailerButtonEnabled:false",         settings_button_trailer(), 0);
   check("cardDepthEnabled:false",                       settings_depth(), 0);
 
   printf("\ncollapseSidebar:true = \"Recolhida\" (indice 0):\n");
@@ -80,8 +83,6 @@ int main(void) {
   printf("\nnumeros:\n");
   check("focusedPosterBackdropExpandDelaySeconds 4",
           (int)(settings_expand_poster_delay() + 0.5f), 4);
-  check("cardDepthEdgeStrength 80 -> 0.80",
-          (int)(settings_depth_border() * 100.0f + 0.5f), 80);
   check("posterCardWidthDp 150",                        settings_width_poster_dp(), 150);
   check("posterCardCornerRadiusDp 12",                  settings_radius_poster_dp(), 12);
 

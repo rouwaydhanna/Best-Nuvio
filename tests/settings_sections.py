@@ -10,8 +10,8 @@ options = [n.strip() for n in body.split(",") if n.strip() and n.strip() != "AJ_
 
 table = re.search(r"static const Item SCREEN\[\] = \{(.*?)\n\};", source, re.S).group(1)
 table = re.sub(r"//[^\n]*", "", table)
-# The items in the order they appear: SEC(...), GRP(...), ROT(...), OPC(AJ_X).
-items = re.findall(r'\b(SEC|GRP|ROT|OPC)\(\s*("(?:[^"\\]|\\.)*"|AJ_[A-Z_0-9]+)', table)
+# The items in the order they appear: SEC(...), ROT(...), OPC(AJ_X).
+items = re.findall(r'\b(SEC|ROT|OPC)\(\s*("(?:[^"\\]|\\.)*"|AJ_[A-Z_0-9]+)', table)
 
 failures = []
 if not items:
@@ -20,21 +20,14 @@ elif items[0][0] != "SEC":
     failures.append("SCREEN[] doesn't start with a category (SEC)")
 
 in_screen = [v for t, v in items if t == "OPC"]
-hidden_legadas = {
-    "AJ_RAIL", "AJ_RAIL_MODERN", "AJ_RAIL_BLUR",
-    "AJ_COLOR_LOGO",  # automatico no tema dinamico
-    "AJ_DISCOVER",  # a barra lateral deixou de existir
-    "AJ_STYLE16",  # since 2.0 the visible row is AJ_STYLE20, which sets this one
-    "AJ_HIDE_NLANC",  # only the Library used it: chosen in its own bar
-    "AJ_STALKER_PORTAL", "AJ_STALKER_MAC", "AJ_STALKER_CLEAR",
-    "AJ_XTREAM_SERVER", "AJ_XTREAM_USER", "AJ_XTREAM_PASSWORD",
-    "AJ_XTREAM_CLEAR",  # hidden portals of the Content screen
-}
+# Saved, but with no row of their own: noRow() says so in the app, with the reasons.
+no_row = set(re.findall(r"case (AJ_[A-Z_0-9]+)",
+                        re.search(r"static int noRow\(int op\) \{(.*?)\n\}", source, re.S).group(1)))
 for op in options:
     n = in_screen.count(op)
-    if op in hidden_legadas and n:
-        failures.append("%s is legacy and must not appear in SCREEN[]" % op)
-    elif n == 0 and op not in hidden_legadas:
+    if op in no_row and n:
+        failures.append("%s is in noRow() and must not appear in SCREEN[]" % op)
+    elif n == 0 and op not in no_row:
         failures.append("%s doesn't appear in SCREEN[]: the option vanishes from the TV" % op)
     elif n > 1:
         failures.append("%s appears %d times in SCREEN[]" % (op, n))
@@ -42,20 +35,29 @@ for op in in_screen:
     if op not in options:
         failures.append("SCREEN[] mentions %s, which doesn't exist in the enum" % op)
 
-# A category or group with no option would be a focus target that leads nowhere.
-abertos = {}   # "SEC" / "GRP" -> [nome, opcoes]
-for t, v in items + [("SEC", "<fim>")]:
-    closes = ("SEC", "GRP") if t == "SEC" else ("GRP",) if t in ("GRP", "ROT") else ()
-    for kind in closes:
-        if kind in abertos:
-            name, n = abertos.pop(kind)
-            if n == 0:
-                failures.append("%s %s empty in SCREEN[]" % (kind, name))
-    if t in ("SEC", "GRP"):
-        abertos[t] = [v, 0]
-    elif t == "OPC":
-        for kind in abertos:
-            abertos[kind][1] += 1
+# OPTIONS and KEY are written by name ([AJ_X] = ...): one left out is a row with no
+# label, or a choice that is never saved.
+for name, what in (("static const Option OPTIONS[AJ_N] = {", "label"), ("KEY[AJ_N] = {", "key")):
+    start = source.index(name)
+    entries = re.findall(r"\[(AJ_[A-Z_0-9]+)\] =", re.sub(r"//[^\n]*", "", source[start:source.index("\n};", start)]))
+    for op in options:
+        if entries.count(op) != 1:
+            failures.append("%s has %d %s entries" % (op, entries.count(op), what))
+
+# What every row says on the right (helpOption). A row without it shows the generic line.
+start = source.index("static const char *helpOption(int op) {")
+helped = set(re.findall(r"case (AJ_[A-Z_0-9]+):", source[start:source.index("\n}\n", start)]))
+for op in in_screen:
+    if op not in helped:
+        failures.append("%s has no help text in helpOption()" % op)
+
+# A category or heading with no option leads nowhere.
+last = None
+for t, v in items + [("SEC", "<end>")]:
+    if t != "OPC" and last and not (last[0] == "SEC" and t == "ROT"):
+        if last[0] != "OPC":
+            failures.append("%s %s empty in SCREEN[]" % last)
+    last = (t, v)
 
 n_sec = sum(1 for t, _ in items if t == "SEC")
 
@@ -65,4 +67,4 @@ if failures:
     sys.exit(1)
 
 print("PASS: %d Settings options in %d categories, each exactly once."
-      % (len(options) - len(hidden_legadas), n_sec))
+      % (len(in_screen), n_sec))

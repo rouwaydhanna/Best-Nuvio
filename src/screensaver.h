@@ -2,7 +2,7 @@
 // that you can modify in settings somewhere, like what to show, and when it
 // triggers".
 //
-// After N idle minutes (Settings > Appearance > Screensaver) the app covers the
+// After N idle minutes (Settings > Look > Screensaver) the app covers the
 // screen with a slow slideshow of backdrops (Continue watching, My list, the
 // Home rows, or a mix), with the clock, the date and the title's name. Every
 // picture drifts and zooms a little and the text block moves between pictures,

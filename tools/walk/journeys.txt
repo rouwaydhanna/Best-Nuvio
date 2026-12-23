@@ -59,7 +59,14 @@ remember | only:2.0 | Right*2 OK expect:title=tt9900002 wait:1500 home wait:1500
 trailer  | only:2.0 trailers | expect:log=in.the.background wait:2500 shot:behind ChUp expect:log=hero:.fullscreen wait:900 shot:full Right Down Up OK OK wait:300 shot:keys Back wait:900 expect:screen=home expect:open=trailer shot:back ChDown wait:1500 burst:ChUp,Back wait:900 shot:quick ChUp wait:800 Back wait:800 expect:screen=home
 # An episode played again and left after a few seconds: its show stays in the row.
 seconds  | | Down Right*2 shot:before OK expect:open=player expect:title=tt9900015 expect:pos>1 home wait:2500 shot:after OK expect:open=player expect:title=tt9900015 home
-settings | | Up Right*8 OK expect:screen=settings Down shot:s1 Right Down*3 OK shot:s2 Back Left Down shot:s3 Right Down OK shot:s4 Back Left Down*2 shot:s5 Right OK shot:s6 Back*2
+settings | | Up Right*8 OK expect:screen=settings Down shot:home Right Down OK shot:limit Up*3 Down OK*2 Back Left Down shot:title Right Down OK shot:ready OK Left Down shot:playback Right Down*4 OK shot:hdr Down OK shot:hdr2 Back Left Down shot:ratings Right Down*3 OK*2 Left Down shot:accounts Right Down*3 shot:signout Left Down*2 shot:tv Right Down*3 shot:memory Back*2
+# One row at a time off brings the rows of the older layout to the end of Look, and
+# on again takes them away; the list and its focus stay whole through both.
+setolder | only:2.0 | Up Right*8 OK expect:screen=settings Right Down OK shot:older Down*28 shot:end OK shot:off OK Left Down Up Right Down OK shot:one Down*28 shot:end2 Back*2 home
+# Subtitle style, from Settings: every line changes the sample beside it.
+substyle | | Up Right*8 OK expect:screen=settings Down*3 Right Down*12 OK shot:sheet Right*3 Down Right Down Left Down*2 OK Down Right*2 shot:changed Down*3 OK shot:default Back shot:back Back*2 home
+# Home with the spotlight off (older looks): rows from the top bar down, no step above the first one.
+nospot   | set:oneRowLocal=1 set:heroSectionEnabled=1 | shot:start Right*2 Down*2 Right shot:rows Back wait:600 shot:top Up shot:bar Down*2 OK expect:open=detail Back wait:900 shot:back home
 # The settings search, typed with the TV's keyboard.
 setfind  | | Up Right*8 OK expect:screen=settings wait:600 Up OK expect:open=field type:trailer wait:600 OK expect:!open=field shot:results Back*2 home
 menu     | | hold:OK expect:open=ctx shot:menu Down*2 OK shot:watched Back Right hold:OK Down OK shot:saved Back

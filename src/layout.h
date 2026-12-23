@@ -212,6 +212,7 @@
 // and is not ours: on the web the rows go up over the bottom of the hero
 // art (which goes to 670), instead of starting after it.
 #define NV_SHELF_TOP     518.0f   // top of the first row's header
+#define NV_SHELF_TOP_BARE 196.0f  // the same with the spotlight off: right under the top bar
 // HOW MUCH THE ROWS GO DOWN WHILE FOCUS IS ON THE FEATURED ITEM.
 //
 // The featured item stopped being decoration and became the first "row" of the home: it
@@ -894,7 +895,7 @@ extern float nv_color_bg_live[3];   // live_color.c
 // Home, the title page and Yours share these: the logo stands on NV_ONE_LOGO_BASE,
 // the texts go down from NV_ONE_TEXT_Y and the row in focus starts at NV_ONE_TOP.
 //
-// CARD SIZE (2.0.4, Settings > Appearance): what the cards grow by (settings_one_lift),
+// CARD SIZE (2.0.4, Settings > Home): what the cards grow by (settings_one_lift),
 // the row, the texts and the logo go up by, so all three pages stay in step.
 float settings_one_lift(void);
 #define NV_ONE_TOP      (640.0f - settings_one_lift())   // the row's title

@@ -754,35 +754,19 @@ static void *fetch(void *arg) {
         free(body_text);
       }
     }
-    // Don't fetch when NOTHING is on that comes out of this trip: saves the
-    // request when the owner turned off sheet, trailers, companies and
-    // recommendations all at once — each one's toggle already says it isn't
-    // worth going.
-    // THE SERIES NOW ALWAYS ASKS, and the movie stays under the toggles.
+    // THE SERIES ALWAYS ASKS, and the movie only with TMDB on.
     //
     // This body brings `status`, `next_episode_to_air` and `last_episode_to_air`,
     // which are the series' SCHEDULE — base information of the page, of the same
     // standing as status and runtime on the movie, and not an optional extra.
-    // Tying it to "Produtoras"/"Redes"/"Mais como este"/"Episodios" would make
-    // the premiere date vanish because of a toggle that talks about something
-    // else.
-    //
-    // WHAT THIS COSTS, stated in full: in the default configuration, NOTHING —
-    // the four toggles come on and the request already happened. For whoever
-    // turned off all four, it is one GET /tv/<id> per opened series that didn't
-    // exist before.
     if (key2[0] && idT > 0 &&
-        (series2 ||
-         (settings_tmdb_sheet() || settings_tmdb_dates() ||
-          settings_tmdb_trailers() || settings_tmdb_col() ||
-          settings_tmdb_prod()))) {
+        (series2 || settings_tmdb_on())) {
+      int extra = settings_tmdb_on();
       // `append_to_response` makes TMDB return extras INSIDE this same
-      // body. The set follows the account toggles: release_dates answers to
-      // tmdb_use_release_dates, videos to tmdb_use_trailers, recommendations to
-      // tmdb_use_more_like_this. The body always carries status, runtime and the
-      // producers/networks — reading them costs no extra trip.
+      // body. The body always carries status, runtime and the producers/networks:
+      // reading them costs no extra trip.
       urlSheet(url, sizeof url, series2, idT, key2, desc_tmdb_lang(),
-               settings_tmdb_dates(), settings_tmdb_trailers(), settings_tmdb_more());
+               extra, extra, extra);
       body_text = net_download(url, 15);
       if (body_text) {
         // The sheet below writes several global fields. Hold the same lock
@@ -846,7 +830,7 @@ static void *fetch(void *arg) {
         }
 
         // --- technical sheet (movies only: a series has no Details section) ---
-        if (!series2 && settings_tmdb_sheet()) {
+        if (!series2) {
         js_text(body_text, endC, "status", sheetStatus, sizeof sheetStatus);
         js_text(body_text, endC, "release_date", sheetLanc, sizeof sheetLanc);
         sheetDur = (int)js_num(body_text, endC, "runtime", 0.0);
@@ -877,7 +861,7 @@ static void *fetch(void *arg) {
         // failing that, US; failing both, the first non-empty one that shows up.
         // Many countries carry the key with an EMPTY string, and accepting the first
         // occurrence without looking at the content filled the badge with nothing.
-        if (!series2 && settings_tmdb_dates())
+        if (!series2)
         { const char *res = js_array(body_text, endC, "results");
           char br[12] = "", us[12] = "", qq[12] = "";
           while (res) {
@@ -901,7 +885,7 @@ static void *fetch(void *arg) {
                    br[0] ? br : us[0] ? us : qq); }
 
         // Trailers: videos.results[] (trailersDaSheet).
-        if (settings_tmdb_trailers())
+        if (extra)
         { VideoTmdb vt[EX_TRAILER_MAX];
           int nv = trailersDaSheet(body_text, endC, series2, desc_tmdb_lang(),
                                       vt, EX_TRAILER_MAX);
@@ -926,12 +910,10 @@ static void *fetch(void *arg) {
           static const char *FIELD[2] = { "production_companies", "networks" };
           // Series: networks first, like the web; movie: producers only (/movie
           // has no networks field).
-          for (step = 0; step < 2; step++) {
+          for (step = 0; extra && step < 2; step++) {
             int net = (step == 1);
             const char *p2;
             if (!series2 && net) break;
-            if (net && !settings_tmdb_networks()) continue;
-            if (!net && !settings_tmdb_prod()) continue;
             p2 = js_array(body_text, endC, FIELD[step]);
             while (p2 && ne < EX_EST_MAX) {
               const char *pf = js_end(p2);
@@ -962,7 +944,7 @@ static void *fetch(void *arg) {
         // "tmdb:", as the actor credit already does. Trakt remains the
         // answer when this append fails or comes back empty — see the guard
         // `!nRel` in the related-titles query right below.
-        if (settings_tmdb_more()) {
+        if (extra) {
           const char *rec = strstr(body_text, "\"recommendations\"");
           const char *p2 = rec ? js_array(rec, endC, "results") : NULL;
           int nr = 0;
@@ -997,7 +979,7 @@ static void *fetch(void *arg) {
 
         // Declared seasons — the list of numbers that the episode enrichment
         // (below, outside the body) will request one by one.
-        if (series2 && settings_tmdb_eps())
+        if (series2 && extra)
         { const char *p2 = js_array(body_text, endC, "seasons");
           while (p2 && nTNum < EX_TEMP_MAX) {
             const char *pf = js_end(p2);
@@ -1040,7 +1022,7 @@ static void *fetch(void *arg) {
     // fetchEpisodeEnrichment. The votes go into temps[], filling in what
     // Trakt lacks (rating 0 or missing episode); the per-episode ratings row
     // does not need to know where they came from.
-    if (series2 && settings_tmdb_eps() && idT > 0) {
+    if (series2 && settings_tmdb_on() && idT > 0) {
       int sn[EX_TEMP_MAX], nsn = 0, t2;
       // Union of the seasons Trakt already gave with those TMDB declared.
       for (t2 = 0; t2 < nTemps && nsn < EX_TEMP_MAX; t2++)
@@ -1120,7 +1102,7 @@ static void *fetch(void *arg) {
         }
       }
     }
-    if (!series2 && settings_tmdb_col() && idCol > 0) {
+    if (!series2 && settings_tmdb_on() && idCol > 0) {
       snprintf(url, sizeof url, "%s/collection/%ld?api_key=%s&language=%s",
                "https://api.themoviedb.org/3", idCol, key2, desc_tmdb_lang());
       body_text = net_download(url, 15);
@@ -1695,7 +1677,7 @@ void extras_hero_trailer_request(const char *imdb, int series2, long tmdbId) {
   char id[24];
   time_t now = time(NULL);
   normalizeHeroId(imdb, id, sizeof id);
-  if (!id[0] || !desc_key_tmdb()[0] || !settings_tmdb_trailers()) return;
+  if (!id[0] || !desc_key_tmdb()[0] || !settings_tmdb_on()) return;
   pthread_mutex_lock(&heroTrailerLock);
   if (!strcmp(heroTrailerRequest, id) && heroTrailerSeries == series2 &&
       heroTrailerTmdb == tmdbId) {

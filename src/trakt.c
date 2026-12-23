@@ -534,9 +534,9 @@ static int decorate(CatItem *d, const char *kind) {
   if (!d->backdrop[0]) js_text(body_text, NULL, "background", d->backdrop, sizeof d->backdrop);
   if (!d->logo[0])     js_text(body_text, NULL, "logo", d->logo, sizeof d->logo);
   // Continue watching WITHOUT artwork: ids without "tt" (or metahub without the title).
-  // With `tmdb_enrich_continue_watching`, TMDB fills it in. With tt, metahub
+  // TMDB fills it in. With tt, metahub
   // already filled it; this block almost never runs anymore on the hot path.
-  if (settings_tmdb_cw() && (!d->backdrop[0] || !d->poster[0])) {
+  if (settings_tmdb_on() && (!d->backdrop[0] || !d->poster[0])) {
     const char *key2 = desc_key_tmdb();
     if (key2[0]) {
       char *c2;

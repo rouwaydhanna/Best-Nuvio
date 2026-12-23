@@ -352,7 +352,7 @@ void sintro_draw(Uint32 now) {
                "It also shows up in the apps and on the website that read that account.", a);
 
   { TxtLine t = txt_line_cut(TXT_CAPTION,
-        "You can change this later in Settings › Interface and account.",
+        "You can change this later in Settings › Accounts.",
         144, 148, 158, 255, SI_INT);
     txt_draw_alpha(t, x, SI_Y + SI_H - 84.0f, a * 0.85f); }
   { TxtLine t = txt_line(TXT_CAPTION2, "OK to confirm",

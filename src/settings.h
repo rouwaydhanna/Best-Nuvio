@@ -47,8 +47,6 @@ void settings_end(void);
 // it is an accessibility setting, not a taste, and a screen that ignores it is
 // no use to whoever turned it on.
 int settings_animations_reduced(void);
-int settings_dolby_vision(void);
-int settings_dolby_atmos(void);
 // pauseOverlayEnabled: the fact-sheet panel that comes up a few seconds after
 // pausing the video. See pause_screen.h.
 int settings_pause_overlay(void);
@@ -97,7 +95,7 @@ int settings_screensaver_clock(void);
 int settings_screensaver_info(void);
 // Interface font on this TV: 0 Inter, 1 DM Sans, 2 Open Sans.
 int settings_source_app(void);
-// 1.6 DESIGN (Settings > Appearance). settings_style16: the "1.6" preset is the
+// 1.6 DESIGN (Settings > Look). settings_style16: the "1.6" preset is the
 // active style. The others are the rows it writes, each switchable on its own:
 // condensed (Roboto Condensed) titles instead of the interface font, the soft
 // accent glow around the focused card, dimming whatever is not in focus, and
@@ -112,12 +110,10 @@ int settings_ep_thin(void);
 int settings_page_tabs(void);
 int settings_subtitle_hdr_smooth(void);   // 1 = dim text subtitles on HDR/DV video
 int settings_subtitle_catch_up(void); // 1 = going back a little turns subtitles on until you catch up
-int settings_subtitle_up(void);      // 1 = subtitles rise above the player controls
 int settings_controls_hdr(void);     // 1 = dim the player controls on HDR/DV video
 int settings_art_drift(void);        // 1 = backdrops zoom and pan slowly (gfx_drift)
 int settings_ready_line(void);       // 1 = best source's quality beside Play
 int settings_watched_dim(void);      // 1 = watched posters darker on Home
-int settings_schedule_art(void);     // 1 = focused title's art behind the Schedule tab
 // The three seconds when the app starts (opening.h).
 enum { OPENING_SOUND = 0, OPENING_SILENT = 1, OPENING_OFF = 2 };
 int settings_opening(void);
@@ -170,11 +166,9 @@ int   settings_hero_full(void);         // modernHeroFullScreenBackdropEnabled
 int   settings_hero_source(void);         // local origin of the hero art (ARTEHERO_*)
 // 1 = highlight/detail with a different photo from the card's (rule in hero_art.h).
 int   settings_hero_art_different(void);
-int   settings_ps_bg_auto(void); // #90: profile selection background (ps_bg.c)
 // Memory ceiling for images chosen in Ajustes, in MB; 0 = automatic.
 int   settings_tex_mb(void);
 int   settings_posters_landscape(void);  // modernLandscapePostersEnabled
-int   settings_gradient_focus_classic(void); // classicFocusGradientEnabled
 // #95: 1 = on reopening, rows start at the first tile (ignores home-pos.txt).
 // x where the content starts. The top bar floats and does not change the inset.
 float settings_content_x(void);
@@ -185,7 +179,6 @@ void  settings_area_content(float padLeft, float padDir, float *x, float *w);
 
 // --- LAYOUT: rotulos e metadados --------------------------------------------
 int   settings_labels_poster(void);     // posterLabelsEnabled
-int   settings_name_addon(void);         // catalogAddonNameEnabled
 int   settings_suffix_kind(void);        // catalogTypeSuffixEnabled
 int   settings_hide_not_released(void);   // hideUnreleasedContent
 void  settings_set_hide_not_released(int on);
@@ -232,7 +225,8 @@ int   settings_menu_discover(void);     // Explorar button in the top navigation
 // and most do — the `janela=... drawable=...` line of the log says what it
 // answered. See the note in main.c.
 int   settings_4k(void);
-int   settings_cw_on(void);          // continueWatchingEnabled
+// 1 once when the old "Show Continue Watching" switch was off: see settings.c.
+int   settings_cw_was_off(void);
 int   settings_cw_ok_plays(void);         // OK no card: 1 = toca direto (cwOkLocal)
 int   settings_cw_style(void);          // 0 card, 1 largo (wide), 2 poster
 int   settings_cw_thumb_episode(void);  // useEpisodeThumbnailsInCw
@@ -240,16 +234,12 @@ int   settings_cw_thumb_episode(void);  // useEpisodeThumbnailsInCw
 // filling in), 1 = only the Nuvio account, 2 = only Trakt, 3 = only Simkl. Local: the
 // official app does not have this choice.
 int   settings_cw_source(void);
-int   settings_cw_blur_next(void);// blurContinueWatchingNextUp
-int   settings_cw_of_episode_more_high(void); // nextUpFromFurthestEpisode
 int   settings_cw_show_not_shown(void);  // showUnairedNextUp
 // continueWatchingSortMode: 0 default, 1 streaming_style, 2 split_upcoming
 int   settings_cw_order(void);
 
 // --- LAYOUT: pagina de detalhe (efeito vive em detail.c) ---------------------
 int   settings_blur_not_watched(void); // blurUnwatchedEpisodes
-int   settings_button_trailer(void);           // detailPageTrailerButtonEnabled
-int   settings_meta_external(void);            // preferExternalMetaAddonDetail
 
 // --- LAYOUT: foco no poster --------------------------------------------------
 int   settings_expand_poster(void);         // focusedPosterBackdropExpandEnabled
@@ -260,7 +250,6 @@ int   settings_trailer_poster(void);
 void  settings_set_trailer_poster(int on);
 int   settings_availability(void);  // availability badge on Home cards
 int   settings_next_auto(void);     // next episode starts by itself at the end
-int   settings_navigation_horizontal_fast(void); // fastHorizontalNavigationEnabled
 // 1 = draw the coloured ring on the focused poster on the Home. Off, focus
 // is still told by the poster's SIZE and by the animation; all that goes is the border.
 // LOCAL option: the official app has no equivalent, so it neither comes nor goes in the
@@ -269,14 +258,6 @@ int   settings_border_focus(void);
 
 // --- LAYOUT: card depth ---------------------------------------
 int   settings_depth(void);            // cardDepthEnabled
-float settings_depth_border(void);      // 0..1 (cardDepthEdgeStrength/100)
-float settings_depth_glow(void);     // 0..1 (cardDepthSheenStrength/100)
-float settings_depth_coverage(void);  // 0..1 (cardDepthEdgeCoverage/100)
-int   settings_depth_posters(void);
-int   settings_depth_cw(void);
-int   settings_depth_episodes(void);
-int   settings_depth_cast(void);
-int   settings_depth_trailers(void);
 
 // --- LAYOUT: item size -------------------------------------------------------
 // WARNING, it is the trap that already cost a wrong measurement: in the MODERN layout
@@ -305,16 +286,6 @@ int         settings_tmdb_on(void);          // tmdb_enabled
 const char *settings_tmdb_lang(void);          // "pt-BR", "en-US"… (TMDB)
 int         settings_tmdb_art(void);            // tmdb_use_artwork
 int         settings_tmdb_basic(void);          // tmdb_use_basic_info
-int         settings_tmdb_sheet(void);           // tmdb_use_details
-int         settings_tmdb_dates(void);           // tmdb_use_release_dates
-int         settings_tmdb_cast(void);          // tmdb_use_credits
-int         settings_tmdb_prod(void);            // tmdb_use_productions
-int         settings_tmdb_networks(void);           // tmdb_use_networks
-int         settings_tmdb_eps(void);             // tmdb_use_episodes
-int         settings_tmdb_trailers(void);        // tmdb_use_trailers
-int         settings_tmdb_more(void);            // tmdb_use_more_like_this
-int         settings_tmdb_col(void);             // tmdb_use_collections
-int         settings_tmdb_cw(void);              // tmdb_enrich_continue_watching
 
 int         settings_mdblist_on(void);       // mdblist_enabled
 // `fonte` is an ExSource from extras.h (trakt, imdb, tmdb, tomatoes, audience,
@@ -322,8 +293,6 @@ int         settings_mdblist_on(void);       // mdblist_enabled
 int         settings_mdblist_source(int source2);   // mdblist_show_*
 // 1 = the title page's episode-rating grid and Quality arc use IMDb (default).
 int         settings_ratings_chart_imdb(void);
-// 1 = the expanded Home card shows the row-movement chip (off by default).
-int         settings_trend_row(void);
 // 1 = the Home spotlight advances by itself (default); 0 = arrows only.
 int         settings_hero_rotation(void);
 

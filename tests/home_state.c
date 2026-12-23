@@ -22,7 +22,6 @@ static int profile = 1, config = 1;
 const char *session_user(void) { return owner; }
 int profiles_active(void) { return profile; }
 int settings_lang_english(void) { return 0; }
-int settings_cw_on(void) { return 1; }
 int settings_cw_style(void) { return 0; }
 int settings_posters_landscape(void) { return 0; }
 int settings_labels_poster(void) { return 1; }
