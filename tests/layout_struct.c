@@ -184,6 +184,10 @@ int   addons_profile_da_list(void)         { return 0; }
 int   row_limit(void)                     { return 3; }
 const char *row_hero_source(void)           { return "auto"; }
 int   row_hidden(const char *c)            { (void)c; return 0; }
+// With collections in the account only the catalogs chosen there make rows, or
+// the ones switched on here (issue #18): these are, so what counts is the order
+// things arrive in.
+int   row_on_local(const char *c)          { (void)c; return 1; }
 int   row_has_order(void)                  { return 0; }
 int   row_merge(const char *const *c, int n, int *s, int m) {
   int i; (void)c; for (i = 0; i < n && i < m; i++) s[i] = i; return i; }
@@ -271,8 +275,8 @@ static int itemsSoOf(const char *who) {
 
 int main(void) {
   const char *tmp = getenv("TMPDIR");
-  snprintf(dirData, sizeof dirData, "%snuvio-montagem-estrutura-%d",
-           tmp && *tmp ? tmp : "/tmp/", (int)getpid());
+  snprintf(dirData, sizeof dirData, "%s/nuvio-montagem-estrutura-%d",
+           tmp && *tmp ? tmp : "/tmp", (int)getpid());
   assert(mkdir(dirData, 0700) == 0);
   desc_tmdb(dirData);      // and it is what holds the discovery's folder (dirArtDesc)
   home_state_start();

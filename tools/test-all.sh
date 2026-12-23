@@ -6,7 +6,9 @@
 #   NV_JOBS=2 bash tools/test-all.sh    # fewer parallel jobs (default: CPU count)
 #
 # Each test's output goes to $NV_TEST_LOGS (default /tmp/nvtestes/<name>.log); the
-# tail of a failing test is printed at the end.
+# tail of a failing test, and the lines before it that name a failure, are
+# printed at the end. Tests run side by side: a test must not run another one
+# (tests/a.sh calling tests/b.sh), or both write the same files in /tmp.
 #
 # A test that needs something not every machine has says so in a header line,
 #   # needs: emcc        (Emscripten SDK, the Tizen/wasm tests)
@@ -47,6 +49,14 @@ if [ "$(uname -s)" = Linux ]; then
   export SDL_VIDEO_X11_FORCE_EGL="${SDL_VIDEO_X11_FORCE_EGL:-1}" SDL_OPENGL_ES_DRIVER="${SDL_OPENGL_ES_DRIVER:-1}"
 fi
 export PATH="$PWD/tests/bin:$PATH"
+# Compiled objects shared by the tests of this run, and one lock file per CPU so
+# that compilers never outnumber them (tests/bin/cc).
+cpus="$( (nproc || sysctl -n hw.ncpu) 2>/dev/null || echo 4)"
+export NV_OBJS NV_CC_SLOTS
+NV_OBJS="$(mktemp -d "${TMPDIR:-/tmp}/nuvio-test-objs-XXXXXX")"; NV_CC_SLOTS="$NV_OBJS/cpus"
+mkdir "$NV_CC_SLOTS"; for i in $(seq "$cpus"); do : > "$NV_CC_SLOTS/$i"; done
+conhecidas="$(mktemp)"
+trap 'rm -rf "$NV_OBJS" "$conhecidas"' EXIT
 logs="${NV_TEST_LOGS:-/tmp/nvtestes}"
 mkdir -p "$logs"
 jobs="${NV_JOBS:-$( (nproc || sysctl -n hw.ncpu) 2>/dev/null || echo 4)}"
@@ -89,13 +99,16 @@ run_test() {
   elif [ $rc != 0 ]; then r=FAIL; fi
   printf '%-9s %s (%ss)\n' "$r" "$n" "$((SECONDS - t0))"
 }
-conhecidas="$(mktemp)"; sed 's/[[:space:]]*#.*//;/^$/d' tests/known.txt > "$conhecidas" 2>/dev/null || :
+sed 's/[[:space:]]*#.*//;/^$/d' tests/known.txt > "$conhecidas" 2>/dev/null || :
 export -f run_test has; export logs conhecidas
 printf '%s\n' "${list[@]}" | xargs -P "$jobs" -I{} bash -c 'run_test "$1"' _ {} | tee "$logs/_results.txt"
 
 failures=$(grep -c '^FAIL' "$logs/_results.txt")
 for n in $(awk '/^FAIL/{print $2}' "$logs/_results.txt"); do
-  echo; echo "==== FAIL $n ($logs/$n.log)"; tail -15 "$logs/$n.log"
+  echo; echo "==== FAIL $n ($logs/$n.log)"
+  # What went wrong can be far above the end: GitHub's log has only this.
+  head -n -15 "$logs/$n.log" | grep -nE 'FAIL|FALH|ERRO|rror:|ssert|Segmentation' | grep -v 'EGL' | head -12
+  tail -15 "$logs/$n.log"
 done
 echo
 for n in $(awk '/^PASSES-NOW/{print $2}' "$logs/_results.txt"); do

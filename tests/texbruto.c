@@ -82,6 +82,8 @@ int main(void) {
   long nLogo;
   int a, b;
 
+  // The clock starts at its first reading, and 0 means "never requested".
+  SDL_GetTicks(); SDL_Delay(5);
   mkdir(DIR, 0755);
   memset(items, 0, sizeof items);
   nMax = 8;

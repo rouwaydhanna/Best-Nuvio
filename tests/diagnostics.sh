@@ -21,7 +21,10 @@ for source in src/*.c; do
 done
 # -DNV_DADOS_TRAVA_TESTE: Tizen's file lock, which is a no-op on the Mac.
 # A double lock on the same thread aborts (issue #113: it froze the Samsung).
-cc "${sources[@]}" tests/diagnostics_flow.c -Isrc -o /tmp/nuvio-diagnostico-fluxo \
+# The numbers in the test are those of a device whose RAM is unknown, as on the
+# Mac: on Linux the read of /proc/meminfo goes through the test, which refuses it.
+ram=(); [ "$(uname -s)" = Linux ] && ram=(-Wl,--wrap=fopen)
+cc "${sources[@]}" tests/diagnostics_flow.c ${ram[@]+"${ram[@]}"} -Isrc -o /tmp/nuvio-diagnostico-fluxo \
   -DNV_DATA_LOCK_TEST -O1 -g -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 \
   -L/opt/homebrew/lib -lSDL2 -lSDL2_image -lSDL2_ttf -lz -framework OpenGL \
   -Wno-deprecated-declarations -Wno-macro-redefined
@@ -50,10 +53,11 @@ for arq in ("src/diagnostics.c", "src/tv_profile.c"):
             if re.fullmatch(r"[a-z0-9_.:]*", s): continue          # identificador
             if not re.search(r"[A-Za-zÀ-ú]{2}", s): continue       # so formato
             if re.fullmatch(r"[%\d. →×·a-z/MB]*", s): continue      # "%ld / %ld MB"
-            if s.startswith("versao="): continue                    # file on disk
+            if re.match(r"[a-z0-9_]+=", s): continue                # report line or file on disk
+            if re.fullmatch(r"[a-z0-9-]+\.(txt|cfg|checkpoint)", s): continue   # file name
             faltam.append(f"{arq}:{n}: {s!r}")
 if faltam:
-    print("FALTA CHAVE em lang_tab.h:"); print("\n".join(faltam)); sys.exit(1)
-print("ok  toda frase da tela de diagnostico tem chave")
+    print("missing from lang_tab_pt.h:"); print("\n".join(faltam)); sys.exit(1)
+print("ok  every phrase of the diagnostics screen has its Portuguese")
 EOF
-echo "diagnostico: tudo ok"
+echo "diagnostics: all ok"

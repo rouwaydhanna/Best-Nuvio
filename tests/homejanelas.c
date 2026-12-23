@@ -43,7 +43,8 @@ int   addons_n(void)                   { return 1; }
 static int hasCatalog = 1;
 int   addons_has_catalog(int i)       { (void)i; return hasCatalog; }
 int   addons_has_meta(int i)           { (void)i; return 1; }
-const char *addons_base(int i)         { (void)i; return BASE; }
+static const char *baseOther;   // the addon of the quota cases
+const char *addons_base(int i)         { (void)i; return baseOther ? baseOther : BASE; }
 const char *addons_id_manifest(int i) { (void)i; return ""; }
 const char *addons_name(int i)         { (void)i; return "addon"; }
 unsigned addons_version(void)           { return 1; }
@@ -218,8 +219,10 @@ char *net_download_with(const char *u, int t, const char *const *c) { (void)c; r
 // ------------------------------------------------------------- o Trakt
 static volatile int callsResume, callsSocial, errorsNoRebuild = -1;
 static int check(const char *label2);
-int trakt_resume(CatItem *s, int m) {
+// Continue watching comes ready from the watch service; discovery only copies it.
+int cw_service_snapshot(CatItem *s, int m) {
   int i;
+  if (!s) return 2;
   for (i = 0; i < 2 && i < m; i++) {
     memset(&s[i], 0, sizeof s[i]);
     snprintf(s[i].imdb, sizeof s[i].imdb, "tt900%d", i + 1);
@@ -415,7 +418,7 @@ int main(void) {
     registerSearchesManifest(0, base, manifest);
     assert(desc_search_n_targets() == 2);
     assert(strstr(desc_search_target_title(0), "Filme"));
-    assert(strstr(desc_search_target_title(1), "TV Show"));
+    assert(strstr(desc_search_target_title(1), "S\xc3\xa9rie"));
     assert(!strcmp(desc_search_target_addon(0), "Xperience"));
     assert(!strcmp(desc_search_target_addon(1), "Xperience"));
     desc_fetch("do");
@@ -438,7 +441,8 @@ int main(void) {
                         "{\"addon_id\":\"ultramax\",\"type\":\"movie\",\"catalog_id\":\"u150\",\"order\":0},"
                         "{\"addon_id\":\"ultramax\",\"type\":\"movie\",\"catalog_id\":\"u100\",\"order\":1}"
                         "]}}]") >= 0);
-    n = readManifest(0, "https://ultramax.test", d, 32, 1, &real, &prom);
+    baseOther = "https://ultramax.test";
+    n = readManifest(0, baseOther, d, 32, 1, &real, &prom);
     for (i = 0; i < n; i++) {
       if (!strcmp(d[i].id, "u150")) has150 = 1;
       if (!strcmp(d[i].id, "u100")) has100 = 1;
@@ -466,7 +470,8 @@ int main(void) {
   // (24/09) Pluto TV, Minha TV and FrostView, turned off, got a row.
   { static Decl d[32];
     int real = -1, prom = -1, n, targets = desc_search_n_targets();
-    n = readManifest(0, "https://ultramax.test", d, 32, 0, &real, &prom);
+    n = readManifest(0, baseOther, d, 32, 0, &real, &prom);
+    baseOther = NULL;
     assert(n == 0);
     assert(real == 0 && prom == 0);
     assert(nOutsideQuota == 0);

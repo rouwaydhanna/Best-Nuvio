@@ -244,7 +244,11 @@ int main(void) {
   CHECK(pointer_active(), "movimento acorda");
   clock_ += 5000;
   frame_(home);
+#ifdef __APPLE__
   CHECK(!pointer_active(), "parado 5 s, dorme");
+#else   // the TV's own system puts the cursor to sleep and says so with 485
+  CHECK(pointer_active(), "on the TV only the 485 hides it");
+#endif
 
   // --- conversao janela -> logico -----------------------------------------
   pointer_test_window(960, 540);

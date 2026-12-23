@@ -79,15 +79,18 @@ int main(int argc, char **argv) {
     CHECK(j != NULL, "release atual no catálogo");
     if (j) {
       CHECK(textJson(j, "tag_name", tag, sizeof tag), "current release tag");
-      CHECK(!strcmp(tag, "v1.5.25"), "published version: %s", tag);
+      CHECK(tag[0] == 'v' && tag[1] >= '0' && tag[1] <= '9', "published version: %s", tag);
       CHECK(textJson(j, "body", body, sizeof body), "current release body");
       clearRatings(body, ratings, sizeof ratings);
-      CHECK(strstr(ratings, "\001Continuar assistindo e conta Nuvio") != NULL, "account section intact");
-      CHECK(strstr(ratings, "\001Monstro: A História de Lizzie Borden") != NULL, "Lizzie Borden section intact");
-      CHECK(strstr(ratings, "\001Verificação") != NULL, "last section wasn't cut");
-      CHECK(strstr(ratings, "Nuvio account") != NULL, "last item wasn't cut");
+      // Whatever the release says, the card has its sections and its last item
+      // whole: the text of the notes changes at every release.
+      { const char *last = strrchr(ratings, '\001'), *item = strstr(ratings, "\xe2\x80\xa2 ");
+        size_t n = strlen(ratings);
+        CHECK(last != NULL, "the notes have sections");
+        CHECK(item != NULL, "the notes have items");
+        CHECK(n > 40 && n < sizeof ratings - 1, "notes neither empty nor cut: %zu bytes", n); }
       CHECK(findIpk(j, url, sizeof url, hash, sizeof hash, AT_SUFFIX), "current release IPK found");
-      CHECK(strstr(url, "1.5.25_arm.ipk") != NULL, "URL do IPK atual: %s", url);
+      CHECK(strstr(url, tag + 1) != NULL && strstr(url, AT_SUFFIX) != NULL, "URL of the current IPK: %s", url);
       CHECK(strlen(hash) == 64, "SHA-256 do IPK atual: %s", hash);
       free(j);
     } }

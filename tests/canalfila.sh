@@ -13,5 +13,5 @@ cc "${sources[@]}" tests/canalfila.c -Isrc -o /tmp/nuvio-canalfila \
   -O1 -g -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 \
   -L/opt/homebrew/lib -lSDL2 -lSDL2_image -lSDL2_ttf -lz -framework OpenGL \
   -Wno-deprecated-declarations -Wno-macro-redefined
-sleep 0.5
+for _ in $(seq 100); do (exec 3<>/dev/tcp/127.0.0.1/$PORTA) 2>/dev/null && break; sleep 0.1; done
 /tmp/nuvio-canalfila $PORTA

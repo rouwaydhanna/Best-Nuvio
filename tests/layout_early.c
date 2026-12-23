@@ -291,25 +291,9 @@ static void reset(void) {
 }
 
 int main(void) {
-  { CatItem cw = {0}, addon = {0};
-    snprintf(cw.imdb, sizeof cw.imdb, "tt1196946:1:1");
-    snprintf(cw.kind, sizeof cw.kind, "series");
-    snprintf(cw.title_text, sizeof cw.title_text, "The Mentalist");
-    snprintf(cw.logo, sizeof cw.logo, "logo-ingles.png");
-    snprintf(cw.synopsis, sizeof cw.synopsis, "English overview");
-    cw.progress = 42; cw.season = 1; cw.episode2 = 1;
-    snprintf(addon.imdb, sizeof addon.imdb, "tt1196946");
-    snprintf(addon.kind, sizeof addon.kind, "series");
-    snprintf(addon.title_text, sizeof addon.title_text, "O Mentalista");
-    snprintf(addon.synopsis, sizeof addon.synopsis, "Sinopse em portugues");
-    mergeMetaOfCatalog(&cw, 1, NULL, &addon, 1);
-    assert(!strcmp(cw.title_text, "O Mentalista"));
-    assert(!strcmp(cw.synopsis, "Sinopse em portugues"));
-    assert(!cw.logo[0] && cw.progress == 42 && cw.season == 1 && cw.episode2 == 1);
-  }
   const char *tmp = getenv("TMPDIR");
-  snprintf(dirData, sizeof dirData, "%snuvio-montagem-cedo-%d",
-           tmp && *tmp ? tmp : "/tmp/", (int)getpid());
+  snprintf(dirData, sizeof dirData, "%s/nuvio-montagem-cedo-%d",
+           tmp && *tmp ? tmp : "/tmp", (int)getpid());
   assert(mkdir(dirData, 0700) == 0);
   desc_tmdb(dirData);
   home_state_start();

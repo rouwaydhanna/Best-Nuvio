@@ -14,6 +14,12 @@
 #include <stdlib.h>
 #include <unistd.h>
 
+#ifdef __linux__
+FILE *__real_fopen(const char *p, const char *m);
+FILE *__wrap_fopen(const char *p, const char *m);
+FILE *__wrap_fopen(const char *p, const char *m) { return strstr(p, "meminfo") ? NULL : __real_fopen(p, m); }
+#endif
+
 static int budget(void) { int mb = 0; tex_budget_info(&mb, NULL, NULL, NULL); return mb; }
 
 static void reset(DiagnosticsMode mode) {

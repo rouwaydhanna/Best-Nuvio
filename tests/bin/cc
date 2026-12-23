@@ -1,51 +1,128 @@
-#!/bin/bash
-# Portable `cc` for the test scripts. The scripts in tests/ were written on a
-# Mac (Homebrew paths, -framework OpenGL, -dead_strip). tools/test-all.sh puts
-# this directory first on PATH so the same scripts also build on Linux (CI, cloud
-# sessions) without each one carrying two sets of flags.
-#   macOS: passes everything through to the real compiler, unchanged.
-#   Linux: drops Mac-only flags, adds the Linux include/lib flags.
-# Override the real compiler with NV_CC_REAL (default: cc further down PATH).
-self_dir="$(cd "$(dirname "$0")" && pwd)"
-real="${NV_CC_REAL:-}"
-if [ -z "$real" ]; then
-  PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -vx "$self_dir" | paste -sd: -)"
-  real="$(command -v cc)"
-fi
-if [ "$(uname -s)" = Darwin ]; then exec "$real" "$@"; fi
+#!/usr/bin/env python3
+"""Portable, shared `cc` for the test scripts.
 
-args=() late=() gl=0 link=1 skip=0 dead=0
-for a in "$@"; do
-  if [ $skip = 1 ]; then skip=0; [ "$a" = OpenGL ] && gl=1; continue; fi
-  case "$a" in
-    -framework) skip=1 ;;
+The scripts in tests/ were written on a Mac (Homebrew paths, -framework OpenGL,
+-dead_strip), and many of them compile the whole app in one `cc a.c b.c ...`
+line. tools/test-all.sh puts this directory first on PATH, so that without
+touching the scripts:
+
+  * they build on Linux too: Mac-only flags are dropped, Linux ones added
+  * a source compiled with the same flags by two tests is compiled ONCE per
+    run (objects in $NV_OBJS, shared by all tests of the run, one builder at a
+    time per object), and once per change when ccache is installed
+  * a test ends when its main does, whatever its threads are doing (exit_now.c)
+  * compilers never outnumber the CPUs, however many tests run at the same
+    time ($NV_CC_SLOTS, a directory with one lock file per CPU)
+
+macOS: passes everything through to the real compiler, unchanged.
+Override the real compiler with NV_CC_REAL (default: cc further down PATH).
+"""
+import fcntl, hashlib, os, shutil, subprocess, sys, tempfile, time
+from concurrent.futures import ThreadPoolExecutor
+
+me = os.path.dirname(os.path.realpath(__file__))
+rest = os.pathsep.join(d for d in os.environ.get("PATH", "").split(os.pathsep) if os.path.realpath(d or ".") != me)
+real = os.environ.get("NV_CC_REAL") or shutil.which("cc", path=rest) or "/usr/bin/cc"
+if sys.platform == "darwin":
+    os.execv(real, [real] + sys.argv[1:])
+
+args, late, objs, out, gl, link, dead = [], [], os.environ.get("NV_OBJS"), "a.out", False, True, False
+it = iter(sys.argv[1:])
+for a in it:
+    if a == "-framework": gl = next(it, "") == "OpenGL" or gl
     # ld64's -dead_strip drops unused functions BEFORE resolving symbols, so a
     # test can link a module whose unused parts call things it doesn't link.
     # lld + --gc-sections behaves the same way; GNU ld does not.
-    -dead_strip|-Wl,-dead_strip) dead=1 ;;
-    -Wno-macro-redefined) ;;
-    -I/opt/homebrew*|-L/opt/homebrew*|-I/usr/local/opt/*|-L/usr/local/opt/*) ;;
-    -c|-E|-S|-M|-MM|-fsyntax-only) link=0; args+=("$a") ;;
+    elif a in ("-dead_strip", "-Wl,-dead_strip"): dead = True
+    elif a == "-Wno-macro-redefined" or a.startswith(("-I/opt/homebrew", "-L/opt/homebrew", "-I/usr/local/opt/", "-L/usr/local/opt/")): pass
+    elif a in ("-c", "-E", "-S", "-M", "-MM", "-fsyntax-only"): link = False; args.append(a)
     # GNU ld resolves left to right: a -lSDL2 written before the sources (fine
-    # with ld64) finds nothing to resolve yet. Move libraries to the end.
-    -l*) late+=("$a") ;;
-    *) args+=("$a") ;;
-  esac
-done
-extra=(-I/usr/include/SDL2 -Wno-misleading-indentation)
-# pkg-config flags for libass/FFmpeg when present (tests that use them need the headers).
-if command -v pkg-config >/dev/null; then
-  for p in libass libavformat libavcodec libavutil libswscale libswresample; do
-    pkg-config --exists "$p" 2>/dev/null && extra+=($(pkg-config --cflags "$p"))
-  done
-fi
-libs=()
-if [ $dead = 1 ]; then
-  extra+=(-ffunction-sections -fdata-sections)
-  [ $link = 1 ] && libs+=(-fuse-ld=lld -Wl,--gc-sections)
-fi
-if [ $link = 1 ]; then
-  [ $gl = 1 ] && libs+=(-lGL)
-  libs+=(-lm -lpthread)
-fi
-exec "$real" "${extra[@]}" "${args[@]}" "${late[@]}" "${libs[@]}"
+    # with ld64) finds nothing to resolve yet. Libraries go to the end.
+    elif a.startswith("-l"): late.append(a)
+    elif a == "-o": out = next(it, out); args += ["-o", out]
+    else: args.append(a)
+
+
+def pkg():
+    """Flags of libass/FFmpeg when present (tests that use them need the headers)."""
+    keep = objs and os.path.join(objs, "pkg-config.txt")
+    if keep and os.path.exists(keep): return open(keep).read().split()
+    r = []
+    if shutil.which("pkg-config"):
+        for p in ("libass", "libavformat", "libavcodec", "libavutil", "libswscale", "libswresample"):
+            q = subprocess.run(["pkg-config", "--cflags", p], capture_output=True, text=True)
+            if q.returncode == 0: r += [f for f in q.stdout.split() if f not in r]
+    if keep:
+        t = keep + ".%d" % os.getpid(); open(t, "w").write(" ".join(r)); os.replace(t, keep)
+    return r
+
+
+extra = ["-I/usr/include/SDL2", "-Wno-misleading-indentation"] + pkg()
+libs = []
+if dead:
+    extra += ["-ffunction-sections", "-fdata-sections"]
+    if link: libs += ["-fuse-ld=lld", "-Wl,--gc-sections"]
+if link: libs += (["-lGL"] if gl else []) + ["-lm", "-lpthread"]
+
+if objs and link and "-" in args:   # `cc a.c -x c - <<EOF`: the part typed in the script
+    text = sys.stdin.buffer.read(); typed = os.path.join(objs, "typed-%s.c" % hashlib.md5(text).hexdigest()[:12])
+    open(typed + ".%d" % os.getpid(), "wb").write(text); os.replace(typed + ".%d" % os.getpid(), typed)
+    at = args.index("-"); args[at] = typed
+    if args[at - 2:at] == ["-x", "c"]: del args[at - 2:at]
+if link and not any("-fsanitize" in a or a == "-shared" for a in args):
+    args += [me + "/exit_now.c", "-Wl,--wrap=main", "-Wl,--wrap=exit"]
+sources = [a for a in args if a.endswith(".c") and not a.startswith("-")]
+if not (link and objs and sources):
+    os.execv(real, [real] + extra + args + late + libs)
+
+# ------------------------------------------------- one object per source, shared
+if link and "-fuse-ld=lld" not in libs and shutil.which("ld.lld", path=rest): libs.insert(0, "-fuse-ld=lld")
+flags, skip = [], False
+for a in args:
+    if skip: skip = False
+    elif a == "-o": skip = True
+    elif a in sources or a.endswith((".o", ".a", ".so")) or a.startswith(("-L", "-Wl,")): pass
+    else: flags.append(a)
+quiet = "-Werror" not in " ".join(flags)
+if quiet: flags = [f for f in flags if not (f.startswith("-W") and not f.startswith(("-Wa,", "-Wp,")))]
+cmd = extra + [f for i, f in enumerate(flags) if not (f.startswith("-I") and f in extra + flags[:i])]
+ccache = shutil.which("ccache", path=rest)
+slots = os.environ.get("NV_CC_SLOTS")
+
+
+def slot():
+    """A free CPU: holds one of the lock files until the compiler is done."""
+    if not slots: return None
+    names = sorted(os.listdir(slots))
+    while True:
+        for n in names:
+            f = open(os.path.join(slots, n), "w")
+            try: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB); return f
+            except OSError: f.close()
+        time.sleep(0.02)
+
+
+def build(src):
+    # The test's own sources get their warnings printed, as before; the app's are
+    # the same objects for everybody (build-linux.sh is where its warnings show).
+    key = hashlib.md5("\0".join([os.getcwd(), src] + cmd).encode()).hexdigest()
+    obj = os.path.join(objs, "%s-%s.o" % (os.path.basename(src)[:-2], key[:16]))
+    if os.path.exists(obj): return obj, 0, ""
+    with open(obj + ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if os.path.exists(obj): return obj, 0, ""
+        hold = slot(); tmp = obj + ".tmp"
+        r = subprocess.run(([ccache] if ccache else []) + [real] + cmd + ["-c", src, "-o", tmp], stderr=subprocess.PIPE, text=True)
+        if hold: hold.close()
+        if r.returncode == 0: os.replace(tmp, obj)
+        return obj, r.returncode, r.stderr
+
+
+with ThreadPoolExecutor(os.cpu_count() or 4) as ex: built = list(ex.map(build, sources))
+for _, rc, text in built:
+    if text and (rc or not quiet): sys.stderr.write(text)
+if any(rc for _, rc, _ in built): sys.exit(1)
+objects = iter(o for o, _, _ in built)
+line = [next(objects) if a in sources else a for a in args]
+hold = slot()
+sys.exit(subprocess.run([real] + extra + line + late + libs).returncode)

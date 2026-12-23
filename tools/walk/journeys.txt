@@ -1,0 +1,63 @@
+# The main journeys, one per line:  name | options | steps
+#
+# Steps (separated by spaces):
+#   Up Down Left Right OK Back Red Green Yellow Blue ChUp ChDown Play Pause 0
+#                 a press; Down*3 = three presses; the walk waits for the screen
+#                 to come to rest after each one
+#   hold:OK       a long press
+#   fast:Right*6,OK  presses 130 ms apart: an impatient thumb
+#   burst:OK,Back    presses 50 ms apart: in the middle of an animation
+#   type:WORD     typed text
+#   wait:MS       wait (app time)
+#   expect:COND   wait up to 20 s for it, or fail. COND: screen=home, open=player,
+#                 !open=detail, corner=1, pos>5, title=tt9900000, log=REGEX
+#   until:KEY:COND  press KEY until COND, four times at most, not at all if it already is
+#   controls      after a film starts: the player's buttons, with Play in focus
+#                 (without them on screen, Right skips 10 seconds)
+#   shot:NAME     a picture (fails when the screen is black)
+#   home          Back until Home, or fail
+# Options: fresh (empty data folder), logged-out, no-addon, no-film,
+#          look:1.6, look:classic (Interface style), set:KEY=VALUE (a line of
+#          ajustes.txt; for a switch 0 is on and 1 is off), only:2.0 (left
+#          out when --opt asks for an older look), net:late, net:slow,
+#          net:flaky, net:strange (see addon.py), hitch:MS (with --film: one
+#          frame in 45 takes that long, as when the TV is busy)
+#
+# The lived-in profile comes from tools/preview/seed.py, the titles from
+# tools/preview/mock_addon.py.
+start    | | shot:start expect:screen=home
+home     | | Down shot:row1 Down shot:row2 Right*3 shot:card Down*4 shot:deep Up*8 shot:top
+topbar   | | Up shot:bar Right OK shot:p1 Back Up Right*2 OK shot:p2 Back Up Right*8 OK expect:screen=settings shot:settings
+movie    | | Down*2 OK expect:open=detail shot:title Down shot:t1 Right shot:t2 Down shot:t3 Back shot:back home expect:!open=detail
+series   | | Down*3 OK expect:open=detail shot:title Down shot:s1 Down shot:s2 Right*2 shot:ep hold:OK shot:held Back Down shot:s3 Up*6 home
+play     | | Down OK expect:open=player expect:pos>1 wait:1500 shot:play OK shot:controls Right*2 OK shot:c2 Back*2 shot:afterback home
+seek     | | Down OK expect:open=player expect:pos>1 Right*6 OK wait:1500 Left*3 OK wait:1000 shot:seeked Down shot:tracks Down*2 OK Back shot:after home
+# The season picked with OK stays picked after Back and Down.
+season   | | Down*3 OK expect:open=detail wait:1500 Down Right OK wait:800 shot:s2 Back wait:800 Down wait:800 shot:again Down OK expect:log=guests.*S2E home
+# Up next starts the next episode, also when it is in the next season.
+upnext   | | Down OK expect:open=player expect:pos>1 controls Right*5 OK expect:open=episodes shot:list OK expect:log=guests.*S1E5 expect:pos>1 controls Right*4 OK expect:open=episodes Down*3 OK expect:log=guests.*S1E8 expect:pos>1 controls Right*5 OK expect:open=episodes shot:season OK expect:log=guests.*S2E1 expect:pos>1 shot:s2 home
+sources  | | Down*3 OK expect:open=detail wait:1500 Down*2 Right hold:OK shot:menu Down*3 OK expect:open=stream_sheet shot:sheet Down OK expect:open=player expect:pos>1 shot:play home
+sources2 | | Down OK expect:open=player expect:pos>1 Down Right*3 OK shot:in-player Down OK expect:open=player wait:2500 shot:other home
+cancel   | net:slow | Down OK Back shot:out Down OK Back OK Back OK expect:pos>1 shot:play home
+corner   | only:2.0 | Down OK expect:open=player expect:pos>1 until:Back:corner=1 shot:corner Down Right*3 shot:title until:Back:!open=detail Up*3 Right OK expect:screen=find Down*2 Right*3 shot:find Blue expect:open=player shot:full until:Back:corner=1 home until:Back:corner=0
+# Playing the third card of Tonight and going back keeps the highlight on it.
+remember | only:2.0 | Right*2 OK expect:title=tt9900002 wait:1500 home wait:1500 shot:still OK expect:title=tt9900002 home
+settings | | Up Right*8 OK expect:screen=settings Down shot:s1 Right Down*3 OK shot:s2 Back Left Down shot:s3 Right Down OK shot:s4 Back Left Down*2 shot:s5 Right OK shot:s6 Back*2
+menu     | | hold:OK expect:open=ctx shot:menu Down*2 OK shot:watched Back Right hold:OK Down OK shot:saved Back
+panels   | | Blue expect:open=spanel shot:saved Down*2 OK expect:open=detail Back*2 Red expect:open=log shot:log Red ChUp shot:bell Back
+fresh    | fresh | shot:start Down*3 Right OK shot:title Back
+nothing  | fresh no-addon | shot:start Down*3 Right OK Back Up Right OK shot:p2 Back
+login    | logged-out | expect:screen=login shot:login Down*2 OK Back shot:login2
+slow     | net:slow | shot:start Down*2 Right OK wait:500 OK wait:3000 Back Back Down*2 OK shot:title Back
+flaky    | net:flaky | shot:start Down*3 Right OK wait:1000 OK wait:3000 shot:play Back Back Down*2 OK Back
+strange  | net:strange | shot:start Down*2 Right*6 OK shot:title Down*3 OK Back Back Down Right*4 OK Down*2 shot:t2 Back
+# An impatient thumb, and turning back before the last movement has ended.
+quick    | | fast:Right*6 fast:Down*4 fast:Right*5 fast:Left*3 fast:Up*4 fast:Down*2 fast:OK wait:300 fast:Down*3 fast:Right*4 fast:Up*3 home
+turn     | | fast:OK fast:Back fast:Right fast:OK wait:200 fast:Back fast:Down fast:Up fast:Down*3 fast:Up*2 fast:OK wait:400 fast:Down fast:Up fast:Back home
+otherep  | | Down OK expect:open=player expect:pos>1 controls Right*4 OK expect:open=episodes Down burst:OK,Back,OK wait:2500 home OK expect:open=player expect:pos>1 controls Right*4 OK expect:open=episodes Down burst:OK,OK,Down expect:open=player wait:4000 shot:other until:Back:!open=episodes controls Right*4 OK Up burst:OK,Down,Back,Back wait:2500 home
+minifade | only:2.0 | Down OK expect:open=player expect:pos>1 until:Back:corner=1 home burst:Back,Back wait:600 expect:corner=0 Down OK expect:open=player expect:pos>1 until:Back:corner=1 home burst:Back,OK wait:2500 home until:Back:corner=0 Down OK expect:open=player expect:pos>1 until:Back:corner=1 home Up Right*7 burst:Back,OK wait:2500 home until:Back:corner=0
+quick2   | | Up fast:Right*2 OK Down fast:Down*3 fast:Right*3 Back Up fast:Right*3 OK Down fast:Down*3 fast:Up*3 home
+late     | net:late | shot:start fast:Down*3 fast:Right*3 OK wait:800 Down Right*2 Back Down OK wait:500 Back Down*2 home
+late2    | net:late | Down Right OK expect:open=player expect:pos>1 wait:800 Back*2 Up Right OK Down*2 Right*2 wait:600 home
+# The live guide: a channel from its row on Home, the preview, full screen, another one, out.
+live     | net:channels | Down*2 Right OK expect:screen=guide wait:1500 shot:guide OK expect:open=player expect:pos>1 shot:play Back wait:800 shot:back Down wait:1500 Right OK expect:open=player wait:1500 Back*2 wait:600 shot:out home

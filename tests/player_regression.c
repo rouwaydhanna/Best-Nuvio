@@ -161,7 +161,7 @@ static void test(void) {
   // (ingles=1), so the label came out "S2E4" and the test died here. Asking
   // ajustes itself takes the machine out of the equation.
   assert(strstr(player_line_episode(), settings_lang_english() ? "S2E4" : "T2E4"));
-  assert(strstr(player_line_episode(),"Episódio 24"));
+  assert(strstr(player_line_episode(),"Episode 24"));
   assert(player_next_episode()&&player_next_episode()->season==2&&player_next_episode()->episode2==5);
   // 1.6 row: DOWN on the row opens "Audio and subtitles" on the subtitles column.
   keyPlayer(SDLK_DOWN);assert(player_asked_tracks()==2);
@@ -350,10 +350,8 @@ static void test(void) {
   menu_start();menu_open();keyMenu(SDLK_RIGHT);keyMenu(SDLK_RETURN);
   assert(menu_dest()==MENU_FETCH && menu_changed_dest() && !menu_changed_dest());
   menu_open();keyMenu(SDLK_RIGHT);keyMenu(SDLK_RETURN);
-  assert(menu_dest()==MENU_LIBRARY && menu_changed_dest());
-  menu_open();keyMenu(SDLK_RIGHT);keyMenu(SDLK_RETURN);
-  assert(menu_dest()==MENU_SCHEDULE && menu_changed_dest());
-  menu_open();keyMenu(SDLK_RIGHT);keyMenu(SDLK_RETURN);
+  assert(menu_dest()==MENU_LIBRARY && menu_changed_dest());   // 2.0: Home, Find, Yours
+  menu_open();keyMenu(SDLK_RIGHT);keyMenu(SDLK_RIGHT);keyMenu(SDLK_RETURN);   // the bell sits between
   assert(menu_dest()==MENU_SETTINGS && menu_changed_dest());
   menu_open();keyMenu(SDLK_DOWN);
   assert(!menu_is_open() && menu_dest()==MENU_SETTINGS);
@@ -361,12 +359,9 @@ static void test(void) {
          !menu_label(MENU_PROFILE)[0]);
   menu_set_dest(MENU_GUIDE);assert(menu_dest()==MENU_START);
   menu_set_dest(MENU_FETCH);
+  // The avatar on the left is gone with the three places: LEFT stays on Home.
   menu_start();menu_open();keyMenu(SDLK_LEFT);keyMenu(SDLK_RETURN);
-  assert(menu_is_open());
-  for(int p=0;p<ACCOUNT_PROFILE_MAX+1;p++)keyMenu(SDLK_DOWN);
-  keyMenu(SDLK_RETURN);
-  assert(!menu_is_open() && menu_asked_manage_profiles() &&
-         !menu_asked_manage_profiles());
+  assert(!menu_is_open() && menu_dest()==MENU_START && !menu_asked_manage_profiles());
   char folder[]="/tmp/nuvio-progress-test-XXXXXX",file[256];assert(mkdtemp(folder));
   snprintf(file,sizeof file,"%s/catalogo.txt",folder);
   FILE *fp=fopen(file,"w");assert(fp);fclose(fp);
@@ -543,7 +538,7 @@ int main(int argc,char **argv) {
         puts("PASS: Play button target matches the real next episode from Trakt.");
       }
     }
-    return 0;
+    fflush(stdout);_exit(0);   // detached threads are still working: exit() would pull the floor from under them
   }
   IMG_Init(IMG_INIT_PNG|IMG_INIT_JPG);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,2);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,1);
@@ -570,7 +565,7 @@ int main(int argc,char **argv) {
     // is the Saved panel, which occupies the same frame.
     spanel_open();spanel_update(1.0f,SDL_GetTicks());
     capture("/tmp/nuvio-salvos-painel.bmp",w,5);
-    return 0;
+    fflush(stdout);_exit(0);   // detached threads are still working: exit() would pull the floor from under them
   }
   cat_load("deploy/app/art");
   CatItem c={0};if(cat_n())c=*cat_item(0);
@@ -651,5 +646,6 @@ int main(int argc,char **argv) {
     menu_update(1.f/60,SDL_GetTicks());
     assert(!menu_is_open()); }
   tex_end();txt_end();gfx_end();SDL_GL_DeleteContext(gl);SDL_DestroyWindow(w);SDL_Quit();
-  puts("PASS: review captures in /tmp/nuvio-player-*.bmp (test data, no real playback).");return 0;
+  puts("PASS: review captures in /tmp/nuvio-player-*.bmp (test data, no real playback).");
+  fflush(stdout);_exit(0);   // detached threads are still working
 }

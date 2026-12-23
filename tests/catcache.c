@@ -100,8 +100,8 @@ static void seedCatalog(const char *brand) {
 int main(void) {
   char root[512], dirPackage[600];
   const char *tmp = getenv("TMPDIR");
-  snprintf(root, sizeof root, "%snuvio-catcache-%d",
-           tmp && *tmp ? tmp : "/tmp/", (int)getpid());
+  snprintf(root, sizeof root, "%s/nuvio-catcache-%d",
+           tmp && *tmp ? tmp : "/tmp", (int)getpid());
   snprintf(dirData, sizeof dirData, "%s/dados", root);
   snprintf(dirPackage, sizeof dirPackage, "%s/pacote", root);
   mkdir(root, 0755); mkdir(dirData, 0755); mkdir(dirPackage, 0755);

@@ -106,18 +106,18 @@ static void rule(void) {
   assert(!ptv_after_worst(&a, &b, &m));
   // Slower than the slack: restores, with the reason.
   b.artsMs++;
-  assert(ptv_after_worst(&a, &b, &m) && m && strstr(m, "lentas"));
+  assert(ptv_after_worst(&a, &b, &m) && m && strstr(m, "slower"));
   // One more failure: restores, no slack.
   b = a; b.failures = 1;
-  assert(ptv_after_worst(&a, &b, &m) && strstr(m, "falharam"));
+  assert(ptv_after_worst(&a, &b, &m) && strstr(m, "failed"));
   // Screen art evicted: restores.
   b = a; b.dumpsHot = 1;
-  assert(ptv_after_worst(&a, &b, &m) && strstr(m, "descartada"));
+  assert(ptv_after_worst(&a, &b, &m) && strstr(m, "dropped"));
   // Worst frame: only counts from 50 ms and above 1.5x + 20.
   b = a; b.worstFrameMs = 49;
   assert(!ptv_after_worst(&a, &b, &m));
   b.worstFrameMs = 33 + 16 + 20 + 1;
-  assert(ptv_after_worst(&a, &b, &m) && strstr(m, "quadro"));
+  assert(ptv_after_worst(&a, &b, &m) && strstr(m, "frame"));
   puts("ok  worse retest restores; better or within the margin keeps");
 }
 
@@ -150,7 +150,7 @@ static void margin(void) {
   // restore slack (25% + 150), but dropping threads and hero requires a GAIN.
   a = measure(320, 0, 33, 0); b = measure(360, 0, 33, 0);
   assert(ptv_decide(&q160, &d96, &a, &b, 0, &m) == PTV_DEC_NOISE);
-  assert(m && strstr(m, "Menos recursos"));
+  assert(m && strstr(m, "Fewer resources"));
   // Even FASTER, but within the margin (max(15%, 80 ms)): doesn't go down.
   b = measure(250, 0, 33, 0);   // -70 ms
   assert(ptv_decide(&q160, &d96, &a, &b, 0, &m) == PTV_DEC_NOISE);
@@ -200,13 +200,13 @@ static void margin(void) {
   { const PtvProfile f2 = { 128, 2, 1920 }, f4 = { 128, 4, 1920 };
     a = measure(1000, 0, 33, 0); b = measure(980, 0, 33, 0);
     assert(ptv_decide(&f2, &f4, &a, &b, 0, &m) == PTV_DEC_NOISE);
-    assert(m && strstr(m, "claramente")); }
+    assert(m && strstr(m, "clearly")); }
 
   // SAMSUNG 2 GB: 96|2|1280 -> 96|2|1920, arts 3845 -> 5632 ms. Got worse beyond
   // the slack: restores, with ptv_after_worst's reason.
   a = measure(3845, 0, 60, 0); b = measure(5632, 0, 60, 0);
   assert(ptv_decide(&s96_1280, &s96_1920, &a, &b, 0, &m) == PTV_DEC_RESTORE);
-  assert(m && strstr(m, "lentas"));
+  assert(m && strstr(m, "slower"));
   // One more failure or one more evicted art restores even with the hero going up.
   a = measure(1000, 0, 33, 0); b = measure(700, 1, 33, 0);
   assert(ptv_decide(&q96, &q160, &a, &b, 5, &m) == PTV_DEC_RESTORE);

@@ -1,4 +1,5 @@
 #!/bin/bash
+# needs: service-build
 set -euo pipefail
 cd "$(dirname "$0")/.."
 fixture=$(mktemp -d /tmp/bn-subtitle-playback.XXXXXX)
@@ -21,7 +22,10 @@ ffmpeg -hide_banner -loglevel error -y -i "$fixture/srt.mkv" -c:v copy -c:a copy
 maps=(-map 0:v -map 0:a)
 for i in {1..43};do maps+=(-map 0:s:0);done
 ffmpeg -hide_banner -loglevel error -y -i "$fixture/srt.mkv" "${maps[@]}" -c copy "$fixture/many.mkv"
-NUVIO_PLUGIN_PORT=28442 NUVIO_PLUGIN_FETCH_PORT=28443 node tests/subtitle_http_fixture.cjs "$fixture" > "$fixture/service.log" 2>&1 &
+# The service staged as arm.sh does: runtime/service.cjs is generated, not in git.
+cp -R plugin-service "$fixture/service"
+node tools/service-build.cjs "$fixture/service/runtime/service.cjs"
+NUVIO_PLUGIN_PORT=28442 NUVIO_PLUGIN_FETCH_PORT=28443 node tests/subtitle_http_fixture.cjs "$fixture" "$fixture/service" > "$fixture/service.log" 2>&1 &
 server=$!
 for i in {1..50};do if curl -fsS http://127.0.0.1:28442/health 2>/dev/null >/dev/null;then break;fi;sleep .1;done
 cc -DNV_MAC_VIDEO -DNV_ASS_LIBASS -O1 -g -Isrc tests/subtitle_playback.c src/video_mac.c tests/stubs_ui.c src/subtitle_engine.c src/imgsub.c src/pgs.c src/subtitle.c src/ass_render.c src/js.c src/jsw.c src/net.c src/net_url.c -o /tmp/bn-subtitle-playback \
