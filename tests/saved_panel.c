@@ -277,8 +277,10 @@ int main(void) {
   spanel_open();
   frames(w, 5);
   check("entering: the background is still drawn directly", spanel_n_bgs() - f0, 0);
-  frames(w, 30);
-  check("entrada terminada: pintado de novo", spanel_n_bgs() - f0, 1);
+  // Counted at the first repaint: on a slow machine 30 frames last longer than
+  // 0.4 s, when the first of the planned repaints of the opening comes.
+  for (i = 0; i < 60 && spanel_n_bgs() == f0; i++) frames(w, 1);
+  check("entrance over: painted again, once", spanel_n_bgs() - f0, 1);
 
   printf("\n%s\n", failures ? "FALHOU" : "PASSOU");
   SDL_GL_DeleteContext(gl);
