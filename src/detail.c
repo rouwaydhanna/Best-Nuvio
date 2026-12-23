@@ -328,6 +328,10 @@ static void noTrailerReason(const char *yt) {
 static int    trailerStage = 0;
 static Uint32 trailerDeadline = 0;
 static float  trailerFade = 0.0f;
+// How far the full-screen trailer has taken the page over (0..1): the page fades off
+// the video and back, instead of being cut.
+static float  fullK = 0.0f;
+static int pageFull(void) { return trailer_full() && fullK >= 1.0f; }
 // TRAILER CINEMA MODE (owner, 21/09/2026, with the photo of the other app:
 // "when the trailer starts playing lower the title art and leave it like
 // that"). With the trailer playing, the hero's text block drops down and fades
@@ -736,6 +740,24 @@ static int epVisible(void) {
 static void snapEpisodes(void) {
   float y = contentSec[SEC_EPISODES] - scrollY - 14.0f;
   app_snap_area(0, y, NV_SCREEN_W, NV_SCREEN_H - y);
+}
+// THE CHOSEN TAB CHANGES IN ONE GO (2.0.3, filmed by Roro on the C4): what was under
+// the bar fades into what comes, and the page is stacked again in the same frame.
+// Stacked only in the next one, a frame showed every section of Details piled up at
+// the top, and Recommendations over the tabs.
+static void recomputeLayout(void);
+static void syncColumns(void);
+static void snapBelow(float y) { app_snap_area(0, y, NV_SCREEN_W, NV_SCREEN_H - y); }
+static void snapRatings(void) {   // another season in the grid and in its chart
+  snapBelow((focus.row == SEC_AUD_ARC || onePg() ? contentSec[focus.row] : NV_DETP_EL_Y + 30.0f) - scrollY);
+}
+static void setTab(int c) {
+  if (c == tabInfo) return;
+  snapBelow((onePg() || !ehSeries() ? contentSec[SEC_TABS_INFO] : NV_DETP_TAB_Y)
+            - scrollY + NV_DETP_TAB_H + 12.0f);
+  tabInfo = c;
+  syncColumns();
+  recomputeLayout();
 }
 static void goToSeason(int c, int moveFocus) {
   // The tabs remember it too: Back and then Down used to land on the old tab, and
@@ -1192,7 +1214,7 @@ static void drawArtDetail(GfxRect target, GLuint tex, const char *art_img,
     // Home's own shade over the same art: opening a title changes nothing in the
     // picture. The "Background darkening" setting still scales it.
     float soft = 1.0f - settings_detail_veil();
-    float vid = trailerFade > 0.005f && trailer_is_open() && !trailer_full() ? trailerFade : 0.0f;
+    float vid = trailerFade > 0.005f && trailer_is_open() && !pageFull() ? trailerFade : 0.0f;
     if (vid > 0.0f) gfx_hole(target);
     if (vid < 0.995f) {
       gfx_drift(settings_art_drift());
@@ -1210,7 +1232,7 @@ static void drawArtDetail(GfxRect target, GLuint tex, const char *art_img,
     // it (trailerFade) and the vignette stays as a veil with alpha, so the text
     // keeps resting on the same darkness. Fallback poster does not enter here:
     // the hole is the whole area, and the contained poster does not cover it.
-    if (trailerFade > 0.005f && trailer_is_open() && !trailer_full()) {
+    if (trailerFade > 0.005f && trailer_is_open() && !pageFull()) {
       gfx_hole(target);
       if (trailerFade < 0.995f)
       {
@@ -1422,7 +1444,7 @@ void detail_open(const HomeItem *it) {
   restK = logoK = 1.0f; spotK = 0.0f; glideSettle = 4; personIsOpen = 0;
   for (int k = 0; k < 16; k++) lineFocusA[k] = 1.0f;
   relFocus = 0; pedOpen = -1; ratTemp = 0; ratSync = 0;
-  trailer_close(); trailerSince = 0; trailerTried = 0; trailerFade = 0.0f;
+  trailer_close(); trailerSince = 0; trailerTried = 0; trailerFade = 0.0f; fullK = 0.0f;
   trailerStage = 0; trailerDeadline = 0;
   trailerNoSourceLogged = 0;
   buttonTrailerRequest = 0; buttonPlayingSince = 0; appleDeadIdx = -1; noTrailerUntil = 0; noTrailerBecause[0] = 0; ytReleasedEm = 0;
@@ -2288,6 +2310,24 @@ void detail_event(const SDL_Event *e) {
   // keeps going); Back closes the trailer and stays on the page.
   // SOUND OF THE BACKGROUND TRAILER (Roro, 07/12): CH+ / CH- / GREEN work
   // anywhere on the page, cinema mode included, without bringing the text back.
+  // CH+ is full screen with sound, as on Home (2.0.3); CH- switches the sound here.
+  if (e->type == SDL_KEYDOWN && trailer_is_open() && !trailer_full() && trailer_sound_available()) {
+    int sc = e->key.keysym.scancode;
+    SDL_Keycode kt = e->key.keysym.sym;
+    if (sc == NV_SCANCODE_CH_UP || kt == SDLK_PAGEUP) {
+      if (!e->key.repeat && trailer_image()) {
+        char u[1024];
+        snprintf(u, sizeof u, "%s", trailer_source());
+        trailerStage = 0; trailerDeadline = 0;
+        trailerRequest(u);
+      }
+      return;
+    }
+    if (sc == NV_SCANCODE_CH_DOWN || kt == SDLK_PAGEDOWN) {
+      if (!e->key.repeat) trailer_set_sound(!trailer_sound());
+      return;
+    }
+  }
   if (trailer_is_open() && !trailer_full() && trailer_key_sound(e)) return;
   if (trailerCopyHidden && e->type == SDL_KEYDOWN && !e->key.repeat) {
     SDL_Keycode kc = e->key.keysym.sym;
@@ -2375,8 +2415,8 @@ void detail_event(const SDL_Event *e) {
       extras_n_seasons() > 0) {
     int nt = extras_n_seasons();
     // The charts below switch along with it, right away, if they were already open.
-    if (e->key.keysym.sym == SDLK_RIGHT && ratTemp + 1 < nt) { ratTemp++; if (audIsOpen) openAudience(); return; }
-    if (e->key.keysym.sym == SDLK_LEFT  && ratTemp > 0)      { ratTemp--; if (audIsOpen) openAudience(); return; }
+    if (e->key.keysym.sym == SDLK_RIGHT && ratTemp + 1 < nt) { snapRatings(); ratTemp++; if (audIsOpen) openAudience(); return; }
+    if (e->key.keysym.sym == SDLK_LEFT  && ratTemp > 0)      { snapRatings(); ratTemp--; if (audIsOpen) openAudience(); return; }
   }
 
   // On the episode bars (1.5.108) left/right switch season as well: the bars
@@ -2386,8 +2426,8 @@ void detail_event(const SDL_Event *e) {
       extras_n_seasons() > 0) {
     int nt = extras_n_seasons();
     if (!ratSync) { int t0 = audTemp(); if (t0 >= 0) ratTemp = t0; ratSync = 1; }
-    if (e->key.keysym.sym == SDLK_RIGHT && ratTemp + 1 < nt) { ratTemp++; openAudience(); return; }
-    if (e->key.keysym.sym == SDLK_LEFT  && ratTemp > 0)      { ratTemp--; openAudience(); return; }
+    if (e->key.keysym.sym == SDLK_RIGHT && ratTemp + 1 < nt) { snapRatings(); ratTemp++; openAudience(); return; }
+    if (e->key.keysym.sym == SDLK_LEFT  && ratTemp > 0)      { snapRatings(); ratTemp--; openAudience(); return; }
   }
 
   // "Mais como este" and "Colecao" are the SAME vertical list, only the source
@@ -2558,10 +2598,11 @@ void detail_event(const SDL_Event *e) {
                    ci->cast[focus.column].photo);
       }
     } else if (focus.row == SEC_TABS_INFO) {
-      tabInfo = focus.column;
+      setTab(focus.column);
     } else if (focus.row == SEC_COMMENTS && focus.column < nPillsWith()) {
       // "Série | Episódio": the pill chooses the source of the cards (see the note
       // in detail_update on why it is not on passing the focus).
+      if (commentEp != focus.column) snapBelow(contentSec[SEC_COMMENTS] - scrollY);
       commentEp = focus.column;
     } else if (focus.row == SEC_TRAILERS) {
       // OK on a trailer. Where there is a page (Samsung), the trailer plays HERE,
@@ -3337,7 +3378,7 @@ void detail_update(float dt, Uint32 now) {
   // underline's spring.
   if (settings_style16() && level >= 1 && focus.row == SEC_TABS_INFO &&
       focus.column >= 0 && focus.column < sectionN(SEC_TABS_INFO))
-    tabInfo = focus.column;
+    setTab(focus.column);
   for (int r = 0; r < N_SECTIONS && r < 16; r++) {
     float target = (level >= 1 && focus.row != r) ? 0.0f : 1.0f;
     lineFocusA[r] = anim_spring(lineFocusA[r], target, dt, NV_SPRING_FOCUS);
@@ -6962,7 +7003,7 @@ static void drawDetail(Uint32 now) {
   // that was already there, which gave a flash in the middle of the transition.
   GfxRect target; float aEntry;
   // FULL-SCREEN TRAILER: the whole screen is a hole, nothing from the page on top.
-  if (trailer_full()) {
+  if (pageFull()) {
     GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
     // SOUND SWAP (twin playlist reload): the plane is empty for a moment, so
     // the backdrop covers it and then fades off the video as it comes back,
@@ -7105,8 +7146,10 @@ static void trailerRequest(const char *u) {
 
 
 void detail_draw(Uint32 now) {
+  float k = anim_smooth(fullK);
   drawDetail(now);
-  if (is_open) trailer_draw_help(1.0f);
+  if (is_open && !pageFull()) gfx_hole_fade((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0.0f, k);
+  if (is_open) trailer_draw_help(k);
   if (is_open && noTrailerUntil && (int)(noTrailerUntil - now) > 0) {
     TxtLine l = txt_line(TXT_BODY, i18n("No trailer found for this title."),
                            245, 245, 245, 255);

@@ -87,6 +87,11 @@ class App:
             open(self.data + "/sessao.txt", "w").write("eyJhbGciOiJub25lIn0.%s.x\nrefresh\n0\n" % load)
         if "fresh" not in o and "logged-out" not in o and os.path.exists(prev + "/seed.py"):
             subprocess.run([sys.executable, prev + "/seed.py", self.data], check=True, stdout=subprocess.DEVNULL)
+        if "trailers" in o:    # every title has one, already looked up (src/trailer_imdb.c readDisk)
+            os.makedirs(self.data + "/trailer", exist_ok=True)
+            open(self.data + "/trailer/.limpo-v4", "w").close()   # the one-time clean-up is done
+            for i in range(60):
+                open(self.data + "/trailer/tt99%05d" % i, "w").write("9999999999 Trailer\n720 %s\n" % film(a, still=a.film))
         sets = dict(x[4:].split("=", 1) for x in o if x.startswith("set:"))
         look = [x[5:] for x in o if x.startswith("look:")]
         if sets or look: sets = {**LOOKS[look[-1] if look else "2.0"], **sets}
@@ -126,6 +131,8 @@ class App:
                                 "handle_sigfpe=2:handle_sigill=2:detect_stack_use_after_return=1:log_path=%s/san" % self.dir,
                    UBSAN_OPTIONS="print_stacktrace=1:log_path=%s/san" % self.dir,
                    TSAN_OPTIONS="halt_on_error=0:handle_segv=2:log_path=%s/san" % self.dir)
+        if "trailers" in o: env["NV_TRAILERS"] = "1"
+        if "trakt-mute" in o and not os.path.lexists(art + "/trakt.txt"): open(art + "/trakt.txt", "w").write("none\tnone\n")
         if a.film: env["NV_PROBE_FILM"] = self.tmp + "/film"
         for x in o:
             if x.startswith("hitch:"): env["NV_PROBE_HITCH"] = x[6:]
@@ -247,12 +254,14 @@ def go_home(app, tries=14):
     """Back from anywhere must end on Home, or close the app from there."""
     for i in range(tries):
         s = app.state()
+        # The trailer playing behind Home is Home.
+        s["open"] = [o for o in s["open"] if o != "trailer" or s["screen"] != "home"]
         if s["screen"] == "home" and not s["open"]: return
         # Signed out on the way: there is no Home to go back to.
         if s["screen"] == "login" and app.mashing: return
         app.press("Back")
     s = app.state()
-    if s["screen"] != "home" or s["open"]:
+    if s["screen"] != "home" or [o for o in s["open"] if o != "trailer"]:
         raise Broken("%d Backs did not lead Home: still at %s %s" % (tries, s["screen"], s["open"]))
 
 
