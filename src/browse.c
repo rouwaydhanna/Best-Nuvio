@@ -37,17 +37,19 @@
 #define BR_ITEMS      120     // a row stops growing here
 #define BR_FEW          4     // fewer titles than this are not a row
 #define BR_AHEAD       10     // the next page is asked for this many cards before the end
-#define BR_CARD_W   184.0f
-#define BR_CARD_H   276.0f
+// The cards follow Settings > Card size, as on Home; everything above them goes up
+// by what they grow, and the logo takes what is left under the line of filters.
+#define BR_CARD_H   (276.0f + settings_one_lift())
+#define BR_CARD_W   (BR_CARD_H * (2.0f / 3.0f))
 #define BR_STEP     (BR_CARD_W + NV_CARD_GAP)
-#define BR_ROW_Y    656.0f    // the title of the row in focus...
-#define BR_CARDS_Y  720.0f    // ...and its cards. Their names are above, in the texts
-#define BR_PITCH    372.0f
+#define BR_CARDS_Y  (1000.0f - BR_CARD_H)
+#define BR_ROW_Y    (BR_CARDS_Y - 62.0f)   // the title of the row in focus. The cards' names are above, in the texts
+#define BR_PITCH    (BR_CARD_H + 94.0f)
 #define BR_LINE_Y   118.0f    // the line with the search and the filters
 #define BR_CHIP_H    50.0f
-#define BR_LOGO_BASE 376.0f
-#define BR_LOGO_H   176.0f
-#define BR_TEXT_Y   396.0f
+#define BR_TEXT_Y   (BR_ROW_Y - 260.0f)
+#define BR_LOGO_BASE (BR_TEXT_Y - 20.0f)
+#define BR_LOGO_H   (BR_LOGO_BASE - 188.0f > 176.0f ? 176.0f : BR_LOGO_BASE - 188.0f)
 #define BR_REST_MS    110     // the picture follows a focus that stopped
 #define BR_WAIT_MS    650     // and the texts do not wait for it longer than this
 #define BR_OLD_MS  (30u * 60u * 1000u)   // rows older than this are asked for again
