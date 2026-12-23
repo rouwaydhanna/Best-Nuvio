@@ -363,6 +363,7 @@
 // 180 since 1.5.97, with the NEW art easing OUT (visible from the first
 // frames) instead of the symmetric curve: the switch reads as immediate.
 #define NV_HERO_FADE_MS       180.0f
+#define NV_ART_FADE_MS        240.0f   // 2.0: one big picture into the next
 // REST BEFORE SWITCHING THE HERO. The background only follows focus after it
 // STOPS for this long.
 //

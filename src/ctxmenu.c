@@ -240,6 +240,7 @@ static void join(const char *rot, int action) {
 }
 
 static void build(void) {
+  if (nOps && (!is_open || closeToConfirm)) return;   // on its way out: it keeps its lines
   int i = indexCurrent();
   const CatItem *ci = itemCurrent();
   nOps = 0;
@@ -351,6 +352,7 @@ static void openCommon(int idx_) {
   mirrorApplied = 0;
   opImdb[0] = 0;
   memset(focusAnim, 0, sizeof focusAnim);
+  nOps = 0;
   build();
 }
 
@@ -708,24 +710,41 @@ void ctx_update(float dt, Uint32 now) {
 static void pointerCtxOption(int i, int b) { (void)b; if (i >= 0 && i < nOps) focus = i; }
 static void pointerCtxOutside(int a, int b) { (void)a; (void)b; is_open = 0; }
 
+#define CTX_RING_MS 180u   // a press shorter than this is a tap
 void ctx_draw(Uint32 now) {
   const CatItem *ci;
   const char *states[2];
   const char *message = NULL;
   float a = anim, alt, x, y;
   int i, nStates = 1;
-  if (!is_open && holdActive) {
-    float p = (float)(now - holdSince) / (float)NV_HOLD_MS;
+  // The ring is for a press that is being HELD: shown from the first frame it
+  // flashed at the bottom of the screen on every plain OK.
+  { static float ringA, ringP;
+    static Uint32 ringEm;
+    float ms = ringEm && now - ringEm < 200u ? (float)(now - ringEm) : 16.0f;
+    int on = !is_open && holdActive && now - holdSince >= CTX_RING_MS;
+    if (!ringEm || now - ringEm >= 200u) ringA = 0.0f;
+    ringEm = now ? now : 1u;
+    if (on) ringP = (float)(now - holdSince - CTX_RING_MS) / (float)(NV_HOLD_MS - CTX_RING_MS);
+    ringA += (on ? ms : -ms) / 120.0f;
+    ringA = ringA < 0.0f ? 0.0f : ringA > 1.0f ? 1.0f : ringA;
+  if (ringA > 0.0f) {
+    float p = ringP;
     // The center follows the Saved panel when the press happens on it.
     float cx = hintCx >= 0.0f ? hintCx : NV_SCREEN_W * 0.5f;
     GfxRect ring = { cx - 24.0f, NV_SCREEN_H - 124.0f, 48.0f, 48.0f };
     if (p < 0.0f) p = 0.0f;
     if (p > 1.0f) p = 1.0f;
-    gfx_ring(ring, 0.5f, 5.0f, 0.78f, 0.84f, 0.96f, 0.28f);
-    gfx_ring_progress(ring, 5.0f, p, 0.92f, 0.94f, 1.0f, 0.98f);
-  }
+    gfx_ring(ring, 0.5f, 5.0f, 0.78f, 0.84f, 0.96f, 0.28f * ringA);
+    gfx_ring_progress(ring, 5.0f, p, 0.92f, 0.94f, 1.0f, 0.98f * ringA);
+  } }
   if (a < 0.01f) return;
   ci = itemCurrent();
+  // While the card fades out it stays the card of the title it was opened for:
+  // "Remove from Continue Watching" puts the next title under the same index.
+  { static CatItem shown;
+    if (is_open && ci) { if (strcmp(shown.imdb, ci->imdb)) shown = *ci; }
+    else if (!is_open && shown.imdb[0]) ci = &shown; }
   if (!ci) return;
   if (stateOp == CTX_PENDING)
     message = op == CTX_OP_LIST ? "Updating library..."
@@ -758,6 +777,16 @@ void ctx_draw(Uint32 now) {
   float line = nOps > 7 ? 62.0f : CTX_LINE, gapL = nOps > 7 ? 10.0f : CTX_GAP;
   alt = CTX_PAD * 2.0f + CTX_CAB +
         (float)nOps * (line + gapL) - gapL + CTX_FOOTER;
+  // An answer can take a line away ("Mark as watched"): the card closes on it
+  // instead of being another card on the next frame.
+  { static float altShown, altVel;
+    static Uint32 altEm;
+    float ms = altEm ? (float)(now - altEm) : 1000.0f;
+    if (ms > 100.0f || a < 0.5f || settings_animations_reduced()) { altShown = alt; altVel = 0.0f; }
+    else altShown = anim_spring2(&altVel, altShown, alt, (ms > 33.0f ? 33.0f : ms) / 1000.0f, 20.0f);
+    altEm = now ? now : 1u;
+    alt = altShown; }
+  if (is_open) txt_boost(6);   // a line that changes its words is never empty
   x = (NV_SCREEN_W - CTX_W) * 0.5f;
   y = (NV_SCREEN_H - alt) * 0.5f;
   if (is_open && a > 0.5f && pointer_active()) {

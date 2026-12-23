@@ -629,7 +629,8 @@ void mac_video_window_source(int sx, int sy, int sw, int sh,
 
 // SDL's OpenGL lives on the main thread. Cropping here allows reusing
 // GFX_SNAP and the same aspect/zoom rectangles sent by the TV's player.
-void mac_video_draw(void) {
+void mac_video_draw(void) { mac_video_draw_alpha(1.0f); }
+void mac_video_draw_alpha(float a) {
   Rect d, c;
   int fw, fh, x, y, w, h, changed;
   pthread_mutex_lock(&mu);
@@ -685,7 +686,7 @@ void mac_video_draw(void) {
                            GL_RGBA, GL_UNSIGNED_BYTE, upload);
   }
   gfx_rect((GfxRect){d.x,d.y,d.w,d.h}, texture, GFX_SNAP,
-           0, 0, 0, 0, 0, 0, 0, 1);
+           0, 0, 0, 0, 0, 0, 0, a);
 }
 
 double mac_video_pos(void) { pthread_mutex_lock(&mu); double v=clock_(); pthread_mutex_unlock(&mu); return v; }

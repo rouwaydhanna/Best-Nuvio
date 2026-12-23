@@ -25,6 +25,7 @@
 // is paused. Paused without controls the user stares at a
 // frozen frame without knowing what happened.
 #include "player.h"
+#include "reveal.h"
 #include "osdbhash.h"
 #include "sleep.h"
 #include "data.h"
@@ -87,6 +88,7 @@ static void notifyShellIsOpen(int v) { (void)v; }
 #include "pause_screen.h"
 #include "home.h"
 #include "discovery.h"
+#include "app.h"
 #include "guide.h"
 #include "epg.h"
 #include "settings.h"
@@ -266,7 +268,9 @@ static float focusB[PLR_NBTNS];     // focus spring of each button
 static float entry = 0.0f;       // 0..1 open/close fade of the screen
 // 2.0: the picture the person came from stays up while the source opens and then
 // fades out over the video. 1 = only the picture, 0 = only the video.
+static int    coverOn(void);
 static float  coverA, coverLine;
+static int    coverShot;         // the cover is in the snapshot: one quad to fade
 static Uint32 coverSince;        // when the video said it was ready
 static double coverPos;
 static Uint32 lastInput = 0;
@@ -971,6 +975,32 @@ static float   janT;
 static Uint32  janEm;
 static PlrRect janOf, janTo, janNow;
 
+// THE CORNER COMES AND GOES WITH A FADE (2.0), and the video plane moves only
+// while nothing of it shows. Moving it in steps was 12 visible jumps of up to 300
+// px, and the TV gives no promise about how soon each step lands. So: the page
+// closes over the video where it is, the plane goes to its new place (one
+// message instead of 12), and the page opens there.
+enum { CN_STILL, CN_CLOSE, CN_MOVED, CN_OPEN };
+static int     cnPhase, cnToFull;   // where it is going
+static int     cnAtFull;            // where the plane is: the whole screen or cnAt
+static PlrRect cnAt;
+static float   cnK = 1.0f;          // how open, before the easing
+static float   cnCover;             // 0..1, a sheet is on top of the corner
+static int     wasLoading;          // the opening screen (not the cover) was up
+static float   coverSeen(void);
+static float   leaveK;              // 0..1, the film going down to black on the way out
+static int     cnEnd;               // Back on the corner: fading out before it ends
+static int     darkAsked;           // by the app, in this frame
+static float   darkK;               // 0..1, the same for another episode of the film
+static float   cnGone;              // the corner was closed: black, fading out
+static PlrRect cnGoneAt;
+static int     cnWaited;
+static unsigned long cnRefused;
+#define CN_PAGE_MS   260.0f   // the page over the full-screen video
+#define CN_CLOSE_MS  160.0f   // the corner closing
+#define CN_OPEN_MS   220.0f
+#define CN_MOVE_MS    90      // for the plane to get there
+
 static PlrRect aspectRect(int mode) {
   const float screen = NV_SCREEN_W / NV_SCREEN_H;
   float q = aspectFrame();
@@ -1111,7 +1141,7 @@ static void applyAspect(void) {
   float qw, qh;
   int sx, sy, sw, sh;
   if (!withVideo) return;
-  if (janActive) return;
+  if (janActive || (cnPhase != CN_STILL && !cnAtFull)) return;
 
   // In PiP every recompute lands on the thumbnail — the new source's videoInfo
   // on a zap, for example, arrives AFTER the corner's video_window and without
@@ -1253,6 +1283,11 @@ void player_open(int indexCatalog, const char *url) {
     wantsMini = w; miniGuide = g;
   }
   int staysMini = wantsMini; wantsMini = 0;
+  // The page the play came from fades out over the cover, which has the same
+  // picture and logo in the same places, or over the opening screen of a channel
+  // and of the other layout. Before anything here changes state.
+  int fromPage = !is_open && !staysMini && app_snap_screen();
+  wasLoading = 0;
   int n = cat_n(); if (n < 1) n = 1;
   idx = ((indexCatalog % n) + n) % n;
   is_open = 1; leaving = 0; askedQuit = 0; barFocus = 0;
@@ -1281,14 +1316,14 @@ void player_open(int indexCatalog, const char *url) {
     if (staysMini && channelSession) { mini = 1; is_open = 0; }
     else if (mini || staysMini) { mini = 0; miniGuide = 0; video_stop(); }
     else miniGuide = 0;
-    janActive = 0;
+    janActive = 0; cnPhase = CN_STILL; cnK = 1.0f; cnAtFull = 1;
     notifyShellIsOpen(is_open);
     if (ci && ci->imdb[0] && !channelSession) parental_request(ci->imdb);
     // The EPG grid starts downloading right away: the OSD's "now/next" banner
     // and the guide overlay depend on it. Idempotent.
     if (channelSession) { epg_start(); guide_load(); } }
-  is_playing = 1; visible = 1; anim = 0.0f; entry = 0.0f; soBar = 0; full = 1.0f;
-  coverA = 1.0f; coverLine = 0.0f; coverSince = 0;
+  is_playing = 1; visible = 1; anim = 0.0f; entry = coverOn() || fromPage ? 1.0f : 0.0f; soBar = 0; full = 1.0f;
+  coverShot = 0; coverA = 1.0f; coverLine = 0.0f; coverSince = 0;
   pedSources = errorSource = pedTracks = pedNextT = pedNextE = pedNextSource = 0; startImage = 0;
   errorTitle[0] = errorHint[0] = 0;
   pedGuide = pedZap = 0;
@@ -1559,6 +1594,9 @@ void player_end(void) {
   { Uint32 t0 = SDL_GetTicks(), tv;
     if (withVideo) video_stop();
     tv = SDL_GetTicks();
+    // A film that ends by itself does not wait for its panels to be closed, and
+    // one left behind took the keys of the page underneath.
+    tracks_close();
     pause_screen_close();
     episodes_close();
     intro_disable(); introIdx=introT=introE=-1;
@@ -1570,7 +1608,10 @@ void player_end(void) {
            (unsigned)(tv - t0), (unsigned)(SDL_GetTicks() - tv));
     fflush(stdout); }
   withVideo = 0; waitingSource = 0; is_open = 0; leaving = 0; askedQuit = 0;
-  mini = 0; wantsMini = 0; miniGuide = 0; janActive = 0; miniEnded = 0;
+  if (mini && !miniGuide && !channelSession && !miniCovered && cnPhase != CN_MOVED &&
+      cnCover < 0.5f && !cnAtFull && !anim_policy_reduced) { cnGone = 1.0f; cnGoneAt = cnAt; }
+  mini = 0; wantsMini = 0; miniGuide = 0; janActive = 0; miniEnded = 0; cnPhase = CN_STILL;
+  cnEnd = 0; darkK = 0.0f;
   notifyShellIsOpen(0);
   // BOTH clocks, and not just the first frame's. `pgSince` surviving the close
   // would make the next playback think the notice window had already run — the
@@ -1642,13 +1683,62 @@ int  player_mini_is(const char *imdb, int season, int episode2) {
 }
 
 static void windowAnimate(PlrRect of, PlrRect to);
+static void windowSend(PlrRect r);
 static PlrRect screenFull(void);
+
+static void cornerStart(int toFull) {
+  cnToFull = toFull;
+  cnWaited = 0; cnRefused = txt_refused;
+  if (anim_policy_reduced) {
+    cnPhase = CN_STILL; cnK = 1.0f; cnAtFull = toFull;
+    if (!toFull) { cnAt = miniDest(); windowSend(cnAt); }
+    return;
+  }
+  // The way back before the plane had moved: just open again.
+  if (cnPhase == CN_CLOSE && cnAtFull == toFull) cnPhase = CN_OPEN;
+  else cnPhase = CN_CLOSE;
+}
+static void cornerMove(Uint32 now, float dt) {
+  float ms = dt * 1000.0f;
+  if (ms > 33.0f) ms = 33.0f;
+  if (cnGone > 0.0f) cnGone = anim_clamp(cnGone - ms / CN_OPEN_MS, 0.0f, 1.0f);
+  cnCover = anim_policy_reduced ? (float)(miniCovered != 0)
+          : anim_clamp(cnCover + (miniCovered || cnEnd ? ms : -ms) / CN_CLOSE_MS, 0.0f, 1.0f);
+  (void)now;
+  if (cnPhase == CN_STILL) return;
+  if (cnToFull) app_snap_hold();
+  if (cnPhase == CN_CLOSE) {
+    // The page under the video is still rasterizing its text: see drawOver.
+    if (cnAtFull && cnK >= 1.0f && cnWaited < 10 && txt_refused != cnRefused) {
+      cnWaited++; cnRefused = txt_refused;
+      txt_boost_next(8);
+      return;
+    }
+    cnK -= ms / (cnAtFull ? CN_PAGE_MS : CN_CLOSE_MS);
+    if (cnK > 0.0f) return;
+    cnK = 0.0f; cnPhase = CN_MOVED; cnWaited = 0;
+    cnAtFull = cnToFull;
+    if (cnToFull) applyAspect();
+    else { cnAt = miniDest(); windowSend(cnAt); }
+  } else if (cnPhase == CN_MOVED) {
+    cnWaited += (int)ms;
+    if (cnWaited < CN_MOVE_MS) return;
+    // Back to the full screen: from here the photograph of the page fades out.
+    if (cnToFull) { cnPhase = CN_STILL; cnK = 1.0f; }
+    else cnPhase = CN_OPEN;
+  } else {
+    cnK += ms / CN_OPEN_MS;
+    if (cnK >= 1.0f) { cnK = 1.0f; cnPhase = CN_STILL; }
+  }
+}
 void player_mini_place(int top) {
-  PlrRect of;
   if (top == miniTop) return;
-  of = miniDest();
   miniTop = top;
-  if (mini && !miniGuide && withVideo) windowAnimate(janActive ? janNow : of, miniDest());
+  // Already on its way: the place is only read when the plane moves.
+  if (mini && !miniGuide && withVideo && (cnPhase == CN_STILL || cnPhase == CN_OPEN || cnPhase == CN_MOVED)) {
+    if (channelSession) windowSend(miniDest());
+    else cornerStart(0);
+  }
 }
 
 // Every frame with a film in the corner.
@@ -1677,7 +1767,10 @@ void player_minimize(void) {
     shrinks = 1.0f; shrinksT = shrinksTarget = 0.0f;
     notifyShellIsOpen(0);
     pause_screen_close(); episodes_close(); posplay_close(); seekr_close();
-    windowAnimate(screenFull(), miniDest());
+    // Back again before the photograph of the page was gone: go on from there.
+    if (cnPhase == CN_STILL) { cnAtFull = 1; cnK = app_snap_progress(); }
+    cnCover = 0.0f; cnGone = 0.0f; cnEnd = 0;
+    cornerStart(0);
     return;
   }
   if (!player_minimizable()) { player_end(); return; }
@@ -1757,9 +1850,22 @@ void player_minimize_to_guide(float x, float y, float w, float h) {
 
 void player_restore(void) {
   if (!mini) return;
-  miniFocus = miniFocusTo = 0.0f;
+  miniFocus = miniFocusTo = 0.0f; cnEnd = 0;
   if (!channelSession) { hero_art_logo_session_start(hasFixed ? &itemFixed : NULL); miniEnded = 0; }
-  if ((miniGuide || !channelSession) && withVideo) {
+  if (!channelSession && !miniGuide && withVideo) {
+    // The page is photographed, the corner closes on the photograph, and the
+    // photograph fades out over the full-screen video.
+    int photo = app_snap_screen();
+    mini = 0; is_open = 1; leaving = 0; entry = 0.0f;
+    visible = 1; soBar = 0; lastInput = SDL_GetTicks();
+    notifyShellIsOpen(1);
+    // On its way out already, it goes on from there.
+    if (cnPhase == CN_STILL) { cnAtFull = 0; cnAt = miniDest(); cnK = 1.0f - cnCover; cnCover = 0.0f; }
+    if (photo) cornerStart(1);
+    else { cnPhase = CN_STILL; cnK = 1.0f; cnAtFull = 1; applyAspect(); app_snap_black(); }
+    return;
+  }
+  if (miniGuide && withVideo) {
     // From the guide preview to full screen, growing, with the SAME stream: no
     // video_play, no source search.
     PlrRect of = miniDest();
@@ -1776,6 +1882,14 @@ void player_restore(void) {
   notifyShellIsOpen(1);
   applyAspect();   // returns the full-screen destination to the plane
 }
+
+int player_mini_fade_out(void) {
+  if (!mini || channelSession || miniGuide || miniCovered || cnPhase != CN_STILL || cnAtFull ||
+      anim_policy_reduced) return 0;
+  cnEnd = 1;
+  return 1;
+}
+int player_mini_faded(void) { return mini && cnEnd && cnCover >= 1.0f; }
 
 void player_close_mini(void) {
   if (!mini) return;
@@ -1806,51 +1920,83 @@ static const char *lineEpShown(void) {
 }
 // A film or an episode in the corner: what is playing and how far it is, inside
 // the frame. The frame takes the accent color while the top bar points at it.
+static void drawCornerVideo(GfxRect f, float radius, float open) {
+#if defined(NV_MAC_VIDEO)
+  (void)f; (void)radius;
+  mac_video_draw_alpha(open);
+#else
+  gfx_hole_fade(f, radius, open);
+#endif
+}
+// Its picture on the screen, and not the cover or an error over it.
+static int filmSeen(void) {
+  return player_with_video() && !player_loading() && !errorSource && coverSeen() < 0.5f;
+}
+int player_go_dark(float dt) {
+  if (!is_open || anim_policy_reduced || (darkK <= 0.0f && !filmSeen())) return 1;
+  darkAsked = 1;
+  darkK = anim_clamp(darkK + (dt > 0.033f ? 0.033f : dt) / 0.18f, 0.0f, 1.0f);
+  return darkK >= 1.0f;
+}
+int player_went_dark(void) { return is_open && darkK >= 1.0f; }
+
+// The page fading in over the video that still has the whole screen.
+static void drawPageOverVideo(float open) {
+  PlrRect r = destWithIndent(aspectVisible(aspect));
+  GfxRect f = { r.x, r.y, r.w, r.h };
+  // Beside the picture the TV shows black.
+  if (f.y > 0.5f) gfx_color((GfxRect){ 0, 0, NV_SCREEN_W, f.y }, 0.0f, 0, 0, 0, open);
+  if (f.y + f.h < NV_SCREEN_H - 0.5f)
+    gfx_color((GfxRect){ 0, f.y + f.h, NV_SCREEN_W, NV_SCREEN_H - f.y - f.h }, 0.0f, 0, 0, 0, open);
+  if (f.x > 0.5f) gfx_color((GfxRect){ 0, f.y, f.x, f.h }, 0.0f, 0, 0, 0, open);
+  if (f.x + f.w < NV_SCREEN_W - 0.5f)
+    gfx_color((GfxRect){ f.x + f.w, f.y, NV_SCREEN_W - f.x - f.w, f.h }, 0.0f, 0, 0, 0, open);
+  if (f.w > 0.0f && f.h > 0.0f) drawCornerVideo(f, 0.0f, open);
+}
 static void drawMiniFilm(PlrRect r, Uint32 now) {
   static Uint32 last;
-  float dt = last && now - last < 200u ? (float)(now - last) / 1000.0f : 0.016f, ar, ag, ab, radius, k;
+  float dt = last && now - last < 200u ? (float)(now - last) / 1000.0f : 0.016f, ar, ag, ab, radius,
+        k = anim_smooth(cnK) * (1.0f - anim_smooth(cnCover));
   GfxRect f;
   last = now;
   miniFocus = anim_spring(miniFocus, miniFocusTo, dt, NV_SPRING_FOCUS);
+  if (cnPhase != CN_STILL && cnAtFull) { drawPageOverVideo(anim_smooth(cnK)); return; }
   // Behind a sheet the hole stays shut: the video goes on, unseen.
-  if (miniCovered) return;
-  if (janActive) r = janNow;
+  if (k <= 0.002f) return;
+  if (cnPhase != CN_STILL) r = cnAt; else cnAt = r;
   f = (GfxRect){ r.x, r.y, r.w, r.h };
   if (f.w < 2.0f || f.h < 2.0f) return;
-  k = anim_clamp((NV_SCREEN_W - f.w) / (NV_SCREEN_W - PLR_PIP_W), 0.0f, 1.0f);   // 0 full screen, 1 in the corner
-  radius = 18.0f * k / f.h;
-#if defined(NV_MAC_VIDEO)
-  mac_video_draw();
-#else
-  gfx_hole_radius(f, radius);
-#endif
+  radius = 18.0f / f.h;
+  drawCornerVideo(f, radius, k);
   settings_accent(&ar, &ag, &ab);
   gfx_ring(f, radius, 1.5f, 1, 1, 1, 0.28f * k * (1.0f - miniFocus));
   if (miniFocus > 0.01f) gfx_ring_outside(f, radius, 3.0f, 4.0f, ar, ag, ab, miniFocus * k);
-  if (janActive || k < 0.99f) return;
   { TxtLine l;
     char t[220];
     float done = durationSec > 1.0f ? anim_clamp(posSec / durationSec, 0.0f, 1.0f) : 0.0f;
     if (lineEp[0]) snprintf(t, sizeof t, "%s  \xc2\xb7  %s", itemFixed.title_text, lineEpShown());
     else snprintf(t, sizeof t, "%s", itemFixed.title_text);
-    gfx_color((GfxRect){ f.x, f.y + f.h - 52.0f, f.w, 52.0f }, radius * f.h / 52.0f, 0.02f, 0.02f, 0.03f, 0.66f);
+    gfx_color((GfxRect){ f.x, f.y + f.h - 52.0f, f.w, 52.0f }, radius * f.h / 52.0f, 0.02f, 0.02f, 0.03f, 0.66f * k);
     l = txt_line_cut(TXT_CAPTION, t, 246, 247, 252, 255, f.w - 40.0f);
-    txt_draw_alpha(l, f.x + 20.0f, f.y + f.h - 44.0f, 0.96f);
-    gfx_color((GfxRect){ f.x + 20.0f, f.y + f.h - 13.0f, f.w - 40.0f, 4.0f }, 0.5f, 1, 1, 1, 0.26f);
+    txt_draw_alpha(l, f.x + 20.0f, f.y + f.h - 44.0f, 0.96f * k);
+    gfx_color((GfxRect){ f.x + 20.0f, f.y + f.h - 13.0f, f.w - 40.0f, 4.0f }, 0.5f, 1, 1, 1, 0.26f * k);
     if (done > 0.0f)
-      gfx_color((GfxRect){ f.x + 20.0f, f.y + f.h - 13.0f, (f.w - 40.0f) * done, 4.0f }, 0.5f, ar, ag, ab, 1.0f); }
+      gfx_color((GfxRect){ f.x + 20.0f, f.y + f.h - 13.0f, (f.w - 40.0f) * done, 4.0f }, 0.5f, ar, ag, ab, k); }
   // How to get back to it, only at the beginning, and only where the top bar is one
   // key away. A title page has no bar: there the main button says "Full screen".
-  { float a = anim_clamp((8.0f - miniHint) / 0.5f, 0.0f, 1.0f);
-    if (a > 0.01f && !detail_is_open()) {
+  { float a = anim_clamp((8.0f - miniHint) / 0.5f, 0.0f, 1.0f) * k;
+    static float in;   // it comes with the page that has the bar
+    in = detail_is_open() || !mini ? 0.0f : anim_clamp(in + dt / 0.25f, 0.0f, 1.0f);
+    if (a > 0.01f && in > 0.0f) {
       miniHint += dt;
+      a *= anim_smooth(in);
       TxtLine l = txt_line_cut(TXT_MINI, i18n("Full screen: up, then the play button"), 220, 222, 229, 255, f.w - 30.0f);
       GfxRect q = { f.x + (f.w - l.w - 32.0f) * 0.5f, f.y + f.h + 12.0f, l.w + 32.0f, l.h + 16.0f };
       if (!miniTop) q.y = f.y - q.h - 12.0f;
       gfx_color(q, 0.5f, 0.02f, 0.02f, 0.03f, 0.74f * a);
       txt_draw_alpha(l, q.x + 16.0f, q.y + 8.0f, a);
     } }
-  pointer_target(f.x, f.y, f.w, f.h, NULL, pointerMini, 0, 0);
+  if (mini) pointer_target(f.x, f.y, f.w, f.h, NULL, pointerMini, 0, 0);
 }
 
 // The PiP on top of any screen: the hole opens the surface to the video plane,
@@ -1863,10 +2009,20 @@ void player_mini_draw(Uint32 now) {
   static float lx = -1.0f, ly, lw, lh;
   PlrRect r; GfxRect f;
   float fr, fg, fb;
-  (void)now;
-  if (!mini) { lx = -1.0f; return; }
+  { float k = !is_open ? 0.0f : leaving ? leaveK : darkK;
+    if (k > 0.0f) gfx_color((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0.0f, 0, 0, 0, anim_smooth(k)); }
+  // The corner was closed: the video stops at once and its place fades out.
+  if (cnGone > 0.0f && !mini)
+    gfx_color((GfxRect){ cnGoneAt.x, cnGoneAt.y, cnGoneAt.w, cnGoneAt.h }, 18.0f / cnGoneAt.h,
+              0, 0, 0, anim_smooth(cnGone));
+  if (!mini) {
+    lx = -1.0f;
+    // On its way to the full screen, closing over the photograph of the page.
+    if (is_open && cnPhase != CN_STILL && !cnAtFull) drawMiniFilm(cnAt, now);
+    return;
+  }
   r = miniDest();
-  if (janActive) { lx = r.x; ly = r.y; lw = r.w; lh = r.h; }
+  if (janActive || cnPhase != CN_STILL) { lx = r.x; ly = r.y; lw = r.w; lh = r.h; }
   if (r.x != lx || r.y != ly || r.w != lw || r.h != lh) {
     video_window((int)(r.x + 0.5f), (int)(r.y + 0.5f),
                  (int)(r.w + 0.5f), (int)(r.h + 0.5f));
@@ -2251,7 +2407,11 @@ static void enableButton(int id) {
       break;
     case PLR_UP_NEXT:
       next = epT > 0 ? player_next_episode() : NULL;
-      if (next) episodes_open(idx, next->season, next->episode2);
+      if (next) {
+        // The panel marks what is playing, with the focus on the next one: OK starts it.
+        episodes_open(idx, epT, epE);
+        episodes_focus(next->season, next->episode2);
+      }
       else { panelSide = PNL_QUEUE; panelFocus = panelTop = 0; }
       break;
     case PLR_CAST:
@@ -2564,6 +2724,8 @@ void player_event(const SDL_Event *e) {
   wake();
 }
 
+static void drawCover(const CatItem *c, float a, Uint32 now);
+static void drawLoadingShot(Uint32 now);
 static int coverOn(void) { return settings_one_row() && !channelSession && !ehChannel(); }
 
 // The cover leaves when the video is really moving: "ready" comes a little before
@@ -2573,20 +2735,46 @@ static void coverStep(float dt, Uint32 now) {
   if (!coverOn()) { coverA = 0.0f; return; }
   if (player_loading() || (errorSource && !startImage)) {
     float to = waitingSource ? 0.45f : 0.86f;
-    coverA = 1.0f; coverSince = 0;
+    coverA = 1.0f; coverSince = 0; coverShot = 0;
     coverLine = anim_spring(coverLine, to, dt, waitingSource ? 0.55f : 1.1f);
     return;
   }
   if (coverA <= 0.0f) { coverLine = 0.0f; return; }
   if (!coverSince) { coverSince = now ? now : 1; coverPos = video_pos(); }
   coverLine = anim_spring(coverLine, 1.0f, dt, 14.0f);
-  if (now - coverSince < 200u) return;
+  if (now - coverSince < 200u || app_snap_active()) return;
   if (now - coverSince < 2000u && fabs(video_pos() - coverPos) < 0.08) return;
-  coverA = anim_policy_reduced ? 0.0f : anim_spring(coverA, 0.0f, dt, 5.0f);
-  if (coverA < 0.004f) { coverA = 0.0f; coverLine = 0.0f; }
+  coverA = anim_policy_reduced ? 0.0f : coverA - dt / 0.45f;
+  if (coverA <= 0.0f) { coverA = 0.0f; coverLine = 0.0f; }
+}
+// What is left of it on the screen: slow at both ends.
+static float coverSeen(void) { return anim_smooth(coverA); }
+
+
+// THE COVER OVER A VIDEO THAT ALREADY RUNS. The picture's shade is transparency:
+// over the video, the film showed through the dark parts on the very first frame.
+// So it is painted once, over black, and that photograph is what fades.
+static void drawCoverOver(const CatItem *c, Uint32 now) {
+  GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
+  float a = coverSeen();
+  if (a <= 0.003f) return;
+  if (!coverShot && gfx_snap_ok() && !app_snap_active()) {
+    gfx_snap_begin();
+    gfx_color(screen, 0.0f, NV_COLOR_BG_R, NV_COLOR_BG_G, NV_COLOR_BG_B, 1.0f);
+    gfx_ambient(1.0f);
+    drawCover(c, 1.0f, now);
+    gfx_snap_finish();
+    coverShot = 1;
+  }
+  if (coverShot) { gfx_snap_draw_alpha(a); return; }
+  gfx_color(screen, 0.0f, NV_COLOR_BG_R, NV_COLOR_BG_G, NV_COLOR_BG_B, a);
+  drawCover(c, a, now);
 }
 
 void player_update(float dt, Uint32 now) {
+  // Nobody is changing the episode any more (Back in the middle of it): light again.
+  if (!darkAsked && darkK > 0.0f) darkK = is_open ? anim_clamp(darkK - dt / 0.18f, 0.0f, 1.0f) : 0.0f;
+  darkAsked = 0;
   subtitlesPending();
   if (errorSource)
     for (int i = 0; i < 2; i++)
@@ -2617,6 +2805,7 @@ void player_update(float dt, Uint32 now) {
     toastUntil = now + 6000;
   }
   windowStep(now);
+  cornerMove(now, dt);
   // SLEEP TIMER (sleep.c): consumed even with the player closed, so an old
   // timer never pauses the next thing someone starts.
   if (sleep_won(now) && is_open && withVideo) {
@@ -2628,6 +2817,11 @@ void player_update(float dt, Uint32 now) {
     return;
   }
 
+  // The opening screen without the cover fades out over the first frames.
+  { int is = !coverOn() && player_loading() && !errorSource;
+    if (wasLoading && !is && !leaving && !errorSource && withVideo) app_snap_of(drawLoadingShot);
+    wasLoading = is; }
+  const float entryWas = entry;
   entry = anim_spring(entry, leaving ? 0.0f : 1.0f, dt, NV_SPRING_SCREEN);
   coverStep(dt, now);
   // Marks the first frame WITH AN IMAGE. It's from here the parental guide
@@ -2635,7 +2829,25 @@ void player_update(float dt, Uint32 now) {
   // spend its window while the app was still looking for a source, and it would
   // disappear before the movie appeared.
   if (!startImage && withVideo && video_ready()) { startImage = now; wake(); }
-  if (leaving && entry < 0.02f) { is_open = 0; leaving = 0; entry = 0.0f; notifyShellIsOpen(0); return; }
+  // Back to the page. While the source was still opening there is only a picture
+  // here: the page fades in from it. A film cannot be photographed on the TV: it
+  // goes down to black and the page comes up from there.
+  if (leaving && entry > 0.02f) {
+    int film = player_with_video() && !player_loading() && coverSeen() < 0.5f;
+    if (film && !anim_policy_reduced && leaveK < 1.0f) {
+      leaveK = anim_clamp(leaveK + (dt > 0.033f ? 0.033f : dt) / 0.18f, 0.0f, 1.0f);
+      entry = entryWas;
+    } else {
+      entry = entryWas;
+      if (film || !app_snap_of(player_draw)) app_snap_black();
+      entry = 0.0f;
+    }
+  } else leaveK = 0.0f;
+  if (leaving && entry < 0.02f) {
+    is_open = 0; leaving = 0; entry = 0.0f; notifyShellIsOpen(0);
+    tracks_close(); episodes_close();   // drawn on their own, player_end comes a frame later
+    return;
+  }
 
   // With a pipeline, position and duration come FROM IT; dt only serves the
   // animations. The summed clock still exists for when there's no video (on the
@@ -2953,6 +3165,43 @@ static void drawBadges(float x, float yBase, float ac) {
 #define PES_PX   (NV_SCREEN_W - 56.0f - PES_PW)
 #define PES_PCAB  132.0f
 #define PES_PLIN  104.0f
+// A row in its two looks: the focused one comes in over the resting one, which
+// leaves once it is covered.
+static RevealFocus panelRow[64];
+static void drawPanelRow(void (*row)(int, int, float, float), int i, float y, float a) {
+  float f = reveal_focus(&panelRow[i % 64], i == panelFocus, SDL_GetTicks());
+  if (f < 1.0f) row(i, 0, y, a);
+  if (f > 0.0f) row(i, 1, y, a * f);
+}
+static void drawPersonRow(int i, int sel, float y, float a) {
+  int ink = sel ? (int)(PLR_INK * 255.0f) : 240;
+  GfxRect lin = { PES_PX + 14.0f, y, PES_PW - 28.0f, PES_PLIN - 8.0f };
+  const char *po = person_credit_poster(i);
+  GfxRect pr = { lin.x + 12.0f, lin.y + 6.0f, (lin.h - 12.0f) * 2.0f / 3.0f, lin.h - 12.0f };
+  GLuint t2 = po[0] ? tex_get_larg(po, pr.w) : 0;
+  char sub[120];
+  if (sel) gfx_color(lin, 0.15f, 1, 1, 1, 0.95f * a);
+  if (t2) {
+    gfx_tex_aspect_current = tex_aspect(po);
+    gfx_rect(pr, t2, GFX_SNAP, 0, 0, 0, 0.0f, 0, 0, 0, a);
+    gfx_tex_aspect_current = 0.0f;
+  } else {
+    gfx_color(pr, 8.0f / pr.w, 0.2f, 0.21f, 0.24f, a);
+    gfx_icon((GfxRect){ pr.x + (pr.w - 26.0f) * 0.5f, pr.y + (pr.h - 26.0f) * 0.5f, 26.0f, 26.0f },
+              "plr_list-video", 0.8f, 0.8f, 0.84f, a);
+  }
+  { const char *year = person_credit_year(i), *pap = person_credit_role(i);
+    const char *kind = !strcmp(person_credit_kind(i), "tv") ? i18n("TV Show") : i18n("Filme");
+    snprintf(sub, sizeof sub, "%s%s%s%s%s", year, year[0] ? "  \xc2\xb7  " : "", kind,
+             pap[0] ? "  \xc2\xb7  " : "", pap); }
+  { TxtLine nm = txt_line_cut(TXT_BODY, person_credit_title(i), ink, ink, ink, 255,
+                                  lin.w - pr.w - 48.0f);
+    TxtLine sb = txt_line_cut(TXT_CAPTION, sub, sel ? ink : 190, sel ? ink : 192,
+                                  sel ? ink : 198, 255, lin.w - pr.w - 48.0f);
+    float ty = lin.y + (lin.h - nm.h - 4.0f - sb.h) * 0.5f;
+    txt_draw_alpha(nm, pr.x + pr.w + 20.0f, ty, a);
+    txt_draw_alpha(sb, pr.x + pr.w + 20.0f, ty + nm.h + 4.0f, a * (sel ? 1.0f : 0.85f)); }
+}
 static void drawPanelPerson(float a) {
   int n = person_n_credits(), vis = (int)((PNL_HMAX - PES_PCAB - PNL_FOOTER) / PES_PLIN);
   int lines = n > 0 ? (n < vis ? n : vis) : 1;
@@ -2997,48 +3246,111 @@ static void drawPanelPerson(float a) {
     txt_draw_alpha(l, PES_PX + 28.0f, y + (PES_PLIN - l.h) * 0.5f, a);
   }
   for (int i = panelTop; i < n && i < panelTop + vis; i++, y += PES_PLIN) {
-    int sel = i == panelFocus, ink = sel ? (int)(PLR_INK * 255.0f) : 240;
-    GfxRect lin = { PES_PX + 14.0f, y, PES_PW - 28.0f, PES_PLIN - 8.0f };
-    const char *po = person_credit_poster(i);
-    GfxRect pr = { lin.x + 12.0f, lin.y + 6.0f, (lin.h - 12.0f) * 2.0f / 3.0f, lin.h - 12.0f };
-    GLuint t2 = po[0] ? tex_get_larg(po, pr.w) : 0;
-    char sub[120];
-    if (sel) gfx_color(lin, 0.15f, 1, 1, 1, 0.95f * a);
-    if (t2) {
-      gfx_tex_aspect_current = tex_aspect(po);
-      gfx_rect(pr, t2, GFX_SNAP, 0, 0, 0, 0.0f, 0, 0, 0, a);
-      gfx_tex_aspect_current = 0.0f;
-    } else {
-      gfx_color(pr, 8.0f / pr.w, 0.2f, 0.21f, 0.24f, a);
-      gfx_icon((GfxRect){ pr.x + (pr.w - 26.0f) * 0.5f, pr.y + (pr.h - 26.0f) * 0.5f, 26.0f, 26.0f },
-                "plr_list-video", 0.8f, 0.8f, 0.84f, a);
-    }
-    { const char *year = person_credit_year(i), *pap = person_credit_role(i);
-      const char *kind = !strcmp(person_credit_kind(i), "tv") ? i18n("TV Show") : i18n("Filme");
-      snprintf(sub, sizeof sub, "%s%s%s%s%s", year, year[0] ? "  \xc2\xb7  " : "", kind,
-               pap[0] ? "  \xc2\xb7  " : "", pap); }
-    { TxtLine nm = txt_line_cut(TXT_BODY, person_credit_title(i), ink, ink, ink, 255,
-                                    lin.w - pr.w - 48.0f);
-      TxtLine sb = txt_line_cut(TXT_CAPTION, sub, sel ? ink : 190, sel ? ink : 192,
-                                    sel ? ink : 198, 255, lin.w - pr.w - 48.0f);
-      float ty = lin.y + (lin.h - nm.h - 4.0f - sb.h) * 0.5f;
-      txt_draw_alpha(nm, pr.x + pr.w + 20.0f, ty, a);
-      txt_draw_alpha(sb, pr.x + pr.w + 20.0f, ty + nm.h + 4.0f, a * (sel ? 1.0f : 0.85f)); }
+    drawPanelRow(drawPersonRow, i, y, a);
   }
   { TxtLine d = txt_line(TXT_CAPTION2, "Back   Cast", 190, 192, 198, 255);
     txt_draw_alpha(d, PES_PX + 28.0f, pY + pH - 40.0f, a); }
 }
 
-static void drawPanelSide(float a) {
+static void drawSideRow(int i, int sel, float y, float a) {
   const CatItem *ci = cat_item(idx);
+  int ink = sel ? (int)(PLR_INK * 255.0f) : 240;
+  GfxRect lin = { PNL_X + 14.0f, y, PNL_W - 28.0f, PNL_LINE - 8.0f };
+  if (sel) gfx_color(lin, 0.15f, 1, 1, 1, 0.95f * a);
+  if (panelSide == PNL_CAST && i == castHeader()) {
+    TxtLine h = txt_line(TXT_CAPTION, i18n("Guest stars"), 190, 192, 198, 255);
+    txt_draw_alpha(h, lin.x + 12.0f, lin.y + lin.h - h.h - 6.0f, a);
+  } else if (panelSide == PNL_CAST && ci) {
+    int g = i > ci->nCast ? i - ci->nCast - 1 : -1;
+    const char *nameP = g >= 0 ? guests[g].name_str : ci->cast[i].name_str;
+    const char *roleP = g >= 0 ? guests[g].role : ci->cast[i].role;
+    const char *photo = g >= 0 ? (guests[g].photo[0] ? guests[g].photo : NULL)
+                              : ci->cast[i].photo[0] ? ci->cast[i].photo : NULL;
+    GfxRect av = { lin.x + 12.0f, lin.y + (lin.h - 52.0f) * 0.5f, 52.0f, 52.0f };
+    GLuint t2 = photo ? tex_get_larg(photo, 52.0f) : 0;
+    if (t2) {
+      gfx_tex_aspect_current = tex_aspect(photo);
+      gfx_rect(av, t2, GFX_AVATAR, 0, 0, 0, 0.0f, 0, 0, 0, a);
+      gfx_tex_aspect_current = 0.0f;
+    } else {
+      gfx_color(av, 0.5f, 0.2f, 0.21f, 0.24f, a);
+      gfx_icon((GfxRect){ av.x + 13.0f, av.y + 13.0f, 26.0f, 26.0f }, "plr_users",
+                0.8f, 0.8f, 0.84f, a);
+    }
+    { TxtLine nm = txt_line_cut(TXT_BODY, nameP, ink, ink, ink, 255,
+                                    lin.w - 100.0f);
+      TxtLine pp = txt_line_cut(TXT_CAPTION, roleP,
+                                    sel ? ink : 190, sel ? ink : 192, sel ? ink : 198, 255,
+                                    lin.w - 100.0f);
+      float block = nm.h + 4.0f + (roleP[0] ? pp.h : 0.0f);
+      float ty = lin.y + (lin.h - block) * 0.5f;
+      txt_draw_alpha(nm, av.x + av.w + 20.0f, ty, a);
+      if (roleP[0])
+        txt_draw_alpha(pp, av.x + av.w + 20.0f, ty + nm.h + 4.0f, a * (sel ? 1.0f : 0.85f)); }
+  } else if (panelSide == PNL_QUEUE) {
+    int o[QUEUE_MAX], m = queueOthers(o), k = i < m ? cat_index_by_imdb(queue_item(o[i])->imdb) : -1;
+    const QueueItem *f = i < m ? queue_item(o[i]) : NULL;
+    const CatItem *fc = k >= 0 ? cat_item(k) : NULL;
+    const char *art_img = fc ? (fc->poster[0] ? fc->poster : fc->backdrop[0] ? fc->backdrop : NULL) : NULL;
+    GfxRect pr = { lin.x + 12.0f, lin.y + 6.0f, 40.0f, lin.h - 12.0f };
+    GLuint t2 = art_img ? tex_get_larg(art_img, pr.w) : 0;
+    if (!f) return;
+    if (t2) {
+      gfx_tex_aspect_current = tex_aspect(art_img);
+      gfx_rect(pr, t2, GFX_SNAP, 0, 0, 0, 0.0f, 0, 0, 0, a);
+      gfx_tex_aspect_current = 0.0f;
+    } else {
+      gfx_color(pr, 8.0f / pr.w, 0.2f, 0.21f, 0.24f, a);
+      gfx_icon((GfxRect){ pr.x + 14.0f, pr.y + (pr.h - 28.0f) * 0.5f, 28.0f, 28.0f }, "plr_list-video",
+                0.8f, 0.8f, 0.84f, a);
+    }
+    { TxtLine nm = txt_line_cut(TXT_BODY, f->title_text[0] ? f->title_text : f->imdb, ink, ink, ink, 255,
+                                    lin.w - 100.0f);
+      TxtLine tp = txt_line(TXT_CAPTION, !strcmp(f->kind, "series") ? i18n("TV Show") : i18n("Filme"),
+                              sel ? ink : 190, sel ? ink : 192, sel ? ink : 198, 255);
+      float ty = lin.y + (lin.h - nm.h - 4.0f - tp.h) * 0.5f;
+      txt_draw_alpha(nm, pr.x + pr.w + 20.0f, ty, a);
+      txt_draw_alpha(tp, pr.x + pr.w + 20.0f, ty + nm.h + 4.0f, a * (sel ? 1.0f : 0.85f)); }
+  } else if (panelSide == PNL_ASPECT) {
+    int o[PLR_ASP_N], m = aspectList(o);
+    if (i >= m) return;
+    { TxtLine l = txt_line(TXT_BODY, i18n(player_aspect_label(o[i])), ink, ink, ink, 255);
+      txt_draw_alpha(l, lin.x + 24.0f, lin.y + (lin.h - l.h) * 0.5f, a); }
+    if (o[i] == aspect) {
+      float c = ink / 255.0f;
+      gfx_icon((GfxRect){ lin.x + lin.w - 50.0f, lin.y + (lin.h - 26.0f) * 0.5f, 26.0f, 26.0f },
+                "check", c, c, c, a);
+    }
+  } else if (panelSide == PNL_PLAYBACK) {
+    char rot[64];
+    int marked;
+    if (i < VEL_N) {
+      snprintf(rot, sizeof rot, i18n("Speed %.3gx"), VEL_OPTIONS[i]);
+      marked = fabs(video_speed_current() - VEL_OPTIONS[i]) < 0.01;
+    } else if (i == VEL_N) {
+      snprintf(rot, sizeof rot, "%s", sleep_label(SDL_GetTicks()));
+      marked = sleep_on();
+    } else {
+      snprintf(rot, sizeof rot, "%s", i18n("Technical info"));
+      marked = statsVisible;
+    }
+    { TxtLine l = txt_line(TXT_BODY, rot, ink, ink, ink, 255);
+      txt_draw_alpha(l, lin.x + 24.0f, lin.y + (lin.h - l.h) * 0.5f, a); }
+    if (marked) {
+      float c = ink / 255.0f;
+      gfx_icon((GfxRect){ lin.x + lin.w - 50.0f, lin.y + (lin.h - 26.0f) * 0.5f, 26.0f, 26.0f },
+                "check", c, c, c, a);
+    }
+  }
+}
+static void drawPanelContent(float a) {
   int n = (updateGuests(), panelSideN()), vis = (int)((PNL_HMAX - PNL_CAB - PNL_FOOTER) / PNL_LINE);
-  float ar, ag, ab, y;
+  float y;
   float pH = PNL_CAB + PNL_FOOTER + (float)(n < vis ? n : vis) * PNL_LINE + 8.0f;
   float pY = PNL_BASE - pH;
   GfxRect r = { PNL_X, pY, PNL_W, pH };
   if (panelSide == PNL_PERSON) { drawPanelPerson(a); return; }
   if (!panelSide || n <= 0) return;
-  ar = ag = ab = 1.0f;   // white focus, as in the row
   if (panelFocus < panelTop) panelTop = panelFocus;
   if (panelFocus >= panelTop + vis) panelTop = panelFocus - vis + 1;
   gfx_color(r, 24.0f / r.w, 0.06f, 0.065f, 0.075f, 0.72f * a);
@@ -3052,94 +3364,7 @@ static void drawPanelSide(float a) {
     txt_draw_alpha(t, PNL_X + 28.0f, pY + 26.0f, a); }
   y = pY + PNL_CAB;
   for (int i = panelTop; i < n && i < panelTop + vis; i++, y += PNL_LINE) {
-    int sel = i == panelFocus, ink = sel ? (int)(PLR_INK * 255.0f) : 240;
-    GfxRect lin = { PNL_X + 14.0f, y, PNL_W - 28.0f, PNL_LINE - 8.0f };
-    if (sel) gfx_color(lin, 0.5f * (lin.h / lin.h) * 0.3f, ar, ag, ab, 0.95f * a);
-    if (panelSide == PNL_CAST && i == castHeader()) {
-      TxtLine h = txt_line(TXT_CAPTION, i18n("Guest stars"), 190, 192, 198, 255);
-      txt_draw_alpha(h, lin.x + 12.0f, lin.y + lin.h - h.h - 6.0f, a);
-    } else if (panelSide == PNL_CAST && ci) {
-      int g = i > ci->nCast ? i - ci->nCast - 1 : -1;
-      const char *nameP = g >= 0 ? guests[g].name_str : ci->cast[i].name_str;
-      const char *roleP = g >= 0 ? guests[g].role : ci->cast[i].role;
-      const char *photo = g >= 0 ? (guests[g].photo[0] ? guests[g].photo : NULL)
-                                : ci->cast[i].photo[0] ? ci->cast[i].photo : NULL;
-      GfxRect av = { lin.x + 12.0f, lin.y + (lin.h - 52.0f) * 0.5f, 52.0f, 52.0f };
-      GLuint t2 = photo ? tex_get_larg(photo, 52.0f) : 0;
-      if (t2) {
-        gfx_tex_aspect_current = tex_aspect(photo);
-        gfx_rect(av, t2, GFX_AVATAR, 0, 0, 0, 0.0f, 0, 0, 0, a);
-        gfx_tex_aspect_current = 0.0f;
-      } else {
-        gfx_color(av, 0.5f, 0.2f, 0.21f, 0.24f, a);
-        gfx_icon((GfxRect){ av.x + 13.0f, av.y + 13.0f, 26.0f, 26.0f }, "plr_users",
-                  0.8f, 0.8f, 0.84f, a);
-      }
-      { TxtLine nm = txt_line_cut(TXT_BODY, nameP, ink, ink, ink, 255,
-                                      lin.w - 100.0f);
-        TxtLine pp = txt_line_cut(TXT_CAPTION, roleP,
-                                      sel ? ink : 190, sel ? ink : 192, sel ? ink : 198, 255,
-                                      lin.w - 100.0f);
-        float block = nm.h + 4.0f + (roleP[0] ? pp.h : 0.0f);
-        float ty = lin.y + (lin.h - block) * 0.5f;
-        txt_draw_alpha(nm, av.x + av.w + 20.0f, ty, a);
-        if (roleP[0])
-          txt_draw_alpha(pp, av.x + av.w + 20.0f, ty + nm.h + 4.0f, a * (sel ? 1.0f : 0.85f)); }
-    } else if (panelSide == PNL_QUEUE) {
-      int o[QUEUE_MAX], m = queueOthers(o), k = i < m ? cat_index_by_imdb(queue_item(o[i])->imdb) : -1;
-      const QueueItem *f = i < m ? queue_item(o[i]) : NULL;
-      const CatItem *fc = k >= 0 ? cat_item(k) : NULL;
-      const char *art_img = fc ? (fc->poster[0] ? fc->poster : fc->backdrop[0] ? fc->backdrop : NULL) : NULL;
-      GfxRect pr = { lin.x + 12.0f, lin.y + 6.0f, 40.0f, lin.h - 12.0f };
-      GLuint t2 = art_img ? tex_get_larg(art_img, pr.w) : 0;
-      if (!f) continue;
-      if (t2) {
-        gfx_tex_aspect_current = tex_aspect(art_img);
-        gfx_rect(pr, t2, GFX_SNAP, 0, 0, 0, 0.0f, 0, 0, 0, a);
-        gfx_tex_aspect_current = 0.0f;
-      } else {
-        gfx_color(pr, 8.0f / pr.w, 0.2f, 0.21f, 0.24f, a);
-        gfx_icon((GfxRect){ pr.x + 14.0f, pr.y + (pr.h - 28.0f) * 0.5f, 28.0f, 28.0f }, "plr_list-video",
-                  0.8f, 0.8f, 0.84f, a);
-      }
-      { TxtLine nm = txt_line_cut(TXT_BODY, f->title_text[0] ? f->title_text : f->imdb, ink, ink, ink, 255,
-                                      lin.w - 100.0f);
-        TxtLine tp = txt_line(TXT_CAPTION, !strcmp(f->kind, "series") ? i18n("TV Show") : i18n("Filme"),
-                                sel ? ink : 190, sel ? ink : 192, sel ? ink : 198, 255);
-        float ty = lin.y + (lin.h - nm.h - 4.0f - tp.h) * 0.5f;
-        txt_draw_alpha(nm, pr.x + pr.w + 20.0f, ty, a);
-        txt_draw_alpha(tp, pr.x + pr.w + 20.0f, ty + nm.h + 4.0f, a * (sel ? 1.0f : 0.85f)); }
-    } else if (panelSide == PNL_ASPECT) {
-      int o[PLR_ASP_N], m = aspectList(o);
-      if (i >= m) continue;
-      { TxtLine l = txt_line(TXT_BODY, i18n(player_aspect_label(o[i])), ink, ink, ink, 255);
-        txt_draw_alpha(l, lin.x + 24.0f, lin.y + (lin.h - l.h) * 0.5f, a); }
-      if (o[i] == aspect) {
-        float c = ink / 255.0f;
-        gfx_icon((GfxRect){ lin.x + lin.w - 50.0f, lin.y + (lin.h - 26.0f) * 0.5f, 26.0f, 26.0f },
-                  "check", c, c, c, a);
-      }
-    } else if (panelSide == PNL_PLAYBACK) {
-      char rot[64];
-      int marked;
-      if (i < VEL_N) {
-        snprintf(rot, sizeof rot, i18n("Speed %.3gx"), VEL_OPTIONS[i]);
-        marked = fabs(video_speed_current() - VEL_OPTIONS[i]) < 0.01;
-      } else if (i == VEL_N) {
-        snprintf(rot, sizeof rot, "%s", sleep_label(SDL_GetTicks()));
-        marked = sleep_on();
-      } else {
-        snprintf(rot, sizeof rot, "%s", i18n("Technical info"));
-        marked = statsVisible;
-      }
-      { TxtLine l = txt_line(TXT_BODY, rot, ink, ink, ink, 255);
-        txt_draw_alpha(l, lin.x + 24.0f, lin.y + (lin.h - l.h) * 0.5f, a); }
-      if (marked) {
-        float c = ink / 255.0f;
-        gfx_icon((GfxRect){ lin.x + lin.w - 50.0f, lin.y + (lin.h - 26.0f) * 0.5f, 26.0f, 26.0f },
-                  "check", c, c, c, a);
-      }
-    }
+    drawPanelRow(drawSideRow, i, y, a);
   }
   { TxtLine d = txt_line(TXT_CAPTION2, panelSide == PNL_QUEUE
                              ? i18n("OK   Watch now · Back   Close")
@@ -3149,6 +3374,34 @@ static void drawPanelSide(float a) {
                              ? i18n("OK   Filmography · Back   Close")
                              : i18n("Back   Close"), 190, 192, 198, 255);
     txt_draw_alpha(d, PNL_X + 28.0f, pY + pH - 40.0f, a); }
+}
+
+// The panel fades in and out, and one that takes the place of another waits for it
+// to leave: the one leaving keeps its rows.
+static void drawPanelSide(float a) {
+  static int shown, focus, top;
+  static float k;
+  static Uint32 last;
+  Uint32 now = SDL_GetTicks();
+  float ms = (float)(now - last);
+  int side = panelSide, f = panelFocus, t = panelTop;
+  if (anim_policy_reduced || !last || ms > 400.0f) { shown = side; k = 1.0f; }
+  if (ms > 33.0f) ms = 33.0f;
+  last = now;
+  if (shown != side) {
+    k -= ms / 100.0f;
+    if (!shown || k <= 0.0f) { shown = side; k = 0.0f; }
+  }
+  if (!shown) return;
+  if (shown == side) {
+    k = anim_clamp(k + ms / 140.0f, 0.0f, 1.0f);
+    drawPanelContent(a * anim_smooth(k));
+    focus = panelFocus; top = panelTop;
+    return;
+  }
+  panelSide = shown; panelFocus = focus; panelTop = top;
+  drawPanelContent(a * anim_smooth(k));
+  panelSide = side; panelFocus = f; panelTop = t;
 }
 
 // A circular transport button: translucent when idle, in the theme color when
@@ -3164,11 +3417,13 @@ static float widthPill(const char *label2) {
   return (float)l.w + PLR_BTN_D + 22.0f;
 }
 
-static void buttonPill(float x, float cy, float w, float f, float a, int sel) {
+static void buttonPill(float x, float cy, float w, float f, float a) {
   GfxRect r = { x, cy - PLR_BTN_D * 0.5f, w, PLR_BTN_D };
-  if (sel) surfaceFocusPlayer(r, 0.5f, f, 0.96f * a);
-  else gfx_color(r, 0.5f, 1.0f, 1.0f, 1.0f, 0.17f * a);
+  if (f < 1.0f) gfx_color(r, 0.5f, 1.0f, 1.0f, 1.0f, 0.17f * a * (1.0f - f));
+  if (f > 0.0f) surfaceFocusPlayer(r, 0.5f, f, 0.96f * a * f);
 }
+// How much each button is THE one: the pill closes as the next one opens.
+static RevealFocus btnFocus[PLR_NBTNS];
 
 static void colorSubtitle(int i,int *r,int *g,int *b){
   static const unsigned char c[VIDEO_SUB_NCORES][3]={
@@ -3661,16 +3916,26 @@ static void drawCover(const CatItem *c, float a, Uint32 now) {
   if (errorSource) return;               // its own texts go in the middle
   brand = hero_art_logo_session(c);
   logo = brand ? tex_get_larg_any(brand, NV_ONE_LOGO_W) : 0;
+  // One that arrives while the name is on the screen takes its place in a fade.
+  static RevealArt revLogo;
+  static char logoOfId[64];
+  float aLogo;
+  if (strcmp(logoOfId, c->imdb)) {
+    snprintf(logoOfId, sizeof logoOfId, "%s", c->imdb);
+    reveal_settled(&revLogo);
+  }
+  aLogo = app_snap_held() && logo ? reveal_settled(&revLogo) : reveal_art(&revLogo, logo != 0, now);
   if (logo) {
     float ap = tex_aspect(brand), h, w;
     if (ap <= 0.0f) ap = 4.0f;
     h = NV_ONE_LOGO_H; w = h * ap;
     if (w > NV_ONE_LOGO_W) { w = NV_ONE_LOGO_W; h = w / ap; }
     gfx_rect((GfxRect){ x, NV_ONE_LOGO_BASE - h, w, h }, logo, tex_brand_dark(brand) ? GFX_BRAND : GFX_TEXT,
-             0, 0, 0, 0.0f, 1, 1, 1, at);
-  } else {
+             0, 0, 0, 0.0f, 1, 1, 1, at * aLogo);
+  }
+  if (aLogo < 1.0f) {
     TxtLine t = txt_line_cut(TXT_COND_TITLE1, c->title_text, 255, 255, 255, 255, 1000.0f);
-    txt_draw_alpha(t, x, NV_ONE_LOGO_BASE - (float)t.h, at);
+    txt_draw_alpha(t, x, NV_ONE_LOGO_BASE - (float)t.h, at * (1.0f - aLogo));
   }
   if (lineEp[0]) {
     TxtLine l;
@@ -3686,6 +3951,87 @@ static void drawCover(const CatItem *c, float a, Uint32 now) {
   { TxtLine l = txt_line(TXT_COND_HERO_META, i18n(waitingSource ? "Finding a source" : "Opening source"),
                          205, 207, 212, 255);
     txt_draw_alpha(l, x, y + 34.0f, 0.9f * at); }
+}
+
+// What is behind the opening screen when there is no video yet.
+static void drawBackArt(const CatItem *c) {
+  GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
+  // A CHANNEL HAS NO BACKDROP, IT HAS A LOGO. The channels addon sends the
+  // SAME image in poster/background, and it's the channel's brand — a small
+  // PNG, with its own background. Stretched to 1920x1080 it becomes a giant
+  // blur behind the interface, which is what the owner saw and asked to
+  // remove: "leave the background black instead of the logo in the
+  // background". The brand is now drawn at its own size, in the center, where
+  // the name used to be in text.
+  // THE SAME FULL-SCREEN POLICY as the spotlight and the detail page: the
+  // background stored in the catalog is the card's, and here it takes 1920.
+  const char *art_img = (c && c->backdrop[0] && !player_id_channel()[0])
+                   ? hero_art_url(c) : NULL;
+  GLuint tex = art_img ? tex_get_hero(art_img) : 0;   // takes the whole screen
+  if (tex) {
+    gfx_tex_aspect_current = tex_aspect(art_img);
+    gfx_rect(screen, tex, GFX_CARD, 0, 0, 0, 0.0f, 0, 0, 0, entry);
+    gfx_tex_aspect_current = 0.0f;
+  } else if (player_id_channel()[0]) {
+    // Real BLACK on the channel, and not the interface's near-black: with the
+    // video coming in behind the page, any paint here is one more layer over
+    // the hardware plane.
+    gfx_color(screen, 0.0f, 0.0f, 0.0f, 0.0f, entry);
+  } else {
+    gfx_color(screen, 0.0f, 0.04f, 0.04f, 0.05f, entry);
+  }
+}
+
+// Opening indicator: dots pulsing in the center, over the darkened art. A
+// spinner would require rotation in the shader; three dots in counter-phase
+// say the same thing with what already exists, and read well from afar.
+static void drawLoading(const CatItem *c, Uint32 now) {
+  GfxRect dark = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
+  int k;
+  gfx_color(dark, 0.0f, 0, 0, 0, 0.55f * entry);
+  // THE CHANNEL BRAND COMES FROM THE BACKDROP WHEN THERE'S NO `logo`.
+  // FrostView (and channel addons in general) doesn't fill `logo`: it sends
+  // the brand in poster and background. Without this line it fell back to the
+  // name in text — which is exactly the text the owner asked to replace with
+  // the brand.
+  const char *brand = c ? hero_art_logo_session(c) : NULL;
+  if (!brand && c && player_id_channel()[0] && c->backdrop[0]) brand = c->backdrop;
+  // Home/detail already normalize TMDB logos; the player was the only
+  // consumer that used raw c->logo and created a second key for the same art.
+  GLuint logo = brand ? tex_get_larg_any(brand, 520) : 0;
+  if (logo) {
+    float ar = tex_aspect(brand), w = 520, h = ar > 0 ? w / ar : 120;
+    if (h > 160) { h = 160; w = h * ar; }
+    gfx_rect((GfxRect){(NV_SCREEN_W-w)*.5f,NV_SCREEN_H*.5f-h-60,w,h},logo,
+             tex_brand_dark(brand)?GFX_BRAND:GFX_TEXT,0,0,0,0,.95f,.95f,.97f,entry);
+  } else {
+    TxtLine t = txt_line_cut(TXT_COND_TITLE2,c?c->title_text:"Playing",240,241,244,255,680);
+    txt_draw_alpha(t,(NV_SCREEN_W-t.w)*.5f,NV_SCREEN_H*.5f-150,entry);
+  }
+  // Ring with a glowing tail, animated without new textures per frame.
+  { float fr, fg, fb;
+    colorFocusPlayer(&fr, &fg, &fb);
+    for (k = 0; k < 12; k++) {
+    float ang = k * 6.2831853f / 12.0f + now * .006f;
+    float br = .18f + .82f * k / 11.0f;
+    GfxRect pt = {NV_SCREEN_W*.5f + cosf(ang)*24 - 4,
+                  NV_SCREEN_H*.5f + sinf(ang)*24 - 4,8,8};
+    gfx_color(pt,.5f,fr,fg,fb,br*entry);
+    }
+  }
+  { TxtLine lc = txt_line(TXT_COND_CALLOUT, "Opening source", 236, 237, 242, 255);
+    txt_draw_alpha(lc, NV_SCREEN_W * 0.5f - lc.w * 0.5f,
+                       NV_SCREEN_H * 0.5f + 50, 0.85f * entry); }
+  if (lineEp[0]) {
+    TxtLine le = txt_line_cut(TXT_COND_PG_END,lineEpShown(),196,198,204,255,680);
+    txt_draw_alpha(le,(NV_SCREEN_W-le.w)*.5f,NV_SCREEN_H*.5f+94,entry);
+  }
+}
+// Both, for the photograph that fades out over the first frames.
+static void drawLoadingShot(Uint32 now) {
+  const CatItem *c = item();
+  drawBackArt(c);
+  drawLoading(c, now);
 }
 
 void player_draw(Uint32 now) {
@@ -3716,7 +4062,10 @@ void player_draw(Uint32 now) {
   // radius 0 is the full-screen quad: the shader's crop (cover) is what stops
   // the 16:9 art from stretching when the screen isn't exactly 16:9.
   GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
-  if (player_with_video() && !player_loading()) {
+  // The source can become ready between the update and this frame: the opening
+  // screen stays until its photograph is taken.
+  int loading = player_loading() || (wasLoading && !coverOn());
+  if (player_with_video() && !loading) {
 #if defined(NV_MAC_VIDEO)
     gfx_color(screen, 0, 0, 0, 0, 1);
     mac_video_draw();
@@ -3749,79 +4098,12 @@ void player_draw(Uint32 now) {
     // 2.0: nothing changes on the screen between OK and the first frame.
     drawCover(c, entry, now);
   } else {
-    // A CHANNEL HAS NO BACKDROP, IT HAS A LOGO. The channels addon sends the
-    // SAME image in poster/background, and it's the channel's brand — a small
-    // PNG, with its own background. Stretched to 1920x1080 it becomes a giant
-    // blur behind the interface, which is what the owner saw and asked to
-    // remove: "leave the background black instead of the logo in the
-    // background". The brand is now drawn at its own size, in the center, where
-    // the name used to be in text.
-    // THE SAME FULL-SCREEN POLICY as the spotlight and the detail page: the
-    // background stored in the catalog is the card's, and here it takes 1920.
-    const char *art_img = (c && c->backdrop[0] && !player_id_channel()[0])
-                     ? hero_art_url(c) : NULL;
-    GLuint tex = art_img ? tex_get_hero(art_img) : 0;   // takes the whole screen
-    if (tex) {
-      gfx_tex_aspect_current = tex_aspect(art_img);
-      gfx_rect(screen, tex, GFX_CARD, 0, 0, 0, 0.0f, 0, 0, 0, entry);
-      gfx_tex_aspect_current = 0.0f;
-    } else if (player_id_channel()[0]) {
-      // Real BLACK on the channel, and not the interface's near-black: with the
-      // video coming in behind the page, any paint here is one more layer over
-      // the hardware plane.
-      gfx_color(screen, 0.0f, 0.0f, 0.0f, 0.0f, entry);
-    } else {
-      gfx_color(screen, 0.0f, 0.04f, 0.04f, 0.05f, entry);
-    }
+    drawBackArt(c);
   }
 
-  if (coverOn() && player_with_video() && !player_loading()) drawCover(c, coverA * entry, now);
+  if (coverOn() && player_with_video() && !player_loading()) drawCoverOver(c, now);
 
-  // Opening indicator: dots pulsing in the center, over the darkened art. A
-  // spinner would require rotation in the shader; three dots in counter-phase
-  // say the same thing with what already exists, and read well from afar.
-  if (player_loading() && !errorSource && !coverOn()) {
-    GfxRect dark = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
-    int k;
-    gfx_color(dark, 0.0f, 0, 0, 0, 0.55f * entry);
-    // THE CHANNEL BRAND COMES FROM THE BACKDROP WHEN THERE'S NO `logo`.
-    // FrostView (and channel addons in general) doesn't fill `logo`: it sends
-    // the brand in poster and background. Without this line it fell back to the
-    // name in text — which is exactly the text the owner asked to replace with
-    // the brand.
-    const char *brand = c ? hero_art_logo_session(c) : NULL;
-    if (!brand && c && player_id_channel()[0] && c->backdrop[0]) brand = c->backdrop;
-    // Home/detail already normalize TMDB logos; the player was the only
-    // consumer that used raw c->logo and created a second key for the same art.
-    GLuint logo = brand ? tex_get_larg_any(brand, 520) : 0;
-    if (logo) {
-      float ar = tex_aspect(brand), w = 520, h = ar > 0 ? w / ar : 120;
-      if (h > 160) { h = 160; w = h * ar; }
-      gfx_rect((GfxRect){(NV_SCREEN_W-w)*.5f,NV_SCREEN_H*.5f-h-60,w,h},logo,
-               tex_brand_dark(brand)?GFX_BRAND:GFX_TEXT,0,0,0,0,.95f,.95f,.97f,entry);
-    } else {
-      TxtLine t = txt_line_cut(TXT_COND_TITLE2,c?c->title_text:"Playing",240,241,244,255,680);
-      txt_draw_alpha(t,(NV_SCREEN_W-t.w)*.5f,NV_SCREEN_H*.5f-150,entry);
-    }
-    // Ring with a glowing tail, animated without new textures per frame.
-    { float fr, fg, fb;
-      colorFocusPlayer(&fr, &fg, &fb);
-      for (k = 0; k < 12; k++) {
-      float ang = k * 6.2831853f / 12.0f + now * .006f;
-      float br = .18f + .82f * k / 11.0f;
-      GfxRect pt = {NV_SCREEN_W*.5f + cosf(ang)*24 - 4,
-                    NV_SCREEN_H*.5f + sinf(ang)*24 - 4,8,8};
-      gfx_color(pt,.5f,fr,fg,fb,br*entry);
-      }
-    }
-    { TxtLine lc = txt_line(TXT_COND_CALLOUT, "Opening source", 236, 237, 242, 255);
-      txt_draw_alpha(lc, NV_SCREEN_W * 0.5f - lc.w * 0.5f,
-                         NV_SCREEN_H * 0.5f + 50, 0.85f * entry); }
-    if (lineEp[0]) {
-      TxtLine le = txt_line_cut(TXT_COND_PG_END,lineEpShown(),196,198,204,255,680);
-      txt_draw_alpha(le,(NV_SCREEN_W-le.w)*.5f,NV_SCREEN_H*.5f+94,entry);
-    }
-  }
+  if (loading && !errorSource && !coverOn()) drawLoading(c, now);
   if (errorSource) {
     gfx_color(screen,0,.02f,.02f,.025f,.80f*entry);
     // Clipped to width: the reason carries the addon's name, which is the
@@ -3860,7 +4142,7 @@ void player_draw(Uint32 now) {
   // While the source opens, only the art and the loading state are visible. The
   // OSD below may still be open from the previous source and would show a bar at
   // 0:00 and controls that make no sense before the video is ready.
-  if (player_loading() || (errorSource && !ehChannel())) return;
+  if (loading || (errorSource && !ehChannel())) return;
 
   // --- aspect mode change notice --------------------------------- It's drawn
   // BEFORE the cut by `a`: the aspect key works with the controls hidden, and a
@@ -4029,7 +4311,8 @@ void player_draw(Uint32 now) {
     }
   }
 
-  float a = anim * entry;
+  // The controls arrive with the video, not on top of the cover.
+  float a = anim * entry * (coverOn() ? 1.0f - coverSeen() : 1.0f);
   // What ISN'T bar or time (title, meta, buttons, clock, badges, top veil)
   // follows `ac`: disappears in the bar-only seek (#128).
   float ac = a * full;
@@ -4259,17 +4542,23 @@ void player_draw(Uint32 now) {
     for (int j = 0; j < n; j++) {
       int id = vis[j], sel = button == id && !barFocus && !panelSide;
       float wp = widthPill(labelButton(id));
-      larg[j] = PLR_BTN_D + (wp - PLR_BTN_D) * (sel ? anim_smooth(focusB[id]) : 0.0f);
+      // Pause becomes Play while it is open: the pill grows or shrinks to the new word.
+      { static float wide[PLR_NBTNS]; static Uint32 at[PLR_NBTNS];
+        float ms = (float)(now - at[id]);
+        wide[id] = ms > 400.0f || btnFocus[id].f < 0.05f ? wp
+                 : anim_spring(wide[id], wp, (ms > 33.0f ? 33.0f : ms) / 1000.0f, NV_SPRING_FOCUS);
+        at[id] = now;
+        larg[j] = PLR_BTN_D + (wide[id] - PLR_BTN_D) * reveal_focus(&btnFocus[id], sel, now); }
       if (j >= startDir) totalDir += larg[j] + (j > startDir ? PLR_BTN_GAP : 0.0f);
     }
     float px = cx;
     for (int j = 0; j < n; j++) {
-      int id = vis[j], sel = button == id && !barFocus && !panelSide;
-      float w = larg[j], lum = sel ? PLR_INK : 1.0f;
+      int id = vis[j];
+      float w = larg[j], f = btnFocus[id].f, lum = 1.0f + (PLR_INK - 1.0f) * f;
       float opens = w > PLR_BTN_D + 4.0f ? (w - PLR_BTN_D) / (widthPill(labelButton(id)) - PLR_BTN_D) : 0.0f;
       float mid;
       if (j == startDir) px = cx + cw - totalDir;
-      buttonPill(px, cyButtons, w, focusB[id], ac, sel);
+      buttonPill(px, cyButtons, w, f, ac);
       if (pointerNoPlayer() && ac > 0.3f)
         pointer_target(px, cyButtons - PLR_BTN_D * 0.5f, w, PLR_BTN_D,
                       pointerButton, pointerClickButton, id, 0);
@@ -4277,11 +4566,12 @@ void player_draw(Uint32 now) {
       if (id == PLR_PLAY) iconPlayPause(mid, cyButtons, ac, is_playing, lum);
       else iconFile(mid, cyButtons, ac, lum, iconButton(id), 30.0f);
       if (opens > 0.02f) {
-        int ink = (int)(lum * 255.0f);
+        int ink = (int)(PLR_INK * 255.0f);
         float xt = px + PLR_BTN_D - 8.0f;
         TxtLine l = txt_line(TXT_PG_CLOCK, labelButton(id), ink, ink, ink, 255);
         gfx_crop(xt, cyButtons - PLR_BTN_D * 0.5f, px + w - xt - 18.0f, PLR_BTN_D);
-        txt_draw_alpha(l, xt, cyButtons - (float)l.h * 0.5f, ac * opens);
+        // Gone before the white is: the dark words need it behind them.
+        txt_draw_alpha(l, xt, cyButtons - (float)l.h * 0.5f, ac * anim_clamp(opens * 2.0f - 1.0f, 0.0f, 1.0f));
         gfx_no_crop();
       }
       px += w + PLR_BTN_GAP;

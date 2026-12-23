@@ -582,13 +582,23 @@ void menu_draw(Uint32 now) {
     }
   }
 
-  if (corner) {
-    float f = animFocus[focusCorner()], l = .92f + (.08f - .92f) * f;
+  // It comes and goes with the film in the corner.
+  static float cornerK;
+  static Uint32 cornerAt;
+  Uint32 cornerNow = SDL_GetTicks();
+  cornerK = cornerNow - cornerAt > 400u ? (float)corner
+          : anim_spring(cornerK, (float)corner, (float)(cornerNow - cornerAt) / 1000.0f, NV_SPRING_FOCUS);
+  cornerAt = cornerNow;
+  if (cornerK > .01f) {
+    float before = gfx_opacity_group;
+    gfx_opacity_group = before * cornerK;
+    float f = corner ? animFocus[focusCorner()] : 0.0f, l = .92f + (.08f - .92f) * f;
     GfxRect p = {cornerX() - 34, cy - 34, 68, 68};
     gfx_glass_top_draw(p, .5f);
     gfx_ring(p, .5f, 1.0f, 1, 1, 1, .10f);
     if (f > .01f) { button_light(p, f, 1.0f); gfx_color(p, .5f, 1, 1, 1, .96f * f); }
     gfx_icon((GfxRect){cornerX() - 13, cy - 15, 30, 30}, "plr_play_fill", l, l, l, 1);
+    gfx_opacity_group = before;
   }
 
   // Round buttons right of the capsule: bell (notifications) and Settings.

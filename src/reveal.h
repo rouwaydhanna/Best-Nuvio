@@ -24,6 +24,7 @@
 #ifndef NV_REVEAL_H
 #define NV_REVEAL_H
 #include "anim.h"
+#include "layout.h"
 #include <SDL2/SDL.h>
 
 #define NV_REVEAL_MS        220.0f
@@ -63,6 +64,23 @@ static inline float reveal_art(RevealArt *r, int hasArt, Uint32 now) {
   float t = (float)(now - r->arrived) / NV_REVEAL_MS;
   if (t >= 1.0f) { r->waited = 0; r->arrived = 0; return 1.0f; }
   return reveal_out(t);
+}
+
+// Under a fade that already hides the arrival: the art counts as settled.
+static inline float reveal_settled(RevealArt *r) { r->waited = 0; r->arrived = 0; return 1.0f; }
+
+// THE FOCUS ARRIVING on a row, a chip or a button, one record per place. Returns how
+// much the place is focused; the previous one empties while the next one fills.
+// A place that was off the screen is born in its final state.
+typedef struct { float f; Uint32 at; } RevealFocus;
+static inline float reveal_focus(RevealFocus *r, int on, Uint32 now) {
+  float ms = (float)(now - r->at), target = on ? 1.0f : 0.0f;
+  if (!r->at || ms > 400.0f) r->f = target;
+  else r->f = anim_spring(r->f, target, (ms > 33.0f ? 33.0f : ms) / 1000.0f, NV_SPRING_FOCUS);
+  if (r->f < 0.01f && !on) r->f = 0.0f;
+  if (r->f > 0.99f && on) r->f = 1.0f;
+  r->at = now ? now : 1u;
+  return r->f;
 }
 
 typedef struct {

@@ -19,6 +19,7 @@ void tracks_open(void);
 // 0 = audio, 1 = legenda.
 void tracks_open_em(int col);
 int  tracks_is_open(void);
+void tracks_close(void);   // the player is closing
 void tracks_event(const SDL_Event *e);
 void tracks_update(float dt, Uint32 now);
 void tracks_draw(Uint32 now);

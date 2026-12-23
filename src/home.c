@@ -3,6 +3,8 @@
 // infrastructure handles async cache, focus and transitions.
 #include "skeleton.h"
 #include "home.h"
+#include "app.h"
+#include "art_stack.h"
 #include "missing_art.h"
 #include "live_color.h"
 // NV_LIGHT (tools/tizen.sh --leve): diagnostics build without the focused
@@ -1311,6 +1313,77 @@ static void cardWindow(int r,int n,int *first,int *end_pos) {
   if(*end_pos>*first+MAX_CARDS)*end_pos=*first+MAX_CARDS;
 }
 
+// A ROW THAT CHANGES WHILE IT IS ON THE SCREEN (2.0): a finished film leaves it, a
+// new episode comes in at the front. The cards after that point slide to their new
+// place instead of being there on the next frame. Compared at drawing time with
+// what the row showed on the frame before, whoever changed it.
+#define GL_CARDS 20
+#define GL_ROW_MS 260.0f
+static struct {
+  char key2[96];
+  Uint32 seen, since;
+  int first, n, total;
+  unsigned long id[GL_CARDS];
+  int from, by;               // cards from here on come from `by` places to the right
+  int freshIni, freshEnd;     // and these ones fade in
+} rowWas[MAX_ROW];
+static void rowGlideLook(int r, Uint32 now) {
+  unsigned long id[GL_CARDS];
+  int first, end, n, c, k, d = -1, w = -1;
+  for (k = 0; k < MAX_ROW; k++) if (!strcmp(rowWas[k].key2, rows[r].key2)) { w = k; break; }
+  if (w != r) {               // the rows changed order: keep each one's memory in its place
+    if (w < 0) { memset(&rowWas[r], 0, sizeof rowWas[r]); snprintf(rowWas[r].key2, sizeof rowWas[r].key2, "%s", rows[r].key2); }
+    else { typeof(rowWas[0]) t = rowWas[r]; rowWas[r] = rowWas[w]; rowWas[w] = t; }
+  }
+  cardWindow(r, rows[r].n, &first, &end);
+  n = end - first;
+  if (n > GL_CARDS) n = GL_CARDS;
+  if (n < 0) n = 0;
+  for (c = 0; c < n; c++) {
+    const CatItem *it = cat_item_exact(rowItemIndex(&rows[r], first + c));
+    unsigned long h = 1469598103934665603UL;
+    if (it) for (const char *p = it->imdb; *p; p++) { h ^= (unsigned char)*p; h *= 1099511628211UL; }
+    id[c] = it ? h : 0;
+  }
+  if (rowWas[r].seen && now - rowWas[r].seen < 100u && !app_snap_held() && !settings_animations_reduced()) {
+    const int o0 = rowWas[r].first, oN = rowWas[r].n;
+    #define WAS(col) ((col) >= o0 && (col) < o0 + oN ? rowWas[r].id[(col) - o0] : 0)
+    #define IS(col)  ((col) >= first && (col) < first + n ? id[(col) - first] : 0)
+    for (c = first; c < first + n && c < o0 + oN; c++)
+      if (c >= o0 && IS(c) != WAS(c)) { d = c; break; }
+    if (d < 0 && o0 == first && n > oN && oN > 0 && rows[r].n > rowWas[r].total) d = first + oN;
+    if (d >= 0) {
+      int by = 0;
+      for (k = 1; k <= 3 && !by; k++) {
+        if (IS(d) && IS(d) == WAS(d + k)) by = k;             // k cards left
+        else if (WAS(d) && IS(d + k) == WAS(d)) by = -k;      // k cards came in
+      }
+      rowWas[r].since = now ? now : 1u;
+      rowWas[r].by = by;
+      rowWas[r].from = by < 0 ? d - by : d;
+      rowWas[r].freshIni = by > 0 ? o0 + oN - by : d;         // came in from outside
+      rowWas[r].freshEnd = by < 0 ? d - by : 1 << 20;
+      if (r == focus.row && focus.column >= d && by > 0) *cardFocus(r, focus.column) = 0.0f;
+    }
+    #undef WAS
+    #undef IS
+  }
+  rowWas[r].seen = now ? now : 1u;
+  rowWas[r].first = first; rowWas[r].n = n; rowWas[r].total = rows[r].n;
+  memcpy(rowWas[r].id, id, sizeof id);
+  if (rowWas[r].since && (float)(now - rowWas[r].since) >= GL_ROW_MS) rowWas[r].since = 0;
+}
+// How far card `c` still is from its place, in cards, and how visible.
+static float rowGlide(int r, int c, Uint32 now, float *alpha) {
+  float k;
+  *alpha = 1.0f;
+  if (!rowWas[r].since) return 0.0f;
+  k = anim_smooth((float)(now - rowWas[r].since) / GL_ROW_MS);
+  if (c >= rowWas[r].freshIni && c < rowWas[r].freshEnd) *alpha = k;
+  return c >= rowWas[r].from ? (float)rowWas[r].by * (1.0f - k) : 0.0f;
+}
+
+
 static int formatCoverCollection(float aspect) {
   if (aspect < 0.85f) return 1;  // foto ou cartaz em pe
   if (aspect < 1.25f) return 2;  // arte quase quadrada
@@ -2570,6 +2643,8 @@ static void syncRows(void) {
   lastRevision = revision;
   rowsApplied = nCat;
   prefsApplied = sign;
+  const float focusWas = !focusHero && focus.row >= 0 && focus.row < MAX_ROW
+                       ? animFocus[focus.row][cardSlot(focus.row, focus.column)] : 0.0f;
   memset(animFocus, 0, sizeof animFocus);
   memset(revArt, 0, sizeof revArt);
   memset(cardColumn, -1, sizeof cardColumn);
@@ -2611,6 +2686,17 @@ static void syncRows(void) {
     if (oneRow() && !keyPressed) {
       for (k = 0; k < nRows - 1 && cols[k] < 1; k++) { }
       focus.row = k; focus.column = focus.columnRemembered[k] = 0;
+    }
+    // The highlight is still on its card, and the big picture on its title: the
+    // index of both may now be another title's.
+    if (!focusHero && focus.row >= 0 && focus.row < nRows) {
+      int item = rowItemIndex(&rows[focus.row], focus.column);
+      *cardFocus(focus.row, focus.column) = focusWas;
+      if (oneRow() && item >= 0 && rows[focus.row].kind != ROW_CATALOGS &&
+          rows[focus.row].kind != ROW_SOCIAL && cat_item_exact(item)) {
+        heroCurrent = heroPrev = heroPending = item;
+        heroWanted = -1;
+      }
     }
   }
   // ALSO says the limit and how many came from the catalog. With one number, a
@@ -2947,98 +3033,213 @@ void home_hero_rect(float *x, float *y, float *w, float *h) {
 // NV_ONE_LOGO_BASE and the lines go down from there), so that what changes from
 // card to card is the content and not the place: logo, why the title is here (in
 // the accent color), the facts line and the synopsis.
-static void drawCopyOne(const CatItem *ci, const char *titleLocal, const char *metaLine,
-                        const char *synopsis, const char *badge, int ratingShow, int ratingEp,
-                        int cont, int follows, float a, float dy) {
-  const float x = settings_content_x();
-  float y = NV_ONE_TEXT_Y + dy;
-  char why[200];
-  int ir, ig, ib;
-  why[0] = 0;
-  if (!ci) return;
+//
+// IT CHANGES WITH A CROSSFADE, PART BY PART. The old text used to vanish on the
+// frame of the change and the new one came in line by line, as the rasterizer
+// got to it. Now what was on the screen stays until the new text is whole, and
+// then one fades into the other. A part that says the same in both (the logo of
+// a show from one of its episodes to the next) does not move at all.
+enum { CP_LOGO, CP_WHY, CP_FACTS, CP_SIN, CP_N };
+#define NV_COPY_MS   200.0f
+#define NV_COPY_WAIT 12         // frames the old text waits for the new one
+typedef struct {
+  char logo[512], name[256], why[260], prov[64], meta[288], badge[48], et[24], sin[900];
+  int  ratingShow, ratingEp;
+  float y[CP_N];
+  unsigned long says[CP_N];     // content and place: equal = nothing to change
+  float a, logoA;
+  int  waited;
+} HeroCopy;
+static HeroCopy copyL[3];       // 0 = the newest
+static int nCopyL;
 
-  { const char *url = (detail_is_open() || player_is_open())
-                    ? hero_art_logo_session(ci) : hero_art_logo_session_observe(ci);
-    int translated = titleLocal && strcmp(titleLocal, ci->title_text);
-    GLuint t = (url && !translated) ? tex_get_larg_any(url, NV_ONE_LOGO_W) : 0;
-    if (url) live_color_set_logo(url, LIVE_COLOR_HOME);
+static unsigned long copyHash(unsigned long h, const char *s) {
+  for (; *s; s++) { h ^= (unsigned char)*s; h *= 1099511628211UL; }
+  return (h ^ 0xff) * 1099511628211UL;
+}
+
+static void copyPart(HeroCopy *c, int part, float a, float dy) {
+  const float x = settings_content_x();
+  float y = c->y[part] + dy;
+  if (part == CP_LOGO) {
+    GLuint t = c->logo[0] ? tex_get_larg_any(c->logo, NV_ONE_LOGO_W) : 0;
     if (t) {
-      float ap = tex_aspect(url), h, w;
+      float ap = tex_aspect(c->logo), h, w;
       if (ap <= 0.0f) ap = 4.0f;
       h = NV_ONE_LOGO_H; w = h * ap;
       if (w > NV_ONE_LOGO_W) { w = NV_ONE_LOGO_W; h = w / ap; }
       gfx_tex_aspect_current = 0.0f;
-      gfx_rect((GfxRect){ x, NV_ONE_LOGO_BASE + dy - h, w, h }, t,
-               tex_brand_dark(url) ? GFX_BRAND : GFX_TEXT, 0, 0, 0, 0.0f, 1, 1, 1, a * heroEnters);
-    } else if (translated || !url || tex_failed(url)) {
-      const char *name = titleLocal ? titleLocal : ci->title_text;
-      TxtLine l = txt_line(TXT_COND_TITLE1, name[0] ? name : " ", 255, 255, 255, 255);
-      if (l.w <= 1000.0f)
-        txt_draw_alpha(l, x, NV_ONE_LOGO_BASE + dy - (float)l.h, a);
+      gfx_rect((GfxRect){ x, y - h, w, h }, t, tex_brand_dark(c->logo) ? GFX_BRAND : GFX_TEXT,
+               0, 0, 0, 0.0f, 1, 1, 1, a * anim_smooth(c->logoA));
+    } else if (!c->logo[0] || tex_failed(c->logo)) {
+      TxtLine l = txt_line(TXT_COND_TITLE1, c->name[0] ? c->name : " ", 255, 255, 255, 255);
+      if (l.w <= 1000.0f) txt_draw_alpha(l, x, y - (float)l.h, a);
       else {
-        float h = txt_block(TXT_COND_TITLE2, name, 255, 255, 255, -1, 0, 1000.0f, 64, 0.0f, 2);
-        txt_block(TXT_COND_TITLE2, name, 255, 255, 255, x, NV_ONE_LOGO_BASE + dy - h,
-                  1000.0f, 64, a, 2);
+        float h = txt_block(TXT_COND_TITLE2, c->name, 255, 255, 255, -1, 0, 1000.0f, 64, 0.0f, 2);
+        txt_block(TXT_COND_TITLE2, c->name, 255, 255, 255, x, y - h, 1000.0f, 64, a, 2);
       }
-    } }
+    }
+  } else if (part == CP_WHY && c->why[0]) {
+    // One white raster, colored when drawn: the accent glides from one title's
+    // color to the next, and a raster per shade emptied the line meanwhile.
+    int ir, ig, ib;
+    TxtLine l = txt_line_cut(TXT_COND_CALLOUT, c->why, 255, 255, 255, 255, NV_ONE_SIN_W);
+    settings_accent_text(&ir, &ig, &ib);
+    if (l.tex)
+      gfx_rect((GfxRect){ (float)(int)(x + 0.5f), (float)(int)(y + 0.5f), (float)l.w, (float)l.h },
+               l.tex, GFX_BRAND, 0, 0, 0, 0.0f, ir / 255.0f, ig / 255.0f, ib / 255.0f, a);
+  } else if (part == CP_FACTS) {
+    float wb = 0.0f, cx = x, lim, h = 28.0f, by;
+    if (c->badge[0]) wb += badge_width(c->badge) + 14.0f;
+    if (c->ratingShow > 0) wb += badge_imdb_width(c->ratingShow) + 14.0f;
+    if (c->ratingEp > 0) wb += badge_imdb_ep_width(c->et, c->ratingEp) + 14.0f;
+    lim = NV_ONE_SIN_W + 60.0f - wb;
+    cx += badges_draw(badges_provider(c->prov), x, y, 150, 24, a);
+    if (c->meta[0]) {
+      TxtLine l = txt_line_cut(TXT_COND_HERO_META, c->meta, 205, 207, 212, 255, lim - (cx - x));
+      txt_draw_alpha(l, cx, y, a);
+      cx += l.w + 22.0f;
+      if (l.h > 0) h = l.h;
+    }
+    by = y + (h - BADGE_H) * 0.5f;
+    if (c->badge[0]) cx += badge_draw(cx, by, c->badge, BADGE_NEUTRAL, a) + 14.0f;
+    if (c->ratingShow > 0) cx += badge_imdb(cx, by, c->ratingShow, 0, a) + 14.0f;
+    if (c->ratingEp > 0) badge_imdb_ep(cx, by, c->et, c->ratingEp, 0, a);
+  } else if (part == CP_SIN && c->sin[0])
+    txt_block(TXT_COND_HERO_SIN, c->sin, 236, 237, 241, x, y, NV_ONE_SIN_W, NV_ONE_LD_SIN, a, 3);
+}
+
+static void drawCopyOne(const CatItem *ci, const char *titleLocal, const char *metaLine,
+                        const char *synopsis, const char *badge, int ratingShow, int ratingEp,
+                        int cont, int follows, float a, float dy) {
+  static HeroCopy c;
+  static Uint32 last;
+  Uint32 now = SDL_GetTicks();
+  float dt = last ? (float)(now - last) : 0.0f, y = NV_ONE_TEXT_Y;
+  int p, i, k;
+  last = now;
+  if (dt > 33.0f) dt = 33.0f;
+  if (!ci) return;
+  memset(&c, 0, sizeof c);
+
+  { const char *url = (detail_is_open() || player_is_open())
+                    ? hero_art_logo_session(ci) : hero_art_logo_session_observe(ci);
+    int translated = titleLocal && strcmp(titleLocal, ci->title_text);
+    if (url) live_color_set_logo(url, LIVE_COLOR_HOME);
+    if (url && !translated) snprintf(c.logo, sizeof c.logo, "%s", url);
+    snprintf(c.name, sizeof c.name, "%s", titleLocal ? titleLocal : ci->title_text); }
 
   // WHY IT IS HERE. The Tonight card already knows; elsewhere, what is left of
   // the episode or when the next one airs.
   if (focus.row >= 0 && focus.row < nRows && rows[focus.row].tonight) {
     const Row *f = &rows[focus.row];
-    int k;
     for (k = 0; k < f->n; k++) if (f->items[k] == heroCurrent) break;
     if (k < f->n && f->tnWhy[k] == TN_LEFT && ci->nameEpisode[0])
-      snprintf(why, sizeof why, i18n("%s in %s"), f->tnText[k], ci->nameEpisode);
-    else if (k < f->n) snprintf(why, sizeof why, "%s", f->tnText[k]);
+      snprintf(c.why, sizeof c.why, i18n("%s in %s"), f->tnText[k], ci->nameEpisode);
+    else if (k < f->n) snprintf(c.why, sizeof c.why, "%s", f->tnText[k]);
   } else if (cont) {
     char left[48];
     if (ci->remainingMin > 0) tonight_text_left(ci->remainingMin, left, sizeof left);
     else snprintf(left, sizeof left, "%s", i18n("Resume"));
     if (ci->nameEpisode[0] && ci->remainingMin > 0)
-      snprintf(why, sizeof why, i18n("%s in %s"), left, ci->nameEpisode);
-    else snprintf(why, sizeof why, "%s", left);
+      snprintf(c.why, sizeof c.why, i18n("%s in %s"), left, ci->nameEpisode);
+    else snprintf(c.why, sizeof c.why, "%s", left);
   } else if (follows) {
     char when[32];
     if (cwo_e_future(ci->imdb) &&
         cwo_data_short(cwo_premiere(ci->imdb), (long long)time(NULL) * 1000LL,
                        settings_lang_english(), 0, when, sizeof when))
-      snprintf(why, sizeof why, i18n("Airs %s"), when);
-    else snprintf(why, sizeof why, "%s", i18n("Up next"));
-  }
-  if (why[0]) {
-    settings_accent_text(&ir, &ig, &ib);
-    { TxtLine l = txt_line_cut(TXT_COND_CALLOUT, why, ir, ig, ib, 255, NV_ONE_SIN_W);
-      txt_draw_alpha(l, x, y, a); }
-    y += 42.0f;
+      snprintf(c.why, sizeof c.why, i18n("Airs %s"), when);
+    else snprintf(c.why, sizeof c.why, "%s", i18n("Up next"));
   }
 
   // The facts, with the ratings at the end of the same line.
-  { float wb = 0.0f, cx = x, lim, h = 28.0f;
-    char et[24];
-    et[0] = 0;
-    if (badge) wb += badge_width(badge) + 14.0f;
-    if (ratingShow > 0) wb += badge_imdb_width(ratingShow) + 14.0f;
-    if (ratingEp > 0) {
-      badge_imdb_ep_tag(et, sizeof et, ci->season, ci->episode2);
-      wb += badge_imdb_ep_width(et, ratingEp) + 14.0f;
-    }
-    lim = NV_ONE_SIN_W + 60.0f - wb;
-    cx += badges_draw(badges_provider(ci->provName), x, y, 150, 24, a);
-    if (metaLine[0]) {
-      TxtLine l = txt_line_cut(TXT_COND_HERO_META, metaLine, 205, 207, 212, 255, lim - (cx - x));
-      txt_draw_alpha(l, cx, y, a);
-      cx += l.w + 22.0f;
-      h = l.h;
-    }
-    { float by = y + (h - BADGE_H) * 0.5f;
-      if (badge) cx += badge_draw(cx, by, badge, BADGE_NEUTRAL, a) + 14.0f;
-      if (ratingShow > 0) cx += badge_imdb(cx, by, ratingShow, 0, a) + 14.0f;
-      if (ratingEp > 0) badge_imdb_ep(cx, by, et, ratingEp, 0, a); }
-    if (metaLine[0] || wb > 0.0f) y += 48.0f; }
+  snprintf(c.prov, sizeof c.prov, "%s", ci->provName);
+  snprintf(c.meta, sizeof c.meta, "%s", metaLine);
+  if (badge) snprintf(c.badge, sizeof c.badge, "%s", badge);
+  c.ratingShow = ratingShow; c.ratingEp = ratingEp;
+  if (ratingEp > 0) badge_imdb_ep_tag(c.et, sizeof c.et, ci->season, ci->episode2);
+  snprintf(c.sin, sizeof c.sin, "%s", synopsis);
 
-  if (synopsis[0])
-    txt_block(TXT_COND_HERO_SIN, synopsis, 236, 237, 241, x, y, NV_ONE_SIN_W, NV_ONE_LD_SIN, a, 3);
+  c.y[CP_LOGO] = NV_ONE_LOGO_BASE;
+  c.y[CP_WHY] = y;   if (c.why[0]) y += 42.0f;
+  c.y[CP_FACTS] = y; if (c.meta[0] || c.badge[0] || ratingShow > 0 || ratingEp > 0) y += 48.0f;
+  c.y[CP_SIN] = y;
+  { const unsigned long s0 = 1469598103934665603UL;
+    char num[64];
+    snprintf(num, sizeof num, "%d %d %d", (int)c.y[CP_FACTS], ratingShow, ratingEp);
+    c.says[CP_LOGO] = copyHash(copyHash(s0, c.logo), c.logo[0] ? "" : c.name);
+    c.says[CP_WHY] = copyHash(s0, c.why);
+    c.says[CP_FACTS] = copyHash(copyHash(copyHash(copyHash(copyHash(s0, c.prov), c.meta), c.badge), c.et), num);
+    snprintf(num, sizeof num, "%d", (int)c.y[CP_SIN]);
+    c.says[CP_SIN] = copyHash(copyHash(s0, c.sin), num); }
+
+  if (nCopyL < 1 || memcmp(copyL[0].says, c.says, sizeof c.says)) {
+    // One that nobody saw yet (a quick step) is replaced: pushed down, it took the
+    // place of the words that are on the screen, and the block went empty.
+    if (nCopyL > 1 && copyL[0].a <= 0.0f) c.waited = copyL[0].waited;
+    else {
+      for (i = 2; i > 0; i--) copyL[i] = copyL[i - 1];
+      if (nCopyL < 3) nCopyL++;
+    }
+    // A logo that is already on the screen goes on from where it is.
+    c.logoA = nCopyL > 1 && copyL[1].says[CP_LOGO] == c.says[CP_LOGO] ? copyL[1].logoA : 0.0f;
+    copyL[0] = c;
+  }
+  { HeroCopy *n = &copyL[0];
+    unsigned long before = txt_refused;
+    int ready;
+    if (n->a < 1.0f) txt_boost(6);
+    // The new one is asked for with no opacity: that is what rasterizes it.
+    if (n->a <= 0.0f) for (p = 0; p < CP_N; p++) copyPart(n, p, 0.0f, dy);
+    ready = txt_refused == before || ++n->waited > NV_COPY_WAIT;
+    if (settings_animations_reduced()) { n->a = n->logoA = 1.0f; nCopyL = 1; }
+    else if (n->a > 0.0f || ready) {
+      n->a = anim_clamp(n->a + dt / NV_COPY_MS, 0.0f, 1.0f);
+      for (i = 1; i < nCopyL; i++) copyL[i].a -= dt / NV_COPY_MS;
+      while (nCopyL > 1 && copyL[nCopyL - 1].a <= 0.0f) nCopyL--;
+    }
+    // The picture of the logo may take longer than the words.
+    for (i = 0; i < nCopyL; i++)
+      if (copyL[i].logoA < 1.0f && copyL[i].logo[0] && tex_get_larg_any(copyL[i].logo, NV_ONE_LOGO_W))
+        copyL[i].logoA = anim_clamp(copyL[i].logoA + dt / NV_COPY_MS, 0.0f, 1.0f);
+  }
+  // Oldest first. A part said by a newer copy too is drawn there, with the
+  // opacity of both.
+  for (i = nCopyL - 1; i >= 0; i--)
+    for (p = 0; p < CP_N; p++) {
+      float al = anim_smooth(copyL[i].a);
+      for (k = 0; k < i; k++) if (copyL[k].says[p] == copyL[i].says[p]) break;
+      if (k < i) continue;
+      for (k = i + 1; k < nCopyL; k++)
+        if (copyL[k].says[p] == copyL[i].says[p]) al += anim_smooth(copyL[k].a);
+      if (al > 0.003f) copyPart(&copyL[i], p, a * (al > 1.0f ? 1.0f : al), dy);
+    }
+}
+
+// THE BIG PICTURE of the one-row Home: see art_stack.h.
+typedef struct { GfxRect r; GfxMode mode; } HeroArtAt;
+static void drawHeroLayer(const ArtLayer *l, float alpha, void *ctx) {
+  const HeroArtAt *at = ctx;
+  GfxRect r = at->r;
+  if (l->glow) {
+    GfxRect light = { r.x + r.w * 0.30f, r.y - r.h * 0.20f, r.w * 0.90f, r.h * 1.30f };
+    gfx_rect(light, 0, GFX_SHADOW, 1.0f, 0, 0, 0.5f, l->r, l->g, l->b, 0.55f * alpha);
+    return;
+  }
+  { static CatItem of;          // drawArtHero only asks it whether this is the poster
+    snprintf(of.poster, sizeof of.poster, "%s", l->poster ? l->path : "");
+    (void)drawArtHero(r, at->mode, &of, l->path, alpha); }
+}
+static void drawHeroArt(GfxRect r, GfxMode mode, const CatItem *ci, const char *art, float aArt) {
+  static ArtStack stack;
+  HeroArtAt at = { r, mode };
+  ArtLayer want;
+  memset(&want, 0, sizeof want);
+  if (art) snprintf(want.path, sizeof want.path, "%s", art);
+  want.poster = ci && art && ci->poster[0] && !strcmp(ci->poster, art);
+  hueTitle(ci, &want.r, &want.g, &want.b);
+  art_stack_draw(&stack, &want, aArt, settings_animations_reduced(), drawHeroLayer, &at);
 }
 
 // `saida` = 0..1 of how much the detail page has taken the screen. Only the
@@ -3405,7 +3606,8 @@ static void drawHero(Uint32 now, float out2) {
     if (oneRow()) gfx_rect(hole, 0, GFX_HERO_FULL, 0, 1.0f, 1.0f, 0, 0, 0, 0, aTrailer);
     aArt *= (1.0f - aTrailer);
   }
-  if (tAnt) {
+  if (oneRow()) drawHeroArt(r, modeHero, ci, artA, aArt);
+  else if (tAnt) {
     // Fade with ease-in and ease-out: the measured one spends ~25% of the way
     // almost still at the start, so a linear ramp reads as a cut on exit.
     (void)drawArtHero(r, modeHero, cAnt, artB,
@@ -3413,7 +3615,8 @@ static void drawHero(Uint32 now, float out2) {
   } else if (heroLeaves > 0.0f) {
     drawPlaceholderHero(r, cAnt, anim_smooth(heroLeaves) * aArt, 0);
   }
-  if (tAtu && heroEnters > 0.0f) {
+  if (oneRow()) { }
+  else if (tAtu && heroEnters > 0.0f) {
     // Ease OUT: the new art is visible from the first frames of the fade.
     float e = 1.0f - (1.0f - heroEnters) * (1.0f - heroEnters);
     (void)drawArtHero(r, modeHero, ci, artA, e * aArt);
@@ -4860,7 +5063,8 @@ void home_draw(Uint32 now) {
   // BUT NOT on returning from the detail page: there they already rise back via
   // the detail page's own spring (`descida`), and two animations on the same
   // gesture would get out of sync.
-  int reenters = (!rowsViewsEm || now - rowsViewsEm > 1500u) && pd <= 0.001f;
+  // Nor under a page fade: the whole Home is already coming in with it.
+  int reenters = (!rowsViewsEm || now - rowsViewsEm > 1500u) && pd <= 0.001f && !app_snap_active();
   int orderRow = 0;
   rowsViewsEm = now ? now : 1u;
   // THE FOCUS LIGHT: one sweep per new focus, none with the key held.
@@ -4870,7 +5074,16 @@ void home_draw(Uint32 now) {
     KindRow kind = rows[r].kind;
     if (oneRow() && focus.nColumns[r] < 1) continue;   // focus jumps over it: no page
     float fade=anim_clamp((y-(shelfTop()-80))/80,0,1);
-    gfx_opacity_group=fade*fade*(3-2*fade);
+    fade = fade*fade*(3-2*fade);
+    // By position alone, a row coming down on a quick Up crosses the whole ramp
+    // in one frame. On its way in it takes at least 100 ms.
+    { static float shown[MAX_ROW];
+      static Uint32 em[MAX_ROW];
+      Uint32 ago = now - em[r];
+      if (em[r] && ago < 100u && !settings_animations_reduced() && fade > shown[r] + (float)ago / 100.0f)
+        fade = shown[r] + (float)ago / 100.0f;
+      shown[r] = fade; em[r] = now ? now : 1u; }
+    gfx_opacity_group = fade;
     const float groupRow = gfx_opacity_group;
     { int n = rows[r].n;
       int visible = y < NV_SCREEN_H && y + headRow(r) + heightRow(r) > shelfTop() - 96;
@@ -4968,6 +5181,11 @@ void home_draw(Uint32 now) {
         char posTr[32];
         snprintf(posTr, sizeof posTr, "%s", focus.column < rows[r].n ? pos : i18n(pos));
         TxtLine lp = txt_line(TXT_COND_HERO_META, posTr, 238, 240, 245, 255);
+        // Not rasterized yet: the count that was there stays one more frame. An
+        // empty pill blinked on every step of the row.
+        { static char posShown[32];
+          if (lp.w > 0) snprintf(posShown, sizeof posShown, "%s", posTr);
+          else if (posShown[0]) lp = txt_line(TXT_COND_HERO_META, posShown, 238, 240, 245, 255); }
         float px = NV_SCREEN_W - NV_HOME_SAFE_RIGHT - lp.w, py = y + (tl.h - lp.h)*.5f;
         gfx_color((GfxRect){ px - 16.0f, py - 6.0f, lp.w + 32.0f, lp.h + 12.0f }, 0.5f,
                 0.04f, 0.045f, 0.055f, 0.62f);
@@ -5021,6 +5239,7 @@ void home_draw(Uint32 now) {
       // One fade-in per row, once ALL its cards are answered: badges never
       // trickle in card by card (available.h).
       const float availAlpha = lineAvailAlpha(r, now);
+      rowGlideLook(r, now);
       for (int pass = 1; pass < 2; pass++) {
         int first,end_pos;
         cardWindow(r,rows[r].n,&first,&end_pos);
@@ -5047,7 +5266,8 @@ void home_draw(Uint32 now) {
             if (order > NV_ENTERS_MAX_COL) order = NV_ENTERS_MAX_COL;
             enters = reveal_enters(rowEntersEm[r], order * NV_ENTERS_STEP_MS, now);
           }
-          gfx_opacity_group = groupRow * enters;
+          float fresh, slides = rowGlide(r, c, now, &fresh) * step;
+          gfx_opacity_group = groupRow * enters * fresh;
           float pushes = 0.0f;
           // The push is measured on the open card WITH its focus scale, not
           // at scale 1: the open card measures artH*escF*16/9 and the push
@@ -5059,7 +5279,7 @@ void home_draw(Uint32 now) {
           pushes = pushesExp(r, c, lw, artH);
           if (opens > 0.0f) w = lw * esc + (widthIsOpen - lw * esc) * opens;
           float cx = settings_content_x() + c * step - scrollX[r] + lw * 0.5f
-                   + pushes + (w - lw * esc) * 0.5f;
+                   + pushes + slides + (w - lw * esc) * 0.5f;
           // No lift: on the web the focused card doesn't move. The only
           // displacement here is the entrance cascade, and only while it lasts.
           float cy = cardY + artH * 0.5f + (1.0f - enters) * NV_ENTERS_DY;

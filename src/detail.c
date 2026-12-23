@@ -241,6 +241,44 @@ static float scrollSec[N_SECTIONS];    // HORIZONTAL scroll of each row
 // own art, instead of holding the scrolled-off end of the title's details.
 #define EP_SPOT_CARDS_Y 632.0f   // screen y of the episode cards in this mode
 static float epSpotA = 0.0f;
+// THE TEXT OVER THE CARDS CHANGES IN TIME, not with the scroll (2.0): the title's
+// facts and buttons leave first and the episode's words come in after them. Both
+// go 0..1 in SWITCH_MS; shown() is the half in which each one is on screen.
+#define SWITCH_MS 280.0f
+static float restK = 1.0f, spotK = 0.0f, logoK = 1.0f;
+static float shown(float k) { return anim_smooth(anim_clamp((k - 0.45f) / 0.55f, 0.0f, 1.0f)); }
+static float towards(float k, int on, float ms) {
+  return anim_clamp(k + (on ? ms : -ms) / SWITCH_MS, 0.0f, 1.0f);
+}
+
+// WHAT ARRIVES LATE FADES IN AND THE REST MAKES ROOM (2.0): a rating or a longer
+// button used to push the whole line in one frame. One slot per piece.
+enum { GL_PLAY, GL_START, GL_REMEMBER, GL_BUTTONS, GL_FACTS = GL_BUTTONS + 16, GL_N = GL_FACTS + 24 };
+static struct { float x, vel, a; Uint32 seen; } glides[GL_N];
+static int glideSettle;     // frames left in which everything is simply there
+static unsigned pageFrame;  // frames of this page: a slow one is not an absence
+static unsigned glideFrame[GL_N];
+static float glide(int slot, float target, float *alpha) {
+  Uint32 now = SDL_GetTicks();
+  float ms;
+  int absent;
+  if (slot < 0 || slot >= GL_N) { *alpha = 1.0f; return target; }
+  ms = (float)(now - glides[slot].seen);
+  absent = !glides[slot].seen || pageFrame - glideFrame[slot] > 1u;
+  glideFrame[slot] = pageFrame;
+  if (glideSettle > 0 || app_snap_held() || anim_policy_reduced) {
+    glides[slot].x = target; glides[slot].vel = 0.0f; glides[slot].a = 1.0f;
+  } else if (absent) {
+    glides[slot].x = target; glides[slot].vel = 0.0f; glides[slot].a = 0.0f;
+  } else if (ms > 0.0f) {
+    if (ms > 33.0f) ms = 33.0f;
+    glides[slot].x = anim_spring2(&glides[slot].vel, glides[slot].x, target, ms / 1000.0f, 22.0f);
+    glides[slot].a = anim_clamp(glides[slot].a + ms / 200.0f, 0.0f, 1.0f);
+  }
+  glides[slot].seen = now ? now : 1u;
+  *alpha = anim_smooth(glides[slot].a);
+  return glides[slot].x;
+}
 static float scrollY = 0.0f;         // rolagem VERTICAL do documento
 // Speed of the scroll's 2nd-order spring (anim_spring2): soft start and
 // exponential tail, the SAME curve the home measures. The 1st-order one that
@@ -695,6 +733,10 @@ static int epVisible(void) {
 // Switching tabs now RESTARTS the row, because it started showing something
 // else. The anchor stops being a position in the middle of the joined list and
 // is always the beginning.
+static void snapEpisodes(void) {
+  float y = contentSec[SEC_EPISODES] - scrollY - 14.0f;
+  app_snap_area(0, y, NV_SCREEN_W, NV_SCREEN_H - y);
+}
 static void goToSeason(int c, int moveFocus) {
   (void)c;
   epAnchor = 0;
@@ -1239,6 +1281,7 @@ static int popping;       // the next detail_open is a return, not a new step
 static int replacing;     // the next one is the same title, better identified
 static long personTmdb;
 static char personNameSeed[120], personPhotoSeed[260];
+static int epBorn;       // frames left in which the episode row goes straight to its place
 static RevealArt revHero; // full-screen art that was not in memory yet
 
 static int nButtons(void);
@@ -1324,6 +1367,8 @@ static int trailPop(void) {
 // Back at the top of the page.
 static void leavePage(void) {
   if (nTrail > 0 && !(trail[nTrail - 1].seeAll && see_all_is_open()) && trailPop()) return;
+  // Back to a page with the same picture: see detail_open.
+  if (onePg() && app_snap_screen()) t = 0.0f;
   leaving = 1;
 }
 
@@ -1339,10 +1384,14 @@ void detail_forget_trail(void) { nTrail = 0; }
 const char *detail_imdb(void) { return is_open && !leaving ? idxImdb : ""; }
 
 void detail_open(const HomeItem *it) {
-  int chain = is_open && !leaving;
+  int chain = is_open && !leaving, faded = 0;
   { const CatItem *c0 = cat_item(it->idx_);
     int same = c0 && !strcmp(c0->imdb, idxImdb);
-    if (is_open) app_snap_screen();
+    // ONE PICTURE ACROSS SCREENS: Home's logo and picture are already where this
+    // page puts them. Fading the photograph of the screen out keeps them still
+    // and changes only the text and the row. Growing out of the card, as the
+    // other layout does, emptied the screen first and brought it all back.
+    if (is_open || onePg()) faded = app_snap_screen();
     if (!popping) {
       if (!chain) { if (!see_all_is_open()) nTrail = 0; }
       else if (!same && !replacing) trailPush(0);
@@ -1364,9 +1413,11 @@ void detail_open(const HomeItem *it) {
   is_open = 1; leaving = 0; level = 0; button = 0;
   // From one title page to another there is no Home to grow out of: starting at
   // zero showed whatever screen is underneath for a few frames in between.
-  t = chain || popping ? 1.0f : 0.0f;
+  t = chain || popping || faded ? 1.0f : 0.0f;
   memset(&revHero, 0, sizeof revHero);
-  pg = 0.0f; scrollY = 0.0f; velY = 0.0f; winTop = ONE_PG_TOP; velWin = 0.0f; epSpotA = 0.0f; tabInfo = 0; personIsOpen = 0;
+  epBorn = 4;
+  pg = 0.0f; scrollY = 0.0f; velY = 0.0f; winTop = ONE_PG_TOP; velWin = 0.0f; epSpotA = 0.0f; tabInfo = 0;
+  restK = logoK = 1.0f; spotK = 0.0f; glideSettle = 4; personIsOpen = 0;
   for (int k = 0; k < 16; k++) lineFocusA[k] = 1.0f;
   relFocus = 0; pedOpen = -1; ratTemp = 0; ratSync = 0;
   trailer_close(); trailerSince = 0; trailerTried = 0; trailerFade = 0.0f;
@@ -1553,6 +1604,7 @@ static int episodeFollowing(int t, int e, int *ot, int *oe) {
 }
 
 // `origem` (optional) returns 1 = focus, 2 = resume, 3 = next, 0 = first.
+static int drawingButtons;
 static int episodeTarget(int *temp, int *epis, int *origin) {
   const CatItem *ci = cat_item(idx);
   const CatEp *ep = NULL;
@@ -1561,7 +1613,9 @@ static int episodeTarget(int *temp, int *epis, int *origin) {
   // Only while the focus is IN the row. Back goes to the buttons (level 0) and
   // leaves focus.row where it was: the button said a bare "Resume" and played
   // the episode the focus had passed over, not the one half watched.
-  if (level > 0 && focus.row == SEC_EPISODES)
+  // Nor for the button itself in the 2.0 page: it leaves the screen when the focus
+  // enters the row, and changing its words then moved the rest on the way out.
+  if (level > 0 && focus.row == SEC_EPISODES && !drawingButtons)
     ep = cat_episode(idx, epAbsolute(focus.column));
   if (ep) {
     if (temp) *temp = ep->season;
@@ -1702,6 +1756,7 @@ static void anchorNoTarget(void) {
   }
   if (found < 0) return;   // that season's episodes are not here yet
   anchorT = t; anchorE = e;
+  if (season != tab) snapEpisodes();
   season = tab; epAnchor = found;
   focus.columnRemembered[SEC_SEASONS] = tab;
   focus.columnRemembered[SEC_EPISODES] = found;
@@ -2480,12 +2535,14 @@ void detail_event(const SDL_Event *e) {
       // season must not slip out by mistake on a plain OK. The held tab becomes
       // the chosen one, so the checks that change are in the list that appears
       // behind it.
+      if (season != focus.column) snapEpisodes();
       season = focus.column;
       goToSeason(season, 0);
       episodes_menu_season(idx, seasonEm(focus.column));
     } else if (focus.row == SEC_SEASONS) {
       // Switching tabs FETCHES the season. Before, only the highlight changed and
       // the list stayed the same, which made the tab look broken.
+      if (season != focus.column) snapEpisodes();
       season = focus.column;
       goToSeason(season, 1);
     } else if (focus.row == SEC_CAST && tabIdOf(tabInfo) == TAB_CAST) {
@@ -3128,6 +3185,7 @@ void detail_update(float dt, Uint32 now) {
   // de temporada" that the rest period was trying to avoid.
   if (level >= 1 && focus.row == SEC_SEASONS) {
     if (focus.column != season) {
+      snapEpisodes();   // the whole row changes: the old one fades out
       season = focus.column;
       goToSeason(season, 0);
     }
@@ -3233,7 +3291,12 @@ void detail_update(float dt, Uint32 now) {
   // content, and sectionN looks at data arriving from the network. Recalculating
   // with the previous frame's count would leave the layout one frame behind —
   // visible as a jerk when the cast or the trailers arrive.
-  recomputeLayout();
+  // What comes in above the row in focus pushes the page, not the row: it stays where
+  // the eye is.
+  { int r = focus.row, hold = onePg() && level >= 1 && r >= 0 && r < N_SECTIONS;
+    float before = hold ? groupTop[r] : 0.0f;
+    recomputeLayout();
+    if (hold) scrollY += groupTop[r] - before; }
   t  = anim_spring(t,  leaving ? 0.0f : 1.0f, dt, NV_SPRING_SCREEN);
   // Its own stiffness: the web takes 0.8s to fade the backdrop (cubic-bezier
   // .4,0,.2,1), and NV_SPRING_SCREEN's spring settles in ~330ms.
@@ -3323,6 +3386,12 @@ void detail_update(float dt, Uint32 now) {
         epAnchor < focus.nColumns[SEC_EPISODES]) {
       float ax = xItem(SEC_EPISODES, epAnchor) - NV_DETP_X;
       if (ax < 0.0f) ax = 0.0f;
+      // The row is BORN on its episode. Starting at the first one, it slid past
+      // the others while the page was still appearing.
+      if (epBorn > 0 || app_snap_held()) {
+        if (epBorn > 0) epBorn--;
+        scrollSec[SEC_EPISODES] = ax; velSec[SEC_EPISODES] = 0.0f;
+      }
       scrollSec[SEC_EPISODES] = anim_spring2(&velSec[SEC_EPISODES],
                                             scrollSec[SEC_EPISODES], ax, dt,
                                             NV_SPRING2_SCROLL);
@@ -3334,6 +3403,7 @@ void detail_update(float dt, Uint32 now) {
   // groups.
   float targetY = 0.0f;
   int epSpot = epSpotWanted();
+  int restWants = !epSpot, logoWants = 1;
   epSpotA = anim_spring(epSpotA, epSpot ? 1.0f : 0.0f, dt, NV_SPRING_BLUR);
   if (onePg()) {
     int r = level >= 1 && focus.row >= 0 && focus.row < N_SECTIONS ? focus.row : -1;
@@ -3343,6 +3413,8 @@ void detail_update(float dt, Uint32 now) {
       targetY += (phrasesAlt - (ONE_PG_BOTTOM - w)) * (float)series_quotes_selected()
                      / (float)(series_quotes_n() - 1);
     winTop = anim_spring2(&velWin, winTop, w, dt, NV_SPRING2_SCROLL);
+    restWants = !epSpot && w > 615.0f;
+    logoWants = w > 400.0f;
   }
   else if (epSpot) targetY = NV_DETP_EP_Y - EP_SPOT_CARDS_Y;
   else if (level >= 1 && focus.row >= 0 && focus.row < N_SECTIONS) {
@@ -3372,6 +3444,11 @@ void detail_update(float dt, Uint32 now) {
     if (targetY < 0.0f) targetY = 0.0f;
   }
   scrollY = anim_spring2(&velY, scrollY, targetY, dt, NV_SPRING2_SCROLL);
+  { float ms = dt * 1000.0f > 33.0f ? 33.0f : dt * 1000.0f;
+    if (glideSettle > 0 || app_snap_held() || anim_policy_reduced) ms = SWITCH_MS;
+    restK = towards(restK, restWants, ms);
+    spotK = towards(spotK, epSpot, ms);
+    logoK = towards(logoK, logoWants, ms); }
 }
 
 // ---------------------------------------------------------------------------
@@ -3903,6 +3980,11 @@ static float copyRest = 1.0f, copyLogo = 1.0f;
 static void heroWeb(float a, float offset) {
   const float aWhole = a;
   if (a <= 0.005f) return;
+  // Coming back after an absence the block fades in whole, with each piece in its
+  // place: only what arrives while it is on the screen glides.
+  { static unsigned last;
+    if (pageFrame - last > 1u && glideSettle < 1) glideSettle = 1;
+    last = pageFrame; }
   if (onePg()) a *= copyRest;
   const CatItem *ci = cat_item(idx);
 
@@ -4055,6 +4137,8 @@ static void heroWeb(float a, float offset) {
       if (f < 1.0f) aLogo *= f < 0.0f ? 0.0f : f; }
   } else logoWatched[0] = 0;
   int showsName = !texLogo && (!fileLogo || tex_failed(fileLogo));
+  static RevealArt revName;
+  float aName = app_snap_held() ? reveal_settled(&revName) : reveal_art(&revName, showsName, SDL_GetTicks());
   if (texLogo) {
     float asp = tex_aspect(fileLogo);
     if (asp <= 0.0f) asp = 2.5f;
@@ -4107,10 +4191,10 @@ static void heroWeb(float a, float offset) {
       // not jump between a title with a logo and one without.
       float baseLogo = (hasResume > 0.0f || agLine[0] ? yState : yActions)
                        - NV_DETW_LOGO_GAP;
-      if (onePg()) txt_draw_alpha(t2, NV_DETW2_X, ONE_PG_LOGO + offset - t2.h, aWhole * copyLogo);
+      if (onePg()) txt_draw_alpha(t2, NV_DETW2_X, ONE_PG_LOGO + offset - t2.h, aWhole * copyLogo * aName);
       else txt_draw_alpha(t2, NV_DETW2_X,
                          baseLogo - NV_DETW_LOGO_H
-                                  + (NV_DETW_LOGO_H - t2.h) * 0.5f, a);
+                                  + (NV_DETW_LOGO_H - t2.h) * 0.5f, a * aName);
     }
   }
 
@@ -4130,6 +4214,7 @@ static void heroWeb(float a, float offset) {
   // (first unwatched) and "Reproduzir" (never opened). The third state was
   // taken as impossible here; it is possible since extras_ep_watched exists.
   char rot[48];
+  drawingButtons = onePg();
   { int t = 0, e = 0, of = 0;
     if (ehSeries() && episodeTarget(&t, &e, &of) && t > 0 && e > 0 && of >= 2)
       // i18n IN THE FORMAT AND IN THE WORD. The assembled phrase never matches a
@@ -4179,37 +4264,39 @@ static void heroWeb(float a, float offset) {
     // drawing, which every frame goes through.
     if (button >= n) button = n - 1;
     float bx = NV_DETW2_X;
-    GfxRect rp = { bx, yActions, widthPrimary(rot), NV_DETW2_BTN_H };
+    float ga;
+    GfxRect rp = { bx, yActions, glide(GL_PLAY, widthPrimary(rot), &ga), NV_DETW2_BTN_H };
     drawButtonF(rp, rot, 0, focusBtnA[nb], a);
     if (a > 0.3f) pointer_target(rp.x, rp.y, rp.w, rp.h, pointerDetail, NULL, -1, nb);
     bx += rp.w + NV_DETW2_BTN_GAP; nb++;
     if (hasStart()) {
       // "Assistir do comeco" between the primary and the circulars (issue #46).
       const char *rotIni = i18n("Play from beginning");
-      GfxRect rs = { bx, yActions, widthSecondary(rotIni), NV_DETW2_BTN_H };
-      button_pill(rs, rotIni, NULL, focusBtnA[nb], 0, 0, a);
+      GfxRect rs = { glide(GL_START, bx, &ga), yActions, widthSecondary(rotIni), NV_DETW2_BTN_H };
+      button_pill(rs, rotIni, NULL, focusBtnA[nb], 0, 0, a * ga);
       if (a > 0.3f) pointer_target(rs.x, rs.y, rs.w, rs.h, pointerDetail, NULL, -1, nb);
       bx += rs.w + NV_DETW2_BTN_GAP; nb++;
     }
     if (hasRemember()) {
       const CatItem *ciL = cat_item(idx);
-      GfxRect rs = { bx, cyBtn - NV_DETW2_CIRC * 0.5f,
+      GfxRect rs = { glide(GL_REMEMBER, bx, &ga), cyBtn - NV_DETW2_CIRC * 0.5f,
                      NV_DETW2_CIRC, NV_DETW2_CIRC };
       if (nb < DET_NBTN_ANIM) centerBtn[nb] = rs.x + rs.w * 0.5f;
       drawReminderF(rs, ciL && schedule_reminder(ciL->imdb),
-                       focusBtnA[nb], a);
+                       focusBtnA[nb], a * ga);
       if (a > 0.3f) pointer_target(rs.x, rs.y, rs.w, rs.h, pointerDetail, NULL, -1, nb);
       bx += NV_DETW2_CIRC + NV_DETW2_BTN_GAP; nb++;
     }
     for (; nb < n; nb++) {
-      GfxRect rc = { bx, cyBtn - NV_DETW2_CIRC * 0.5f,
+      GfxRect rc = { glide(GL_BUTTONS + (actionEm(nb) & 15), bx, &ga), cyBtn - NV_DETW2_CIRC * 0.5f,
                      NV_DETW2_CIRC, NV_DETW2_CIRC };
       if (nb < DET_NBTN_ANIM) centerBtn[nb] = rc.x + rc.w * 0.5f;
-      drawButtonF(rc, NULL, actionEm(nb), nb < DET_NBTN_ANIM ? focusBtnA[nb] : 0.0f, a);
+      drawButtonF(rc, NULL, actionEm(nb), nb < DET_NBTN_ANIM ? focusBtnA[nb] : 0.0f, a * ga);
       if (a > 0.3f) pointer_target(rc.x, rc.y, rc.w, rc.h, pointerDetail, NULL, -1, nb);
       bx += NV_DETW2_CIRC + NV_DETW2_BTN_GAP;
     }
-    drawReady(ci, bx + 8.0f, cyBtn, a); }
+    drawReady(ci, bx + 8.0f, cyBtn, a);
+    drawingButtons = 0; }
 
   // How much of the 1.6 circular caption is showing (see labelCircular). The
   // SUM of the springs and not the largest: they share one stiffness, so between
@@ -4342,7 +4429,8 @@ static void heroWeb(float a, float offset) {
     float x = NV_DETW2_X, yc = yMeta1 + NV_DETW2_M1_H * 0.5f;
     const CatItem *badgeItem=cat_item(idx);
     if(badgeItem)x+=badges_draw(badges_provider(badgeItem->provName),x,yc-14,150,28,a);
-    int something = 0;
+    int something = 0, nFact = 0;
+    float gx, ga;
     // GENRES without the first field. `genero` comes from the catalog as
     // "Programa de TV · Ação · Aventura" and the first piece is always the TYPE
     // (see catalog.c:539) — the reference does not show it on the meta line,
@@ -4358,12 +4446,12 @@ static void heroWeb(float a, float offset) {
         while (n && p[n-1] == ' ') n--;
         if (n && n < sizeof term) {
           memcpy(term, p, n); term[n] = 0;
-          if (something) {
-            drawPoint(x + NV_DETW2_BULLET_SEP, yc, 0.702f, a);   // 179
-            x += NV_DETW2_BULLET_SEP * 2 + NV_DETW2_POINT_D;
-          }
+          if (something) x += NV_DETW2_BULLET_SEP * 2 + NV_DETW2_POINT_D;
           TxtLine lt = txt_line(TXT_COND_DET_SIN, term, 179, 179, 179, 255);
-          txt_draw_alpha(lt, x, yc - lt.h * 0.5f, a);
+          gx = glide(GL_FACTS + nFact, x, &ga);
+          if (nFact < 7) nFact++;
+          if (something) drawPoint(gx - NV_DETW2_BULLET_SEP - NV_DETW2_POINT_D, yc, 0.702f, a * ga);   // 179
+          txt_draw_alpha(lt, gx, yc - lt.h * 0.5f, a * ga);
           x += lt.w; something = 1;
         }
         p = end_pos;
@@ -4375,26 +4463,29 @@ static void heroWeb(float a, float offset) {
     // has not arrived yet — and then the whole group disappears, with no
     // fallback value.
     if (year[0]) {
-      if (something) { drawPoint(x + NV_DETW2_SEP, yc, 0.502f, a);    // 128
-                  x += NV_DETW2_SEP * 2 + NV_DETW2_POINT_D; }
+      if (something) x += NV_DETW2_SEP * 2 + NV_DETW2_POINT_D;
       TxtLine la = txt_line(TXT_COND_DET_SIN, year, 179, 179, 179, 255);
-      txt_draw_alpha(la, x, yc - la.h * 0.5f, a);
+      gx = glide(GL_FACTS + 8, x, &ga);
+      if (something) drawPoint(gx - NV_DETW2_SEP - NV_DETW2_POINT_D, yc, 0.502f, a * ga);    // 128
+      txt_draw_alpha(la, gx, yc - la.h * 0.5f, a * ga);
       x += la.w; something = 1;
     }
     if (onePg() && !ehSeries() && dur[0]) {   // 2.0: the runtime follows the year
-      if (something) { drawPoint(x + NV_DETW2_SEP, yc, 0.502f, a);
-                       x += NV_DETW2_SEP * 2 + NV_DETW2_POINT_D; }
+      if (something) x += NV_DETW2_SEP * 2 + NV_DETW2_POINT_D;
       TxtLine ld = txt_line(TXT_COND_DET_SIN, dur, 179, 179, 179, 255);
-      txt_draw_alpha(ld, x, yc - ld.h * 0.5f, a);
+      gx = glide(GL_FACTS + 9, x, &ga);
+      if (something) drawPoint(gx - NV_DETW2_SEP - NV_DETW2_POINT_D, yc, 0.502f, a * ga);
+      txt_draw_alpha(ld, gx, yc - ld.h * 0.5f, a * ga);
       x += ld.w; something = 1;
     }
     // The catalog's IMDb rating; when the catalog has none, IMDb's own (same
     // source as the episode ratings below, imdb_ep.h).
     { int nt = (ci && badge_imdb_visible()) ? imdb_ep_rating_item(ci) : 0;
       if (nt > 0) {
-        if (something) { drawPoint(x + NV_DETW2_SEP, yc, 0.502f, a);
-                    x += NV_DETW2_SEP * 2 + NV_DETW2_POINT_D; }
-        x += drawBadgeImdb(x, yc, nt, a);
+        if (something) x += NV_DETW2_SEP * 2 + NV_DETW2_POINT_D;
+        gx = glide(GL_FACTS + 10, x, &ga);
+        if (something) drawPoint(gx - NV_DETW2_SEP - NV_DETW2_POINT_D, yc, 0.502f, a * ga);
+        x += drawBadgeImdb(gx, yc, nt, a * ga);
         something = 1;
       }
     }
@@ -4411,7 +4502,8 @@ static void heroWeb(float a, float offset) {
           // list used to push the badge out and it silently disappeared.
           if (x + 14.0f + badge_imdb_ep_width(et, ne) <= NV_DETW2_X + NV_DETW2_TEXT_W) {
             x += something ? 14.0f : 0.0f;
-            x += badge_imdb_ep(x, yc - BADGE_H * 0.5f, et, ne, 0, a);
+            gx = glide(GL_FACTS + 11, x, &ga);
+            x += badge_imdb_ep(gx, yc - BADGE_H * 0.5f, et, ne, 0, a * ga);
             something = 1;
           }
         }
@@ -4434,15 +4526,16 @@ static void heroWeb(float a, float offset) {
       if(logo){float ap=tex_aspect(brand);if(ap>0)mw=mh*ap;if(mw>110)mw=110;}
       if(x+24+mw+10+lv.w>NV_DETW2_X+NV_HERO_SIN_W)break;
       x+=24;
+      gx=glide(GL_FACTS+12+i,x,&ga);
       // GFX_TEXT and not GFX_SNAP: SNAP ignores the texture's alpha and the tomato
       // came out with a dark square around it. TEXTO preserves the RGB and uses
       // the alpha. Trakt's wordmark is dark: it goes through GFX_BRAND, which
       // tints the alpha.
       if(logo){GfxMode m=sources[i]==EX_TRAKT&&tex_brand_dark(brand)?GFX_BRAND:GFX_TEXT;
-        gfx_rect((GfxRect){x,yc-mh*.5f,mw,mh},logo,m,0,0,0,0,.93f,.94f,.96f,a);}
+        gfx_rect((GfxRect){gx,yc-mh*.5f,mw,mh},logo,m,0,0,0,0,.93f,.94f,.96f,a*ga);}
       else {TxtLine label=txt_line(TXT_COND_MINI,extras_source_brand(sources[i]),200,200,205,255);
-        txt_draw_alpha(label,x,yc-label.h*.5f,a);mw=label.w;}
-      x+=mw+10;txt_draw_alpha(lv,x,yc-lv.h*.5f,a);x+=lv.w;
+        txt_draw_alpha(label,gx,yc-label.h*.5f,a*ga);mw=label.w;}
+      txt_draw_alpha(lv,gx+mw+10,yc-lv.h*.5f,a*ga);x+=mw+10+lv.w;
     }
     // HOW MUCH OF THE SERIES YOU HAVE ALREADY SEEN, at the end of the meta line.
     //
@@ -6314,6 +6407,11 @@ static float heightTarget(int r) {
   }
 }
 
+static float groupAlpha(int r) {
+  float gone = (winTop - (groupTop[r] - scrollY)) / 90.0f;
+  if (r == SEC_PHRASES && focus.row == r && level >= 1) gone = 0.0f;
+  return (0.72f + 0.28f * anim_clamp(pg, 0.0f, 1.0f)) * (1.0f - anim_clamp(gone, 0.0f, 1.0f));
+}
 static void drawSection(int r, float a, Uint32 now) {
   int n = sectionN(r);
   // 1.6: WHICH ROW HAS THE FOCUS must read from across the room (Roro: the
@@ -6326,9 +6424,7 @@ static void drawSection(int r, float a, Uint32 now) {
   if (onePg() && r < N_SECTIONS) {
     // Steps back while the buttons have the focus, and a group that leaves
     // through the top fades within its first 90 px instead of crossing the text.
-    float gone = (winTop - (groupTop[r] - scrollY)) / 90.0f;
-    if (r == SEC_PHRASES && focus.row == r && level >= 1) gone = 0.0f;
-    a *= (0.72f + 0.28f * anim_clamp(pg, 0.0f, 1.0f)) * (1.0f - anim_clamp(gone, 0.0f, 1.0f));
+    a *= groupAlpha(r);
     if (a <= 0.005f) return;
   }
   // Info tab other than "Criador e elenco": the web SWAPS the section's
@@ -6510,6 +6606,8 @@ static void drawSkeletonEpisodes(float a) {
   float yt, ye;
   if (!ehSeries() || cat_n_episodes(idx) > 0 ||
       !desc_episodes_loading(idx)) return;
+  if (onePg()) a *= groupAlpha(SEC_SEASONS);   // they leave like the real ones
+  if (a <= 0.005f) return;
   yt = (onePg() ? contentSec[SEC_SEASONS] : NV_DETP_TEMP_Y) - scrollY;
   ye = (onePg() ? contentSec[SEC_EPISODES] : NV_DETP_EP_Y) - scrollY;
 
@@ -6675,35 +6773,16 @@ static void drawPerson(float a) {
 
 // The focused episode, written big over the show's art. Laid out from the top
 // down with fixed places, so moving along the row changes words, not positions.
-static void drawEpSpotlight(float a, Uint32 now) {
-  static char key[64];
-  static Uint32 since;
-  const CatEp *ep = cat_episode(idx, epAbsolute(epSpotColumn()));
-  const CatItem *ci = cat_item(idx);
-  char now_[64], line[200];
-  float x = NV_DETP_X, y = 64.0f;
-  if (a <= 0.005f || !ep || !ci) return;
-  // The show itself: small logo, or its name. (2.0: the page's own logo stays.)
-  if (!onePg()) { const char *lg = logoOf(idx);
-    GLuint tl = lg ? tex_get_larg_any(lg, NV_DETW_LOGO_MAXW) : 0;
-    float ap = tl ? tex_aspect(lg) : 0.0f;
-    if (tl && ap > 0.0f) {
-      float h = 76.0f, w = h * ap;
-      if (w > 300.0f) { w = 300.0f; h = w / ap; }
-      gfx_tex_aspect_current = 0.0f;
-      gfx_rect((GfxRect){ x, y + (76.0f - h) * 0.5f, w, h }, tl,
-               tex_brand_dark(lg) ? GFX_BRAND : GFX_TEXT, 0, 0, 0, 0, 1, 1, 1, a * 0.92f);
-    } else if (!lg || tex_failed(lg)) {
-      TxtLine l = txt_line_cut(TXT_COND_HEADLINE, titleOf(idx) ? titleOf(idx) : "", 255, 255, 255, 255, 700.0f);
-      txt_draw_alpha(l, x, y + (76.0f - l.h) * 0.5f, a * 0.92f);
-    } }
-  // WORDS CHANGE WITH A SHORT FADE, once the focus is on another episode.
-  snprintf(now_, sizeof now_, "%s:%d:%d", ci->imdb, ep->season, ep->episode2);
-  if (strcmp(key, now_)) { snprintf(key, sizeof key, "%s", now_); since = now; }
-  if (!settings_animations_reduced())
-    a *= anim_smooth(anim_clamp((float)(now - since) / 200.0f, 0.0f, 1.0f));
-
-  y = onePg() ? 388.0f : 172.0f;
+static const CatEp *episodeOf(int s, int e) {
+  for (int k = 0, n = cat_n_episodes(idx); k < n; k++) {
+    const CatEp *ep = cat_episode(idx, k);
+    if (ep && ep->season == s && ep->episode2 == e) return ep;
+  }
+  return NULL;
+}
+static void drawEpWords(const CatItem *ci, const CatEp *ep, float a) {
+  char line[200];
+  float x = NV_DETP_X, y = onePg() ? 388.0f : 172.0f;
   snprintf(line, sizeof line, i18n("Season %d  \xc2\xb7  Episode %d"), ep->season, ep->episode2);
   txt_draw_alpha(txt_line(TXT_COND_DET_META2, line, 196, 199, 206, 255), x, y, a);
   y += 34.0f;
@@ -6745,6 +6824,59 @@ static void drawEpSpotlight(float a, Uint32 now) {
               onePg() ? 2 : 3);
 }
 
+// THE WORDS OF ONE EPISODE FADE INTO THE NEXT'S (2.0). The new ones wait, unseen,
+// until their text is rasterized: a new episode on every step emptied the block.
+#define EP_WORDS_MS 200.0f
+static void drawEpSpotlight(float a, Uint32 now) {
+  static struct { int season, ep; float a; int waited; } w[3];
+  static int n, ofIdx = -1;
+  static Uint32 last;
+  const CatEp *ep = cat_episode(idx, epAbsolute(epSpotColumn()));
+  const CatItem *ci = cat_item(idx);
+  float x = NV_DETP_X, y = 64.0f, ms = last && now - last < 200u ? (float)(now - last) : 16.0f;
+  last = now ? now : 1u;
+  if (ms > 33.0f) ms = 33.0f;
+  if (spotK <= 0.0f || !ep || !ci || ofIdx != idx) { n = 0; ofIdx = idx; }
+  if (spotK <= 0.0f || !ep || !ci) return;
+  // The show itself: small logo, or its name. (2.0: the page's own logo stays.)
+  if (!onePg()) { const char *lg = logoOf(idx);
+    GLuint tl = lg ? tex_get_larg_any(lg, NV_DETW_LOGO_MAXW) : 0;
+    float ap = tl ? tex_aspect(lg) : 0.0f;
+    if (tl && ap > 0.0f) {
+      float h = 76.0f, w = h * ap;
+      if (w > 300.0f) { w = 300.0f; h = w / ap; }
+      gfx_tex_aspect_current = 0.0f;
+      gfx_rect((GfxRect){ x, y + (76.0f - h) * 0.5f, w, h }, tl,
+               tex_brand_dark(lg) ? GFX_BRAND : GFX_TEXT, 0, 0, 0, 0, 1, 1, 1, a * 0.92f);
+    } else if (!lg || tex_failed(lg)) {
+      TxtLine l = txt_line_cut(TXT_COND_HEADLINE, titleOf(idx) ? titleOf(idx) : "", 255, 255, 255, 255, 700.0f);
+      txt_draw_alpha(l, x, y + (76.0f - l.h) * 0.5f, a * 0.92f);
+    } }
+  if (!n || w[0].season != ep->season || w[0].ep != ep->episode2) {
+    // One nobody saw yet is replaced, not pushed down.
+    if (n && w[0].a > 0.0f) { if (n < 3) n++; w[2] = w[1]; w[1] = w[0]; w[0].waited = 0; }
+    else if (!n) { n = 1; w[0].waited = 0; }
+    w[0].season = ep->season; w[0].ep = ep->episode2; w[0].a = 0.0f;
+  }
+  { unsigned long before = txt_refused;
+    int i, ready;
+    if (w[0].a < 1.0f) txt_boost(6);
+    if (w[0].a <= 0.0f) drawEpWords(ci, ep, 0.0f);
+    ready = txt_refused == before || ++w[0].waited > 12;
+    // Alone, it comes in with the whole block.
+    if (anim_policy_reduced || (n == 1 && ready)) { w[0].a = 1.0f; n = 1; }
+    else if (ready || w[0].a > 0.0f) {
+      w[0].a = anim_clamp(w[0].a + ms / EP_WORDS_MS, 0.0f, 1.0f);
+      for (i = 1; i < n; i++) w[i].a -= ms / EP_WORDS_MS;
+      while (n > 1 && w[n - 1].a <= 0.0f) n--;
+    }
+    if (a <= 0.005f) return;
+    for (i = n - 1; i >= 0; i--) {
+      const CatEp *e = i ? episodeOf(w[i].season, w[i].ep) : ep;
+      if (e && w[i].a > 0.0f) drawEpWords(ci, e, a * anim_smooth(w[i].a));
+    } }
+}
+
 static void drawDetail(Uint32 now) {
   if (!is_open) return;
   // LIVE COLOR: the title page rules the color, above the home that may be
@@ -6754,6 +6886,8 @@ static void drawDetail(Uint32 now) {
     if (cv) live_color_set(cv, LIVE_COLOR_DETAIL);
     if (lg) live_color_set_logo(lg, LIVE_COLOR_DETAIL); }
   float s = smooth(t), a2 = phase2();
+  if (glideSettle > 0) glideSettle--;
+  pageFrame++;
 
   if (!detail_covers_screen()) {
     GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
@@ -6841,7 +6975,8 @@ static void drawDetail(Uint32 now) {
   // AND removes the vignette at the same time. The fallback poster uses a
   // contained composition, with no cover crop.
   // Art that was still decoding fades in when it lands instead of popping.
-  float rv = reveal_art(&revHero, tex != 0, now);
+  if (!tex && art_img) app_snap_wait();
+  float rv = app_snap_held() && tex ? reveal_settled(&revHero) : reveal_art(&revHero, tex != 0, now);
   if (tex && rv < 1.0f)
     gfx_color(target, 0.0f, NV_COLOR_BG_R, NV_COLOR_BG_G, NV_COLOR_BG_B, aEntry);
   drawArtDetail(target, tex, art_img, artPoster,
@@ -6871,13 +7006,12 @@ static void drawDetail(Uint32 now) {
     // art stays: what is being chosen is the background, and it needs the screen
     // (the screen draws the logo).
     float ta = art_swap_visible();
-    float spotOut = 1.0f - anim_clamp(epSpotA * 2.5f, 0.0f, 1.0f);   // gone before the new text arrives
     if (onePg()) {
-      copyRest = spotOut * anim_clamp((winTop - 590.0f) / 50.0f, 0.0f, 1.0f);
-      copyLogo = anim_clamp((winTop - 380.0f) / 40.0f, 0.0f, 1.0f);
+      copyRest = shown(restK);
+      copyLogo = shown(logoK);
       heroWeb(a2 * (1.0f - c) * (1.0f - ta), c * 220.0f);
     } else
-    heroWeb(a2 * (1.0f - c) * (1.0f - ta) * spotOut, -scrollY + (1.0f - a2) * NV_SCREEN_H * 0.05f + c * 220.0f);
+    heroWeb(a2 * (1.0f - c) * (1.0f - ta) * shown(restK), -scrollY + (1.0f - a2) * NV_SCREEN_H * 0.05f + c * 220.0f);
     if (c > 0.005f) logoCinema(c * a2);
     if (ta > 0.005f) art_swap_draw(logoOf(idx)); }
 
@@ -6892,7 +7026,7 @@ static void drawDetail(Uint32 now) {
     if (episodes_menu_is_open()) pointer_layer();
     return;
   }
-  drawEpSpotlight(anim_clamp((epSpotA - 0.45f) / 0.55f, 0.0f, 1.0f) * a2, now);
+  drawEpSpotlight(shown(spotK) * a2, now);
   drawSkeletonEpisodes(aSec);
   drawSkeletonCast(aSec);
   for (int r = 0; r < N_SECTIONS; r++) drawSection(r, aSec, now);

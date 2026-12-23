@@ -133,6 +133,12 @@ void player_minimize(void);
 // corner turned on in Settings. player_minimize shrinks it right away, without
 // waiting for the player to fade.
 int  player_film_minimizable(void);
+// Back on the corner: it fades out first. 0 = nothing to fade, close it now.
+int  player_mini_fade_out(void);
+int  player_mini_faded(void);         // 1 when it is gone from the screen
+// Another episode was picked: the film goes down to black before it is changed.
+int  player_go_dark(float dt);        // 1 when it is dark, or there was no film
+int  player_went_dark(void);
 int  player_mini_film(void);           // 1 with a film or an episode in the corner
 int  player_mini_ended(void);          // it ended, failed or the sleep timer won: close it (consumed)
 int  player_mini_is(const char *imdb, int season, int episode2);

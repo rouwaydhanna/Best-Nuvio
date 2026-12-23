@@ -8,6 +8,7 @@
 #include "catalog.h"
 #include "ctxmenu.h"
 #include "hero_art.h"
+#include "art_stack.h"
 #include "badges.h"
 #include "imdb_ep.h"
 #include "settings.h"
@@ -80,8 +81,11 @@ static GfxRect rectFocus;
 // picture. They change together, when the picture is ready.
 typedef struct { int row, page; YoCard c; char art[512], logo[512]; } YoStage;
 static YoStage stage;
-static char  artOld[512];
-static float artIn = 1.0f, copyIn = 1.0f;
+// The texts fade into each other: the new ones wait, unseen, until they are
+// rasterized, and only then do the old ones go. 0 = the newest.
+static struct { YoStage s; float a; int waited; } copyL[3];
+static int   nCopyL;
+static Uint32 drawnEm;
 static Uint32 restSince;
 static int   restRow = -1, restCol = -1;
 
@@ -456,7 +460,7 @@ void yours_start(void) {
   restRow = restCol = -1;
   memset(&stage, 0, sizeof stage);
   stage.row = -1;
-  artOld[0] = 0; artIn = copyIn = 1.0f;
+  nCopyL = 0;
   rebuild();
   schedule_update_consecutive();
   rowPos = (float)row;
@@ -571,19 +575,20 @@ static void stageStep(float dt, Uint32 now) {
   static YoStage want;
   int ready;
   if (restRow != row || restCol != col[row]) { restRow = row; restCol = col[row]; restSince = now; }
-  artIn  = anim_policy_reduced ? 1.0f : anim_spring(artIn, 1.0f, dt, 7.0f);
-  copyIn = anim_policy_reduced ? 1.0f : anim_spring(copyIn, 1.0f, dt, 10.0f);
+  (void)dt;
   if (stage.row >= 0 && now - restSince < YO_REST_MS) return;
   focusStage(&want);
   if (stageSame(&want, &stage)) return;
   ready = !want.art[0] || tex_failed(want.art) || tex_get_hero(want.art) != 0;
+  if (want.logo[0] && !tex_failed(want.logo) && !tex_get_larg_any(want.logo, NV_ONE_LOGO_W)) ready = 0;
   if (!ready && stage.row >= 0 && now - restSince < YO_WAIT_MS) return;
-  if (strcmp(want.art, stage.art)) {
-    snprintf(artOld, sizeof artOld, "%s", stage.art);
-    artIn = 0.0f;
-  }
-  if (stage.row >= 0 && (strcmp(want.c.imdb, stage.c.imdb) || want.page != stage.page ||
-                         want.row != stage.row || strcmp(want.c.day, stage.c.day))) copyIn = 0.0f;
+  // One nobody saw yet is replaced, not pushed down.
+  if (nCopyL && copyL[0].a > 0.0f) {
+    copyL[2] = copyL[1]; copyL[1] = copyL[0];
+    if (nCopyL < 3) nCopyL++;
+    copyL[0].waited = 0;
+  } else if (!nCopyL) { nCopyL = 1; copyL[0].waited = 0; }
+  copyL[0].s = want; copyL[0].a = 0.0f;
   stage = want;
 }
 
@@ -594,6 +599,8 @@ void yours_update(float dt, Uint32 now) {
   unsigned s = signature();
   if ((s != seen || goingBack) && (now - last > 700u || goingBack)) {
     last = now; goingBack = 0;
+    // Cards that come and go do it under a fade of the page as it was.
+    if (seen && drawnEm && now - drawnEm < 100u) app_snap_area(0, 0, NV_SCREEN_W, NV_SCREEN_H);
     rebuild();
     seen = signature();                  // the titles it put in the catalog are its own doing
     if (!moved) for (r = 0; r < N_ROWS; r++) scrollX[r] = scrollOf(r);
@@ -613,9 +620,11 @@ void yours_update(float dt, Uint32 now) {
   stageStep(dt, now);
 }
 
-static void drawPicture(const char *url, float a) {
+static void drawPicture(const ArtLayer *l, float a, void *ctx) {
+  const char *url = l->path;
   GLuint t;
-  if (!url[0] || a <= 0.003f || !(t = tex_get_hero(url))) return;
+  (void)ctx;
+  if (l->glow || !(t = tex_get_hero(url))) return;
   gfx_tex_aspect_current = tex_aspect(url);
   gfx_drift(settings_art_drift());
   gfx_rect((GfxRect){ 0, 0, NV_SCREEN_W, NV_HERO_FULL_H }, t, GFX_HERO_FULL, 0, 0, 1.0f, 0, 0, 0, 0, a);
@@ -678,10 +687,7 @@ static void drawCopy(const YoStage *s, float a) {
   const CatItem *ci = inCatalog(c);
   char t[400];
   float y = NV_ONE_TEXT_Y, h;
-  int ir, ig, ib;
   TxtLine l;
-  if (a <= 0.003f) return;
-  settings_accent_text(&ir, &ig, &ib);
   if (s->page) {
     l = txt_line(TXT_COND_TITLE1, i18n(pageName(s->page)), 255, 255, 255, 255);
     txt_draw_alpha(l, x, NV_ONE_LOGO_BASE - (float)l.h, a);
@@ -709,8 +715,13 @@ static void drawCopy(const YoStage *s, float a) {
     } }
   why(s, t, sizeof t);
   if (t[0]) {
-    l = txt_line_cut(TXT_COND_CALLOUT, t, ir, ig, ib, 255, NV_ONE_SIN_W);
-    txt_draw_alpha(l, x, y, a);
+    // One white raster, colored when drawn: see copyPart in home.c.
+    int ir, ig, ib;
+    settings_accent_text(&ir, &ig, &ib);
+    l = txt_line_cut(TXT_COND_CALLOUT, t, 255, 255, 255, 255, NV_ONE_SIN_W);
+    if (l.tex)
+      gfx_rect((GfxRect){ (float)(int)(x + 0.5f), y, (float)l.w, (float)l.h }, l.tex, GFX_BRAND, 0, 0, 0, 0.0f,
+               ir / 255.0f, ig / 255.0f, ib / 255.0f, a);
     y += 42.0f;
   }
   // The facts: of the episode on the week, of the title on the other rows.
@@ -745,6 +756,26 @@ static void drawCopy(const YoStage *s, float a) {
     // The week's title and its days are higher than the other rows': one line less.
     if (syn[0]) txt_block(TXT_COND_HERO_SIN, syn, 236, 237, 241, x, y, NV_ONE_SIN_W, NV_ONE_LD_SIN, a,
                           s->row == R_WEEK ? 2 : 3); }
+}
+
+#define YO_COPY_MS 200.0f
+static void drawCopies(Uint32 now) {
+  float ms = drawnEm && now - drawnEm < 200u ? (float)(now - drawnEm) : 16.0f;
+  unsigned long before = txt_refused;
+  int i, ready;
+  if (!nCopyL) return;
+  if (ms > 33.0f) ms = 33.0f;
+  if (copyL[0].a < 1.0f) txt_boost(6);
+  if (copyL[0].a <= 0.0f) drawCopy(&copyL[0].s, 0.0f);
+  ready = txt_refused == before || ++copyL[0].waited > 12;
+  if (anim_policy_reduced || (app_snap_held() && ready)) { copyL[0].a = 1.0f; nCopyL = 1; }
+  else if (ready || copyL[0].a > 0.0f) {
+    copyL[0].a = anim_clamp(copyL[0].a + ms / YO_COPY_MS, 0.0f, 1.0f);
+    for (i = 1; i < nCopyL; i++) copyL[i].a -= ms / YO_COPY_MS;
+    while (nCopyL > 1 && copyL[nCopyL - 1].a <= 0.0f) nCopyL--;
+  }
+  for (i = nCopyL - 1; i >= 0; i--)
+    if (copyL[i].a > 0.0f) drawCopy(&copyL[i].s, anim_smooth(copyL[i].a));
 }
 
 // ---------------------------------------------------------------------------
@@ -929,9 +960,13 @@ void yours_draw(Uint32 now) {
   float shine = reveal_sweep(&sweep, row * 100 + col[row], now), x0 = settings_content_x();
   int r, place = 0;
   if (stage.art[0]) live_color_set(stage.art, LIVE_COLOR_HOME);
-  if (artIn < 0.996f) drawPicture(artOld, 1.0f);
-  drawPicture(stage.art, tex_get_hero(stage.art[0] ? stage.art : "") ? artIn : 0.0f);
-  drawCopy(&stage, copyIn);
+  { static ArtStack stack;
+    ArtLayer want;
+    memset(&want, 0, sizeof want);
+    snprintf(want.path, sizeof want.path, "%s", stage.art);
+    art_stack_draw(&stack, &want, 1.0f, anim_policy_reduced, drawPicture, NULL); }
+  drawCopies(now);
+  drawnEm = now ? now : 1u;
 
   for (r = 0; r < N_ROWS; r++) {
     float off, dy, a, at;
@@ -940,7 +975,7 @@ void yours_draw(Uint32 now) {
     off = (float)place++ - rowPos;
     if (off < -1.0f || off > 1.6f) continue;
     dy = off * NV_ONE_PITCH;
-    a = off < 0.0f ? anim_clamp(1.0f + off * 1.8f, 0.0f, 1.0f) : 1.0f;
+    a = off < 0.0f ? anim_clamp(1.0f + off * 4.0f, 0.0f, 1.0f) : 1.0f;   // gone before it reaches the texts
     at = a * (0.45f + 0.55f * anim_clamp(1.0f - (off < 0.0f ? -off : off), 0.0f, 1.0f));
     if (a <= 0.01f) continue;
     l = txt_line(TXT_COND_ROW_TITLE, i18n(NAME[r]), 245, 246, 249, 255);

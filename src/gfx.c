@@ -1386,6 +1386,17 @@ void gfx_hole_radius(GfxRect r, float radius) {
   glEnable(GL_BLEND);
 }
 
+// The same hole, only `k` (0..1) open: the screen's own drawing is left at 1 - k
+// over the video. The framebuffer is premultiplied (see the blend in gfx_start),
+// so colour and alpha go down together. Lets a page fade in over the video.
+void gfx_hole_fade(GfxRect r, float radius, float k) {
+  if (k <= 0.002f) return;
+  if (k >= 0.998f) { gfx_hole_radius(r, radius); return; }
+  glBlendFunc(GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
+  gfx_rect(r, 0, GFX_COLOR, 0, 0, 0, radius, 0, 0, 0, k);
+  glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+}
+
 // MULTIPLY what is already drawn in `r` by `k` (0..1), colour only: with
 // GL_ZERO/GL_SRC_COLOR the destination becomes dst * (k,k,k,1), so the alpha
 // the TV composites with (the video hole, the veils) is untouched and only the
@@ -1439,6 +1450,25 @@ int gfx_snap_start(int w, int h) {
   return 1;
 }
 
+// A second one, only made the first time a photograph is taken while another is
+// still fading: the new one is drawn WITH the old one on top, so it shows exactly
+// what was on the screen. Reading and writing the same texture is not allowed.
+static GLuint snapTex2, snapFbo2;
+static int snapSwaps;
+int gfx_snap_begin_over(void) {
+  if (!snapFbo || snapActive) return 0;
+  if (!snapFbo2) {
+    GLuint t = snapTex, f = snapFbo;
+    int ok = gfx_snap_start(snapW, snapH);
+    snapTex2 = snapTex; snapFbo2 = snapFbo;
+    snapTex = t; snapFbo = f;
+    if (!ok) { snapTex2 = snapFbo2 = 0; return 0; }
+  }
+  { GLuint f = snapFbo; snapFbo = snapFbo2; gfx_snap_begin(); snapFbo = f; }
+  snapSwaps = 1;
+  return 1;
+}
+
 int gfx_snap_ok(void) { return snapFbo != 0; }
 unsigned int gfx_snap_texture(void) { return snapTex; }
 
@@ -1462,6 +1492,11 @@ void gfx_snap_finish(void) {
   GFX_OTHER_INI();
   screenW = snapScreenW; screenH = snapScreenH;
   snapActive = 0;
+  if (snapSwaps) {
+    GLuint t = snapTex, f = snapFbo;
+    snapTex = snapTex2; snapFbo = snapFbo2; snapTex2 = t; snapFbo2 = f;
+    snapSwaps = 0;
+  }
   glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)snapFboAnt);
   glViewport(snapVpAnt[0], snapVpAnt[1], snapVpAnt[2], snapVpAnt[3]);
   GFX_OTHER_END();
@@ -1485,7 +1520,9 @@ void gfx_snap_draw_alpha(float alpha) {
 void gfx_snap_end(void) {
   if (snapFbo) glDeleteFramebuffers(1, &snapFbo);
   if (snapTex) glDeleteTextures(1, &snapTex);
-  snapFbo = snapTex = 0;
+  if (snapFbo2) glDeleteFramebuffers(1, &snapFbo2);
+  if (snapTex2) glDeleteTextures(1, &snapTex2);
+  snapFbo = snapTex = snapFbo2 = snapTex2 = 0;
 }
 
 // --- icones ------------------------------------------------------------------

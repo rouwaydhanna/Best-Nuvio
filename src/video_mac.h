@@ -15,6 +15,7 @@ void mac_video_window(int x, int y, int w, int h);
 void mac_video_window_source(int sx, int sy, int sw, int sh,
                             int dx, int dy, int dw, int dh);
 void mac_video_draw(void);
+void mac_video_draw_alpha(float a);
 double mac_video_pos(void);
 double mac_video_duration(void);
 int mac_video_playing(void);

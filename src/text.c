@@ -141,12 +141,13 @@ static int rastInThisFrame;
 static int rastShortInThisFrame;
 static unsigned long frameTxt = 1;
 
-static int boostFrame;
+static int boostFrame, boostNext;
 unsigned long txt_refused = 0;
 void txt_new_frame(void) {
-  rastInThisFrame = 0; rastShortInThisFrame = 0; boostFrame = 0; frameTxt++;
+  rastInThisFrame = 0; rastShortInThisFrame = 0; boostFrame = boostNext; boostNext = 0; frameTxt++;
 }
 void txt_boost(int n) { if (n > boostFrame) boostFrame = n; }
+void txt_boost_next(int n) { if (n > boostNext) boostNext = n; }
 
 void txt_prune_inactive(unsigned frames) {
   for (int i = 0; i < MAX_LINES; i++) {
@@ -907,9 +908,10 @@ static TxtLine lineFamily(TxtStyle style, const char *s, int r, int g,
   // on lines of words; a single letter or digit costs a fraction of that. The
   // Search keyboard is 36 one-character keys plus three words, and at four per
   // frame it visibly built itself row by row for ~10 frames after the screen
-  // opened. Up to TXT_SHORT_BY_FRAME lines of at most 3 bytes go through per
-  // frame without touching the normal budget.
-  if (strlen(s) <= 3) {
+  // opened. Up to TXT_SHORT_BY_FRAME lines of at most 5 bytes go through per
+  // frame without touching the normal budget: that also covers what changes in
+  // place, the clock and the counters, which went blank for a frame or two.
+  if (strlen(s) <= 5) {
     if (rastShortInThisFrame >= TXT_SHORT_BY_FRAME) { txt_refused++; return empty; }
     rastShortInThisFrame++;
   } else {

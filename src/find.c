@@ -5,6 +5,7 @@
 // services) and leaves the answer in `job`; find_update takes it from there. What
 // is typed goes through desc_fetch, which has its own threads.
 #include "find.h"
+#include "app.h"
 #include "showcase.h"
 #include "search.h"
 #include "discovery.h"
@@ -229,6 +230,17 @@ static void askPage(void) {
   wake();
   pthread_mutex_unlock(&lock);
 }
+// THE WALL THAT LEAVES FADES OUT OVER THE ONE THAT COMES. A letter or a choice used
+// to empty it in one frame. Nothing else on the page is in the photograph.
+static Uint32 drawnEm;
+static int    faded;          // the wall is coming in under a photograph
+static void snapWall(void) {
+  faded = drawnEm && SDL_GetTicks() - drawnEm < 100u &&
+          app_snap_area(FI_WALL_X - 40.0f, FI_TOP - 40.0f, NV_SCREEN_W - FI_WALL_X + 40.0f,
+                        NV_SCREEN_H - FI_TOP + 40.0f);
+}
+// The staggered entrance is for the first time: under a photograph it is all there.
+static Uint32 entersAt(Uint32 now) { return faded ? now - 60000u : now; }
 static void emptyWall(void) {
   nItems = 0; endReached = 0; pageNext = 1; waitingPage = 0;
   wallAt = 0; scrollY = velY = 0.0f;
@@ -339,13 +351,14 @@ static void refillTyped(void) {
       }
   }
   endReached = 1; waitingPage = 0;
-  if (!arrivedAt && nItems) arrivedAt = SDL_GetTicks();
+  if (!arrivedAt && nItems) arrivedAt = entersAt(SDL_GetTicks());
   if (keep[0]) for (i = 0; i < nItems; i++) if (!strcmp(items[i].id, keep)) { wallAt = i; return; }
   if (wallAt >= nItems) wallAt = nItems ? nItems - 1 : 0;
   if (!nItems && zone == Z_WALL) zone = Z_KEYS;
 }
 
 static void changed(void) {              // a choice or the text changed
+  snapWall();
   emptyWall();
   buildColumn();
   columnFix();
@@ -599,7 +612,7 @@ void find_update(float dt, Uint32 now) {
     int n, g;
     search_normalize(query, term, sizeof term);
     n = desc_search_n(term); g = desc_search_gen();
-    if (n != seenRemote || g != seenGen) { seenRemote = n; refillTyped(); seenGen = desc_search_gen(); }
+    if (n != seenRemote || g != seenGen) { seenRemote = n; snapWall(); refillTyped(); seenGen = desc_search_gen(); }
   } else seenRemote = seenGen = -1;
   // What arrived from the worker.
   { ShowcaseItem *v = NULL;
@@ -625,10 +638,11 @@ void find_update(float dt, Uint32 now) {
     if (got && !typed()) {
       int key2 = showcase_has_key();
       waitingPage = 0;
+      if (!nItems) snapWall();
       for (i = 0; i < n; i++)
         if (key2 || genre_name < 0 || showcase_genre_of(genre_name, v[i].genre_name)) addItem(&v[i]);
       if (!n || nItems >= FI_MAX || (key2 && pageNext >= 30)) endReached = 1; else pageNext++;
-      if (nItems && !arrivedAt) arrivedAt = now;
+      if (nItems && !arrivedAt) arrivedAt = entersAt(now);
       // The addons' catalogs may still be arriving when the page opens.
       if (!key2) seenCatalogs = desc_discover_n("movie") + desc_discover_n("series");
     }
@@ -851,6 +865,7 @@ static void drawWall(Uint32 now) {
   if (!nItems) {
     int loading = typed() ? desc_search_loading() : waitingPage || !endReached;
     if (loading) {
+      if (faded) app_snap_wait();   // most answers come before the old wall has to go
       for (i = 0; i < FI_COLS * 2; i++)
         gfx_skeleton((GfxRect){ x0 + (float)(i % FI_COLS) * FI_STEP_X, FI_TOP + (float)(i / FI_COLS) * FI_STEP_Y,
                                 FI_TILE_W, FI_TILE_H }, FI_RADIUS / FI_TILE_H,
@@ -881,6 +896,7 @@ static void drawWall(Uint32 now) {
 }
 
 void find_draw(Uint32 now) {
+  drawnEm = now ? now : 1u;
   if (restAt >= 0 && restAt < nItems && settings_color_live() != LIVE_COLOR_OFF &&
       items[restAt].bg[0] && now - restSince > 420u) {
     (void)tex_get_hero(items[restAt].bg);
