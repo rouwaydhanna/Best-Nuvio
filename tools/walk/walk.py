@@ -24,7 +24,7 @@ memory checks off (--timing).
 Output: DIR (default /tmp/nuvio-walk) with report.txt, and per walk the keys
 pressed, the app's log, the sanitizer's report and a picture of every step.
 """
-import argparse, concurrent.futures as cf, glob, json, os, random, re, shutil, signal, socket
+import argparse, concurrent.futures as cf, ctypes, glob, json, os, random, re, shutil, signal, socket
 import subprocess, sys, tempfile, time, zlib, struct
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -41,6 +41,12 @@ def style_rows(style, classic):
                 focoEscureceLocal=classic, fundoOledLocal=classic, barraDireitaLocal=classic, epFinosLocal=classic,
                 paginaAbasLocal=classic, modernLandscapePostersEnabled=1 - classic, continueWatchingCardStyle=1 - classic)
 LOOKS = {"2.0": style_rows(0, 0), "1.6": style_rows(1, 0), "classic": style_rows(2, 1)}
+
+
+def with_me():
+    """In a child: go when the walker goes, however it goes (a film left alone fills the disk)."""
+    try: ctypes.CDLL(None).prctl(1, signal.SIGKILL)   # PR_SET_PDEATHSIG, Linux only
+    except Exception: pass
 
 
 def png(ppm, path):
@@ -99,13 +105,13 @@ class App:
             if "no-film" not in o: cmd.append(film(a, still=a.film))
             net = [x[4:] for x in o if x.startswith("net:")]
             if net: cmd[1:1] = [HERE + "/addon.py", net[0], str(len(self.name) * 7 + self.opts_seed)]
-            self.procs.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+            self.procs.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=with_me))
             wait_port(port)
         # A display number of our own (the addon's port): letting several Xvfb pick
         # one at the same moment (-displayfd) sometimes left a walk without a screen.
         disp, x11 = str(port), "/tmp/.X11-unix/X%d" % port
         self.procs.append(subprocess.Popen(["Xvfb", ":" + disp, "-screen", "0", "%dx%dx24" % a.size, "-nolisten", "tcp"],
-                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=with_me))
         for _ in range(400):
             t = socket.socket(socket.AF_UNIX)
             try: t.connect(x11); break
@@ -124,7 +130,8 @@ class App:
         for x in o:
             if x.startswith("hitch:"): env["NV_PROBE_HITCH"] = x[6:]
         for k in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "all_proxy"): env.pop(k, None)
-        self.app = subprocess.Popen([a.bin, art], env=env, stdout=open(self.dir + "/out.txt", "w"), stderr=subprocess.STDOUT)
+        self.app = subprocess.Popen([a.bin, art], env=env, stdout=open(self.dir + "/out.txt", "w"), stderr=subprocess.STDOUT,
+                                    preexec_fn=with_me)
         t = time.time() + 40
         while time.time() < t:
             if self.app.poll() is not None: raise Broken("the app closed while starting (code %s)" % self.app.returncode)
@@ -388,7 +395,7 @@ def one(a, name, opts, fn):
         try: app.stop()
         except Exception as e: problem = problem or "stop: %s" % e
     san = summary(app.reports())
-    r = {"name": name, "ok": not problem and not san, "problem": problem, "san": san, "keys": len(app.keys),
+    r = {"name": name, "ok": not problem and not san, "problem": problem, "san": san, "keys": len(getattr(app, "keys", [])),
          "s": time.time() - t0, "frames": app.frames, "last": app.keys[-12:], "motion": getattr(app, "motion", []), "n": getattr(app, "nframes", 0)}
     print("%-4s %-22s %4d keys %5.1fs%s" % ("ok" if r["ok"] else "FAIL", name, r["keys"], r["s"],
           "" if r["ok"] else "  " + (problem or san[0])), flush=True)
