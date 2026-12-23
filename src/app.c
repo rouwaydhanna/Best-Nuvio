@@ -54,6 +54,7 @@
 #include "showcase.h"
 #include "find.h"
 #include "field.h"
+#include "phone_card.h"
 #include "yours.h"
 #include "keyboard.h"
 #include "library.h"
@@ -527,6 +528,7 @@ static float swapWas;                // what was left of the fade a new swap cut
 static void swapScreen(Screen_ new2) {
   if (new2 == screen) return;
   field_dismiss();   // the TV's keyboard does not outlive the page that called it
+  phone_card_dismiss();
   // Only between screens that actually draw something under the bar: login
   // and profile pick have their own entrances.
   swapWas = swapPhase == 2 ? anim_smooth(1.0f - swapT) : 0.0f;

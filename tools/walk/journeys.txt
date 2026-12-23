@@ -8,6 +8,9 @@
 #   fast:Right*6,OK  presses 130 ms apart: an impatient thumb
 #   burst:OK,Back    presses 50 ms apart: in the middle of an animation
 #   type:WORD     typed text
+#   phone:whole   the phone opens the page behind the QR code and sends a pretend key
+#                 (phone:cut: only its beginning, which must be refused)
+#   keyboard-cut  that key pasted into the TV's keyboard, which delivers 31 characters
 #   wait:MS       wait (app time)
 #   expect:COND   wait up to 20 s for it, or fail. COND: screen=home, open=player,
 #                 !open=detail, corner=1, pos>5, title=tt9900000, log=REGEX
@@ -65,6 +68,8 @@ settings | | Up Right*8 OK expect:screen=settings Down shot:home Right Down OK s
 # One row at a time off brings the rows of the older layout to the end of Look, and
 # on again takes them away; the list and its focus stay whole through both.
 setolder | only:2.0 | Up Right*8 OK expect:screen=settings Right Down OK shot:older Down*28 shot:end OK shot:off OK Left Down Up Right Down OK shot:one Down*28 shot:end2 Back*2 home
+# The Seekr key: from the phone; typed and cut short, which brings the QR code back; removed.
+seekrkey | | Up Right*8 OK expect:screen=settings Down*3 Right Down*3 shot:row OK expect:open=phone_card wait:600 shot:card phone:cut wait:600 shot:refused phone:whole wait:700 shot:saved expect:!open=phone_card wait:600 shot:after OK expect:open=phone_card wait:600 Right OK expect:open=field wait:600 keyboard-cut shot:typed OK expect:open=phone_card wait:700 shot:notice Right*2 shot:remove OK expect:!open=phone_card wait:600 shot:removed OK expect:open=phone_card wait:600 OK expect:!open=phone_card Back*2 home
 # Subtitle style, from Settings: every line changes the sample beside it.
 substyle | | Up Right*8 OK expect:screen=settings Down*3 Right Down*12 OK shot:sheet Right*3 Down Right Down Left Down*2 OK Down Right*2 shot:changed Down*3 OK shot:default Back shot:back Back*2 home
 # Home with the spotlight off (older looks): rows from the top bar down, no step above the first one.

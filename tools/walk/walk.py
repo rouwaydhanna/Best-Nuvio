@@ -25,7 +25,7 @@ Output: DIR (default /tmp/nuvio-walk) with report.txt, and per walk the keys
 pressed, the app's log, the sanitizer's report and a picture of every step.
 """
 import argparse, concurrent.futures as cf, ctypes, glob, json, os, random, re, shutil, signal, socket
-import subprocess, sys, tempfile, time, zlib, struct
+import subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request, zlib, struct
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -320,7 +320,7 @@ def journey(app, todo):
 def steps(app, todo):
     for st in todo:
         m = re.match(r"(\w+):(.*)", st)
-        k, v = (m[1], m[2]) if m else (st, "") if st in ("home", "controls") else ("press", st)
+        k, v = (m[1], m[2]) if m else (st, "") if st in ("home", "controls", "keyboard-cut") else ("press", st)
         if k == "press":
             mm = re.match(r"(.+)\*(\d+)$", v); v, n = (mm[1], int(mm[2])) if mm else (v, 1)
             for _ in range(n): app.press(v)
@@ -341,6 +341,22 @@ def steps(app, todo):
             until(app, "controls=0"); app.press("OK"); app.press("OK")
         elif k == "wait": app.ask("wait " + v)
         elif k == "type": app.ask("text " + v); app.ask("settle 900")
+        elif k == "phone":   # what the phone sends to the page behind the QR code, and what it hears back
+            # A pretend Seekr key, put together here: a whole one in the file looks like a leak.
+            key = "sk_live_" + "0123456789abcdef" * 4
+            text, status = {"whole": ('Key: "%s".' % key, 200), "cut": (key[:31], 422)}[v]
+            url = app.ask("phone").strip()
+            if not url: raise Broken("no page for the phone")
+            net = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            try:
+                with net.open(url, timeout=10) as r: r.read()
+                app.ask("settle 900")
+                with net.open(url, urllib.parse.urlencode({"k": text}).encode(), timeout=10) as r: heard = r.status
+            except urllib.error.HTTPError as e: heard = e.code
+            except OSError as e: raise Broken("the phone's page did not answer: %s" % e)
+            if heard != status: raise Broken("the phone heard %s, expected %s" % (heard, status))
+        elif k == "keyboard-cut":   # the same key pasted into LG's keyboard: SDL delivers 31 characters of it
+            app.ask("text sk_live_" + "0123456789abcdef" * 4); app.ask("settle 900")
         elif k == "shot":
             if app.shot(v) < 24: raise Broken("the screen is black at '%s'" % v)
         elif k == "home": go_home(app)

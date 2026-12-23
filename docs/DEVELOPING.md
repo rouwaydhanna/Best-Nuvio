@@ -65,6 +65,17 @@ repository.
 - `NV_STILL_ASK=4000` asks "Still watching?" after the first episode and lets the
   eyes fall asleep 4 seconds later.
 
+## Long texts come from the phone
+
+A key or an address of 40 characters or more is not for a remote, and pasting it
+into LG's keyboard (ThinQ app) does not work: SDL before 2.0.22 keeps 31 bytes of
+it. `src/phone_link.c` serves one page on the home network while a card is open,
+and `src/phone_card.c` is that card with its QR code. A new one is a `PhoneCard`
+with its words and a `save` function; `seekrPhone()` in `settings.c` is the
+example, and falls back to typing (`field.c`) when `phone_card_open()` says 0.
+The page never shows a text back, and neither the text nor the page's address
+goes into the log. In a journey, `phone:whole` is the phone.
+
 ## Before a release: everything in one go
 
 ```

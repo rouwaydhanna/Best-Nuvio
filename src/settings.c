@@ -28,6 +28,8 @@
 #include "addons.h"
 #include "plugins.h"
 #include "seekr.h"
+#include "phone_card.h"
+#include "qr_tex.h"
 #include "field.h"
 #include <ctype.h>
 #include "gfx.h"
@@ -45,7 +47,6 @@
 #include "trakt_watched.h"
 #include "simkl_auth.h"
 #include "simkl.h"
-#include "qr.h"
 #include "update.h"
 #include "notices.h"
 #include "js.h"
@@ -495,6 +496,26 @@ typedef struct {
 // AJ_STALKER_MAC. The modal is a single one; the destination of what comes out of it is this.
 static int stField;
 static Uint32 seekrKeyInvalidUntil;
+// THE SEEKR KEY COMES FROM THE PHONE: 72 characters are no job for a remote, and what is
+// pasted into LG's keyboard arrives cut at 31 (phone_link.h). Typing stays possible.
+static int seekrSave(const char *text) { return text[0] && seekr_set_key(text); }
+static void seekrType(void) {
+  field_open("Personal Seekr key",
+             "Type the whole key (sk_live_...) with the TV keyboard. Saving it empty removes the key.",
+             FIELD_MAX, 1);
+}
+static int seekrPhone(const char *notice) {
+  PhoneCard c = {
+    .title = "Seekr key", .step2 = "Paste the key on the page that opens.",
+    .saved = "Key saved", .savedMore = "Previews start with the next title you play.",
+    .notice = notice, .remove = seekr_key_personal_configured() ? "Remove key" : NULL, .save = seekrSave,
+    .page = { i18n("Seekr key for your TV"), i18n("Paste the key from seekr.tv. It goes straight to your TV and stays there."),
+              "sk_live_…", i18n("Send to TV"),
+              i18n("That isn't a whole Seekr key. It starts with sk_live_ and has 72 characters. Copy it again and paste it here."),
+              i18n("Key saved"), i18n("It is on your TV. You can close this page."),
+              i18n("This page is closed. Open the card on the TV again and scan its new code.") } };
+  return phone_card_open(&c);
+}
 
 // Modal alphabets. They differ because the fields differ: an address
 // needs a dot, a colon and a hyphen; a MAC only hexadecimal and colon, and
@@ -2533,7 +2554,7 @@ static const char *helpOption(int op) {
     case AJ_QUALITY: return "Sets the resolution preference. Availability depends on the add-on's sources.";
     case AJ_SUB_LANGUAGE: return "The language looked for first in each title's subtitles, and turned on by itself when the video starts. \"From account\" follows your profile.";
     case AJ_SUB_FAVORITES: return "Which languages the subtitle list shows in the player. Portuguese (Brazil) and Portuguese (Portugal) can be picked separately. This applies only to this TV.";
-    case AJ_SEEKR_KEY: return "Pictures on the bar while you skip forward or back. Needs your personal Seekr key (from seekr.tv), typed here once; a USB keyboard can paste it with Ctrl+V. It stays on this TV only and applies from the next title you play.";
+    case AJ_SEEKR_KEY: return "Pictures on the bar while you skip forward or back. Needs your personal Seekr key, from seekr.tv: scan a code with your phone and paste it there. It stays on this TV only and applies from the next title you play.";
     case AJ_AUD_LANGUAGE: return "Which audio track is picked when the file has more than one. If the language is not in the file, the player uses the first.";
     case AJ_PAUSE_OVERLAY: return "A few seconds after you pause, the story and details of what you are watching come up.";
     case AJ_STALKER_PORTAL: return "The portal's channels show up in the TV guide, alongside the ones from addons. Address with no http:// and no trailing slash: my-portal.example.tv:8080";
@@ -3391,6 +3412,7 @@ void settings_event(const SDL_Event *e) {
   // THE TYPING MODAL COMES BEFORE EVERYTHING, as in library.c and rec_send.c:
   // while it is up, no key belongs to the options list behind it.
   // Without this line, the D-pad would move the list's focus underneath the modal.
+  if (phone_card_is_open()) { phone_card_event(e); return; }
   if (field_is_open()) { field_event(e); return; }
   if (keyboard_is_open()) { keyboard_event(e); return; }
   if (e->type != SDL_KEYDOWN) return;
@@ -3499,11 +3521,7 @@ void settings_event(const SDL_Event *e) {
       return;
     }
     if (focusOp == AJ_SEEKR_KEY) {
-      // One plain field typed with LG's own keyboard (field.c). The D-pad
-      // grid popped LG's keyboard up on every press and never got its text.
-      field_open("Personal Seekr key",
-                  "Type or paste the whole key (sk_live_...) with the TV keyboard. Saving it empty removes the key.",
-                  FIELD_MAX, 1);
+      if (!seekrPhone(NULL)) seekrType();
       return;
     }
     if (focusOp == AJ_VERSION_I) { update_open(); return; }
@@ -3592,6 +3610,12 @@ void settings_update(float dt, Uint32 now) {
   (void)now;
   screenRefresh();
   if (keyboard_is_open()) keyboard_update(dt, now);
+  phone_card_update(dt);
+  switch (phone_card_result()) {
+    case PHONE_TYPE:   seekrType(); break;
+    case PHONE_REMOVE: seekr_set_key(""); break;
+    default: break;
+  }
   field_update(dt);
   { int r = field_result();
     if (r != FIELD_NOTHING && fieldSearch) {
@@ -3602,8 +3626,10 @@ void settings_update(float dt, Uint32 now) {
         searchIsOpen = 1; searchFocus = searchTop = 0;
       }
     } else if (r == FIELD_READY) {
-      if (!seekr_set_key(field_text())) seekrKeyInvalidUntil = SDL_GetTicks() + 5000;
-      else seekrKeyInvalidUntil = 0;
+      // Refused: most likely a paste that the TV's keyboard cut. The phone can do it.
+      seekrKeyInvalidUntil = seekr_set_key(field_text()) ? 0 : SDL_GetTicks() + 5000;
+      if (seekrKeyInvalidUntil && seekrPhone("The TV's keyboard didn't pass on the whole key. Send it from your phone instead."))
+        seekrKeyInvalidUntil = 0;
     } }
   // The result is CONSUMED ON READING (see keyboard.h): reading twice would give
   // KEYBOARD_NOTHING the second time, and that is why the saving happens here, once.
@@ -3977,31 +4003,8 @@ static GLuint texQrVin;
 static char   qrVinOf[256];
 
 static void qrVinTex(const char *text) {
-  Qr q; int side, x, y; unsigned char *px;
-  if (!text || !text[0]) return;
-  if (!strcmp(qrVinOf, text) && texQrVin) return;
-  if (!qr_generate(&q, text)) return;
-  side = q.side + 8;                    // 4 modulos de silencio por lado
-  px = (unsigned char *)malloc((size_t)side * side * 3);
-  if (!px) return;
-  memset(px, 255, (size_t)side * side * 3);
-  for (y = 0; y < q.side; y++)
-    for (x = 0; x < q.side; x++)
-      if (qr_module(&q, x, y)) {
-        size_t i = ((size_t)(y + 4) * side + (x + 4)) * 3;
-        px[i] = px[i + 1] = px[i + 2] = 0;
-      }
-  if (!texQrVin) glGenTextures(1, &texQrVin);
-  glBindTexture(GL_TEXTURE_2D, texQrVin);
-  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, side, side, 0, GL_RGB,
-               GL_UNSIGNED_BYTE, px);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  free(px);
-  snprintf(qrVinOf, sizeof qrVinOf, "%s", text);
+  if (!text || !text[0] || (!strcmp(qrVinOf, text) && texQrVin)) return;
+  if (qr_tex(&texQrVin, text)) snprintf(qrVinOf, sizeof qrVinOf, "%s", text);
 }
 
 static void drawLink(const char *service, const char *code,
@@ -5276,7 +5279,7 @@ void settings_draw(Uint32 now) {
 int settings_modal_is_open(void) {
   TraState ta = trakt_auth_state();
   SmkState sa = simkl_auth_state();
-  return rowIsOpen || choiceIsOpen || favoritesIsOpen || styleIsOpen || searchIsOpen || keyboard_is_open() || field_is_open() ||
+  return rowIsOpen || choiceIsOpen || favoritesIsOpen || styleIsOpen || searchIsOpen || keyboard_is_open() || field_is_open() || phone_card_is_open() ||
          ta == TRA_REQUESTING || ta == TRA_WAITING || ta == TRA_ERROR ||
          sa == SMK_REQUESTING || sa == SMK_WAITING || sa == SMK_ERROR;
 }
@@ -5301,6 +5304,7 @@ static void sheetDraw(Uint32 now, float target) {
 }
 void settings_sheet_leaves(Uint32 now) {
   if (sheetOn && !settings_modal_is_open()) sheetDraw(now, 0.0f);
+  phone_card_draw(now);
 }
 
 // Drawn after the top bar: it belongs to the screen's background and has to
@@ -5324,5 +5328,6 @@ void settings_modal_draw(Uint32 now) {
   // The typing modal is the last: it is always the screen's most recent question,
   // and has to stay on top even of the link card.
   if (keyboard_is_open()) keyboard_draw(now);
+  phone_card_draw(now);
   field_draw(now);
 }

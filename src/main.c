@@ -616,6 +616,8 @@ int main(int argc, char **argv) {
     static char infoBuf[512];
     SDL_SysWMinfo *info = (SDL_SysWMinfo *)infoBuf;
     SDL_GetVersion(&info->version);
+    // Before 2.0.22 SDL keeps only 31 bytes of a pasted text (phone_link.h).
+    printf("SDL %d.%d.%d\n", info->version.major, info->version.minor, info->version.patch);
     if (SDL_GetWindowWMInfo(win, info)) {
       // The SDK's SDL_config.h comes with SDL_VIDEO_DRIVER_WAYLAND turned off, so
       // the info.wl field does not even exist in the header — but the device's SDL IS wayland.

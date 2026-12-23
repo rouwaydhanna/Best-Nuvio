@@ -21,6 +21,7 @@
 // JSON (or "ok") line back:
 //   key NAME [holdMs]   a press of the remote, with the TV's own scancodes
 //   text WORDS          typed text (search fields)
+//   phone               the address of the page for a phone (src/phone_link.c)
 //   state               where the app is, what is open, the worst frame since
 //   settle MAXMS        answers when two frames look the same (or after MAXMS)
 //   wait MS             answers MS of app time later
@@ -46,6 +47,7 @@
 extern Screen_ nv_app_screen;   // app.c's static `screen`, renamed by objcopy
 void tex_stats(int *items, int *pending, long *bytes, int *hot, long *bytesHot);
 const char *detail_imdb(void) __attribute__((weak));
+const char *phone_link_address(void) __attribute__((weak));
 int player_mini_active(void);
 int player_controls_visible(void);
 float player_pos_sec(void);
@@ -342,7 +344,8 @@ static void command(char *l) {
     SDL_Event e; SDL_zero(e); e.type = SDL_TEXTINPUT;
     snprintf(e.text.text, sizeof e.text.text, "%s", arg);
     SDL_PushEvent(&e); say("ok\n");
-  } else if (!strcmp(l, "state")) sayState();
+  } else if (!strcmp(l, "phone")) { say(phone_link_address ? phone_link_address() : ""); say("\n"); }
+  else if (!strcmp(l, "state")) sayState();
   else if (!strcmp(l, "settle") || !strcmp(l, "wait")) {
     job.kind = l[0] == 's' ? 's' : 'w'; job.same = 0;
     job.start = SDL_GetTicks(); job.at = job.start + (Uint32)atoi(arg);

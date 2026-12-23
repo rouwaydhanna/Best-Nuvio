@@ -89,11 +89,18 @@ int seekr_key_personal_configured(void) {
   return keyPersonalCache;
 }
 int seekr_set_key(const char *entry) {
-  // Typed on a TV keyboard: drop spaces and line breaks, lowercase the hex,
-  // and accept the 64 characters without the sk_live_ in front.
+  // Typed on a TV keyboard or pasted on a phone: drop spaces and line breaks,
+  // lowercase the hex, accept the 64 characters without the sk_live_ in front,
+  // and find the key inside what was copied along with it ("Key: sk_live_...").
   char key2[96]; size_t n = 0;
-  for (const char *p = entry ? entry : ""; *p && n + 1 < sizeof key2; p++)
-    if (!isspace((unsigned char)*p)) key2[n++] = *p;
+  const char *from = entry ? entry : "";
+  for (const char *p = from; *p; p++)
+    if (!strncasecmp(p, "sk_live_", 8)) { from = p; break; }
+  for (const char *p = from; *p && n + 1 < sizeof key2; p++) {
+    if (isspace((unsigned char)*p)) continue;
+    if (n >= 72 && !isalnum((unsigned char)*p)) break;   // a quote or a full stop after it
+    key2[n++] = *p;
+  }
   key2[n] = 0;
   if (n == 64) { memmove(key2 + 8, key2, 65); memcpy(key2, "sk_live_", 8); n = 72; }
   if (n == 72 && !strncasecmp(key2, "sk_live_", 8)) {
