@@ -6,9 +6,13 @@ GLES2, FFmpeg, libass) plus a Node plugin service. Full guide:
 docs/DEVELOPING.md.
 
 - Build check (Linux): `bash tools/build-linux.sh`
+- Before a release: `bash tools/check.sh` (about 8 min; `quick` about 3): words,
+  build, tests, the real app walked and pressed at random, jumps in movement.
 - Tests: `bash tools/test-all.sh` (or `... name1 name2`). Known failures in
   `tests/known.txt`; stand-ins for unlinked modules in
   `tests/stubs_modules.c` / `tests/stubs_ui.c`.
+- Main journeys in the real app: `python3 tools/walk/walk.py [name]`, one line
+  each in `tools/walk/journeys.txt`; add one for a new feature.
 - Screenshots of the real app: `bash tools/preview/preview.sh "Down Right,Return"`
 - UI text is written in English; add its Portuguese with
   `python3 tools/i18n-add.py file.tsv` (lines `English<TAB>Portuguese`).

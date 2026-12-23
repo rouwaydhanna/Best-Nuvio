@@ -29,11 +29,8 @@ sessions, CI) or macOS.
   video through FFmpeg instead of LG's media pipeline; no credentials.
 - **macOS:** `bash tools/mac.sh`.
 
-Ubuntu packages for the Linux build and tests: `build-essential lld pkg-config
-ripgrep xvfb xauth imagemagick ffmpeg libsdl2-dev libsdl2-image-dev
-libsdl2-ttf-dev libass-dev libavcodec-dev libavformat-dev libavutil-dev
-libswscale-dev libswresample-dev libcurl4-openssl-dev zlib1g-dev libgl-dev
-libgles-dev libegl-dev libx11-dev libxtst-dev`.
+What the Linux build and the tests need on Ubuntu: `bash tools/ci-deps.sh`.
+With `ccache` only what changed is compiled again (under a second for one file).
 
 ## Name, icon and opening
 
@@ -55,6 +52,16 @@ Channel and the notices point at the repository.
   opens, `abertura-som.txt` keeps that version silent from then on.
 - `NV_OPENING_AT=1.5` freezes the opening at that second, for screenshots.
 
+## Before a release: everything in one go
+
+```
+bash tools/check.sh          # about 8 minutes: words, build, tests, walks, random keys, motion
+bash tools/check.sh quick    # about 3 minutes: the first four, for any push
+```
+
+One line per step, reports in `/tmp/nuvio-check`. The motion step never fails:
+it lists what jumped, blinked or stuttered, with pictures. Look at them.
+
 ## Test
 
 ```
@@ -72,6 +79,9 @@ bash tools/test-all.sh watched home   # just these
 - A test that needs something special declares it in a header line and is
   skipped without it: `# needs: emcc | net | sips | netflixsans | node10 |
   service-build | macos`. Network tests run with `NV_TESTES_REDE=1`.
+- New code that reads what an add-on or an account answers goes into
+  `tests/broken_replies.c`: it is fed every sample in `tests/fixtures/replies`
+  cut at every byte, with long texts, odd numbers and nulls.
 
 **Writing a test.** Copy a small one (`tests/watched.sh` + `tests/watched.c`).
 Link only the modules under test. For the modules it calls but you don't link,
@@ -81,9 +91,35 @@ video). Both are weak: a real module or your own double wins. When a module
 starts calling a new module, add a weak stand-in there instead of fixing each
 test. Pure helpers with no dependencies go in `src/pure.c`.
 
-**CI.** `.github/workflows/checks.yml` runs on every push to main: conflict
-markers, `tools/build-linux.sh`, then the suite. It never releases. Test logs
-are attached to the run.
+**CI.** `.github/workflows/checks.yml` runs on every push to main, two jobs side
+by side: conflict markers, build and suite; and the walks below with six rounds
+of random keys, always the same ones. It never releases. Logs, reports and
+pictures are attached to the run.
+
+## Walk (the real app, driven like somebody on the sofa)
+
+```
+python3 tools/walk/walk.py                    # every journey, memory checker on, ~1.5 min
+python3 tools/walk/walk.py play corner        # just these
+python3 tools/walk/walk.py --mash 8           # 8 rounds of random remote keys
+python3 tools/walk/walk.py --mash 1 --seed 7  # round 7 again, same keys
+python3 tools/walk/walk.py --film home        # is every movement smooth?
+```
+
+- A walk fails on a crash, a freeze, a memory error, an `expect` that does not
+  come true, or when Back no longer leads Home. Journeys are one line each in
+  `tools/walk/journeys.txt`; the words they can use are explained at its top.
+  A new feature deserves a line there.
+- `probe.c` is linked into that build only. It tells the walker what is open
+  and lets it wait for things to happen instead of sleeping.
+- `--film` gives the app a clock of exactly 1/60 s per frame, records every
+  thing it draws and looks for what an eye trips over (`motion.py`): jumps,
+  blinks, flashes, cuts, wobbles. Each finding has a strip of five frames and the
+  function that drew it. `--again` analyses the last film without walking.
+- `--opt` changes the conditions: `net:slow`, `net:flaky`, `net:strange`,
+  `set:KEY=N` (any setting), `hitch:150` (one frame in 45 takes that long).
+- The video is a flat blue picture here. What the TV does with its own video
+  plane, HDR and the remote's timing still needs the TV.
 
 ## Preview (screenshots of the real app)
 
