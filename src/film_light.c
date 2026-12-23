@@ -8,16 +8,17 @@
 #include <string.h>
 
 #define MOMENTS SEEKR_MOMENTS
-#define STRIPE  6                       // pixels of the bar per moment
+#define SMALL   4                       // lines in one of the small bar's (an episode's card)
+#define AROUND  12                      // lines to each side that color the light
 const float FILM_WHITE[3] = { 1, 1, 1 }, FILM_SOFT[3] = { .81f, .81f, .83f }, FILM_INK[3] = { .04f, .04f, .047f };
 
 static float shown[MOMENTS][9], target[MOMENTS][9];   // sRGB 0..1
-static int   moving, born;
+static int   moving, first, last, born;               // the lines still on their way: first to last
 static unsigned version;
 static double durSeen;
 static int   colorSeen, artSeen;
 static char  artUrl[512];
-static GLuint tex;
+static GLuint tex[2];                   // the bar, a line a pixel, and its small copy
 static float hue[2];                     // the light, as OKLab a and b
 static int   hueBorn;
 
@@ -45,27 +46,39 @@ static void aim(double dur, int color, const char *art) {
       float v = base[k / 3][k % 3] * (color == PLAYER_COLOR_WHITE ? 1.0f : 1.0f - .45f * i / MOMENTS);
       target[i][k] = got && known[i] ? rgb[i][k] / 255.0f : v;
     }
-  if (!born) { memcpy(shown, target, sizeof shown); born = 1; }
-  moving = 1;
+  first = 0; last = MOMENTS - 1; moving = 1;
+  if (!born) { memcpy(shown, target, sizeof shown); born = 1; return; }
+  // Only these move: the thumbnails come down a stretch of the film at a time.
+  while (first < last && !memcmp(shown[first], target[first], sizeof shown[0])) first++;
+  while (last > first && !memcmp(shown[last], target[last], sizeof shown[0])) last--;
 }
 
 static void upload(void) {
-  static unsigned char px[3][MOMENTS * STRIPE][4];
-  for (int y = 0; y < 3; y++)
-    for (int x = 0; x < MOMENTS * STRIPE; x++) {
-      const float *c = shown[x / STRIPE] + y * 3;
+  static unsigned char px[3][MOMENTS][4], few[3][MOMENTS / SMALL][4];
+  if (!tex[0]) { first = 0; last = MOMENTS - 1; }
+  for (int y = 0; y < 3; y++) {
+    for (int x = first; x <= last; x++) {
+      const float *c = shown[x] + y * 3;
       for (int k = 0; k < 3; k++) px[y][x][k] = (unsigned char)(anim_clamp(c[k], 0, 1) * 255.0f + .5f);
       px[y][x][3] = 255;
     }
-  if (!tex) {
-    glGenTextures(1, &tex);
-    glBindTexture(GL_TEXTURE_2D, tex);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  } else glBindTexture(GL_TEXTURE_2D, tex);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, MOMENTS * STRIPE, 3, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    for (int x = 0; x < MOMENTS / SMALL; x++) for (int k = 0; k < 4; k++) {
+      int sum = SMALL / 2;
+      for (int j = 0; j < SMALL; j++) sum += px[y][x * SMALL + j][k];
+      few[y][x][k] = (unsigned char)(sum / SMALL);
+    }
+  }
+  for (int i = 0; i < 2; i++) {
+    if (!tex[i]) {
+      glGenTextures(1, &tex[i]);
+      glBindTexture(GL_TEXTURE_2D, tex[i]);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    } else glBindTexture(GL_TEXTURE_2D, tex[i]);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, i ? MOMENTS / SMALL : MOMENTS, 3, 0, GL_RGBA, GL_UNSIGNED_BYTE, i ? few[0][0] : px[0][0]);
+  }
   gfx_tex_forget(0);
 }
 
@@ -74,7 +87,7 @@ static void upload(void) {
 static void hueAt(double sec, double dur, float out[2]) {
   float w[12] = { 0 }, a[12] = { 0 }, b[12] = { 0 }, top[12] = { 0 };
   int at = dur > 1 ? (int)(sec / dur * MOMENTS) : 0, best = 0;
-  for (int i = at - 2; i <= at + 2; i++) {
+  for (int i = at - AROUND; i <= at + AROUND; i += 3) {
     const float *m = target[i < 0 ? 0 : i >= MOMENTS ? MOMENTS - 1 : i];
     for (int band = 0; band < 3; band++) {
       float lab[3], c; int h;
@@ -111,9 +124,9 @@ void film_light_step(float dt, const char *art, double sec, double dur) {
     aim(dur, color, art);
   }
   if (moving) {
-    float far = 0;
-    for (int i = 0; i < MOMENTS; i++) for (int k = 0; k < 9; k++) {
-      shown[i][k] = anim_policy_reduced ? target[i][k] : anim_spring(shown[i][k], target[i][k], dt, 6.0f);
+    float far = 0, step = anim_spring(0, 1, dt, 6.0f);
+    for (int i = first; i <= last; i++) for (int k = 0; k < 9; k++) {
+      shown[i][k] += (target[i][k] - shown[i][k]) * step;
       far = fmaxf(far, fabsf(target[i][k] - shown[i][k]));
     }
     if (far < .004f) { memcpy(shown, target, sizeof shown); moving = 0; }
@@ -129,7 +142,7 @@ void film_light_step(float dt, const char *art, double sec, double dur) {
 const float *film_light(int which) { return gfx_light_current[which]; }
 
 void film_bar(GfxRect r, float played, float round_, float a) {
-  if (tex && a > .003f) gfx_rect(r, tex, GFX_FILM_BAR, played, 0, 0, fminf(round_ / r.h, .5f), 1, 1, 1, a);
+  if (tex[0] && a > .003f) gfx_rect(r, tex[r.w < MOMENTS * .5f], GFX_FILM_BAR, played, 0, 0, fminf(round_ / r.h, .5f), 1, 1, 1, a);
 }
 void film_glow(GfxRect r, float round_, float reach, float strength) {
   GfxRect o = { r.x - reach, r.y - reach, r.w + 2 * reach, r.h + 2 * reach };

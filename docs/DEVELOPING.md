@@ -241,7 +241,8 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   light, glow and shadow; `film_bar()` is the bar. Letters in the light's color go
   through `film_line()` and `film_ink()`: a color that changes every frame would fill
   the text cache.
-- `seekr.c`: `seekr_colors()` gives a color for each of 288 moments. A worker reads the
+- `seekr.c`: `seekr_colors()` gives a line of color for each of the bar's 1728 pixels. A
+  thumbnail covers several, so each takes another slice of it. A worker reads the
   thumbnails of the whole film once, slowly, and keeps the result (`film-colors-N.txt`).
   Without a key or thumbnails the bar takes the title's picture.
 - `deck.c`: the bar, the eye on it, the six words and their rows of cards. It gets a
@@ -259,7 +260,9 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   back; every try is in the log as `[scene] ...`. Quiet after eight answers. Walks:
   `tvshot`, `tvshotno`; the pretend TV is in `tests/scene_shot.cjs`.
 - The letters are never under 28 px: styles `TXT_DK_*` in `text.h`.
-- Walks: `words`, `nextep`, `scenes`, `film`, `still`; the option `seekr` gives every title
+- In the corner a film keeps its thumbnails. The catalog may be replaced meanwhile, which
+  drops its cast and episodes: `playerDetails()` in `app.c` asks for them again.
+- Walks: `words`, `nextep`, `scenes`, `cornerdeck`, `film`, `still`; the option `seekr` gives every title
   thumbnails, an intro and credits. The round buttons have `upnext`, `cast`, `sources2`.
 
 ## Translations

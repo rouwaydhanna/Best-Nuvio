@@ -38,7 +38,10 @@ static int keyConfiguredCache=-1, keyPersonalCache, useCache;
 static long useDayCache=-1;
 static int stateLast=SEEKR_EST_NOTHING;   // what the last sprite request said
 // The film's colors, one entry per cue: 0 = not looked at yet, 1 = known, 2 = no luck.
-static unsigned char (*tint)[9], *tinted;
+#define SLICES 12        // of a thumbnail, side by side
+typedef unsigned char Tint[SLICES][9];
+static Tint *tint;
+static unsigned char *tinted;
 static unsigned tintVersion=1;
 // Or all of it, read back from an earlier evening: SEEKR_MOMENTS over the whole film.
 static unsigned char kept[SEEKR_MOMENTS][9];
@@ -158,7 +161,7 @@ int seekr_used_today(void) { return useCurrent(0); }
 
 static unsigned filmHash(const char *id, int t, int e) {
   unsigned h=2166136261u; char k[96];
-  snprintf(k,sizeof k,"%s:%d:%d",id,t,e);
+  snprintf(k,sizeof k,"%s:%d:%d:%d",id,t,e,SEEKR_MOMENTS);    // colors of another size are another file
   for (const char *p=k;*p;p++) { h^=(unsigned char)*p; h*=16777619u; }
   return h ? h : 1u;
 }
@@ -170,48 +173,70 @@ static int filmRead(unsigned h, unsigned char out[][9]) {
   v=data_read(name_str);
   if (v && sscanf(v,"%u %n",&was,&skip)==1 && was==h && strlen(v+skip)>=SEEKR_MOMENTS*18u) {
     const char *p=v+skip; ok=1;
-    for (int i=0;i<SEEKR_MOMENTS*9 && ok;i++,p+=2) {
-      unsigned b; char two[3]={p[0],p[1],0};
-      if (sscanf(two,"%2x",&b)!=1) ok=0; else out[i/9][i%9]=(unsigned char)b;
+    for (int i=0;i<SEEKR_MOMENTS*9 && ok;i++) {
+      int byte=0;
+      for (int k=0;k<2;k++,p++) {
+        int d=*p>='0'&&*p<='9' ? *p-'0' : *p>='a'&&*p<='f' ? *p-'a'+10 : -1;
+        if (d<0) ok=0;
+        byte=byte*16+d;
+      }
+      if (ok) out[i/9][i%9]=(unsigned char)byte;
     }
   }
   free(v); return ok;
 }
 static void filmWrite(unsigned h, unsigned char rgb[][9]) {
-  char name_str[48],*v=malloc(SEEKR_MOMENTS*18+16); int n;
+  static const char HEX[]="0123456789abcdef";
+  char name_str[48],*v=malloc(SEEKR_MOMENTS*18+16),*p;
   if (!v) return;
-  n=snprintf(v,16,"%u ",h);
-  for (int i=0;i<SEEKR_MOMENTS*9;i++) n+=snprintf(v+n,3,"%02x",rgb[i/9][i%9]);
+  p=v+snprintf(v,16,"%u ",h);
+  for (int i=0;i<SEEKR_MOMENTS*9;i++) { int c=rgb[i/9][i%9]; *p++=HEX[c>>4]; *p++=HEX[c&15]; }
+  *p=0;
   filmFile(name_str,sizeof name_str,h);
   data_write(name_str,v); free(v);
 }
-// Three bands of one thumbnail, without the black bars a wide film has. Of each band
-// the most colorful third counts: the average of a whole picture is mud.
-static void tintOf(const SDL_Surface *s, const SeekrCue *c, unsigned char out[9]) {
-  for (int b=0;b<3;b++) {
-    int y0=c->y+c->h*(14+b*24)/100, y1=c->y+c->h*(14+(b+1)*24)/100, most=-1;
-    for (int part=0;part<3;part++) {
-      unsigned long sum[3]={0,0,0}, n=0;
-      int x0=c->w*part/3, x1=c->w*(part+1)/3, v[3], hi=0, lo=255;
-      for (int y=y0;y<y1;y+=2) {
-        const unsigned char *p=(const unsigned char *)s->pixels+y*s->pitch+(c->x+x0)*4;
-        for (int x=x0;x<x1;x+=2,p+=8) { sum[0]+=p[0]; sum[1]+=p[1]; sum[2]+=p[2]; n++; }
+// Three bands of one thumbnail, without the black bars a wide film has, in slices a
+// sixth of it wide. What is colorful counts for more: a plain average is mud.
+static void tintOf(const SDL_Surface *s, const SeekrCue *c, Tint out) {
+  for (int k=0;k<SLICES;k++) for (int b=0;b<3;b++) {
+    int y0=c->y+c->h*(14+b*24)/100, y1=c->y+c->h*(14+(b+1)*24)/100;
+    int mid=c->w*(k*2+1)/(2*SLICES), half=c->w/12+1, x0=mid-half, x1=mid+half;
+    unsigned long long sum[3]={0,0,0}, all=0;
+    if (x0<0) x0=0;
+    if (x1>c->w) x1=c->w;
+    for (int y=y0;y<y1;y+=2) {
+      const unsigned char *p=(const unsigned char *)s->pixels+y*s->pitch+(c->x+x0)*4;
+      for (int x=x0;x<x1;x+=2,p+=8) {
+        int hi=p[0]>p[1]?p[0]:p[1], lo=p[0]<p[1]?p[0]:p[1];
+        unsigned w;
+        if (p[2]>hi) hi=p[2];
+        if (p[2]<lo) lo=p[2];
+        w=(unsigned)(hi-lo+16); w*=w;
+        for (int i=0;i<3;i++) sum[i]+=w*p[i];
+        all+=w;
       }
-      for (int k=0;k<3;k++) { v[k]=(int)(n?sum[k]/n:0); if (v[k]>hi) hi=v[k]; if (v[k]<lo) lo=v[k]; }
-      if (hi-lo<=most) continue;
-      most=hi-lo;
-      for (int k=0;k<3;k++) out[b*3+k]=(unsigned char)v[k];
     }
+    for (int i=0;i<3;i++) out[k][b*3+i]=(unsigned char)(all?sum[i]/all:0);
   }
 }
 unsigned seekr_colors_version(void) { unsigned v; pthread_mutex_lock(&lock); v=tintVersion; pthread_mutex_unlock(&lock); return v; }
+// Which cue a line belongs to is what seekr_choose_cue says for its second. Every other
+// thumbnail is read from right to left: two of the same shot then meet at the same edge.
 static int colorsNoLock(double dur, int n, unsigned char (*rgb)[9], unsigned char *known) {
-  int got=0;
+  int got=0, c=0;
   for (int i=0;i<n;i++) {
+    double t=(i+.5)/n*dur/scale, from, to, at;
     known[i]=0;
     if (keptReady) { memcpy(rgb[i],kept[(i*2+1)*SEEKR_MOMENTS/(2*n)],9); known[i]=1; got++; continue; }
-    int c=tint?seekr_choose_cue(cues,nCues,(i+.5)/n*dur/scale):-1;
-    if (c>=0 && tinted[c]==1) { memcpy(rgb[i],tint[c],9); known[i]=1; got++; }
+    if (!tint || nCues<1) continue;
+    while (c+1<nCues && fabs(cues[c+1].start-t)<=fabs(cues[c].start-t)) c++;
+    if (tinted[c]!=1) continue;
+    from=c>0 ? (cues[c-1].start+cues[c].start)*.5 : cues[c].start;
+    to=c+1<nCues ? (cues[c].start+cues[c+1].start)*.5 : cues[c].end_pos;
+    at=to>from ? (t-from)/(to-from) : .5;
+    if (c&1) at=1-at;
+    memcpy(rgb[i],tint[c][at<=0 ? 0 : at>=1 ? SLICES-1 : (int)(at*SLICES)],9);
+    known[i]=1; got++;
   }
   return got;
 }
@@ -256,7 +281,7 @@ static void walkFilm(unsigned g, double dur, unsigned h) {
       if (raw) { s=SDL_ConvertSurfaceFormat(raw,SDL_PIXELFORMAT_ABGR8888,0); SDL_FreeSurface(raw); }
       free(jpeg);
     }
-    unsigned char (*got)[9]=calloc((size_t)total,9);
+    Tint *got=calloc((size_t)total,sizeof *got);
     for (int i=0;s && got && i<total;i++)
       if (!strcmp(mine[i].url,url) && mine[i].x>=0 && mine[i].y>=0 && mine[i].x+mine[i].w<=s->w && mine[i].y+mine[i].h<=s->h)
         tintOf(s,&mine[i],got[i]);
@@ -264,7 +289,7 @@ static void walkFilm(unsigned g, double dur, unsigned h) {
     if (g==gen && tint && nCues==total) {
       for (int i=0;i<total;i++) if (!strcmp(mine[i].url,url)) {
         tinted[i]=s && got ? 1 : 2;
-        if (tinted[i]==1) memcpy(tint[i],got[i],9);
+        if (tinted[i]==1) memcpy(tint[i],got[i],sizeof got[i]);
       }
       tintVersion++;
     }
@@ -325,7 +350,7 @@ static void *run_query(void *arg) {
     free(cues); cues=new_ones; new_ones=NULL; nCues=n; scale=sc;
     free(tint); free(tinted); tint=NULL; tinted=NULL;
     if (n>0 && !keptReady) {
-      tint=calloc((size_t)n,9); tinted=calloc((size_t)n,1);
+      tint=calloc((size_t)n,sizeof *tint); tinted=calloc((size_t)n,1);
       if (!tint || !tinted) { free(tint); free(tinted); tint=NULL; tinted=NULL; }
       walk=tint!=NULL;
     }

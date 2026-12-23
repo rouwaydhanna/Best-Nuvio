@@ -126,9 +126,11 @@ static const char *hdrName(const Stream *s) {
 // "English · Atmos 5.1": the two halves of an audio track's name.
 static void audioParts(int i, char *lang, size_t nl, char *kind, size_t nk) {
   const VideoTrack *t = video_audio(i);
-  const char *l = t ? t->label2 : "", *sep = strstr(l, " \xc2\xb7 ");
-  snprintf(lang, nl, "%.*s", sep ? (int)(sep - l) : (int)strlen(l), l);
-  snprintf(kind, nk, "%s", sep ? sep + 4 : "");
+  const char *l = t ? t->label2 : "", *sep = strstr(l, "\xc2\xb7"), *end = sep ? sep : l + strlen(l);
+  while (end > l && end[-1] == ' ') end--;           // the label has two spaces on each side of the dot
+  if (sep) for (sep += 2; *sep == ' ';) sep++;
+  snprintf(lang, nl, "%.*s", (int)(end - l), l);
+  snprintf(kind, nk, "%s", sep ? sep : "");
 }
 static void wordValue(int w, const DeckNow *n, char *d, size_t size) {
   char a[96], b[96];

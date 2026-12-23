@@ -53,6 +53,9 @@ nextep   | only:2.0 | Down OK expect:open=player expect:pos>1 until:Down:open=de
 # From the beginning: skip the intro, Back in the middle of a seek, the pause screen, and
 # the next episode when the credits begin.
 scenes   | only:2.0 seekr | Down OK expect:open=player expect:pos>1 until:Down:open=deck_row wait:600 Right*5 Down Right*3 wait:300 shot:start OK wait:1500 expect:!pos>60 until:Back:controls=0 fast:Right*9,shot=seek wait:2500 expect:pos>150 expect:!pos>180 wait:800 shot:skip OK wait:900 expect:pos>205 until:Back:controls=0 fast:Right*2,Back wait:900 shot:undone until:Back:controls=0 wait:300 Up expect:open=pause_screen wait:600 shot:paused OK wait:600 expect:!open=pause_screen fast:Right*46 wait:2500 shot:next Right shot:credits OK wait:900 home
+# Back from the corner the player still has everything: its colors, the cast, and an
+# episode picked from its card.
+cornerdeck | only:2.0 seekr | Down OK expect:open=player expect:log=film.colors:.8.of.8 expect:pos>1 wait:1500 until:Back:corner=1 home OK expect:open=player until:Back:controls=0 wait:1500 until:Down:open=deck_row Right*2 Down shot:back Right OK expect:log=guests.*S1E5 expect:pos>1 home
 # A film: no episodes, and no colors of its own without thumbnails.
 film     | only:2.0 | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Back:controls=0 Down shot:controls Down wait:500 shot:row Up Right*3 shot:seek wait:1800 until:Back:controls=0 wait:300 Up expect:open=pause_screen wait:600 shot:paused Back*2 home
 # A new film whose details list nobody: its cast and its description come

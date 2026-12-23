@@ -30,12 +30,14 @@ typedef struct {
 // invalid, without repeating the first/last frame to fill the queue.
 int seekr_track(double seconds, SeekrPreview frames[SEEKR_PREVIEWS]);
 void seekr_close(void);
-// THE FILM'S OWN COLORS (deck.c draws its bar with them). Each thumbnail gives the
-// average of its top, middle and bottom; a worker walks the sheets one by one while
-// the film plays, and what it found is kept on this TV for the next time.
+// THE FILM'S OWN COLORS (deck.c draws its bar with them), one line for each pixel of the
+// bar. A thumbnail gives as many lines as it has room for, from its left side to its
+// right, each with the color of its top, middle and bottom there; a worker walks the
+// sheets one by one while the film plays, and what it found is kept on this TV for the
+// next time.
 // Fills `n` moments spread over `dur` seconds; known[i] = 1 where the color is there.
 // Returns how many are known. The version changes whenever there are new ones.
-#define SEEKR_MOMENTS 288
+#define SEEKR_MOMENTS 1728
 unsigned seekr_colors_version(void);
 int seekr_colors(double dur, int n, unsigned char (*rgb)[9], unsigned char *known);
 

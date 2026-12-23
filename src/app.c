@@ -697,6 +697,20 @@ static void cornerBack(void) {
     addons_fetch(target, c->kind);
   }
 }
+// A catalog that is replaced starts without the cast and episodes that opening a title
+// had fetched, and the player shows both: they are asked for again (from the disk).
+static void playerDetails(void) {
+  static unsigned known;
+  const CatItem *c;
+  int i;
+  if (!player_is_open() || player_id_channel()[0]) return;
+  if (known != cat_revision()) {
+    known = cat_revision(); i = player_index(); c = cat_item(i);
+    if (c && !desc_episodes_loading(i) && (strcmp(c->kind, "series") ? c->nCast == 0 : cat_n_episodes(i) < 1))
+      desc_episodes(i, series_alias_monster_card_season(c) ? 1 : c->seasonSource);
+  }
+  desc_episodes_pending();
+}
 // One media element on the TV: an automatic trailer stays shut while a film is in
 // the corner, and one the person asked for closes the corner first.
 static int trailerGuard(int wanted) {
@@ -2958,6 +2972,7 @@ void app_update(float dt, Uint32 now) {
 
   cw_service_pump(!player_is_open() && !detail_is_open());
   trakt_watched_pump();
+  playerDetails();
   player_update(dt, now);
   detail_update(dt, now);
   menu_update(dt, now);

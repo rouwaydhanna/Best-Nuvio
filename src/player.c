@@ -1783,7 +1783,7 @@ void player_minimize(void) {
     coverA = 0.0f; miniHint = 0.0f; miniFocus = miniFocusTo = 0.0f;
     shrinks = 1.0f; shrinksT = shrinksTarget = 0.0f;
     notifyShellIsOpen(0);
-    pause_screen_close(); episodes_close(); posplay_close(); seekr_close(); scene_shot_reset();
+    pause_screen_close(); episodes_close(); posplay_close(); scene_shot_reset();   // Seekr's thumbnails stay: it may come back
     // Back again before the photograph of the page was gone: go on from there.
     if (cnPhase == CN_STILL) { cnAtFull = 1; cnK = app_snap_progress(); }
     cnCover = 0.0f; cnGone = 0.0f; cnEnd = 0;
