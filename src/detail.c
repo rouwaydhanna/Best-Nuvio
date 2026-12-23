@@ -101,11 +101,13 @@ static void pointerDetail(int r, int c);   // ponteiro do Magic Remote (#99)
 // the lower third, the same arrangement as Home. Down swaps the group instead of
 // scrolling the text away. See layoutOne().
 static int   onePg(void) { return settings_one_row(); }
-#define ONE_PG_TOP     652.0f   // where the group starts
-#define ONE_PG_PITCH   398.0f   // at least this much from one group to the next
+#define ONE_PG_TOP     (NV_ONE_TOP + 12.0f)   // where the group starts
+#define ONE_PG_PITCH   NV_ONE_PITCH   // at least this much from one group to the next
 #define ONE_PG_BOTTOM 1056.0f   // a taller group starts higher so it ends here
-#define ONE_PG_LOGO    366.0f   // the logo stands on this line, as on Home
-#define ONE_PG_BTN     548.0f
+#define ONE_PG_LOGO    NV_ONE_LOGO_BASE   // the logo stands on this line, as on Home
+#define ONE_PG_BTN     (NV_ONE_TOP - 92.0f)
+// Card size (Settings > Appearance): episodes and recommendations follow it.
+#define ONE_PG_K       (NV_ONE_CARD_H / 276.0f)
 // The page's left edge. In 2.0 it is Home's, so the logo does not step sideways
 // when a title opens.
 static float pageX(void) { return onePg() ? settings_content_x() : 96.0f; }
@@ -114,8 +116,8 @@ static float pageX(void) { return onePg() ? settings_content_x() : 96.0f; }
 #undef  NV_DETW2_X
 #define NV_DETW2_X pageX()
 
-#define REL_CARD_W   (onePg() ? 160.0f : 212.0f)
-#define REL_CARD_H   (onePg() ? 240.0f : 318.0f)
+#define REL_CARD_W   (onePg() ? 160.0f * ONE_PG_K : 212.0f)
+#define REL_CARD_H   (onePg() ? 240.0f * ONE_PG_K : 318.0f)
 #define REL_CARD_GAP  32.0f
 
 // Production company/network card: roughly double the web's
@@ -550,10 +552,10 @@ static int pgTabsMovie(void);
 static int epClean(void)       { return settings_ep_thin(); }
 // In the 2.0 page they are smaller still: the seasons and the episodes have to
 // fit together in the band under the title's text.
-static float epW(void)         { return epClean() ? (onePg() ? 400.0f : 480.0f) : NV_DETP_EP_W; }
-static float epThumbH(void)    { return epClean() ? (onePg() ? 225.0f : 270.0f) : NV_DETP_EP_THUMB_H; }
-static float epH(void)         { return epClean() ? (onePg() ? 311.0f : 366.0f) : NV_DETP_EP_H; }
-static float epStep(void)     { return epClean() ? (onePg() ? 426.0f : 508.0f) : NV_DETP_EP_STEP; }
+static float epW(void)         { return epClean() ? (onePg() ? 400.0f * ONE_PG_K : 480.0f) : NV_DETP_EP_W; }
+static float epThumbH(void)    { return epClean() ? (onePg() ? 225.0f * ONE_PG_K : 270.0f) : NV_DETP_EP_THUMB_H; }
+static float epH(void)         { return epClean() ? (onePg() ? 225.0f * ONE_PG_K + 86.0f : 366.0f) : NV_DETP_EP_H; }
+static float epStep(void)     { return epClean() ? (onePg() ? 400.0f * ONE_PG_K + 26.0f : 508.0f) : NV_DETP_EP_STEP; }
 static float seasonH(void)    { return onePg() ? 54.0f : NV_DETP_TEMP_H; }
 static float heightCabComments(void);
 static int seasonEm(int c);
@@ -797,7 +799,7 @@ static int relatedLoading(void) {
 // fit under it. The bars (seasons, tabs) never lift the page, so walking along
 // the tabs does not make it jump with each one's height.
 static float groupTop[N_SECTIONS], rowWin[N_SECTIONS];
-static float winTop = ONE_PG_TOP, velWin;
+static float winTop = 652.0f, velWin;
 
 static int tabWithoutSlot(void);   // Details: its sections stack below the bar
 static int sectionHere(int r) {   // takes a place, even if it is still loading
@@ -3456,8 +3458,8 @@ void detail_update(float dt, Uint32 now) {
       targetY += (phrasesAlt - (ONE_PG_BOTTOM - w)) * (float)series_quotes_selected()
                      / (float)(series_quotes_n() - 1);
     winTop = anim_spring2(&velWin, winTop, w, dt, NV_SPRING2_SCROLL);
-    restWants = !epSpot && w > 615.0f;
-    logoWants = w > 400.0f;
+    restWants = !epSpot && w > ONE_PG_TOP - 37.0f;
+    logoWants = w > NV_ONE_LOGO_BASE + 34.0f;
   }
   else if (epSpot) targetY = NV_DETP_EP_Y - EP_SPOT_CARDS_Y;
   else if (level >= 1 && focus.row >= 0 && focus.row < N_SECTIONS) {
@@ -4149,10 +4151,10 @@ static void heroWeb(float a, float offset) {
   // so opening a title keeps the picture and the logo where they were.
   if (onePg()) {
     hasResume = 0.0f;                 // the button already says what is left
-    yMeta1 = 384.0f; yMeta2 = 413.0f; ySin = 466.0f;
+    yMeta1 = NV_ONE_TEXT_Y - 8.0f; yMeta2 = yMeta1 + 29.0f; ySin = yMeta1 + 82.0f;
     { const char *st = extras_sheet_status();
       if (!titleWatched(ci) && !(ci && (ci->age_rating[0] || ci->country[0])) && !agFact[0] &&
-          !(ehSeries() && st && st[0])) ySin = 430.0f; }   // no second line of facts
+          !(ehSeries() && st && st[0])) ySin = yMeta1 + 46.0f; }   // no second line of facts
     yActions = ONE_PG_BTN; yResume = ySchedule = yState = yActions;
     up = offset;
   }
@@ -4208,7 +4210,7 @@ static void heroWeb(float a, float offset) {
     float asp = tex_aspect(fileLogo);
     if (asp <= 0.0f) asp = 2.5f;
     float maxW = onePg() ? 620.0f : NV_DETW_LOGO_MAXW;
-    float h = onePg() ? 206.0f : NV_DETW_LOGO_H, w = h * asp;
+    float h = onePg() ? NV_ONE_LOGO_H : NV_DETW_LOGO_H, w = h * asp;
     if (w > maxW) { w = maxW; h = w / asp; }
     // The logo settles above the TOP OF THE STATE BLOCK, whatever it is.
     //
@@ -6862,7 +6864,7 @@ static const CatEp *episodeOf(int s, int e) {
 }
 static void drawEpWords(const CatItem *ci, const CatEp *ep, float a) {
   char line[200];
-  float x = NV_DETP_X, y = onePg() ? 388.0f : 172.0f;
+  float x = NV_DETP_X, y = onePg() ? NV_ONE_TEXT_Y - 4.0f : 172.0f;
   snprintf(line, sizeof line, i18n("Season %d  \xc2\xb7  Episode %d"), ep->season, ep->episode2);
   txt_draw_alpha(txt_line(TXT_COND_DET_META2, line, 196, 199, 206, 255), x, y, a);
   y += 34.0f;
