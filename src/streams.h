@@ -166,6 +166,9 @@ Uint32 stream_age_ms(void);
 // source that will play is checked. Those that fail leave this list's queue
 // (stream_auto_delete) and aren't checked again.
 int  stream_first_good(int attempts);
+// 1 = whoever asked left: the check above ends within a second, without marking any
+// source as failed. 0 before the next one starts.
+void stream_check_stop(int yes);
 
 // 1 when the source's text says "uncached" (see Stream.outsideCache). Public
 // for the parser and the test; the list already comes with the field filled.

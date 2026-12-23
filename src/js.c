@@ -14,7 +14,9 @@ const char *js_end(const char *p) {
   char opens = *p, closes = (opens == '[') ? ']' : '}';
   if (opens != '[' && opens != '{') return p;
   for (; *p; p++) {
-    if (text) { if (*p == '\\') p++; else if (*p == '"') text = 0; continue; }
+    // An answer cut right after a backslash ends there: skipping two would jump
+    // over the end of the text.
+    if (text) { if (*p == '\\' && p[1]) p++; else if (*p == '"') text = 0; continue; }
     if (*p == '"') text = 1;
     else if (*p == opens) prof++;
     else if (*p == closes && --prof == 0) return p + 1;

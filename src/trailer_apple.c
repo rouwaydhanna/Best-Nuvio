@@ -467,13 +467,13 @@ static const char *keyTop(const char *obj, const char *end_pos, const char *key2
     if (*p != '"') return NULL;
     k = p + 1;
     p = k;
-    while (p < end_pos && *p && *p != '"') { if (*p == '\\') p++; p++; }
+    while (p < end_pos && *p && *p != '"') { if (*p == '\\' && p + 1 < end_pos && p[1]) p++; p++; }
     if (p >= end_pos) return NULL;
     if ((size_t)(p - k) == n && !strncmp(k, key2, n)) return k - 1;
     p++;
     while (p < end_pos && (*p == ' ' || *p == ':')) p++;
     if (*p == '{' || *p == '[') p = js_end(p);
-    else if (*p == '"') { p++; while (p < end_pos && *p && *p != '"') { if (*p == '\\') p++; p++; } if (p < end_pos) p++; }
+    else if (*p == '"') { p++; while (p < end_pos && *p && *p != '"') { if (*p == '\\' && p + 1 < end_pos && p[1]) p++; p++; } if (p < end_pos) p++; }
     else while (p < end_pos && *p && *p != ',' && *p != '}') p++;
   }
   return NULL;

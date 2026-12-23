@@ -460,7 +460,7 @@ static int fieldText(const char *obj, const char *endObj, const char *key2,
 static const char *endObject(const char *p) {
   int prof = 0, text = 0;
   for (; *p; p++) {
-    if (text) { if (*p == '\\') p++; else if (*p == '"') text = 0; continue; }
+    if (text) { if (*p == '\\' && p[1]) p++; else if (*p == '"') text = 0; continue; }
     if (*p == '"') text = 1;
     else if (*p == '{') prof++;
     else if (*p == '}' && --prof == 0) return p + 1;
@@ -1512,6 +1512,9 @@ void addons_fetch(const char *imdb, const char *kind) {
     if (strcmp(imdb, targetId) || strcmp(kind ? kind : "movie", targetKind)) {
       snprintf(pendId, sizeof pendId, "%s", imdb);
       snprintf(pendKind, sizeof pendKind, "%s", kind ? kind : "movie");
+      // What is in the list belongs to the previous title or episode. The sheet
+      // showed it under the new name until the new answer came.
+      stream_set_list(NULL, 0);
     }
     return;
   }

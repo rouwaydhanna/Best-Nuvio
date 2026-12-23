@@ -418,6 +418,9 @@ static int playlistEmpty(const char *url, const char *headers) {
 // same-numbered line of the next episode.
 typedef struct { unsigned gen; int aborted; } Check;
 
+static volatile int checkStop;
+void stream_check_stop(int yes) { checkStop = yes; }
+
 static int verifyOne(int i, Check *c) {
   char end_pos[900], url[4096], cab[512];
   int fileIdx, ok = 0;
@@ -450,7 +453,7 @@ static int verifyOne(int i, Check *c) {
     } else printf("[source] %d torrent didn't resolve on debrid\n", i);
   } else if (!url[0]) {
     ok = 0;
-  } else if (!net_url_final(url, 10, end_pos, sizeof end_pos)) {
+  } else if (!net_url_final_cancel(url, 10, end_pos, sizeof end_pos, &checkStop)) {
     printf("[source] %d didn't resolve\n", i);
   } else if (addressOfNotice(end_pos)) {
     printf("[source] %d is a notice (%.60s)\n", i, end_pos);
@@ -464,7 +467,13 @@ static int verifyOne(int i, Check *c) {
 // the next candidates "fail" without touching the network.
 static int verifyOrStop(int i, void *u) {
   Check *c = u;
-  return c->aborted ? 0 : verifyOne(i, c);
+  int ok;
+  if (checkStop) c->aborted = 1;
+  if (c->aborted) return 0;
+  ok = verifyOne(i, c);
+  // Stopped midway: this source did not fail, it was not asked to the end.
+  if (checkStop) { c->aborted = 1; return 0; }
+  return ok;
 }
 // A candidate that didn't work leaves THIS list's queue: the next choice
 // (tryNextSourceVOD's resend in app.c) doesn't check it again — it would be one

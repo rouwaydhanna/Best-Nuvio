@@ -158,6 +158,9 @@ int stream_first_good(int attempts) {
   return 7;
 }
 
+static int checkStopped;
+void stream_check_stop(int yes) { checkStopped = yes; }
+
 int stream_channel_first_live(int attempts) { (void)attempts; return -1; }
 int stream_channel_class_chosen(void) { return 0; }
 int stream_channel_next(int a) { return a + 1; }
@@ -261,10 +264,36 @@ static void test_renewal_after_quit_e_discarded(void) {
   assert(!strcmp(lastUrl, ""));
 }
 
+// Back while a movie's sources are checked, then Play again: the first check is told
+// to stop, its answer opens nothing, and the second one starts by itself.
+static void test_leaving_a_movie_frees_play(void) {
+  clear_scenario();
+  start_stalker("stalker:busy", 0);          // the only worker is taken
+  unsigned g1 = new_request("");
+  assert(requestSourceJob(FJOB_ADDON, g1, NULL, 0) == 1);
+  idPlayerIsOpen = 0;
+  cancelSourceIfLeft();
+  assert(waitingSource == 0 && checkStopped == 1 && sourcePendingKind == FJOB_NONE);
+  free_resolve();
+  finish_job();
+  assert(sourceChosen == -2 && addonCalls == 0);
+
+  idPlayerIsOpen = 1;
+  unsigned g2 = new_request("");
+  sourceChosen = -2;
+  cancelSourceIfLeft();                      // the player is open: nothing to cancel
+  assert(waitingSource == 2);
+  assert(requestSourceJob(FJOB_ADDON, g2, NULL, 0) == 0);
+  assert(checkStopped == 0);
+  finish_job();
+  assert(addonCalls == 1 && sourceChosen == 7);
+}
+
 int main(void) {
   test_generates_invalid_e_single_flight();
   test_swap_xtream_not_wait_e_addon_serializes();
   test_renewal_after_quit_e_discarded();
+  test_leaving_a_movie_frees_play();
   puts("stalker-scheduler: tudo ok");
   return 0;
 }

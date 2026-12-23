@@ -344,6 +344,7 @@ static int startSourceJob(int kind, unsigned gen, const char *id, int renewing) 
   job->gen = gen;
   if (id) snprintf(job->id, sizeof job->id, "%s", id);
   atomic_store_explicit(&job->state, FJOB_RUNNING, memory_order_release);
+  stream_check_stop(0);
   if (pthread_create(&threadSource, NULL,
                      kind == FJOB_STALKER ? chooseSourceStalker :
                      kind == FJOB_CHANNEL ? chooseSourceChannel : chooseSource,
@@ -829,6 +830,17 @@ static void cancelSourceIfLeft(void) {
     sourceChosen = -1;
     channelSourceIdx = -1;
     clearSourcePending();
+  }
+  // THE SAME FOR A MOVIE OR AN EPISODE. The check of its sources went on for up to
+  // 10 s each after Back, and until it ended Play on the title page did nothing:
+  // no player, no word on the screen.
+  if (waitingSource && !player_id_channel()[0] && !player_mini_active() &&
+      (player_wants_quit() || !player_is_open())) {
+    newGenSource();
+    waitingSource = 0;
+    sourceChosen = -2;
+    clearSourcePending();
+    stream_check_stop(1);
   }
 }
 
@@ -2643,7 +2655,11 @@ void app_update(float dt, Uint32 now) {
   }
   int source2;
   if (waitingSource != 2 && stream_sheet_chose(&source2)) {
+    // A COPY: player_set_episode below may throw the list away, and with it the
+    // memory of the source that was just picked.
+    static Stream chosen;
     const Stream *s = stream_item(source2);
+    if (s) { chosen = *s; s = &chosen; }
     sheetToPlay = 0;
     printf("chosen source: %s\n", s ? s->label2 : "?");
     // STORE THE CHOICE, and ONLY the manual one. What autoplay chooses doesn't
@@ -2669,8 +2685,18 @@ void app_update(float dt, Uint32 now) {
       int title_text=player_is_open()?player_index():detail_index(), t=0,e=0;
       if (player_is_open()) { player_episode_current(&t,&e); player_end(); }
       else detail_ep_focus(&t,&e);
-      player_open(title_text,NULL);
-      player_set_episode(t,e);
+      { unsigned gen = stream_list_gen();
+        player_open(title_text,NULL);
+        player_set_episode(t,e);
+        // The list was for another numbering of this episode and is gone: the
+        // picked source becomes the list, so that the player still knows it.
+        if (stream_list_gen() != gen) {
+          char target[64];
+          targetPlayer(target, sizeof target);
+          stream_set_target(target);
+          stream_set_list(&chosen, 1);
+          source2 = 0;
+        } }
       stream_set_current(source2);
       // Qualquer escolha nova invalida a resposta de um torrent anterior.
       torrentSession++;
@@ -3479,6 +3505,7 @@ void app_end(void) {
     if (atomic_load_explicit(&sourceJob.state, memory_order_acquire) == FJOB_RUNNING) {
       newGenSource();
       clearSourcePending();
+      stream_check_stop(1);
     }
     pthread_join(threadSource, NULL);
     threadSourceLive = 0;

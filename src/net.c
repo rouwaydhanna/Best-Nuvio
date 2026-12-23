@@ -332,6 +332,13 @@ int net_url_final(const char *url, int seconds, char *dst, unsigned size) {
   return dst[0] ? 1 : 0;
 }
 
+// Synchronous XHR cannot be interrupted: it only refuses to start.
+int net_url_final_cancel(const char *url, int seconds, char *dst, unsigned size,
+                         volatile int *cancelled) {
+  if (cancelled && *cancelled) return 0;
+  return net_url_final(url, seconds, dst, size);
+}
+
 // THROUGHPUT ON TIZEN (see net_measure_throughput in net.h). Synchronous XHR only
 // returns when the whole body has arrived, so there are no "bytes per second"
 // from inside one response: they are Range requests in CHUNKS, timed one by
@@ -1198,11 +1205,13 @@ static char *net_download_inner2(const char *url, int seconds, long *size,
   return b.p;
 }
 
-int net_url_final(const char *url, int seconds, char *dst, unsigned size) {
+int net_url_final_cancel(const char *url, int seconds, char *dst, unsigned size,
+                         volatile int *cancelled) {
   Bucket b = { NULL, 0 };
   void *c;
   char *end_pos = NULL;
   int r;
+  Watchdog v;
   if (!url || !*url || !open_() || !curl_getinfo) return 0;
   c = takeHandle(url);
   if (!c) return 0;
@@ -1214,7 +1223,15 @@ int net_url_final(const char *url, int seconds, char *dst, unsigned size) {
   // A tiny chunk instead of HEAD: several debrid servers answer HEAD with 405 or
   // lie about the redirect, but they honor Range.
   curl_setopt(c, OPT_RANGE, "0-64");
+  // Only the cancellation: a server that takes its time still has the whole
+  // deadline.
+  if (cancelled) {
+    enableWatchdog(c, &v, (unsigned long)(seconds > 0 ? seconds : 20) * 1000UL);
+    v.stoppedMs = 0;
+    netCancelLocal = cancelled;
+  }
   r = curl_perform(c);
+  if (cancelled) { netCancelLocal = NULL; netCancelledLocal = 0; }
   if (!r) curl_getinfo(c, INFO_URL_FINAL, &end_pos);
   if (!r && end_pos) snprintf(dst, size, "%s", end_pos);
   // SAY WHY IT FAILED. The caller (streams.c) only printed "N nao resolveu", and
@@ -1233,6 +1250,10 @@ int net_url_final(const char *url, int seconds, char *dst, unsigned size) {
   releaseHandleR(c, r, url);
   free(b.p);
   return (!r && end_pos) ? 1 : 0;
+}
+
+int net_url_final(const char *url, int seconds, char *dst, unsigned size) {
+  return net_url_final_cancel(url, seconds, dst, size, NULL);
 }
 
 char *net_post(const char *url, int seconds, const char *const *cab,

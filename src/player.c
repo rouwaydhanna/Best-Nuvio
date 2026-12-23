@@ -1791,6 +1791,19 @@ void player_close_mini(void) {
 }
 
 static void pointerMini(int a, int b) { (void)a; (void)b; player_restore(); }
+// The episode line for the screen. An episode with no name yet leaves it ending in
+// the separator.
+static const char *lineEpShown(void) {
+  static char t[sizeof lineEp];
+  size_t n;
+  snprintf(t, sizeof t, "%s", lineEp);
+  for (n = strlen(t); n > 0; ) {
+    if (t[n - 1] == ' ') t[--n] = 0;
+    else if (n > 1 && !strcmp(t + n - 2, "\xc2\xb7")) t[n -= 2] = 0;
+    else break;
+  }
+  return t;
+}
 // A film or an episode in the corner: what is playing and how far it is, inside
 // the frame. The frame takes the accent color while the top bar points at it.
 static void drawMiniFilm(PlrRect r, Uint32 now) {
@@ -1818,15 +1831,8 @@ static void drawMiniFilm(PlrRect r, Uint32 now) {
   { TxtLine l;
     char t[220];
     float done = durationSec > 1.0f ? anim_clamp(posSec / durationSec, 0.0f, 1.0f) : 0.0f;
-    size_t n;
-    if (lineEp[0]) snprintf(t, sizeof t, "%s  \xc2\xb7  %s", itemFixed.title_text, lineEp);
+    if (lineEp[0]) snprintf(t, sizeof t, "%s  \xc2\xb7  %s", itemFixed.title_text, lineEpShown());
     else snprintf(t, sizeof t, "%s", itemFixed.title_text);
-    // An episode with no name yet leaves the line ending in the separator.
-    for (n = strlen(t); n > 0; ) {
-      if (t[n - 1] == ' ') t[--n] = 0;
-      else if (n > 1 && !strcmp(t + n - 2, "\xc2\xb7")) t[n -= 2] = 0;
-      else break;
-    }
     gfx_color((GfxRect){ f.x, f.y + f.h - 52.0f, f.w, 52.0f }, radius * f.h / 52.0f, 0.02f, 0.02f, 0.03f, 0.66f);
     l = txt_line_cut(TXT_CAPTION, t, 246, 247, 252, 255, f.w - 40.0f);
     txt_draw_alpha(l, f.x + 20.0f, f.y + f.h - 44.0f, 0.96f);
@@ -2356,7 +2362,7 @@ void player_event(const SDL_Event *e) {
   // subtitles, so it can no longer be the hide key). A second BACK leaves.
   if ((k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
        k == SDLK_DELETE) && visible && !soBar && !pause_screen_visible() &&
-      !errorSource && !waitingSource) {
+      !errorSource && !player_loading()) {   // still opening: nothing to hide, it leaves
     player_hide_controls();
     return;
   }
@@ -3669,7 +3675,7 @@ static void drawCover(const CatItem *c, float a, Uint32 now) {
   if (lineEp[0]) {
     TxtLine l;
     settings_accent_text(&ir, &ig, &ib);
-    l = txt_line_cut(TXT_COND_CALLOUT, lineEp, ir, ig, ib, 255, NV_ONE_SIN_W);
+    l = txt_line_cut(TXT_COND_CALLOUT, lineEpShown(), ir, ig, ib, 255, NV_ONE_SIN_W);
     txt_draw_alpha(l, x, y, at);
     y += 46.0f;
   }
@@ -3812,7 +3818,7 @@ void player_draw(Uint32 now) {
       txt_draw_alpha(lc, NV_SCREEN_W * 0.5f - lc.w * 0.5f,
                          NV_SCREEN_H * 0.5f + 50, 0.85f * entry); }
     if (lineEp[0]) {
-      TxtLine le = txt_line_cut(TXT_COND_PG_END,lineEp,196,198,204,255,680);
+      TxtLine le = txt_line_cut(TXT_COND_PG_END,lineEpShown(),196,198,204,255,680);
       txt_draw_alpha(le,(NV_SCREEN_W-le.w)*.5f,NV_SCREEN_H*.5f+94,entry);
     }
   }
@@ -4201,7 +4207,7 @@ void player_draw(Uint32 now) {
       yMetaBase -= 6;
     }
   } else if (lineEp[0]) {
-    TxtLine le=txt_line_cut(TXT_PLR_BODY,lineEp,218,220,224,255,cw*.67f);
+    TxtLine le=txt_line_cut(TXT_PLR_BODY,lineEpShown(),218,220,224,255,cw*.67f);
     yMetaBase-=le.h;
     txt_draw_alpha(le,cx,yMetaBase,ac);
     yMetaBase-=6;

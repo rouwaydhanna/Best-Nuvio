@@ -107,6 +107,10 @@ extern long net_ceiling;
 // raises no error at all. 1 if it managed to resolve.
 int net_url_final(const char *url, int seconds, char *dst, unsigned size);
 
+// The same, giving up within a second of `*cancelled` becoming 1. NULL = never.
+int net_url_final_cancel(const char *url, int seconds, char *dst, unsigned size,
+                         volatile int *cancelled);
+
 // POST of JSON. It exists for Trakt, which only accepts writes by POST.
 char *net_post(const char *url, int seconds, const char *const *headers,
                   const char *body_text);

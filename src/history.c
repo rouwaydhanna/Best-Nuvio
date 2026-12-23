@@ -85,7 +85,7 @@ static const char *level(const char *o, const char *of, const char *key2) {
   kl = strlen(k);
   for (p = o + 1; p < of; p++) {
     if (emStr) {
-      if (*p == '\\') p++;
+      if (*p == '\\' && p + 1 < of) p++;
       else if (*p == '"') emStr = 0;
       continue;
     }

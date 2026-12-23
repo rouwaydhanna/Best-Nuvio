@@ -93,9 +93,12 @@ static const char *lookup(Table *t, const char *s) {
   if (!t->orderOk) return s;
   for (p = (const unsigned char *)s; *p; p++, n++) { h ^= *p; h *= 1099511628211ull; }
   slot = (unsigned)(h % I18N_CACHE);
-  if (t->cache[slot].h == h && t->cache[slot].n == n &&
-      (t->cache[slot].idx < 0 || !strcmp(s, t->t[t->cache[slot].idx].pt)))
-    return t->cache[slot].idx < 0 ? s : t->t[t->cache[slot].idx].en;
+  // Read ONCE: network threads translate too, and one may turn this position
+  // into a miss (-1) between the test and the use.
+  { int idx = __atomic_load_n(&t->cache[slot].idx, __ATOMIC_RELAXED);
+    if (t->cache[slot].h == h && t->cache[slot].n == n &&
+        (idx < 0 || !strcmp(s, t->t[idx].pt)))
+      return idx < 0 ? s : t->t[idx].en; }
   while (lo <= hi) {
     int m = (lo + hi) / 2;
     int c = strcmp(s, t->t[m].pt);

@@ -140,9 +140,13 @@ static char dirRecording[512];
 // CatEp: doubling costs ~120 KB, half the problem solved.
 #define CAT_EP_MAX 1200
 static CatEp eps[CAT_EP_MAX];
-// Episode ranges per title, the same size as the item array — which grows now,
-// so these do too.
-static int  *epIni, *epCount, nEps;
+// Episode ranges per title. FIXED arrays, although the item array grows: they
+// used to be realloc'ed along with it, and both the network's publish and the
+// Continue Watching rebuild did that after letting go of pubLock. Two reallocs
+// of the same pointer at once corrupt the heap, and drawing could read a range
+// from the block that had just moved. 16 KB that never move end all of it.
+// Written only under pubLock.
+static int epIni[CAT_MAX], epCount[CAT_MAX], nEps;
 // BUMPS ON EVERY WHOLE-CATALOG SWAP. Whoever keeps an index (the detail page
 // does) needs to know it stopped being valid — and, for episodes, that its
 // range was CLEARED with it and nobody will re-request it on their own.
@@ -318,25 +322,27 @@ static int nTracks;
 // What NEEDS to invalidate everything is cat_set_all, where the indexes really
 // change — and there the call is explicit, just below `nEps = 0`.
 static void ensureTracks(int howmany) {
-  int *a, *b;
+  // ensureSpace doubles, so the item array may be larger than CAT_MAX.
+  if (howmany > CAT_MAX) howmany = CAT_MAX;
   if (howmany < 1) return;
-  a = realloc(epIni, sizeof(int) * (size_t)howmany);
-  b = realloc(epCount, sizeof(int) * (size_t)howmany);
-  if (a) epIni = a;
-  if (b) epCount = b;
-  // realloc does NOT initialize what grew: the new tail comes out with garbage,
-  // and a garbage epCount makes cat_episode read outside the episode array.
+  // The new tail may hold what an older, longer catalog left there, and a
+  // stale epCount makes cat_episode show another title's episodes.
   if (howmany > nTracks) {
     size_t new_ones = (size_t)(howmany - nTracks);
-    if (epIni) memset(epIni + nTracks, 0, sizeof(int) * new_ones);
-    if (epCount) memset(epCount + nTracks, 0, sizeof(int) * new_ones);
+    memset(epIni + nTracks, 0, sizeof(int) * new_ones);
+    memset(epCount + nTracks, 0, sizeof(int) * new_ones);
   }
   nTracks = howmany;
 }
 
-// Catalog swap: indexes changed and no old range is valid.
+// Catalog swap: indexes changed and no old range is valid. Under pubLock, and
+// BEFORE the new count is published, or drawing sees the new titles with the
+// old ranges.
 static void resetTracks(int howmany) {
+  nEps = 0;
   nTracks = 0;
+  memset(epIni, 0, sizeof epIni);
+  memset(epCount, 0, sizeof epCount);
   ensureTracks(howmany);
 }
 static int n = 0;
@@ -538,8 +544,9 @@ int cat_load(const char *dirArt) {
   // the other files, would waste most lines.
   snprintf(path_str, sizeof path_str, "%s/episodios.txt", dirArt);
   { FILE *fe2 = fopen(path_str, "r");
-    nEps = 0;
+    pthread_mutex_lock(&pubLock);
     resetTracks(nAllocated);   // fresh load: no old range is valid
+    pthread_mutex_unlock(&pubLock);
     if (fe2) {
       while (nEps < CAT_EP_MAX && fgets(line, sizeof line, fe2)) {
         char c1[8], c2[8], c3[8];
@@ -1104,12 +1111,12 @@ static void removeDaWindow(int r, int idx_) {
   orphan = f->ini + f->n;
   if (howmany > 0) {
     memmove(&items[idx_], &items[idx_ + 1], sizeof(CatItem) * (size_t)howmany);
-    if (epIni && epCount && orphan < nTracks) {
+    if (orphan < nTracks) {
       memmove(&epIni[idx_], &epIni[idx_ + 1], sizeof(int) * (size_t)howmany);
       memmove(&epCount[idx_], &epCount[idx_ + 1], sizeof(int) * (size_t)howmany);
     }
   }
-  if (epCount && orphan < nTracks) epCount[orphan] = 0;
+  if (orphan < nTracks) epCount[orphan] = 0;
   // A row that emptied leaves the list, otherwise Home draws a title with
   // nothing under it. Same protocol: zero the count before touching the array.
   if (f->n < 1) {
@@ -1242,20 +1249,21 @@ unsigned cat_revision_items(void) { return __atomic_load_n(&catChanges, __ATOMIC
 
 int cat_n_episodes(int indexItem) {
   int m = cat_n();
-  // epCount only comes to life in ensureTracks, which in cat_load comes AFTER
-  // applying the disk progress — and applying series progress asks for the
-  // episodes. Without this guard startup crashed with progress stored.
-  if (m < 1 || !epCount) return 0;
+  if (m < 1) return 0;
   indexItem = ((indexItem % m) + m) % m;
   return epCount[indexItem];
 }
 
 const CatEp *cat_episode(int indexItem, int i) {
   int m = cat_n();
-  if (m < 1 || !epCount || !epIni) return NULL;
+  int at;
+  if (m < 1) return NULL;
   indexItem = ((indexItem % m) + m) % m;
   if (i < 0 || i >= epCount[indexItem]) return NULL;
-  return &eps[epIni[indexItem] + i];
+  // Read without the lock: a range changed in between can mix the old count
+  // with the new start.
+  at = epIni[indexItem] + i;
+  return at < CAT_EP_MAX ? &eps[at] : NULL;
 }
 
 int cat_n_rows(void) { return nRows_; }
@@ -1349,13 +1357,15 @@ void cat_update_item(int i, const CatItem *item) {
 int cat_append_batch(const CatItem *v, int count, int *outIdx) {
   CatItem *new_one;
   int newN, k;
-  if (!v || count < 1 || n < 1) return 0;
+  if (!v || count < 1) return 0;
+  // The size is worked out UNDER the lock: a publish between the malloc and the
+  // copy could leave a larger catalog than the new block has room for.
+  pthread_mutex_lock(&pubLock);
   if (n + count > CAT_MAX) count = CAT_MAX - n;
-  if (count < 1) return 0;
+  if (n < 1 || count < 1) { pthread_mutex_unlock(&pubLock); return 0; }
   newN = n + count;
   new_one = malloc(sizeof(CatItem) * (size_t)newN);
-  if (!new_one) return 0;
-  pthread_mutex_lock(&pubLock);
+  if (!new_one) { pthread_mutex_unlock(&pubLock); return 0; }
   memcpy(new_one, items, sizeof(CatItem) * (size_t)n);
   memcpy(&new_one[n], v, sizeof(CatItem) * (size_t)count);
   { int k; for (k = 0; k < count; k++) {
@@ -1430,12 +1440,13 @@ int cat_merge_lists(const CatItem *v, int count) {
 int cat_append(const CatItem *item) {
   CatItem *new_one;
   int newN;
-  if (!item || n < 1) return -1;
-  if (n >= CAT_MAX) return -1;
+  if (!item) return -1;
+  // Sized under the lock: see cat_append_batch.
+  pthread_mutex_lock(&pubLock);
+  if (n < 1 || n >= CAT_MAX) { pthread_mutex_unlock(&pubLock); return -1; }
   newN = n + 1;
   new_one = malloc(sizeof(CatItem) * (size_t)newN);
-  if (!new_one) return -1;
-  pthread_mutex_lock(&pubLock);
+  if (!new_one) { pthread_mutex_unlock(&pubLock); return -1; }
   memcpy(new_one, items, sizeof(CatItem) * (size_t)n);
   memcpy(&new_one[n], item, sizeof(CatItem));
   retire(items);
@@ -1567,6 +1578,9 @@ void cat_set_all(const CatItem *list, int count,
     retire(items);
     __atomic_store_n(&items, new_one, __ATOMIC_RELEASE);
     nAllocated = newN;
+    // The previous catalog's episodes aren't valid for the new one: the indexes
+    // changed.
+    resetTracks(newN);
     __atomic_store_n(&n, newN, __ATOMIC_RELEASE);
     if (newRows && nNew > 0) {
       int k, q = nNew > CAT_ROW_MAX ? CAT_ROW_MAX : nNew;
@@ -1584,17 +1598,11 @@ void cat_set_all(const CatItem *list, int count,
     // THE FULL CYCLE DOESN'T BRING IT BACK EITHER. build() calls
     // montarContinuar at the start and publishes here tens of seconds later
     // (the manifests): a removal made in between would slip through. See the
-    // same pruning in cat_swap_resume. The episode ranges it shifts are cleared
-    // just below anyway.
+    // same pruning in cat_swap_resume.
     pruneResume(removedWins, NULL);
+    catRevision++; changed();
     pthread_mutex_unlock(&pubLock);
   }
-  // The previous catalog's episodes aren't valid for the new one: the indexes
-  // changed.
-  nEps = 0;
-  resetTracks(nAllocated);
-  catRevision++; changed();
-  (void)0;
   // Progress is by imdb and lives in progress.c, so it survives the swap — but
   // must be reapplied, because the new items were born zeroed. This is where an
   // account line that didn't match anything before starts matching, when its
@@ -1662,6 +1670,8 @@ void cat_swap_resume(const CatItem *list, int count) {
   retire(items);
   __atomic_store_n(&items, new_one, __ATOMIC_RELEASE);
   nAllocated = newN;
+  // Indexes moved: no episode range is valid for the new item.
+  resetTracks(newN);
   __atomic_store_n(&n, newN, __ATOMIC_RELEASE);
   memcpy(rows_, fresh_ones, sizeof *fresh_ones * (size_t)nv);
   nRows_ = nv;
@@ -1672,21 +1682,21 @@ void cat_swap_resume(const CatItem *list, int count) {
   // it comes after (and removes by imdb).
   { int pruned = pruneResume(removedWins, NULL);
     count -= pruned; }
-  pthread_mutex_unlock(&pubLock);
-  // Indexes moved: no episode range is valid for the new item.
-  nEps = 0;
-  resetTracks(nAllocated);
   catRevision++; changed();
+  pthread_mutex_unlock(&pubLock);
   applyProgressOfDisk();
   printf("[cat] continue watching rebuilt: %d item(s)\n", count);
   fflush(stdout);
 }
 
 void cat_set_episodes(int indexItem, const CatEp *list, int count) {
-  int m = cat_n();
-  if (!list || count < 1 || m < 1) return;
-  indexItem = ((indexItem % m) + m) % m;
+  int m;
+  if (!list || count < 1) return;
   if (count > CAT_EP_MAX) count = CAT_EP_MAX;
+  pthread_mutex_lock(&pubLock);
+  m = n;
+  if (m < 1) { pthread_mutex_unlock(&pubLock); return; }
+  indexItem = ((indexItem % m) + m) % m;
   // Appends at the end of the shared array. Switching seasons several times
   // accumulates, but the CAT_EP_MAX ceiling holds and compacting doesn't pay
   // off.
@@ -1694,13 +1704,14 @@ void cat_set_episodes(int indexItem, const CatEp *list, int count) {
     nEps = 0;
     // Invalidate the indexes before reusing the storage: otherwise another
     // series starts showing the episodes of the work just loaded.
-    memset(epCount,0,(size_t)nAllocated*sizeof *epCount);
-    memset(epIni,0,(size_t)nAllocated*sizeof *epIni);
+    memset(epCount, 0, sizeof epCount);
+    memset(epIni, 0, sizeof epIni);
   }
   memcpy(&eps[nEps], list, sizeof(CatEp) * (size_t)count);
   epIni[indexItem] = nEps;
   epCount[indexItem] = count;
   nEps += count;
+  pthread_mutex_unlock(&pubLock);
 }
 
 // An item's genres, as a list of pieces separated by " · ". The first field is
