@@ -171,7 +171,10 @@ static int nOps;
 static float focusAnim[CTX_MAX];
 static int holdObserver;
 enum { OP_DETAILS, OP_LIST, OP_WATCHED, OP_REMOVE_RESUME, OP_RECOMMEND, OP_RATE,
-       OP_QUEUE, OP_OF_START, OP_DISMISS, OP_REMIND };
+       OP_QUEUE, OP_OF_START, OP_DISMISS, OP_REMIND, OP_N };
+// Each action's line on the card: where it is (in lines), how much of it shows, and
+// its last words, for the one an answer has just taken away (see ctx_draw).
+static struct { float at, a; const char *rot; } lineOf[OP_N];
 // OPENED FROM THE "RESUME NOW" ROW (Roro, 2026-12-07): two more rows at the top,
 // "Start from beginning" and "Dismiss from Resume". Dismiss only drops that row;
 // progress stays, so the title keeps its Continue watching card. Armed by the
@@ -779,11 +782,31 @@ void ctx_draw(Uint32 now) {
         (float)nOps * (line + gapL) - gapL + CTX_FOOTER;
   // An answer can take a line away ("Mark as watched"): the card closes on it
   // instead of being another card on the next frame.
+  // Its line fades where it was while the ones below it close the gap.
   { static float altShown, altVel;
     static Uint32 altEm;
+    float leaving = 0.0f;     // how much of a leaving line still shows
     float ms = altEm ? (float)(now - altEm) : 1000.0f;
-    if (ms > 100.0f || a < 0.5f || settings_animations_reduced()) { altShown = alt; altVel = 0.0f; }
-    else altShown = anim_spring2(&altVel, altShown, alt, (ms > 33.0f ? 33.0f : ms) / 1000.0f, 20.0f);
+    int settled = ms > 100.0f || (is_open && a < 0.5f) || settings_animations_reduced();
+    if (ms > 33.0f) ms = 33.0f;
+    for (int act = 0; act < OP_N; act++) {
+      int j = 0;
+      while (j < nOps && ops[j].action != act) j++;
+      if (j >= nOps && lineOf[act].a > leaving) leaving = lineOf[act].a;
+    }
+    if (settled) { altShown = alt; altVel = 0.0f; }
+    else if (leaving < 0.35f) altShown = anim_spring2(&altVel, altShown, alt, ms / 1000.0f, 20.0f);
+    for (int act = 0; act < OP_N; act++) {
+      int j = 0;
+      while (j < nOps && ops[j].action != act) j++;
+      if (j < nOps) {
+        if (settled || lineOf[act].a <= 0.0f) lineOf[act].at = (float)j;
+        else if (leaving < 0.35f) lineOf[act].at = anim_spring(lineOf[act].at, (float)j, ms / 1000.0f, NV_SPRING_FOCUS);
+        lineOf[act].rot = ops[j].rot;
+      }
+      lineOf[act].a = settled ? (j < nOps ? 1.0f : 0.0f)
+                    : anim_clamp(lineOf[act].a + (j < nOps ? ms : -ms) / 130.0f, 0.0f, 1.0f);
+    }
     altEm = now ? now : 1u;
     alt = altShown; }
   if (is_open) txt_boost(6);   // a line that changes its words is never empty
@@ -834,11 +857,20 @@ void ctx_draw(Uint32 now) {
                            a) + BADGE_GAP;
     } }
 
-  for (i = 0; i < nOps; i++) {
-    float by = y + CTX_PAD + CTX_CAB + (float)i * (line + gapL);
+  // The leaving line first (i < 0), under the ones that move over it.
+  for (int n = 0; n < OP_N + nOps; n++) {
+    int act = n < OP_N ? n : ops[n - OP_N].action;
+    i = n < OP_N ? -1 : n - OP_N;
+    if (i < 0) {
+      int j = 0;
+      while (j < nOps && ops[j].action != act) j++;
+      if (j < nOps || lineOf[act].a <= 0.0f) continue;
+    }
+    float by = y + CTX_PAD + CTX_CAB + lineOf[act].at * (line + gapL);
+    float aLine = a * anim_smooth(lineOf[act].a);
     GfxRect r = { x + CTX_PAD, by, CTX_W - CTX_PAD * 2.0f, line };
-    float f = focusAnim[i];
-    if (is_open && a > 0.5f)
+    float f = i < 0 ? 0.0f : focusAnim[i];
+    if (i >= 0 && is_open && a > 0.5f)
       pointer_target(r.x, r.y, r.w, r.h, pointerCtxOption, NULL, i, 0);
     // The menu used its own pill: 86px, fixed gray, TXT_PLR_BODY and a
     // hand-drawn arrow. That made the actions look like they were from another screen. The
@@ -850,7 +882,7 @@ void ctx_draw(Uint32 now) {
     // crossed/open eye = history, hidden = remove from the row, plane =
     // recommend.
     const char *icon = "avancar";
-    switch (ops[i].action) {
+    switch (act) {
       case OP_LIST:     icon = titleSaved(ci) ? "visto" : "mais"; break;
       case OP_WATCHED: icon = historyOf(ci) == 1
                                  ? "naovisto" : "visto"; break;
@@ -863,6 +895,6 @@ void ctx_draw(Uint32 now) {
       case OP_QUEUE: icon = queue_has(ci->imdb) ? "check" : "aj_list-checks"; break;
       default: break;
     }
-    button_pill(r, ops[i].rot, icon, f, 1, 1, a);
+    button_pill(r, lineOf[act].rot, icon, f, 1, 1, aLine);
   }
 }

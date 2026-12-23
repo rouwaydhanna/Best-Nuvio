@@ -23,7 +23,8 @@ sessions, CI) or macOS.
 - **The TV (.ipk):** don't build it by hand to ship. Releasing is a commit, see
   below. A local build for testing needs Docker and the webOS SDK:
   `bash tools/arm.sh --ipk --build` (on x86 add `NUVIO_DOCKER_PLATFORM=linux/amd64`),
-  `npm ci --prefix tools/service-build` first, and a `local.properties`.
+  `npm ci --prefix tools/service-build` first, and a `local.properties`
+  (its keys: [ORIGINAL_BUILD_NOTES.md](ORIGINAL_BUILD_NOTES.md)).
 - **Linux (compile check / preview):** `bash tools/build-linux.sh` builds
   every source into `/tmp/nuvio-linux` in about 30 s. Same sources as the TV;
   video through FFmpeg instead of LG's media pipeline; no credentials.
@@ -37,13 +38,14 @@ With `ccache` only what changed is compiled again (under a second for one file).
 The app is called Roroflix since 2.0.0. The id `com.bestnuvio.app`, the
 `.plugin` service, the repository name and the data files keep the old name:
 another id installs as a second app without the settings, and the TV's Homebrew
-Channel and the notices point at the repository.
+Channel and the notices (`AV_CHANNEL_URL` in `src/notices.c`) point at the
+repository.
 
 - `node tools/brand/make-brand.cjs [palette] [sound]` draws the icons, the
   launch picture, the wordmark, the opening's pictures and its sound. Roro chose
   the look "Eyes" in the palette `eclipse` (the default). The drawings and the
-  other palettes are in `tools/brand/looks.js`, the sounds in `tools/brand/sounds.py` (all
-  synthesised, nothing sampled).
+  other palettes are in `tools/brand/looks.js`, the sounds in
+  `tools/brand/sounds.py` (all synthesised, nothing sampled).
 - `src/opening.c` plays the opening over the real app. Its first frame is
   `splash.png`, so the launch picture seems to come alive. The timeline in
   `scene()` follows the same look in `looks.js`: change both.

@@ -1,6 +1,6 @@
 # Notices channel (`avisos.json`)
 
-The app reads `avisos.json` from this repository (rouwaydhanna/Best-Nuvio,
+Roroflix reads `avisos.json` from this repository (rouwaydhanna/Best-Nuvio,
 branch `main`, via raw.githubusercontent.com) every 30 minutes while the app is
 open and shows each entry in the notification center (the bell in the top bar,
 a toast, and BLUE on LG / CH+ on Samsung). Before December 2026 the app read

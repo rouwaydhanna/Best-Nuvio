@@ -3240,6 +3240,7 @@ void app_snap_hold(void) { if (overOn) overHold = 1; }
 int  app_snap_held(void) {
   return (overOn && overT <= 0.0f) || swapPhase == 1 || (swapPhase == 2 && swapT <= 0.0f);
 }
+int  app_snap_held_whole(void) { return app_snap_held() && (swapPhase || overArea.w <= 0.0f); }
 float app_snap_progress(void) { return overOn ? overT : 1.0f; }
 
 int app_snap_screen(void) {

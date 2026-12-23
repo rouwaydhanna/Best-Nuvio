@@ -1,109 +1,49 @@
-# Installing on another TV
+# Installing Roroflix
 
-Download the `.ipk` (**~47 MB**) from the
-[releases page](https://github.com/alenkpedro/better-nuvio/releases/latest),
-or build it yourself:
+Made for and tested on an LG C4 (webOS 24) without root. The code it grew out of
+also ran on older LG TVs, but nobody tests this version there.
 
-```bash
-bash tools/arm.sh --ipk
-```
+## Homebrew Channel (recommended)
 
-The package contains **no credentials**. `tools/test-ipk.sh` proves it, and
-`arm.sh` aborts and deletes the package if one appears.
+1. In the Homebrew Channel, open Settings, choose Add repository and enter:
 
----
+   ```text
+   https://raw.githubusercontent.com/rouwaydhanna/Best-Nuvio/main/homebrew/apps.json
+   ```
 
-## Do you need root? No. But read the LS2 caveat.
+2. Install Roroflix from the list.
 
-| | Developer Mode | Homebrew Channel | Root |
-|---|---|---|---|
-| Root required | no | no, to install the channel | yes |
-| Lifetime | **50 h session**, renewable | permanent | permanent |
-| LG developer account | required | only to install the channel | no |
-| Install with | `ares-install` | from the TV itself | `bash tools/arm.sh` |
+New versions show up in the same place. An update keeps your settings and
+logins. If you had Best Nuvio, Roroflix is the update to it, not a second app.
 
-### Which webOS versions
+If the TV has no Homebrew Channel yet, it can be installed through LG's
+Developer Mode: see [webosbrew.org](https://www.webosbrew.org/).
 
-webOS **4.x** is measured, on a C9. webOS **5+** is reported working by users.
-webOS **3.x** is reported working by testers (webOS 3.4.3) and uses the **same
-package** as everyone else. Many of those sets can't decode H.265 or HDR and have
-little free RAM, so pick H.264 sources when you can.
+## From a file
 
-### Developer Mode
+Download the `.ipk` from the
+[releases page](https://github.com/rouwaydhanna/Best-Nuvio/releases) and install
+it with [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop), or
+with LG's command line tools once Developer Mode is on:
 
 ```bash
 ares-setup-device
-ares-install space.nuvio.native.legacy_<version>_arm.ipk -d <name>
-ares-launch space.nuvio.native.legacy -d <name>
+ares-install com.bestnuvio.app_<version>_arm.ipk -d <name>
+ares-launch com.bestnuvio.app -d <name>
 ```
 
-`tools/arm.sh` is **not** the tool for this: it uses root over port 22 with a
-password, while `ares-install` expects `prisoner@<ip>:9922`, the Developer Mode
-ssh.
+Developer Mode sessions expire and have to be renewed on the TV.
 
-### Homebrew Channel
+## The first start
 
-Install the `.ipk` through the channel. It puts apps in
-`/media/developer/apps/usr/palm/applications/`, which is **exactly** the
-directory this app runs from on the development TV — same directory, same
-environment.
+1. **Sign in** by scanning a QR code with your phone. It uses your Nuvio account
+   and stays signed in.
+2. **Choose a profile**, if the account has more than one.
+3. Add-ons, layout settings, the TMDB key and watch progress come from the
+   account.
+4. **Trakt and Simkl** are linked on the TV, under Settings > Services.
 
----
+The package contains no accounts or personal keys: `tools/arm.sh` checks the
+finished package and deletes it if one slipped in.
 
-## The caveat that matters: LS2
-
-The risk is not the installation. It is the **bus permission**.
-
-This app talks directly to `luna://com.webos.media` and uses `libAcbAPI` to
-drive the video plane. `src/video.c` records that the direct call to
-`com.webos.service.tv.display` is **refused by the hub** even on the rooted TV
-("Not permitted to send to com.webos.service.tv.display"), because of the role
-the app registers under — which is why it goes through libAcbAPI instead, the
-path the TV's own browser uses.
-
-And the package **ships no LS2 role file**: only `appinfo.json`, with
-`requiredPermissions: ["all"]`. So it depends on what the install directory
-grants. On a rooted TV that is permissive. **On a TV without root, this has not
-been measured.**
-
-**Likely symptom if it is not granted:** the UI opens normally and video is a
-black screen, with or without audio — exactly the failure mode `video.c`
-describes when ACB cannot bring up the plane.
-
-What argues in favour, as evidence rather than a promise: this TV runs
-`com.limelight.webos` (Moonlight, a **native** app with a media pipeline) and
-`org.webosbrew.hbchannel` from the same directory. A native video app
-distributed that way works on the device.
-
-**How to settle it:** run it on a TV without root. That cannot be answered from
-here — this TV has no Developer Mode app installed and port 9922 is closed
-(checked).
-
----
-
-## What you get on first launch
-
-1. **QR login.** The account code is 32 hex digits, which is why it is a QR and
-   not something you type. The session is stored and the refresh token renews
-   itself: you sign in once.
-2. **Profile selection**, if the account has more than one.
-3. Addons, layout settings, TMDB key and watch progress come **from the
-   account**.
-4. **Trakt is linked on the TV itself**: Settings → Account → Trakt. The account
-   does not store a Trakt credential (measured:
-   `sync_pull_provider_credentials` returns tmdb, mdblist, animeskip, introdb and
-   the debrid providers, never `trakt`). The Trakt code is 8 characters and easy
-   to type on a phone.
-5. **Simkl** can be linked too, but no screen in this app consumes Simkl yet —
-   it exists so the credential reaches the account and from there the web app.
-
-## What still bothers me
-
-- **~47 MB**, nearly all prebaked artwork, so the home screen has something to
-  show before you sign in. It used to be 175 MB and to carry the packager's own
-  catalogue and addon keys; `arm.sh` now excludes every personal file and
-  verifies the exclusion against the finished package, deleting it if one
-  appears.
-- **50 h** sessions in Developer Mode. LG's limit, not the app's.
-- The package uses the id `space.nuvio.native.legacy` so it can coexist with the
-  web app (`space.nuvio.webos`) on the same TV. See PORT-LEGACY.md.
+Building it yourself is described in [docs/DEVELOPING.md](docs/DEVELOPING.md).

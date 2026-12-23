@@ -1,5 +1,11 @@
 # Attribution
 
+Roroflix, called Best Nuvio until 2.0.0, is built on
+[Better Nuvio](https://github.com/alenkpedro/Better-Nuvio) by
+[alenkpedro](https://github.com/alenkpedro), distributed under GPL-3.0. The
+modifications made here are under the same license. What follows is Better
+Nuvio's own attribution, which applies to Roroflix too.
+
 Better Nuvio incorporates native TV code from
 [Nuvio Native Legacy](https://github.com/iqui27/nuvio-native-legacy), created by
 [iqui27](https://github.com/iqui27) and distributed under GPL-3.0. Special thanks
