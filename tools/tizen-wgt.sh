@@ -78,6 +78,16 @@ cp "$ENTRADA"/index.html "$ENTRADA"/index.js "$ENTRADA"/index.wasm "$ENTRADA"/de
 CONFIG="${NUVIO_TIZEN_CONFIG:-tools/tizen-config.xml}"
 [ -s "$CONFIG" ] || { echo "tizen-wgt.sh: config ausente: $CONFIG" >&2; exit 2; }
 cp "$CONFIG" "$ESTAGIO"/config.xml
+# The version is appinfo.json's, whatever the config file says.
+python3 - "$ESTAGIO/config.xml" deploy/app/appinfo.json <<'PY'
+import json, re, sys
+version = json.load(open(sys.argv[2], encoding="utf-8"))["version"]
+text = open(sys.argv[1], encoding="utf-8").read()
+# Not the <?xml version="1.0"?> line: the widget's own attribute.
+text, n = re.subn(r'(\n\s+version=")[0-9.]+(")', lambda m: m.group(1) + version + m.group(2), text, count=1)
+assert n == 1, "no widget version in the Tizen config"
+open(sys.argv[1], "w", encoding="utf-8").write(text)
+PY
 # OFFICIAL SAMSUNG ICON, not the LG's deploy/app/icon.png.
 #
 # The LG one is 80x80, which is the size webOS asks for and which on Samsung's app

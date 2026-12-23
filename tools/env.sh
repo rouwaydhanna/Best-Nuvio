@@ -75,15 +75,13 @@ REC=$(value NUVIO_REC_URL)
 # The app version comes from appinfo.json — SINGLE SOURCE. It already lived in three
 # places (appinfo.json, tizen-config.xml and a #define in settings.c) and the
 # third stayed at 1.0.44 for nine releases: the Settings screen lied
-# about the version. The binary receives -DNV_VERSION and arm.sh's check requires
-# finding the value inside it, as with the other keys.
+# about the version. tizen-config.xml is stamped when it is used
+# (tools/tizen-wgt.sh), so a version bump touches appinfo.json only. The binary
+# receives -DNV_VERSION and arm.sh's check requires finding the value inside
+# it, as with the other keys.
 VER=$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$RAIZ/deploy/app/appinfo.json" | head -1)
-VERT=$(grep -v "<?xml" "$RAIZ/tools/tizen-config.xml" | sed -n 's/.*[[:space:]]version="\([0-9.]*\)".*/\1/p' | head -1)
 if [ -z "$VER" ]; then
   echo "env.sh: nao achei \"version\" em deploy/app/appinfo.json" >&2; exit 2
-fi
-if [ "$VER" != "$VERT" ]; then
-  echo "env.sh: appinfo.json says $VER and tizen-config.xml says $VERT -- align them before building" >&2; exit 2
 fi
 
 MISSING_CORE=()

@@ -25,5 +25,8 @@ Rules:
 - Commit straight to `main`; `git pull --rebase` first; no PRs.
 - A commit titled `Version x.y.z` that changes `deploy/app/appinfo.json`
   releases to the TV. Never bump the version for tests/tools/docs/CI work.
+- A failed run on `main` emails the owner. Before pushing code to `main`:
+  `git pull --rebase`, then `bash tools/check.sh quick` on the result, and push
+  only when it says "all good". The bump itself needs `appinfo.json` only.
 - TV: one media element at a time; never pass NULL rects to `SDL_webOS*`;
   focus animations use springs, never a binary flag.
