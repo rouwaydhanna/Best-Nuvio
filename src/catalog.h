@@ -263,6 +263,10 @@ const CatItem *cat_item(int i);
 // decode failed (Couldn't open ���̑C)"). Now the block is only freed after the
 // frame following the swap has STARTED.
 void cat_frame(void);
+// The frame is drawn and about to be shown (main.c, right before the swap): from
+// here to the next cat_frame the network may publish. A publish that comes during
+// a frame waits for this, so indexes stay good from update to drawing.
+void cat_frame_end(void);
 // How many swapped-out blocks still wait for the frame turn. For tests.
 int  cat_blocks_retired(void);
 

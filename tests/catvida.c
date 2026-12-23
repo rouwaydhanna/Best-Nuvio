@@ -31,6 +31,8 @@
 #include "../src/catalog.h"
 #include "../src/progress.h"
 #include <assert.h>
+#include <pthread.h>
+#include <time.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -74,6 +76,36 @@ static void requestTexture(const char *path_str, char *slot, size_t n) {
   (void)h;
   strncpy(slot, path_str, n - 1);
   slot[n - 1] = 0;
+}
+
+// 5. A publish from another thread waits for the frame to end, and only so long.
+static volatile int publishedIt;
+static void *publisher(void *u) { publish(*(int *)u); publishedIt = 1; return NULL; }
+static void pause_ms(long ms) { struct timespec t = { 0, ms * 1000000L }; nanosleep(&t, NULL); }
+static void testBetweenFrames(void) {
+  pthread_t th;
+  int gen = 900;
+  char before[64];
+  cat_frame();
+  snprintf(before, sizeof before, "%s", cat_item(0)->imdb);
+  publishedIt = 0;
+  pthread_create(&th, NULL, publisher, &gen);
+  pause_ms(30);
+  assert(!publishedIt && !strcmp(cat_item(0)->imdb, before));
+  cat_frame_end();
+  pthread_join(th, NULL);
+  assert(strcmp(cat_item(0)->imdb, before));
+  printf("ok  a publish from the network waits for the end of the frame\n");
+  // The drawing thread itself never waits, and a frame that does not end lets
+  // the publish through all the same.
+  cat_frame();
+  publish(901);
+  gen = 902; publishedIt = 0;
+  pthread_create(&th, NULL, publisher, &gen);
+  pthread_join(th, NULL);
+  assert(publishedIt);
+  cat_frame_end();
+  printf("ok  and a stuck frame does not hold it for ever\n");
 }
 
 int main(void) {
@@ -131,6 +163,7 @@ int main(void) {
            cat_blocks_retired());
   }
 
+  testBetweenFrames();
   printf("catvida: tudo ok\n");
   return 0;
 }

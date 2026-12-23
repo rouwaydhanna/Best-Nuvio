@@ -313,6 +313,8 @@ float episodes_scroll(void) { return scroll; }
 // Only the player calls it, when it leaves: a panel sliding out would do it over
 // the page underneath.
 void episodes_close(void) { is_open = 0; anim = 0.0f; }
+// OK was pressed on an episode and the app has not taken it yet.
+int episodes_choosing(void) { return requestE != 0; }
 int episodes_chose(int *t, int *e) {
   if (!requestE) return 0;
   *t = requestT; *e = requestE; requestE = 0; return 1;

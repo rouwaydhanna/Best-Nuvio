@@ -9,6 +9,7 @@ int episodes_is_open(void);
 void episodes_event(const SDL_Event *e);
 void episodes_update(float dt);
 void episodes_draw(void);
+int episodes_choosing(void);
 int episodes_chose(int *season, int *episode2);
 
 // FOR TESTING: the focused row and the scroll already applied. Issue #102 — the

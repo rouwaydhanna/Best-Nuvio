@@ -21,7 +21,7 @@ static CatItem cat[24];
 static int nCat, newEp[24], watched[24], future[24];
 static AgItem ag[8];
 static int nAg;
-static SavedItem sv[8];
+static SavedItem sv[16];
 static int nSv;
 static ChEvent evs[8];
 static int nEv;
@@ -44,7 +44,8 @@ const AgItem *schedule_log(const char *id) {
 // "+0" today, "-1" yesterday, "-5" five days ago.
 int schedule_days(const char *iso) { int d = 0; sscanf(iso, "%d", &d); return d; }
 int saved_n(void) { return nSv; }
-unsigned saved_revision(void) { return 1; }
+static unsigned svRev = 1;
+unsigned saved_revision(void) { return svRev; }
 const SavedItem *saved_item(int i) { return i >= 0 && i < nSv ? &sv[i] : NULL; }
 int watched_ep_n(void) { return 0; }
 int arrival_events(ChEvent *out, int max) {
@@ -141,7 +142,30 @@ static void testEmpty(void) {
   CHECK(tonight_build(NULL, 0, -1, v, TONIGHT_MAX) == 0);
 }
 
+// The catalogs arrive one by one: the saved titles already in the row keep their
+// places, whatever comes in later. A change in the saved list starts over.
+static void testSavedStay(void) {
+  TonightPick v[TONIGHT_MAX];
+  char id[16];
+  int cw[1], n, i, first[TONIGHT_MAX], nFirst;
+  reset(); svRev++;
+  for (i = 0; i < 12; i++) { snprintf(id, sizeof id, "tt%d", 100 + i); save(id); }
+  cw[0] = add("tt1", "movie"); cat[cw[0]].progress = 40; cat[cw[0]].remainingMin = 30;
+  add("tt108", "movie"); add("tt109", "movie");
+  n = tonight_build(cw, 1, -1, v, TONIGHT_MAX);
+  CHECK(n == 3 && v[0].idx == cw[0]);
+  nFirst = n; for (i = 0; i < n; i++) first[i] = v[i].idx;
+  for (i = 0; i < 8; i++) { snprintf(id, sizeof id, "tt%d", 100 + i); add(id, "movie"); }
+  n = tonight_build(cw, 1, -1, v, TONIGHT_MAX);
+  CHECK(n > nFirst);
+  for (i = 0; i < nFirst; i++) CHECK(v[i].idx == first[i]);
+  svRev++;
+  n = tonight_build(cw, 1, -1, v, TONIGHT_MAX);
+  CHECK(v[1].idx != first[1]);
+}
+
 int main(void) {
+  testSavedStay();
   testIds(); testText(); testMix(); testRow(); testLeads(); testEmpty();
   printf(fails ? "tonight: %d failure(s)\n" : "tonight: ok\n", fails);
   return fails != 0;

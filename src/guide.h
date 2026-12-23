@@ -28,6 +28,8 @@ void guide_open(void);           // full screen
 void guide_overlay_open(void);   // por cima do player (video continua atras)
 int  guide_is_open(void);          // full screen standing
 int  guide_overlay_is_open(void);  // overlay em pe
+int  guide_overlay_shows(void);    // open, or still fading out
+void guide_overlay_draw(Uint32 now);
 int  guide_visible(void);         // either of the two
 
 // Focuses the channel with this id if it exists in the list. Used by the home

@@ -17,10 +17,13 @@ __attribute__((weak)) int art_fallback_register(const char *url, const char *imd
 #include "session.h"
 #include "profiles.h"
 #include <pthread.h>
+#include <time.h>
 #include <stdio.h>
 
 static int sameTitle(const char *a, const char *b);
 static int applyProgressOfDisk(void);
+static int applyRecordsLocked(const ProgLog *records, int total);
+static ProgLog *recordsOfDisk(int *total);
 
 // --- WHO MAY SWAP THE ARRAY ------------------------------------------------
 // Two publishers can meet: the discovery thread (cat_set_all) and the thread
@@ -80,10 +83,50 @@ static void retire(CatItem *block) {
   retired[nRetired++] = block;
 }
 
+// --- A SWAP WAITS FOR THE END OF THE FRAME (2.0.1) --------------------------
+// Home keeps INDEXES from its update to its drawing. A publish landing between
+// the two moved the items under them, and for one frame the cards showed the
+// titles of other places: seen on film while a slow start brings the catalogs in
+// one by one. So a publish from the network waits until the frame being drawn is
+// handed to the screen, and the next frame waits for the publish to finish.
+//
+// Never longer than CAT_GAP_MS: whoever publishes may hold something drawing
+// wants, and one wrong frame is better than a frozen app. Without a drawing loop
+// (the light tests) nobody is ever in a frame and nothing waits.
+// Lock order: gapLock, then pubLock.
+#define CAT_GAP_MS 100
+static pthread_mutex_t gapLock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t gapOpen = PTHREAD_COND_INITIALIZER;
+static int inFrame;
+static pthread_t drawer;      // valid while inFrame
+
+static void lockBetweenFrames(void) {
+  pthread_mutex_lock(&gapLock);
+  if (inFrame && !pthread_equal(drawer, pthread_self())) {
+    struct timespec until;
+    clock_gettime(CLOCK_REALTIME, &until);
+    until.tv_nsec += CAT_GAP_MS * 1000000L;
+    if (until.tv_nsec >= 1000000000L) { until.tv_nsec -= 1000000000L; until.tv_sec++; }
+    while (inFrame && !pthread_cond_timedwait(&gapOpen, &gapLock, &until)) { }
+  }
+  pthread_mutex_lock(&pubLock);
+  pthread_mutex_unlock(&gapLock);
+}
+
+void cat_frame_end(void) {
+  pthread_mutex_lock(&gapLock);
+  inFrame = 0;
+  pthread_cond_broadcast(&gapOpen);
+  pthread_mutex_unlock(&gapLock);
+}
+
 // Runs at the start of the frame, so everything in the list was swapped during
 // a frame that already ended. Only the most recent stays (the one-swap slack).
 void cat_frame(void) {
   int k;
+  pthread_mutex_lock(&gapLock);
+  inFrame = 1; drawer = pthread_self();
+  pthread_mutex_unlock(&gapLock);
   pthread_mutex_lock(&pubLock);
   if (nRetired > 1) {
     for (k = 0; k < nRetired - 1; k++) free(retired[k]);
@@ -1072,12 +1115,8 @@ void cat_apply_progress(int idx_,double pos,double dur,int season,int episode) {
 // and each title takes only the first that matches: on a series with several
 // episodes recorded, the latest episode is what the row and "Resume" want to
 // show.
-static int applyProgressOfDisk(void) {
-  ProgLog *records=calloc(PROG_MAX,sizeof *records);
-  if(!records)return 0;
-  // The records are read BEFORE pubLock: that read may touch the disk.
-  int total=prog_read(records,PROG_MAX),applied=0;
-  pthread_mutex_lock(&pubLock);
+static int applyRecordsLocked(const ProgLog *records,int total) {
+  int applied=0;
   for(int j=0;j<n;j++) {
     if(items[j].resumeManaged)continue;
     char id[64];prog_content_id(id,sizeof id,items[j].imdb,NULL,NULL);
@@ -1096,6 +1135,20 @@ static int applyProgressOfDisk(void) {
       items[j].posSec=items[j].durationSec=0;items[j].progress=items[j].remainingMin=0;items[j].resumedMs=0;changed();
     }
   }
+  return applied;
+}
+// The records are read BEFORE pubLock: that read may touch the disk.
+static ProgLog *recordsOfDisk(int *total) {
+  ProgLog *records=calloc(PROG_MAX,sizeof *records);
+  *total=records?prog_read(records,PROG_MAX):0;
+  return records;
+}
+static int applyProgressOfDisk(void) {
+  int total,applied;
+  ProgLog *records=recordsOfDisk(&total);
+  if(!records)return 0;
+  pthread_mutex_lock(&pubLock);
+  applied=applyRecordsLocked(records,total);
   pthread_mutex_unlock(&pubLock);
   free(records);return applied;
 }
@@ -1517,7 +1570,7 @@ void cat_republish_rows(const CatRow *newRows, int nNew) {
   int k, q, v = 0;
   if (!newRows || nNew < 1 || n < 1) return;
   q = nNew > CAT_ROW_MAX ? CAT_ROW_MAX : nNew;
-  pthread_mutex_lock(&pubLock);
+  lockBetweenFrames();
   // THE PUBLISHED WINDOW WINS OVER THE BUILT ONE, for the same key. The caller
   // (desc_rebuild_rows) republishes the snapshot of the last full build, and it
   // doesn't know what changed since WITHOUT NETWORK: a card removed from
@@ -1620,7 +1673,9 @@ void cat_set_all(const CatItem *list, int count,
     // Rows drop TOGETHER with `n`. They're (ini,n) windows into the item array;
     // leaving the old ones standing for a frame while the array swaps makes
     // drawing read out of range.
-    pthread_mutex_lock(&pubLock);
+    int nRecords;
+    ProgLog *records = recordsOfDisk(&nRecords);
+    lockBetweenFrames();
     __atomic_store_n(&n, 0, __ATOMIC_RELEASE);
     nRows_ = 0;
     retire(items);
@@ -1648,8 +1703,12 @@ void cat_set_all(const CatItem *list, int count,
     // (the manifests): a removal made in between would slip through. See the
     // same pruning in cat_swap_resume.
     pruneResume(removedWins, NULL);
+    // Already with its progress bars: without this the first frame of the new
+    // catalog had none.
+    if (records) applyRecordsLocked(records, nRecords);
     catRevision++; changed();
     pthread_mutex_unlock(&pubLock);
+    free(records);
   }
   // Progress is by imdb and lives in progress.c, so it survives the swap — but
   // must be reapplied, because the new items were born zeroed. This is where an
@@ -1681,7 +1740,9 @@ void cat_swap_resume(const CatItem *list, int count) {
   CatItem *new_one;
   int r, cw = -1, cwIni = 0, cwN = 0, delta, newN, nv = 0;
   if (count < 0) count = 0;
-  pthread_mutex_lock(&pubLock);
+  int nRecords;
+  ProgLog *records = recordsOfDisk(&nRecords);
+  lockBetweenFrames();
   for (r = 0; r < nRows_; r++)
     if (!strcmp(rows_[r].key2, "continue_watching")) {
       cw = r; cwIni = rows_[r].ini; cwN = rows_[r].n; break;
@@ -1689,9 +1750,9 @@ void cat_swap_resume(const CatItem *list, int count) {
   delta = count - cwN;
   newN = n + delta;
   if (newN > CAT_MAX) { count -= newN - CAT_MAX; delta = count - cwN; newN = CAT_MAX; }
-  if (newN < 0) { pthread_mutex_unlock(&pubLock); return; }
+  if (newN < 0) { pthread_mutex_unlock(&pubLock); free(records); return; }
   new_one = malloc(sizeof(CatItem) * (size_t)(newN > 0 ? newN : 1));
-  if (!new_one) { pthread_mutex_unlock(&pubLock); return; }
+  if (!new_one) { pthread_mutex_unlock(&pubLock); free(records); return; }
   if (cwIni) memcpy(new_one, items, sizeof(CatItem) * (size_t)cwIni);
   if (count) memcpy(new_one + cwIni, list, sizeof(CatItem) * (size_t)count);
   if (n - cwIni - cwN > 0)
@@ -1730,8 +1791,10 @@ void cat_swap_resume(const CatItem *list, int count) {
   // it comes after (and removes by imdb).
   { int pruned = pruneResume(removedWins, NULL);
     count -= pruned; }
+  if (records) applyRecordsLocked(records, nRecords);
   catRevision++; changed();
   pthread_mutex_unlock(&pubLock);
+  free(records);
   applyProgressOfDisk();
   printf("[cat] continue watching rebuilt: %d item(s)\n", count);
   fflush(stdout);

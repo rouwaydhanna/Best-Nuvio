@@ -3906,13 +3906,23 @@ static void drawCover(const CatItem *c, float a, Uint32 now) {
   int ir, ig, ib;
   (void)now;
   if (a <= 0.003f || !c) return;
-  if (tex) {
-    gfx_tex_aspect_current = tex_aspect(art_img);
-    gfx_drift(settings_art_drift());
-    gfx_rect((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, tex, GFX_HERO_FULL, 0, 0, 1.0f, 0, 0, 0, 0, a);
-    gfx_drift(0);
-    gfx_tex_aspect_current = 0.0f;
-  } else gfx_color((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0.0f, 0, 0, 0, a);
+  // A picture that was still on its way comes up out of the black.
+  { static RevealArt revArt;
+    static char artOf[512];
+    float aArt;
+    if (strcmp(artOf, art_img ? art_img : "")) {
+      snprintf(artOf, sizeof artOf, "%s", art_img ? art_img : "");
+      reveal_settled(&revArt);
+    }
+    aArt = app_snap_held() && tex ? reveal_settled(&revArt) : reveal_art(&revArt, tex != 0, now);
+    if (aArt < 1.0f) gfx_color((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0.0f, 0, 0, 0, a);
+    if (tex) {
+      gfx_tex_aspect_current = tex_aspect(art_img);
+      gfx_drift(settings_art_drift());
+      gfx_rect((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, tex, GFX_HERO_FULL, 0, 0, 1.0f, 0, 0, 0, 0, a * aArt);
+      gfx_drift(0);
+      gfx_tex_aspect_current = 0.0f;
+    } }
   if (errorSource) return;               // its own texts go in the middle
   brand = hero_art_logo_session(c);
   logo = brand ? tex_get_larg_any(brand, NV_ONE_LOGO_W) : 0;

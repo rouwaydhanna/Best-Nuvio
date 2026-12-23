@@ -1313,74 +1313,104 @@ static void cardWindow(int r,int n,int *first,int *end_pos) {
   if(*end_pos>*first+MAX_CARDS)*end_pos=*first+MAX_CARDS;
 }
 
+// The catalog the rows point into (syncRows). When it is no longer the published one,
+// the indexes in the rows belong to other titles.
+static unsigned rowsRev;
+
 // A ROW THAT CHANGES WHILE IT IS ON THE SCREEN (2.0): a finished film leaves it, a
-// new episode comes in at the front. The cards after that point slide to their new
-// place instead of being there on the next frame. Compared at drawing time with
-// what the row showed on the frame before, whoever changed it.
+// new episode comes in, the answer of a slow add-on puts the cards in another order.
+// Each card slides from where it was on the frame before to its new place, and the
+// ones that were not there fade in, whoever changed the row.
 #define GL_CARDS 20
 #define GL_ROW_MS 260.0f
+#define GL_FAR 4.0f             // from farther than this a card fades in instead
 static struct {
   char key2[96];
-  Uint32 seen, since;
+  Uint32 seen, since;           // since: when the movement that is on began
   int first, n, total;
-  unsigned long id[GL_CARDS];
-  int from, by;               // cards from here on come from `by` places to the right
-  int freshIni, freshEnd;     // and these ones fade in
+  unsigned long id[GL_CARDS], name[GL_CARDS];
+  float off[GL_CARDS];          // how many places away the card was then
+  float a[GL_CARDS];            // and how much of it showed
 } rowWas[MAX_ROW];
+static float rowGlideK(int r, Uint32 now) {
+  return rowWas[r].since ? anim_smooth(anim_clamp((float)(now - rowWas[r].since) / GL_ROW_MS, 0.0f, 1.0f)) : 1.0f;
+}
+// The same title in both copies: "tt1" becomes "tt1:2:5" with the episode, and
+// "tmdb:9" becomes "tt1" when the answer with the real number arrives.
+static unsigned long glHash(const char *s, int id) {
+  unsigned long h = 1469598103934665603UL;
+  if (!s || !s[0]) return 0;
+  if (id && !strncmp(s, "tmdb:", 5)) s += 5;
+  for (; *s && !(id && *s == ':'); s++) { h ^= (unsigned char)*s; h *= 1099511628211UL; }
+  return h;
+}
 static void rowGlideLook(int r, Uint32 now) {
-  unsigned long id[GL_CARDS];
-  int first, end, n, c, k, d = -1, w = -1;
+  unsigned long id[GL_CARDS], name[GL_CARDS];
+  float off[GL_CARDS], a[GL_CARDS], k0;
+  int first, end, n, c, k, o0, oN, changed = 0, w = -1;
   for (k = 0; k < MAX_ROW; k++) if (!strcmp(rowWas[k].key2, rows[r].key2)) { w = k; break; }
   if (w != r) {               // the rows changed order: keep each one's memory in its place
     if (w < 0) { memset(&rowWas[r], 0, sizeof rowWas[r]); snprintf(rowWas[r].key2, sizeof rowWas[r].key2, "%s", rows[r].key2); }
     else { typeof(rowWas[0]) t = rowWas[r]; rowWas[r] = rowWas[w]; rowWas[w] = t; }
   }
+  if (rowsRev != cat_revision()) { if (rowWas[r].seen) rowWas[r].seen = now ? now : 1u; return; }
   cardWindow(r, rows[r].n, &first, &end);
   n = end - first;
   if (n > GL_CARDS) n = GL_CARDS;
   if (n < 0) n = 0;
   for (c = 0; c < n; c++) {
     const CatItem *it = cat_item_exact(rowItemIndex(&rows[r], first + c));
-    unsigned long h = 1469598103934665603UL;
-    if (it) for (const char *p = it->imdb; *p; p++) { h ^= (unsigned char)*p; h *= 1099511628211UL; }
-    id[c] = it ? h : 0;
+    id[c] = it ? glHash(it->imdb, 1) : 0;
+    name[c] = it ? glHash(it->title_text, 0) : 0;
+    off[c] = 0.0f; a[c] = 1.0f;
   }
+  o0 = rowWas[r].first; oN = rowWas[r].n;
+  #define SAME(c, o) ((id[c] && id[c] == rowWas[r].id[o]) || (name[c] && name[c] == rowWas[r].name[o]) || \
+                      (!id[c] && !name[c] && !rowWas[r].id[o] && !rowWas[r].name[o]))
   if (rowWas[r].seen && now - rowWas[r].seen < 100u && !app_snap_held() && !settings_animations_reduced()) {
-    const int o0 = rowWas[r].first, oN = rowWas[r].n;
-    #define WAS(col) ((col) >= o0 && (col) < o0 + oN ? rowWas[r].id[(col) - o0] : 0)
-    #define IS(col)  ((col) >= first && (col) < first + n ? id[(col) - first] : 0)
-    for (c = first; c < first + n && c < o0 + oN; c++)
-      if (c >= o0 && IS(c) != WAS(c)) { d = c; break; }
-    if (d < 0 && o0 == first && n > oN && oN > 0 && rows[r].n > rowWas[r].total) d = first + oN;
-    if (d >= 0) {
-      int by = 0;
-      for (k = 1; k <= 3 && !by; k++) {
-        if (IS(d) && IS(d) == WAS(d + k)) by = k;             // k cards left
-        else if (WAS(d) && IS(d + k) == WAS(d)) by = -k;      // k cards came in
-      }
-      rowWas[r].since = now ? now : 1u;
-      rowWas[r].by = by;
-      rowWas[r].from = by < 0 ? d - by : d;
-      rowWas[r].freshIni = by > 0 ? o0 + oN - by : d;         // came in from outside
-      rowWas[r].freshEnd = by < 0 ? d - by : 1 << 20;
-      if (r == focus.row && focus.column >= d && by > 0) *cardFocus(r, focus.column) = 0.0f;
+    for (c = 0; c < n && !changed; c++) {
+      int o = first + c - o0;
+      if (o >= 0 && o < oN && !SAME(c, o)) changed = 1;
     }
-    #undef WAS
-    #undef IS
-  }
+    if (o0 == first && n > oN && oN > 0 && rows[r].n > rowWas[r].total) changed = 1;
+    k0 = rowGlideK(r, now);
+    for (c = 0; c < n; c++) {
+      int o = first + c - o0, best = -1;
+      if (!changed) {         // the row may have scrolled: same card, another place in here
+        if (o >= 0 && o < oN) { off[c] = rowWas[r].off[o]; a[c] = rowWas[r].a[o]; }
+        continue;
+      }
+      for (k = 0; k < oN; k++)
+        if (SAME(c, k) && (best < 0 || abs(k - o) < abs(best - o))) best = k;
+      // A card that comes in from outside the window did not have to appear.
+      if (best < 0 && (o < 0 || (o >= oN && rows[r].n <= rowWas[r].total && oN >= GL_CARDS))) continue;
+      a[c] = best < 0 ? 0.0f : rowWas[r].a[best] + (1.0f - rowWas[r].a[best]) * k0;
+      off[c] = best < 0 ? 0.0f : (float)(best - o) + rowWas[r].off[best] * (1.0f - k0);
+      if (fabsf(off[c]) > GL_FAR) { off[c] = 0.0f; a[c] = 0.0f; }
+      // The card that moved in under the highlight grows into it.
+      if (r == focus.row && first + c == focus.column && off[c] > 0.5f && best != o)
+        *cardFocus(r, focus.column) = 0.0f;
+    }
+    if (changed) rowWas[r].since = now ? now : 1u;
+  } else rowWas[r].since = 0;
+  #undef SAME
   rowWas[r].seen = now ? now : 1u;
   rowWas[r].first = first; rowWas[r].n = n; rowWas[r].total = rows[r].n;
   memcpy(rowWas[r].id, id, sizeof id);
+  memcpy(rowWas[r].name, name, sizeof name);
+  memcpy(rowWas[r].off, off, sizeof off);
+  memcpy(rowWas[r].a, a, sizeof a);
   if (rowWas[r].since && (float)(now - rowWas[r].since) >= GL_ROW_MS) rowWas[r].since = 0;
 }
 // How far card `c` still is from its place, in cards, and how visible.
 static float rowGlide(int r, int c, Uint32 now, float *alpha) {
+  int i = c - rowWas[r].first;
   float k;
   *alpha = 1.0f;
-  if (!rowWas[r].since) return 0.0f;
-  k = anim_smooth((float)(now - rowWas[r].since) / GL_ROW_MS);
-  if (c >= rowWas[r].freshIni && c < rowWas[r].freshEnd) *alpha = k;
-  return c >= rowWas[r].from ? (float)rowWas[r].by * (1.0f - k) : 0.0f;
+  if (!rowWas[r].since || i < 0 || i >= rowWas[r].n) return 0.0f;
+  k = rowGlideK(r, now);
+  *alpha = rowWas[r].a[i] + (1.0f - rowWas[r].a[i]) * k;
+  return rowWas[r].off[i] * (1.0f - k);
 }
 
 
@@ -2256,6 +2286,7 @@ static void syncRows(void) {
   unsigned agRev = schedule_list_revision();
   // Tonight also changes when an episode is watched or a saved movie arrives.
   unsigned tnRev = settings_tonight() ? tonight_signature() : 0;
+  rowsRev = catRev;
   if (nCat == rowsApplied && sign == prefsApplied &&
       catRev == ultCatRev && rowRev == ultRowRev &&
       colRev == ultColRev && rowLim == ultRowLim && cwoRev == ultCwoRev &&
@@ -4025,9 +4056,19 @@ static float lineAvailAlpha(int r, Uint32 now) {
   static Uint32 ready[MAX_ROW], checked[MAX_ROW];
   static char view[MAX_ROW][192];
   if (r < 0 || r >= MAX_ROW) return 0.0f;
+  // The rows may have changed places (one arrived above): each keeps its answer.
   if (strcmp(view[r], rows[r].key2)) {
-    snprintf(view[r], sizeof view[r], "%s", rows[r].key2);
-    ready[r] = 0; checked[r] = 0;
+    int w = 0;
+    while (w < MAX_ROW && strcmp(view[w], rows[r].key2)) w++;
+    if (w < MAX_ROW) {
+      char v[192];
+      Uint32 t = ready[r]; ready[r] = ready[w]; ready[w] = t;
+      t = checked[r]; checked[r] = checked[w]; checked[w] = t;
+      memcpy(v, view[r], sizeof v); memcpy(view[r], view[w], sizeof v); memcpy(view[w], v, sizeof v);
+    } else {
+      snprintf(view[r], sizeof view[r], "%s", rows[r].key2);
+      ready[r] = 0; checked[r] = 0;
+    }
   }
   if (!ready[r] && (!checked[r] || now - checked[r] >= 300u)) {
     int n = rows[r].n < NV_AVAIL_COLUMNS ? rows[r].n : NV_AVAIL_COLUMNS, all = n > 0;
@@ -4993,6 +5034,8 @@ static int splitRowKind(const char *title, char *name, size_t nn, char *kindOut,
 }
 
 void home_draw(Uint32 now) {
+  // Something in this frame's update changed the catalog after the rows were built.
+  if (rowsRev != cat_revision()) syncRows();
   // THE FOCUSED POSTER'S RIM is the person's setting, and it lives in
   // GFX_CARD's shader (it's not a rectangle drawn on top): so it goes through a
   // module variable, once per frame, and not on every call.

@@ -1122,6 +1122,7 @@ void guide_load(void) {
 
 // --- screen state ---------------------------------------------------------------
 static int   is_open_f, overlay, wantsQuit;
+static float bandA;      // how much of the strip shows: it fades out over the video too
 static int   gone;   // closed by Back: still drawn, for the photograph Home fades in from
 static int   focusLin, focusCol;
 static float rolY, velY;
@@ -1323,7 +1324,7 @@ void guide_preview_rect(float *x, float *y, float *w, float *h) {
 static Uint32 bandUlt;
 void guide_overlay_open(void) {
   guide_load();
-  overlay = 1; gone = 0; entry = 0.0f;
+  overlay = 1; gone = 0; entry = 0.0f; bandA = 0.0f;
   overlaySince = bandUlt = SDL_GetTicks();
   focusTop = 0; panel = 0; catIsOpen = 0;
   windowDesl = 0; focusRingOk = 0;
@@ -1332,6 +1333,7 @@ void guide_overlay_open(void) {
 
 int guide_is_open(void)         { return is_open_f; }
 int guide_overlay_is_open(void) { return overlay; }
+int guide_overlay_shows(void)   { return overlay || bandA > 0.01f; }
 int guide_visible(void)        { return is_open_f || overlay; }
 int guide_wants_quit(void)      { int q = wantsQuit; wantsQuit = 0; return q; }
 
@@ -1912,6 +1914,9 @@ static float paItemY(int i) {
 #define G_PA_LIST_Y 200.0f
 
 void guide_update(float dt, Uint32 now) {
+  if (overlay && now - bandUlt > G_B_IDLE_MS) { overlay = 0; okSince = 0; }
+  // Without the video there is nothing for it to fade out over.
+  bandA = overlay || player_is_open() ? anim_spring(bandA, overlay ? 1.0f : 0.0f, dt, NV_SPRING_SCREEN) : 0.0f;
   entry = anim_spring(entry, guide_visible() || gone ? 1.0f : 0.0f, dt, NV_SPRING_SCREEN);
   if (pendReady) {
     publish(); state = G_READY; pendReady = 0; threadLive = 0; focusValid();
@@ -1924,7 +1929,6 @@ void guide_update(float dt, Uint32 now) {
   }
   // PREVIEW: applies the URL the thread fetched (on the draw thread, never the
   // network one) and starts the preview when the focus rests on a new channel.
-  if (overlay && now - bandUlt > G_B_IDLE_MS) { overlay = 0; okSince = 0; }
   // The focus changed channel: the rest clock restarts.
   { static int ul = -1, uc = -1;
     if (focusLin != ul || focusCol != uc) { ul = focusLin; uc = focusCol; previewFocusChanged = now; } }
@@ -3369,13 +3373,14 @@ static void drawBand(float a, Uint32 now) {
   }
 }
 
+void guide_overlay_draw(Uint32 now) { if (guide_overlay_shows()) drawBand(bandA, now); }
+
 void guide_draw(Uint32 now) {
   time_t nowT = time(NULL);
   time_t tFocus = instantFocus(nowT);
   float a = entry;
   int l, i, hasLines;
-  if (a < 0.01f || (!guide_visible() && !gone)) return;
-  if (overlay) { drawBand(a, now); return; }
+  if (a < 0.01f || overlay || (!guide_visible() && !gone)) return;
   hasLines = (state == G_READY || state == G_DOWNLOADING) && nLines() > 0;
 
   // Background: opaque on full screen, almost opaque on the overlay (the video

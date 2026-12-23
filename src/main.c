@@ -1081,6 +1081,7 @@ int main(int argc, char **argv) {
     captureIfRequested();
     fAux = NV_DT(t0);
     t0 = NV_T0();
+    cat_frame_end();   // what the network brought may come in now
     SDL_GL_SwapWindow(win);
 #ifdef __APPLE__
     // The local preview does not use vsync because the Mac's SDL may block when the

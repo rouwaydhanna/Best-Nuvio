@@ -253,7 +253,7 @@ static float towards(float k, int on, float ms) {
 
 // WHAT ARRIVES LATE FADES IN AND THE REST MAKES ROOM (2.0): a rating or a longer
 // button used to push the whole line in one frame. One slot per piece.
-enum { GL_PLAY, GL_START, GL_REMEMBER, GL_BUTTONS, GL_FACTS = GL_BUTTONS + 16, GL_N = GL_FACTS + 24 };
+enum { GL_PLAY, GL_START, GL_REMEMBER, GL_READY, GL_BUTTONS, GL_FACTS = GL_BUTTONS + 16, GL_N = GL_FACTS + 24 };
 static struct { float x, vel, a; Uint32 seen; } glides[GL_N];
 static int glideSettle;     // frames left in which everything is simply there
 static unsigned pageFrame;  // frames of this page: a slow one is not an absence
@@ -3469,6 +3469,8 @@ void detail_update(float dt, Uint32 now) {
 // ser branco ou preto dependendo da cor". The buttons were pinned to
 // #f5f5f5/#111, and layout.h's rule (focus = fill in the highlight color) did
 // not reach here.
+// The primary's words while they change ("Play" -> "Next S1E5"): out, then in.
+static float inkLabel = 1.0f;
 static float inkButton;   // ink of the primary's label, decided together with the background
 static float focusAccent(float *r, float *g, float *b) {
   return settings_accent_ink(r, g, b);
@@ -3613,7 +3615,7 @@ static void drawButton(GfxRect r, const char *rot, int icon, int focused, float 
     GfxRect tri = { x, r.y + (r.h - ih) * 0.5f, iw, ih };
     gfx_rect(tri, 0, GFX_PLAY, 0, 0, 0, 0.0f, inkButton, inkButton, inkButton, a);
     txt_draw_alpha(l, x + iw + NV_DETW2_BTN_GAPI * s,
-                       r.y + (r.h - l.h) * 0.5f, a); }
+                       r.y + (r.h - l.h) * 0.5f, a * inkLabel); }
 }
 
 // 1.6: THE CIRCULARS SAY WHAT THEY DO. With the focus on one of them, its name
@@ -3924,41 +3926,49 @@ static int minutesOf(const char *txt) {
 // are still answering, because the best source can still change: one fade-in
 // with the final answer, at the end of a row that does not move for it.
 static void drawReady(const CatItem *ci, float x, float yc, float a) {
-  static char  shown[64], spec[128];
-  static int   cached, valid;
-  static Uint32 checked, since;
+  // `spec` and `cached` are the answer on the screen, `next` the newest one: a new
+  // search, or another answer, fades the old line out first.
+  static char  shown[64], spec[128], next[128];
+  static int   cached, nextCached, valid;
+  static Uint32 checked, last;
+  static float seen;
   Uint32 now = SDL_GetTicks();
+  float ms = (float)(now - last), ga;
+  last = now;
   if (!ci || !settings_ready_line()) return;
   if (strcmp(shown, ci->imdb)) {
     snprintf(shown, sizeof shown, "%s", ci->imdb);
-    valid = 0; checked = 0;
+    valid = 0; checked = 0; seen = 0.0f;
   }
+  if (ms > 33.0f) ms = 33.0f;
   if (!checked || now - checked >= 250u) {
     const Stream *s = addons_busy() ? NULL : stream_item(stream_would_play(cat_id_source(ci)));
-    int was = valid;
     checked = now | 1u;
     // A new search for another episode keeps nothing on screen from the old one.
     valid = s != NULL;
     if (s) {
       const char *hdr = s->dolbyVision ? "Dolby Vision" : badges_source_hdr(s->badges);
       size_t k;
-      cached = !s->outsideCache;
-      if (s->height_px >= 2160) snprintf(spec, sizeof spec, "4K");
-      else if (s->height_px > 0) snprintf(spec, sizeof spec, "%dp", s->height_px);
-      else spec[0] = 0;
-#define READY_ADD(...) do { k = strlen(spec); \
-      if (k) { snprintf(spec + k, sizeof spec - k, "  \xc2\xb7  "); k = strlen(spec); } \
-      snprintf(spec + k, sizeof spec - k, __VA_ARGS__); } while (0)
+      nextCached = !s->outsideCache;
+      if (s->height_px >= 2160) snprintf(next, sizeof next, "4K");
+      else if (s->height_px > 0) snprintf(next, sizeof next, "%dp", s->height_px);
+      else next[0] = 0;
+#define READY_ADD(...) do { k = strlen(next); \
+      if (k) { snprintf(next + k, sizeof next - k, "  \xc2\xb7  "); k = strlen(next); } \
+      snprintf(next + k, sizeof next - k, __VA_ARGS__); } while (0)
       if (hdr && hdr[0] && strcasecmp(hdr, "SDR")) READY_ADD("%s", hdr);
       if (s->dolbyAtmos) READY_ADD("Atmos");
       if (s->sizeMB >= 1024) READY_ADD("%.1f GB", s->sizeMB / 1024.0);
       else if (s->sizeMB > 0) READY_ADD("%ld MB", s->sizeMB);
 #undef READY_ADD
-      if (!was) since = now;
     }
   }
-  if (!valid) return;
-  a *= anim_smooth(anim_clamp((float)(now - since) / 320.0f, 0.0f, 1.0f));
+  if (seen <= 0.0f && valid) { snprintf(spec, sizeof spec, "%s", next); cached = nextCached; }
+  { int stays = valid && cached == nextCached && !strcmp(spec, next);
+    seen = anim_policy_reduced ? (float)stays : anim_clamp(seen + (stays ? ms / 320.0f : -ms / 160.0f), 0.0f, 1.0f); }
+  if (seen <= 0.0f) return;
+  x = glide(GL_READY, x, &ga);
+  a *= anim_smooth(seen);
   { TxtLine t1 = txt_line(TXT_COND_CAPTION, cached ? "Ready to play" : "Not cached yet", 255, 255, 255, 255);
     TxtLine t2 = txt_line(TXT_COND_HERO_META, spec, 196, 199, 206, 255);
     float d = 30.0f, h = t1.h + (spec[0] ? t2.h + 2.0f : 0.0f), y = yc - h * 0.5f;
@@ -4141,6 +4151,18 @@ static void heroWeb(float a, float offset) {
   int showsName = !texLogo && (!fileLogo || tex_failed(fileLogo));
   static RevealArt revName;
   float aName = app_snap_held_whole() ? reveal_settled(&revName) : reveal_art(&revName, showsName, SDL_GetTicks());
+  // The logo that comes after all (a second try of the network) takes over from the
+  // written name in one movement: the name leaves while the logo comes in.
+  { static int nameIdx = -1;
+    static Uint32 nameSeen;
+    static float nameWas;
+    Uint32 t = SDL_GetTicks();
+    if (showsName) { nameIdx = idx; nameSeen = t; nameWas = aName; }
+    else {
+      float gone = (float)(t - nameSeen) / 200.0f;
+      aName = nameIdx == idx && gone < 1.0f && !app_snap_held_whole() && !settings_animations_reduced()
+              ? nameWas * (1.0f - anim_smooth(gone)) : 0.0f;
+    } }
   if (texLogo) {
     float asp = tex_aspect(fileLogo);
     if (asp <= 0.0f) asp = 2.5f;
@@ -4181,7 +4203,8 @@ static void heroWeb(float a, float offset) {
     // not touching the art is right while it is not known.
     { GfxMode m = tex_brand_dark(fileLogo) ? GFX_BRAND : GFX_TEXT;
       gfx_rect(r, texLogo, m, 0, 0, 0, 0.0f, 1, 1, 1, aLogo); }
-  } else if (showsName) {
+  }
+  if (showsName || aName > 0.01f) {
     // With no logo, the NAME. The box height stays the logo's, so that the
     // button row does not jump between a title with a logo and one without.
     const char *name_str = titleOf(idx);
@@ -4268,7 +4291,21 @@ static void heroWeb(float a, float offset) {
     float bx = NV_DETW2_X;
     float ga;
     GfxRect rp = { bx, yActions, glide(GL_PLAY, widthPrimary(rot), &ga), NV_DETW2_BTN_H };
-    drawButtonF(rp, rot, 0, focusBtnA[nb], a);
+    { static char label[48];
+      static int of = -1;
+      static Uint32 last;
+      Uint32 now = SDL_GetTicks();
+      float ms = now - last > 33u ? 33.0f : (float)(now - last);
+      last = now;
+      if (of != idx || glideSettle > 0 || app_snap_held_whole() || anim_policy_reduced) {
+        of = idx; inkLabel = 1.0f;
+        snprintf(label, sizeof label, "%s", rot);
+      } else if (strcmp(label, rot)) {
+        inkLabel -= ms / 90.0f;
+        if (inkLabel <= 0.0f) { inkLabel = 0.0f; snprintf(label, sizeof label, "%s", rot); }
+      } else inkLabel = anim_clamp(inkLabel + ms / 130.0f, 0.0f, 1.0f);
+      drawButtonF(rp, label, 0, focusBtnA[nb], a);
+    }
     if (a > 0.3f) pointer_target(rp.x, rp.y, rp.w, rp.h, pointerDetail, NULL, -1, nb);
     bx += rp.w + NV_DETW2_BTN_GAP; nb++;
     if (hasStart()) {

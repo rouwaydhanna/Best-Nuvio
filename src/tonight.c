@@ -147,16 +147,32 @@ int tonight_build(const int *cw, int nCw, int resume, TonightPick *out, int max)
   for (i = 0; i < q; i++) out[w++] = a[order[i] / 100][order[i] % 100];
 
   // Too short to be a row worth opening the app on: the last titles saved.
-  { int lim = max < TONIGHT_FILL ? max : TONIGHT_FILL;
-    for (i = 0; i < saved_n() && w > 0 && w < lim; i++) {
-      const SavedItem *s = saved_item(i);
-      int idx = s ? cat_index_by_imdb(s->id) : -1;
+  // THE ONES ALREADY IN IT STAY (2.0.1). The catalogs arrive one by one and each
+  // brings more of the saved titles: picking again from the top put other cards
+  // under the person's eyes every second. A new title saved starts over.
+  { static char stay[TONIGHT_MAX][24];
+    static int nStay;
+    static unsigned stayRev;
+    int lim = max < TONIGHT_FILL ? max : TONIGHT_FILL, first = w;
+    if (stayRev != saved_revision()) { nStay = 0; stayRev = saved_revision(); }
+    for (i = -nStay; i < saved_n() && w > 0 && w < (i < 0 ? max : lim); i++) {
+      const SavedItem *s = i < 0 ? NULL : saved_item(i);
+      int idx = i < 0 ? cat_index_by_imdb(stay[i + nStay]) : s ? cat_index_by_imdb(s->id) : -1;
       const CatItem *c = idx >= 0 ? cat_item(idx) : NULL;
       if (!c || !c->poster[0] || cat_item_watched(c) || has(out, w, c->imdb)) continue;
       out[w].idx = idx;
       out[w].why = TN_SAVED;
       snprintf(out[w].text, sizeof out[w].text, "%s", i18n("Saved"));
       w++;
+    }
+    for (nStay = 0, i = first; i < w; i++, nStay++) {
+      const CatItem *c = cat_item(out[i].idx);
+      size_t k = 0;
+      // Without the episode, as cat_index_by_imdb wants it.
+      const char *id = c ? c->imdb : "";
+      if (!strncmp(id, "tmdb:", 5)) k = 5;
+      while (id[k] && id[k] != ':' && k + 1 < sizeof stay[0]) k++;
+      memcpy(stay[nStay], id, k); stay[nStay][k] = 0;
     } }
   return w;
 }

@@ -1195,6 +1195,10 @@ void app_event(const SDL_Event *e) {
   // The film is going dark for the episode just picked: a moment without keys, so
   // that nothing else takes the player in the middle of it.
   if (other.on && e->type == SDL_KEYDOWN) return;
+  // OK twice in a row on an episode: the second one opened the list again, which
+  // forgot the choice.
+  if (e->type == SDL_KEYDOWN && (e->key.keysym.sym == SDLK_RETURN || e->key.keysym.sym == SDLK_KP_ENTER) &&
+      player_is_open() && episodes_choosing()) return;
   if (crash_event(e)) return;   // crash report of the previous session (crash.c)
 
   // The first-run explanation blocks the rest of the UI until acknowledged or
@@ -3509,7 +3513,7 @@ static void drawScreens(Uint32 now) {
   // The guide overlay goes ON TOP of the player — the video keeps running
   // behind the 94% background, which says "the TV didn't stop" while changing
   // channels.
-  if (guide_overlay_is_open()) { pointer_layer(); guide_draw(now); }
+  if (guide_overlay_shows()) { if (guide_overlay_is_open()) pointer_layer(); guide_overlay_draw(now); }
   LAYER_IF(episodes_is_open());
   episodes_draw();
   LAYER_IF(stream_sheet_is_open());
