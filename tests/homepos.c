@@ -234,6 +234,16 @@ int main(void) {
     cat_set_all(net, 48, yesterday, 6);
     syncRows();
     assert(focus.row == idx("pos_3") && focus.column == 0);
+    // Walking ALONG the row takes the memory with it: the row was entered on
+    // column 0 and the person went on to column 3. The next publish must follow
+    // the card under the focus, not the one the row was entered on.
+    posCapture();
+    focus.column = 3;
+    posCapture();
+    { CatItem t = net[13]; net[13] = net[15]; net[15] = t; }
+    cat_set_all(net, 48, yesterday, 6);
+    syncRows();
+    assert(focus.row == idx("pos_3") && focus.column == 1);
     free(net);
   }
 

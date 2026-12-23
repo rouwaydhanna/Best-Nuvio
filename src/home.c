@@ -1498,9 +1498,7 @@ static int posIgnores(const char *key2) {
 static void posCapture(void) {
   int r, oldN = nPosLive;
   HomePos old[MAX_ROW];
-  char oldFocus[192];
   memcpy(old, posLive, sizeof old);
-  snprintf(oldFocus, sizeof oldFocus, "%s", posLiveFocus);
   nPosLive = 0;
   posLiveFocus[0] = 0;
   posLiveCol = 0;
@@ -1513,19 +1511,21 @@ static void posCapture(void) {
     // written when focus LEAVES row r, so for the focused row it's a whole
     // crossing behind.
     p->column  = (r == focus.row) ? focus.column : focus.columnRemembered[r];
-    // For a row not in focus, the last known ID is more reliable than the
+    // While the column stays put, the last known ID is more reliable than the
     // index: the incremental publish may already have swapped the catalog block
-    // when this snapshot is taken.
+    // when this snapshot is taken. Once the column MOVES the old ID is another
+    // card's. This used to compare only the row, so walking along a row kept the
+    // card it was entered on, and the next publish threw the focus back to it.
     { int a, idx = rowItemIndex(&rows[r], p->column);
       const CatItem *it = cat_item(idx);
       p->itemId[0] = p->itemKind[0] = 0;
       for (a = 0; a < oldN; a++)
-        if (!strcmp(old[a].key2, p->key2) && old[a].itemId[0]) {
-          if (r != focus.row || !strcmp(oldFocus, p->key2)) {
+        if (!strcmp(old[a].key2, p->key2)) {
+          if (old[a].itemId[0] && old[a].column == p->column) {
             snprintf(p->itemId, sizeof p->itemId, "%s", old[a].itemId);
             snprintf(p->itemKind, sizeof p->itemKind, "%s", old[a].itemKind);
-            break;
           }
+          break;
         }
       if (!p->itemId[0] && it) {
         snprintf(p->itemId, sizeof p->itemId, "%s", it->imdb);
