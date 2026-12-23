@@ -147,3 +147,7 @@ nightclk | only:2.0 set:protetorAtrasoLocal=1 set:protetorFonteLocal=5 | wait:25
 # Who is in the paused scene: from 17:00 to 28:00 the pretend thumbnails show two of the
 # cast, and the pause screen names those two. Elsewhere nobody is in them: the usual cast.
 whois    | only:2.0 seekr tmdb | Down OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*13 wait:2500 OK expect:log=in.this.scene:.2 until:Back:controls=0 expect:open=pause_screen wait:1500 shot:scene OK wait:600 home
+# What the pause screen tells: an episode with its own director and guest stars, a film with
+# its director and composer.
+facts    | only:2.0 tmdb | Down OK expect:open=player expect:pos>1 expect:log=facts.*:.ok expect:log=guests.*S1E4:.3 until:Back:controls=0 Up expect:open=pause_screen wait:1200 shot:episode home
+facts2   | only:2.0 tmdb | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 expect:log=facts.*:.ok until:Back:controls=0 Up expect:open=pause_screen wait:1200 shot:film home

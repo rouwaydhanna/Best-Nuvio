@@ -185,10 +185,15 @@ def tmdb(path, q):
         random.Random(j).shuffle(r)
         return {"results": [t_item(i) for i in r[:20]]}
     if at[2:] in (["credits"], ["aggregate_credits"]): return {"id": 1000 + j, "cast": people(j)}
+    if len(at) == 7 and at[6] == "credits":          # tv/<id>/season/<s>/episode/<e>/credits
+        return {"id": 1, "cast": people(j), "crew": [{"job": "Writer", "name": "Somebody Else"}, {"job": "Director", "name": CAST[(j + 2) % 6]}],
+                "guest_stars": [dict(p, id=600 + k, character=("The Stranger at the Door", "Second Neighbour", "Waiter")[k])
+                                for k, p in enumerate(reversed(people(j + 1)[:3]))]}
     if at[2:]: return None
     s, rate = [SERVICES[j % 6], SERVICES[(j * 5 + 2) % 6]], ["PG-13", "R", "TV-MA", "PG"][j % 4]
     d = dict(t_item(j), tagline=LINE[j % 5], genres=[{"id": 1, "name": GENRES[title(j)[3]][2]}] + [{"id": 2, "name": "Drama"}] * (title(j)[3] != "Drama"),
-             credits={"cast": people(j)})
+             credits={"cast": people(j), "crew": [{"job": "Director", "name": CAST[(j + 5) % 6]}, {"job": "Original Music Composer", "name": "Ramin Djawadi"}]},
+             created_by=[{"id": 1, "name": CAST[(j + 4) % 6]}])
     if at[0] == "movie" and title(j)[2] == "2026": d["overview"] = "What the film is about, now that it is out. " + d["overview"]
     d["watch/providers"] = {"results": {"US": {"link": "x", "flatrate": [
         {"provider_id": i, "provider_name": n, "logo_path": "/logo-%s.png" % c} for i, n, c in s]}}}

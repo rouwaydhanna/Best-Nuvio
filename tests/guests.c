@@ -16,7 +16,7 @@ int main(void) {
   // regulars) comes first and must not be read as guests.
   const char *json =
     "{\"cast\":[{\"id\":1,\"name\":\"Ed O'Neill\",\"character\":\"Jay\"}],"
-    "\"crew\":[],\"guest_stars\":[{\"character\":\"Rainer Shine\",\"credit_id\":\"x\","
+    "\"crew\":[{\"job\":\"Writer\",\"name\":\"Dan O'Shannon\"},{\"job\":\"Director\",\"name\":\"Jason Winer\"}],\"guest_stars\":[{\"character\":\"Rainer Shine\",\"credit_id\":\"x\","
     "\"order\":500,\"adult\":false,\"gender\":2,\"id\":51797,\"known_for_department\":\"Acting\","
     "\"name\":\"Nathan Fillion\",\"original_name\":\"Nathan Fillion\",\"popularity\":30.1,"
     "\"profile_path\":\"/q8lZ.jpg\"},{\"character\":\"\",\"id\":7,\"name\":\"\"},"
@@ -29,6 +29,14 @@ int main(void) {
   ok(!strcmp(g[0].photo, "https://image.tmdb.org/t/p/w185/q8lZ.jpg"), "photo URL");
   ok(n == 2 && g[1].photo[0] == 0, "null profile_path: no photo");
   ok(guests_read("{\"cast\":[]}", g, GUESTS_MAX) == 0, "no guest_stars: none");
+  { char d[96];
+    guests_crew_read(json, "Director", d, sizeof d);
+    ok(!strcmp(d, "Jason Winer"), "the episode's director, not its writer");
+    guests_crew_read("{\"crew\":[{\"job\":\"Director\",\"name\":\"Lana\"},{\"job\":\"Editor\",\"name\":\"Zach\"},"
+                         "{\"job\":\"Director\",\"name\":\"Lilly\"},{\"job\":\"Director\",\"name\":\"Third\"}]}", "Director", d, sizeof d);
+    ok(!strcmp(d, "Lana, Lilly"), "two directors at most");
+    guests_crew_read("{\"cast\":[]}", "Director", d, sizeof d);
+    ok(!d[0], "no crew: no director"); }
   guests_set("tt1", 2, 3, g, n);
   ok(guests_copy("tt1", 2, 3, out, GUESTS_MAX) == 2, "store: same episode");
   ok(guests_copy("tt1", 2, 4, out, GUESTS_MAX) == 0, "store: other episode gets nothing");

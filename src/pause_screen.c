@@ -11,6 +11,8 @@
 #include "imdb_ep.h"
 #include "player.h"
 #include "film_light.h"
+#include "guests.h"
+#include "title_facts.h"
 #include "lang.h"
 #include "reveal.h"
 #include "scene_cast.h"
@@ -142,35 +144,90 @@ int pause_screen_event(const SDL_Event *e) {
   return PAUSE_SCREEN_CONSUMED;
 }
 
-// THE PAUSE SCREEN OF "FILM LIGHT" (Settings > Playback > Player controls). The same facts
-// in letters that read from the sofa, over the film darkened in its own color, and on the
-// right a ring of light that is as long as what has been watched.
-// A face and the name under it in two lines, or the name and the role in one line each.
-static void drawPerson(const char *who, const char *role, const char *photo, float cx, float wide, RevealArt *seen, float a, Uint32 now) {
+// WHO IS SHOWN. Four fit. On a series the leads are known faces, so up to two of the four
+// are this episode's guests, those with a photo first.
+#define PAUSE_PEOPLE 4
+typedef struct { const char *name, *role, *photo; } PausePerson;
+static int pausePeople(const CatItem *c, int season, int episode2, PausePerson out[PAUSE_PEOPLE]) {
+  static Guest g[GUESTS_MAX];
+  int nG = season > 0 ? guests_copy(c->imdb, season, episode2, g, GUESTS_MAX) : 0, mine[2], m = 0, n = 0;
+  for (int photo = 1; photo >= 0; photo--)
+    for (int i = 0; i < nG && m < 2; i++)
+      if (!!g[i].photo[0] == photo) mine[m++] = i;
+  for (int i = 0; i < c->nCast && n < PAUSE_PEOPLE - m; i++)
+    out[n++] = (PausePerson){ c->cast[i].name_str, c->cast[i].role, c->cast[i].photo };
+  for (int i = 0; i < m; i++) {
+    const Guest *who = &g[mine[i]];
+    out[n++] = (PausePerson){ who->name_str, who->role[0] ? who->role : i18n("Guest star"), who->photo };
+  }
+  return n;
+}
+
+// THE FACTS under the ring: a word and its answer, a line each. What isn't known has no
+// line. A value too long for the column loses its last part ("Drama, Crime" > "Drama").
+#define PAUSE_FACTS_X   1244.0f
+#define PAUSE_FACTS_END 1824.0f
+static void pauseFacts(const CatItem *c, int season, int episode2, const char *aired, float a, Uint32 now) {
+  static RevealArt arriving;
+  char director[96] = "", genres[96], age[16];
+  TitleFacts f;
+  float col = 0, y = 802;
+  int creator = 0, have = title_facts_copy(c->imdb, &f);
+  if (have <= 0) memset(&f, 0, sizeof f);
+  a *= reveal_art(&arriving, have >= 0, now);
+  if (season > 0) guests_director(c->imdb, season, episode2, director, sizeof director);
+  if (!director[0]) {
+    snprintf(director, sizeof director, "%s", f.director[0] ? f.director : c->direction);
+    creator = season > 0 && f.director[0];
+  }
+  title_facts_genres(c->genre_name, 3, genres, sizeof genres);
+  if (!genres[0]) snprintf(genres, sizeof genres, "%s", f.genres);
+  snprintf(age, sizeof age, "%s", f.age[0] ? f.age : c->age_rating);
+  if (age[0] && strspn(age, "0123456789") == strlen(age)) strcat(age, "+");
+  const char *line[4][2] = { { i18n(creator ? "Created by" : "Director"), director }, { i18n("Genre"), genres },
+                             { i18n("Age rating"), age },
+                             { i18n(season > 0 ? "Aired" : "Music"), season > 0 ? aired : f.music } };
+  for (int i = 0; i < 4; i++)
+    if (line[i][1][0]) col = fmaxf(col, film_line(TXT_DK_LABEL, line[i][0], 0).w + 28.0f);
+  for (int i = 0; i < 4; i++) {
+    char s[96], *comma;
+    float room = PAUSE_FACTS_END - PAUSE_FACTS_X - col;
+    if (!line[i][1][0]) continue;
+    snprintf(s, sizeof s, "%s", line[i][1]);
+    while (film_line(TXT_DK_END, s, 0).w > room && (comma = strrchr(s, ',')) != NULL) *comma = 0;
+    film_ink_on(film_line(TXT_DK_LABEL, line[i][0], 0), PAUSE_FACTS_X, y + 50, 50, film_light(FILM_LIT), a);
+    film_ink_on(film_line(TXT_DK_END, s, room), PAUSE_FACTS_X + col, y + 50, 50, FILM_WHITE, a);
+    y += 52;
+  }
+}
+
+// The photo, and beside it the name with the character under it. Place `i` of `n`, two in a
+// row: two rows of large faces, or three of smaller ones when the scene has five or six.
+static void drawPerson(int i, int n, const char *who, const char *role, const char *photo, RevealArt *seen, float a, Uint32 now) {
   const float *lit = film_light(FILM_LIT);
-  const char *rest = strchr(who, ' ');
   GLuint tex = photo[0] ? tex_get_larg(photo, 124) : 0;
   float in = reveal_art(seen, tex != 0, now);
-  GfxRect disc = { cx - 62, 830, 124, 124 };
-  char first[64];
-  TxtLine l;
-  gfx_color((GfxRect){ disc.x - 4, disc.y - 4, 132, 132 }, .5f, lit[0], lit[1], lit[2], a);
+  float d = n > 4 ? 76.0f : 116.0f;
+  GfxRect disc = { 100.0f + (i % 2) * 490.0f, 764.0f + (i / 2) * (n > 4 ? 90.0f : 136.0f), d, d };
+  float x = disc.x + d + 24.0f, mid = disc.y + d * .5f;
+  TxtLine l = film_line(TXT_DK_END, who, 0);
+  gfx_color((GfxRect){ disc.x - 4, disc.y - 4, d + 8, d + 8 }, .5f, lit[0], lit[1], lit[2], a);
   gfx_color(disc, .5f, .10f, .10f, .11f, a);
   if (tex) {
     gfx_tex_aspect_current = tex_aspect(photo);
     gfx_rect(disc, tex, GFX_AVATAR, 0, 0, 0, 0, 0, 0, 0, a * in);
     gfx_tex_aspect_current = 0;
-  } else if (!photo[0] || tex_failed(photo)) film_initials(who, cx, 892, .32f, a);
-  snprintf(first, sizeof first, "%.*s", rest && !role[0] ? (int)(rest - who) : 63, who);
-  l = film_line(TXT_DK_LABEL, first, wide);
-  film_ink(l, cx - l.w * .5f, 963 + (38 - l.h) * .5f, FILM_WHITE, a);
-  if (!rest && !role[0]) return;
-  l = film_line(TXT_DK_LABEL, role[0] ? role : rest + 1, wide);
-  film_ink(l, cx - l.w * .5f, 1000 + (38 - l.h) * .5f, role[0] ? lit : FILM_WHITE, a);
+  } else if (!photo[0] || tex_failed(photo)) film_initials(who, disc.x + d * .5f, mid, d * .0026f, a);
+  if (l.w > 340) l = film_line(TXT_DK_LABEL, who, 340);
+  film_ink_on(l, x, role[0] ? mid + 1 : mid + 22, 44, FILM_WHITE, a);
+  if (role[0]) film_ink_on(film_line(TXT_DK_LABEL, role, 340), x, mid + 42, 40, lit, a);
 }
 
+// THE PAUSE SCREEN OF "FILM LIGHT" (Settings > Playback > Player controls). The same facts
+// in letters that read from the sofa, over the film darkened in its own color, and on the
+// right a ring of light that is as long as what has been watched.
 static void drawInLight(const CatItem *c, float a, Uint32 now) {
-  const char *art = hero_art_logo_session(c), *name = strstr(epLine, " \xc2\xb7 "), *story = c->synopsis;
+  const char *art = hero_art_logo_session(c), *name = strstr(epLine, " \xc2\xb7 "), *story = c->synopsis, *aired = "";
   GLuint logo = art ? tex_get_larg_any(art, 700) : 0;
   double dur = video_duration(), pos = player_pos_sec(), speed = fmax(.25, video_speed_current());
   int season = 0, episode2 = 0, rating = 0, left = dur > 1 ? (int)fmax(1, (dur - pos) / 60.0 / speed + .5) : 0;
@@ -185,7 +242,7 @@ static void drawInLight(const CatItem *c, float a, Uint32 now) {
   if (epLine[0] && season > 0)
     for (int i = 0; i < cat_n_episodes(idxItem); i++) {
       const CatEp *e = cat_episode(idxItem, i);
-      if (e && e->season == season && e->episode2 == episode2) { if (e->synopsis[0]) story = e->synopsis; break; }
+      if (e && e->season == season && e->episode2 == episode2) { aired = e->data; if (e->synopsis[0]) story = e->synopsis; break; }
     }
   if (a < .99f) txt_boost(10);      // every line arrives in the same frame
   film_light(FILM_DEEP);
@@ -196,10 +253,10 @@ static void drawInLight(const CatItem *c, float a, Uint32 now) {
   film_ink(l, NV_SCREEN_W - 96.0f - l.w, 54.0f + (56 - l.h) * .5f, FILM_WHITE, a);
   if (logo) {
     float ar = tex_aspect(art), w = 700.0f, h = ar > 0 ? w / ar : 175.0f;
-    if (h > 230.0f) { h = 230.0f; w = h * ar; }
-    gfx_rect((GfxRect){ 96, 96, w, h }, logo, tex_brand_dark(art) ? GFX_BRAND : GFX_TEXT, 0, 0, 0, 0, 1, 1, 1, a);
-  } else film_ink_on(film_line(TXT_DK_NAME, c->title_text, 1100), 96, 326, 94, FILM_WHITE, a);
-  if (name && name[4]) film_ink_on(film_line(TXT_DK_NAME, name + 4, 1100), 96, 460, 94, FILM_WHITE, a);
+    if (h > 184.0f) { h = 184.0f; w = h * ar; }
+    gfx_rect((GfxRect){ 96, 64, w, h }, logo, tex_brand_dark(art) ? GFX_BRAND : GFX_TEXT, 0, 0, 0, 0, 1, 1, 1, a);
+  } else film_ink_on(film_line(TXT_DK_NAME, c->title_text, 1100), 96, 244, 94, FILM_WHITE, a);
+  if (name && name[4]) film_ink_on(film_line(TXT_DK_NAME, name + 4, 1100), 96, 370, 94, FILM_WHITE, a);
   else up = 94.0f;
 
   // One line of facts: which episode or year, the rating, when it ends.
@@ -216,23 +273,22 @@ static void drawInLight(const CatItem *c, float a, Uint32 now) {
     snprintf(s, sizeof s, i18n("Ends at %s"), at);
     snprintf(facts + used, sizeof facts - used, "%s%s", used ? "   " : "", s);
   }
-  if (facts[0]) film_ink_on(film_line(TXT_DK_TEXT, facts, 1100), 96, 520 - up, 50, film_light(FILM_LIT), a);
-  if (story[0]) txt_block(TXT_DK_TEXT, story, 241, 240, 238, 96, 540 - up, 940, 54, a, up > 0 ? 5 : 4);
+  if (facts[0]) film_ink_on(film_line(TXT_DK_TEXT, facts, 1100), 96, 428 - up, 50, film_light(FILM_LIT), a);
+  if (story[0]) txt_block(TXT_DK_TEXT, story, 241, 240, 238, 96, 446 - up, 940, 54, a, up > 0 ? 6 : 4);
 
   // The usual cast, or whoever is in this scene, with the name of the character. A drawn
   // film has nobody's face in it: there it is the voices, with whom they speak for.
-  { static RevealArt face[4], sceneFace[SCENE_CAST_MAX];
-    int voices = scene_cast_drawn_title(idxItem);
+  { static RevealArt face[PAUSE_PEOPLE], sceneFace[SCENE_CAST_MAX];
+    PausePerson who[PAUSE_PEOPLE];
+    int n = pausePeople(c, season, episode2, who), voices = scene_cast_drawn_title(idxItem);
     float cast = a * (1 - sceneIn), here = a * sceneIn;
-    if (cast > .004f && c->nCast > 0) {
-      film_ink_on(film_line(TXT_DK_LABEL, i18n(voices ? "Voice cast" : "Cast"), 0), 96, 818, 38, film_light(FILM_LIT), cast);
-      for (int i = 0; i < c->nCast && i < 4; i++)
-        drawPerson(c->cast[i].name_str, voices ? c->cast[i].role : "", c->cast[i].photo, voices ? 216.0f + i * 288.0f : 196.0f + i * 244.0f, voices ? 264 : 236, &face[i], cast, now);
+    if (cast > .004f && n > 0) {
+      film_ink_on(film_line(TXT_DK_LABEL, i18n(voices ? "Voice cast" : "Cast"), 0), 96, 746, 38, film_light(FILM_LIT), cast);
+      for (int i = 0; i < n; i++) drawPerson(i, n, who[i].name, who[i].role, who[i].photo, &face[i], cast, now);
     }
     if (here > .004f && nScene > 0) {
-      film_ink_on(film_line(TXT_DK_LABEL, i18n("In this scene"), 0), 96, 818, 38, film_light(FILM_LIT), here);
-      for (int i = 0; i < nScene; i++)
-        drawPerson(scene[i].name_str, scene[i].role, scene[i].photo, 216.0f + i * 288.0f, 264, &sceneFace[i], here, now);
+      film_ink_on(film_line(TXT_DK_LABEL, i18n("In this scene"), 0), 96, 746, 38, film_light(FILM_LIT), here);
+      for (int i = 0; i < nScene; i++) drawPerson(i, nScene, scene[i].name_str, scene[i].role, scene[i].photo, &sceneFace[i], here, now);
     } }
 
   if (left) {
@@ -244,6 +300,7 @@ static void drawInLight(const CatItem *c, float a, Uint32 now) {
     l = film_line(TXT_DK_TITLE, i18n("min left"), 0);
     film_ink(l, 1480 - l.w * .5f, 570 + (60 - l.h) * .5f, film_light(FILM_LIT), a);
   }
+  pauseFacts(c, season, episode2, aired, a, now);   // over the ring's glow
 }
 
 void pause_screen_draw(Uint32 now, float baseY) {

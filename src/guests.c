@@ -16,6 +16,7 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static char key2[64];
 static int ready, n;
 static Guest list[GUESTS_MAX];
+static char director[96];
 
 typedef struct { char imdb[24]; long tv; int t, e; char key[64]; } Request;
 
@@ -41,11 +42,25 @@ int guests_read(const char *json, Guest *out, int max) {
   return k;
 }
 
+void guests_crew_read(const char *json, const char *job2, char *dst, unsigned size) {
+  size_t used = 0;
+  int k = 0;
+  dst[0] = 0;
+  for (const char *p = json ? js_array(json, NULL, "crew") : NULL; p && k < 2; p = js_next(js_end(p))) {
+    char job[32] = "", name[64] = "";
+    js_text(p, js_end(p), "job", job, sizeof job);
+    if (strcmp(job, job2) || !js_text(p, js_end(p), "name", name, sizeof name) || !name[0]) continue;
+    if (used + strlen(name) + 3 > size) break;
+    used += (size_t)snprintf(dst + used, size - used, "%s%s", used ? ", " : "", name);
+    k++;
+  }
+}
+
 static void *fetch(void *arg) {
   Request *q = arg;
   Guest found[GUESTS_MAX];
   const char *k = desc_key_tmdb_fallback();
-  char url[400];
+  char url[400], who[sizeof director] = "";
   char *resp;
   long tv = q->tv;
   int m = 0;
@@ -62,13 +77,18 @@ static void *fetch(void *arg) {
     snprintf(url, sizeof url, "%s/tv/%ld/season/%d/episode/%d/credits?api_key=%s",
              TMDB, tv, q->t, q->e, k);
     resp = net_download(url, 10);
-    if (resp) { m = guests_read(resp, found, GUESTS_MAX); free(resp); }
+    if (resp) {
+      m = guests_read(resp, found, GUESTS_MAX);
+      guests_crew_read(resp, "Director", who, sizeof who);
+      free(resp);
+    }
   }
   printf("[guests] %s S%dE%d: %d (tmdb %ld)\n", q->imdb, q->t, q->e, m, tv);
   fflush(stdout);
   pthread_mutex_lock(&lock);
   if (!strcmp(key2, q->key)) {
     memcpy(list, found, (size_t)m * sizeof found[0]);
+    snprintf(director, sizeof director, "%s", who);
     n = m; ready = 1;
   }
   pthread_mutex_unlock(&lock);
@@ -85,7 +105,7 @@ void guests_request(const char *imdb, long tmdbTv, int temp, int ep) {
   pthread_mutex_lock(&lock);
   if (!strcmp(key2, k)) { pthread_mutex_unlock(&lock); return; }
   snprintf(key2, sizeof key2, "%s", k);
-  ready = 0; n = 0;
+  ready = 0; n = 0; director[0] = 0;
   pthread_mutex_unlock(&lock);
   q = calloc(1, sizeof *q);
   if (!q) return;
@@ -116,4 +136,12 @@ int guests_copy(const char *imdb, int temp, int ep, Guest *out, int max) {
   }
   pthread_mutex_unlock(&lock);
   return m;
+}
+
+void guests_director(const char *imdb, int temp, int ep, char *dst, unsigned size) {
+  char k[64];
+  buildKey(k, sizeof k, imdb, temp, ep);
+  pthread_mutex_lock(&lock);
+  snprintf(dst, size, "%s", ready && !strcmp(key2, k) ? director : "");
+  pthread_mutex_unlock(&lock);
 }

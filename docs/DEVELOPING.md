@@ -252,6 +252,10 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   card is `CARD_H` tall with its words inside: under the row there is nothing, so it can
   sit low and leave the picture free.
 - `pause_screen.c` and `posplay.c` have a second drawing each, chosen by `player_light()`.
+- `title_facts.c`: what the pause screen tells under the time left. The player asks TMDB once
+  per title for its director (for a series who created it), genres, age rating and composer;
+  an episode's own director comes with its guest stars (`guests.c`). Only what is known gets
+  a line, four at most. On a series up to two of the four people are the episode's guests.
 - Nothing hides by itself while a row is open, and the pause screen waits.
 - `scene_cast.c`: who is in the paused scene. The app cannot read the film's picture (LG
   draws it on its own plane), so it takes Seekr's thumbnails of the last half minute,
@@ -268,7 +272,7 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
 - The letters are never under 28 px: styles `TXT_DK_*` in `text.h`.
 - In the corner a film keeps its thumbnails. The catalog may be replaced meanwhile, which
   drops its cast and episodes: `playerDetails()` in `app.c` asks for them again.
-- Walks: `words`, `nextep`, `scenes`, `cornerdeck`, `film`, `still`; the option `seekr` gives every title
+- Walks: `words`, `nextep`, `scenes`, `cornerdeck`, `film`, `still`, `facts`; the option `seekr` gives every title
   thumbnails, an intro and credits. The round buttons have `upnext`, `cast`, `sources2`.
 
 ## Translations

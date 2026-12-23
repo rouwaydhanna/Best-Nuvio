@@ -80,6 +80,7 @@ static void notifyShellIsOpen(int v) { (void)v; }
 #include "subtitle_engine.h"
 #include "imgsub.h"
 #include "guests.h"
+#include "title_facts.h"
 #include "person.h"
 #include "intro.h"
 #include "seekr.h"
@@ -601,6 +602,8 @@ void player_set_episode(int t, int e) {
   // panel opens complete.
   if (c && !channelSession && t > 0 && e > 0 && !strcmp(c->kind, "series"))
     guests_request(c->imdb, c->tmdb, t, e);
+  // What the pause screen tells about the title: director, genres, age rating.
+  if (c && !channelSession) title_facts_request(c->imdb, c->tmdb, !strcmp(c->kind, "series"));
   resumePct = 0;
   resumeSec = 0;
   // !channelSession: a channel has no resume, and if the index was already

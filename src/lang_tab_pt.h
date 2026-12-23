@@ -249,6 +249,8 @@
   { "After the end of the world", "Depois do fim do mundo" },
   { "After the poster expands, the trailer plays muted inside it. The time until it expands is the setting above. Uses more memory and network.", "Depois que o cartaz expande, o trailer toca mudo dentro dele. O tempo até expandir é o ajuste acima. Usa mais memória e rede." },
   { "Age limit", "Limite de idade" },
+  { "Age rating", "Classificação indicativa" },
+  { "Aired", "Exibição" },
   { "Airs %s", "Estreia %s" },
   { "Alerts", "Avisos" },
   { "All", "Todas" },

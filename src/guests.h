@@ -21,6 +21,12 @@ void guests_request(const char *imdb, long tmdbTv, int temp, int ep);
 // answer has not arrived or for another episode. Any thread.
 int guests_copy(const char *imdb, int temp, int ep, Guest *out, int max);
 
+// Who directed exactly that episode ("" while unknown): it comes in the same answer.
+void guests_director(const char *imdb, int temp, int ep, char *dst, unsigned size);
+// Who did `job2` ("Director") in a credits response: "Lana Wachowski, Lilly Wachowski", two
+// at most. A film's credits have the same shape. Pure, for tests.
+void guests_crew_read(const char *json, const char *job2, char *dst, unsigned size);
+
 // Installs a ready answer for that episode, as if TMDB had sent it (tests and
 // the offline preview: TMDB is not reachable there).
 void guests_set(const char *imdb, int temp, int ep, const Guest *g, int m);
