@@ -67,9 +67,15 @@ static void route(const SDL_Event *e) {
 
 static void homeBg(void *ctx) { (void)ctx; home_draw(SDL_GetTicks()); }
 
+// THE TEST'S OWN CLOCK: every frame lasts 16 ms, for the app too (saved_hold.sh
+// compiles it with SDL_GetTicks replaced by this). On a busy machine two real
+// frames can take longer than a long press, and a tap became one.
+static Uint32 clockNow = 1000;
+Uint32 test_ticks(void) { return clockNow; }
+
 static void frame_(void) {
   SDL_Event e;
-  Uint32 now = SDL_GetTicks();
+  Uint32 now = clockNow += 16;
   while (SDL_PollEvent(&e)) route(&e);
   tex_pump(3);
   gfx_new_frame();
@@ -100,11 +106,10 @@ static void frames(SDL_Window *w, int n) {
   int i;
   for (i = 0; i < n; i++) { frame_(); SDL_GL_SwapWindow(w); }
 }
-// Waits `ms` of real clock while drawing: the long-OK threshold is measured in
-// SDL_GetTicks, as on the TV.
+// Draws until `ms` have passed on the test's own clock.
 static void during(SDL_Window *w, Uint32 ms) {
-  Uint32 t0 = SDL_GetTicks();
-  while (SDL_GetTicks() - t0 < ms) { frame_(); SDL_GL_SwapWindow(w); SDL_Delay(8); }
+  Uint32 t0 = clockNow;
+  while (clockNow - t0 < ms) { frame_(); SDL_GL_SwapWindow(w); SDL_Delay(1); }
 }
 
 // THROUGH THE SDL QUEUE, and not directly into the module: the menu's
@@ -118,12 +123,11 @@ static void push(Uint32 kind, SDL_Keycode k) {
   e.key.state = kind == SDL_KEYDOWN ? SDL_PRESSED : SDL_RELEASED;
   SDL_PushEvent(&e);
 }
-// Nothing is drawn between the press and the release: on a busy machine two
-// frames can take longer than a hold (NV_HOLD_MS), and the tap became one.
 static void touch(SDL_Window *w, SDL_Keycode k) {
   push(SDL_KEYDOWN, k);
+  frames(w, 2);
   push(SDL_KEYUP, k);
-  frames(w, 4);
+  frames(w, 2);
 }
 
 static void capture(const char *name_str) {

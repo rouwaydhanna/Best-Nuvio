@@ -301,9 +301,10 @@ def steps(app, todo):
         if k == "press":
             mm = re.match(r"(.+)\*(\d+)$", v); v, n = (mm[1], int(mm[2])) if mm else (v, 1)
             for _ in range(n): app.press(v)
-        elif k == "fast":    # fast:Right*6 - an impatient thumb, a press every 130 ms
-            v, n = v.split("*") if "*" in v else (v, 1)
-            for _ in range(int(n)): app.press(v, settle=-130)
+        elif k in ("fast", "burst"):   # fast:Right*6,OK - an impatient thumb; burst: in the middle of an animation
+            for part in v.split(","):
+                part, n = part.split("*") if "*" in part else (part, 1)
+                for _ in range(int(n)): app.press(part, settle=-130 if k == "fast" else -50)
             app.ask("settle 1500")
         elif k == "hold": app.press(v, hold=1100)
         elif k == "expect": until(app, v)
