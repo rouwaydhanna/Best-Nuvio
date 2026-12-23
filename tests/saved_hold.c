@@ -329,9 +329,10 @@ int main(int argc, char **argv) {
   settings_start();
   frames(w, 10);
   touch(w, SDLK_ESCAPE);                       // coluna de categorias
-  for (i = 0; i < 12; i++) touch(w, SDLK_DOWN); // ate a ultima: Diagnostico
+  for (i = 0; i < 12; i++) touch(w, SDLK_DOWN); // down to the last one: About
+  touch(w, SDLK_UP);                           // Advanced, which ends in Diagnostics
   touch(w, SDLK_RETURN);
-  touch(w, SDLK_DOWN);                         // the row below
+  for (i = 0; i < 12; i++) touch(w, SDLK_DOWN); // its last row: Speed test
   captureSettled(w, "ajustes-velocidade.png", 60);
   touch(w, SDLK_RETURN);
   check("OK em \"Teste de velocidade\" e o pedido que app.c le",

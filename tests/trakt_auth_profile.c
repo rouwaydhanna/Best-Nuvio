@@ -92,6 +92,7 @@ int  trakt_refused(void) { return 0; }
 const char *cloud_trakt_client(void) { return "cliente-teste"; }
 const char *cloud_trakt_secret(void) { return "segredo-teste"; }
 int  session_logged_in(void)  { return 0; }
+const char *session_token(void) { return "sessao"; }   // the token comes through our own server, which wants it
 int  sync_state(void)    { return 2; }
 int  sync_push_credential(const char *p, const char *j) { (void)p; (void)j; return 0; }
 static int nRepeat;
@@ -106,11 +107,13 @@ static char tokenOfCode[64] = "FALSO-P2";
 char *net_post_st(const char *url, int seconds, const char *const *cab,
                      const char *body_text, int *status) {
   char *r = malloc(512);
-  (void)seconds; (void)body_text;
-  assert(strncmp(url, "https://auth.trakt.tv/oauth/",
-                 strlen("https://auth.trakt.tv/oauth/")) == 0);
-  assert(cab && cab[0] && cab[1] &&
-         strcmp(cab[1], "trakt-api-key: cliente-teste") == 0);
+  (void)seconds;
+  // The code is asked of Trakt itself; tokens go through our own server, which
+  // knows the app's secret and wants the person's session.
+  if (strstr(url, "/oauth/device/code"))
+    assert(!strncmp(url, "https://auth.trakt.tv/oauth/", strlen("https://auth.trakt.tv/oauth/")) &&
+           cab && cab[0] && cab[1] && !strcmp(cab[1], "trakt-api-key: cliente-teste"));
+  else assert(cab && cab[0] && !strcmp(cab[0], "Authorization: Bearer sessao") && !cab[1]);
   noAr = 1;
   while (hold) usleep(1000);
   if (strstr(url, "/oauth/device/code")) {
@@ -118,12 +121,12 @@ char *net_post_st(const char *url, int seconds, const char *const *cab,
                      "\"verification_url\":\"https://trakt.tv/activate\","
                      "\"expires_in\":600,\"interval\":1}");
     *status = 200;
-  } else if (strstr(url, "/oauth/device/token")) {
+  } else if (body_text && !strstr(body_text, "refresh_token")) {
     snprintf(r, 512, "{\"access_token\":\"%s\",\"refresh_token\":\"R-%s\","
                      "\"created_at\":%ld,\"expires_in\":7776000}",
              tokenOfCode, tokenOfCode, (long)time(NULL));
     *status = 200;
-  } else if (strstr(url, "/oauth/token")) {
+  } else if (body_text) {
     snprintf(r, 512, "{\"access_token\":\"RENOVADO-P1\",\"refresh_token\":\"R-NOVO\","
                      "\"created_at\":%ld,\"expires_in\":7776000}", (long)time(NULL));
     *status = 200;

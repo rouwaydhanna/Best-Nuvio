@@ -75,6 +75,7 @@ static void keycode(SDL_Keycode k) {
   e.type = SDL_KEYDOWN;
   e.key.keysym.sym = k;
   stream_sheet_event(&e);
+  stream_sheet_update(1.0f / 60, 0);   // a frame passes between two keys
 }
 
 // The whole sheet, with what the automatic mode really does with the list: the

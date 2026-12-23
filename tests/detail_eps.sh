@@ -20,7 +20,7 @@ cc -fsyntax-only src/detail.c \
 
 # Nobody reads the row with the raw column. The two forms below are exactly the
 # ones that existed before the fix.
-if rg -q 'cat_episode\(idx, focus\.coluna\)' src/detail.c; then
+if rg -q 'cat_episode\(idx, focus\.column\)' src/detail.c; then
   echo 'detail: cat_episode(idx, foco.coluna) e indice RELATIVO em vetor ABSOLUTO' >&2
   exit 1
 fi
@@ -53,7 +53,7 @@ fi
 # And the column had to be born at the RELATIVE position of the in-progress
 # episode within the season, not at 0 — otherwise the opening card showed T2E1
 # instead of T2E2.
-if ! rg -q 'focus\.colunaLembrada\[SEC_EPISODES\]\s*=\s*epAnchor;' src/detail.c; then
+if ! rg -q 'focus\.columnRemembered\[SEC_EPISODES\]\s*=\s*epAnchor;' src/detail.c; then
   echo 'detail: the episode row’s initial column doesn’t use the progress position' >&2
   exit 1
 fi
@@ -63,11 +63,11 @@ fi
 # episode 1" — because this stretch pinned foco.coluna to 0 on the seasons row,
 # and detail_atualizar's synchronizer read that 0 as "the user chose Season 1"
 # and rewrote `temporada` over the right value.
-if rg -q 'focus\.fileira = r; focus\.coluna = 0; level = 1;' src/detail.c; then
+if rg -q 'focus\.row = r; focus\.column = 0; level = 1;' src/detail.c; then
   echo 'detail: descer do hero zera a coluna e perde a temporada do progresso' >&2
   exit 1
 fi
-rg -q 'target = focus\.colunaLembrada\[r\];' src/detail.c
+rg -q 'target = focus\.columnRemembered\[r\];' src/detail.c
 
 # --- EPISODE THAT HASN'T AIRED YET ------------------------------------------
 #
@@ -95,7 +95,7 @@ fi
 # watched" while Trakt hasn't answered is asserting something nobody counted —
 # the same defect the card already avoids by not drawing a "not watched" badge
 # during the query.
-rg -q 'watched_ep_known\(ci->imdb\)' src/detail.c
+rg -q 'watched_ep_known\(cat_id_source\(ci\)\)' src/detail.c
 if ! rg -q 'if \(knows\)' src/detail.c; then
   echo 'detail: the season summary counts watched without knowing if there is a map' >&2
   exit 1

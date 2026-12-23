@@ -52,7 +52,8 @@ char *net_post_st(const char *url, int seconds, const char *const *cab,
                      const char *body_text, int *status) {
   (void)seconds; (void)cab;
   nPost++;
-  if (strstr(url, "/oauth/token") && body_text && strstr(body_text, "refresh_token")) {
+  (void)url;
+  if (body_text && strstr(body_text, "refresh_token")) {
     char *r = malloc(512);
     snprintf(r, 512, postBody, (long)time(NULL));
     if (status) *status = postStatus;
@@ -63,6 +64,7 @@ char *net_post_st(const char *url, int seconds, const char *const *cab,
 }
 
 int  session_logged_in(void)        { return 0; }
+const char *session_token(void)  { return "sessao"; }   // renewals go through our own server, which wants it
 int  sync_state(void)          { return 2; }   // SYNC_READY
 int  sync_push_credential(const char *p, const char *j) {
   (void)p; (void)j; return 0;
@@ -79,7 +81,7 @@ static void resets(void) {
   refusedFake = activeFake = 0;
   postStatus = 200;
   snprintf(postBody, sizeof postBody,
-           "{\"access_token\":\"NOVO\",\"refresh_token\":\"R2\","
+           "{\"access_token\":\"NEW\",\"refresh_token\":\"R2\","
            "\"created_at\":%%ld,\"expires_in\":7776000}");
   trakt_auth_forget();
 }

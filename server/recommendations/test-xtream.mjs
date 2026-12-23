@@ -73,7 +73,7 @@ console.error("ok  allowlist: action/path outside it and video refused without n
 
 // SSRF: host privado, loopback, metadados, IPv6, formas numericas, intranet.
 for (const h of ["127.0.0.1", "localhost", "10.0.0.5", "172.20.1.1", "192.168.1.20", "169.254.169.254",
-                 "100.64.0.1", "0.0.0.0", "[::1]", "[fd00::1]", "2130706433", "0x7f.1", "internal-host.example",
+                 "100.64.0.1", "0.0.0.0", "[::1]", "[fd00::1]", "2130706433", "0x7f.1", "intranet",
                  "tv.local", "x.internal", "224.0.0.1"]) {
   assert.equal(destinoPublico(`http://${h}:8080/player_api.php`), null, h);
   r = await route(`http://${h}:8080/player_api.php?username=a&password=b`, painel(json("{}")));

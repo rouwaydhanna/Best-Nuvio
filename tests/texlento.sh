@@ -1,4 +1,6 @@
 #!/bin/bash
+# needs: macos
+# (fast_jpeg.c wants the libjpeg-turbo of the TV, .so.62, which Linux distros do not ship)
 set -eu
 cd "$(dirname "$0")/.."
 sources=()
