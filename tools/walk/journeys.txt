@@ -5,6 +5,7 @@
 #                 a press; Down*3 = three presses; the walk waits for the screen
 #                 to come to rest after each one
 #   hold:OK       a long press
+#   fast:Right*6  six presses, 130 ms apart: an impatient thumb
 #   type:WORD     typed text
 #   wait:MS       wait (app time)
 #   expect:COND   wait up to 20 s for it, or fail. COND: screen=home, open=player,
@@ -13,8 +14,8 @@
 #   shot:NAME     a picture (fails when the screen is black)
 #   home          Back until Home, or fail
 # Options: fresh (empty data folder), logged-out, no-addon, no-film,
-#          set:KEY=VALUE (a line of ajustes.txt), net:slow, net:flaky,
-#          net:strange (see addon.py)
+#          set:KEY=VALUE (a line of ajustes.txt), net:late, net:slow,
+#          net:flaky, net:strange (see addon.py)
 #
 # The lived-in profile comes from tools/preview/seed.py, the titles from
 # tools/preview/mock_addon.py.
@@ -40,3 +41,9 @@ login    | logged-out | expect:screen=login shot:login Down*2 OK Back shot:login
 slow     | net:slow | shot:start Down*2 Right OK wait:500 OK wait:3000 Back Back Down*2 OK shot:title Back
 flaky    | net:flaky | shot:start Down*3 Right OK wait:1000 OK wait:3000 shot:play Back Back Down*2 OK Back
 strange  | net:strange | shot:start Down*2 Right*6 OK shot:title Down*3 OK Back Back Down Right*4 OK Down*2 shot:t2 Back
+# An impatient thumb, and turning back before the last movement has ended.
+quick    | | fast:Right*6 fast:Down*4 fast:Right*5 fast:Left*3 fast:Up*4 fast:Down*2 fast:OK wait:300 fast:Down*3 fast:Right*4 fast:Up*3 home
+turn     | | fast:OK fast:Back fast:Right fast:OK wait:200 fast:Back fast:Down fast:Up fast:Down*3 fast:Up*2 fast:OK wait:400 fast:Down fast:Up fast:Back home
+quick2   | | Up fast:Right*2 OK Down fast:Down*3 fast:Right*3 Back Up fast:Right*3 OK Down fast:Down*3 fast:Up*3 home
+late     | net:late | shot:start fast:Down*3 fast:Right*3 OK wait:800 Down Right*2 Back Down OK wait:500 Back Down*2 home
+late2    | net:late | Down Right OK expect:open=player expect:pos>1 wait:800 Back*2 Up Right OK Down*2 Right*2 wait:600 home

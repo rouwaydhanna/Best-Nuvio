@@ -36,6 +36,7 @@ version="$(sed -n 's/.*"version" *: *"\([^"]*\)".*/\1/p' deploy/app/appinfo.json
 ff="libass libavformat libavcodec libavutil libswscale libswresample"
 cc="${CC:-cc}"
 if command -v ccache >/dev/null && [ -z "${NV_NO_CCACHE:-}" ]; then cc="ccache $cc"; fi
+if [ -n "${NV_PROBE:-}" ]; then san+=(-fno-omit-frame-pointer -fno-optimize-sibling-calls); fi   # who drew it
 # shellcheck disable=SC2046
 flags=(${NV_OTIM:--O1} -g -Wall -Wno-misleading-indentation ${san[@]+"${san[@]}"}
   -DNV_MAC_VIDEO -DNV_ASS_LIBASS "-DNV_VERSION=\"${version:-dev}\""
@@ -66,7 +67,8 @@ if [ -n "${NV_PROBE:-}" ]; then
   objcopy --redefine-sym screen=nv_app_screen --globalize-symbol=nv_app_screen "$obj/app.o"
   for w in SDL_GL_SwapWindow SDL_GetTicks SDL_GetTicks64 SDL_GetPerformanceCounter SDL_Delay \
            glDrawArrays glBindTexture glUniform1f glUniform2f glUniform3f glUniform4f \
-           glClear glTexImage2D glTexSubImage2D glCopyTexSubImage2D glGenerateMipmap glUseProgram; do wraps+=("-Wl,--wrap=$w"); done
+           glClear glTexImage2D glTexSubImage2D glCopyTexSubImage2D glGenerateMipmap glUseProgram \
+           glScissor glEnable glDisable glViewport glBindFramebuffer; do wraps+=("-Wl,--wrap=$w"); done
 fi
 lld=(); command -v ld.lld >/dev/null && lld=(-fuse-ld=lld)
 # shellcheck disable=SC2046

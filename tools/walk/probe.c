@@ -12,6 +12,11 @@
 // the app's own (Mesa's software drawing would drown it), and a sampler notes
 // where the UI thread was every 2 ms: the worst frame comes with its stacks.
 //
+// With NV_PROBE_FILM=FILE the clock moves exactly 1/60 s per frame, however long
+// the frame took, and every frame goes to FILE: what was drawn, where, how
+// opaque and by which functions, plus a small picture. tools/walk/motion.py
+// reads it and finds what jumps, blinks or stutters.
+//
 // It listens on the unix socket NV_PROBE_SOCK, one text command per line, one
 // JSON (or "ok") line back:
 //   key NAME [holdMs]   a press of the remote, with the TV's own scancodes
@@ -49,6 +54,9 @@ int trailer_is_open(void);
 
 static double speed = 1.0;
 static int blind, timing, fdListen = -1, fdC = -1;
+static FILE *film;                       // NV_PROBE_FILM
+static volatile Uint64 filmTime;         // app time in microseconds, by the frame
+#define FILM_STEP 16667
 static Uint64 perfZero;
 static double perfFreq;
 
@@ -62,12 +70,14 @@ __attribute__((constructor)) static void clockStart(void) {
   timing = getenv("NV_PROBE_TIMING") && atoi(getenv("NV_PROBE_TIMING"));
   blind = getenv("NV_PROBE_BLIND") && atoi(getenv("NV_PROBE_BLIND"));
   perfZero = __real_SDL_GetPerformanceCounter();
+  if (getenv("NV_PROBE_FILM")) { film = fopen(getenv("NV_PROBE_FILM"), "wb"); filmTime = 50000; }
 }
 Uint64 __wrap_SDL_GetPerformanceCounter(void) {
+  if (film) return perfZero + (Uint64)((double)filmTime * 1e-6 * (double)SDL_GetPerformanceFrequency());
   Uint64 now = __real_SDL_GetPerformanceCounter();
   return perfZero + (Uint64)((double)(now - perfZero) * speed);
 }
-Uint64 __wrap_SDL_GetTicks64(void) { return (Uint64)((double)__real_SDL_GetTicks64() * speed); }
+Uint64 __wrap_SDL_GetTicks64(void) { if (film) return filmTime / 1000; return (Uint64)((double)__real_SDL_GetTicks64() * speed); }
 Uint32 __wrap_SDL_GetTicks(void) { return (Uint32)__wrap_SDL_GetTicks64(); }
 void __wrap_SDL_Delay(Uint32 ms) { __real_SDL_Delay((Uint32)(ms / speed + 0.5)); }
 
@@ -78,8 +88,50 @@ static void mix(const void *p, size_t n) {
   const unsigned char *b = p;
   while (n--) hashNow = (hashNow ^ *b++) * 1099511628211ull;
 }
+
+// The film: one record per thing drawn on the screen itself (what goes into a
+// texture first is seen when that texture is drawn).
+typedef struct { Uint32 who, tex; float r[4], c[4]; short clip[4]; Uint16 mode, u4; } Drawn;
+static Drawn drawn[4096];
+static int nDrawn, nU4;
+static float firstU4[4], lastU4[4];
+static GLuint texNow, progNow; static GLint fboNow, scis[4], vp[4]; static int scissor;
+extern char __executable_start, etext;
+static Uint32 whoDraws(void **fp) {   // the chain of callers, by frame pointers
+  static Uint32 known[8192]; Uint32 pc[10]; int n = 0; Uint32 h = 2166136261u;
+  while (n < 10 && fp) {
+    char *ret = fp[1]; void **up1 = fp[0];
+    if (ret < &__executable_start || ret > &etext) break;
+    pc[n] = (Uint32)(ret - &__executable_start); h = (h ^ pc[n]) * 16777619u; n++;
+    if (up1 <= fp || (char *)up1 - (char *)fp > 1 << 20) break;
+    fp = up1;
+  }
+  Uint32 at = h & 8191;
+  while (known[at] && known[at] != h) at = (at + 1) & 8191;
+  if (!known[at]) { known[at] = h; Uint32 head[3] = { 'C', h, (Uint32)n }; fwrite(head, 4, 3, film); fwrite(pc, 4, (size_t)n, film); }
+  return h;
+}
+static int hasTexture(void) {   // a flat colour leaves whatever was bound before
+  static signed char yes[1024];
+  if (progNow >= 1024) return 1;
+  if (!yes[progNow]) yes[progNow] = glGetUniformLocation(progNow, "uTex") >= 0 ? 1 : -1;
+  return yes[progNow] > 0;
+}
+static void noteDraw(void **fp) {
+  if (fboNow || nDrawn >= 4096) { nU4 = 0; return; }
+  Drawn *d = &drawn[nDrawn++];
+  d->who = whoDraws(fp); d->tex = hasTexture() ? texNow : 0; d->mode = (Uint16)progNow; d->u4 = (Uint16)nU4;
+  memcpy(d->r, firstU4, sizeof d->r); memcpy(d->c, lastU4, sizeof d->c);
+  if (nU4 < 2) d->c[3] = 1;
+  float ex = vp[2] ? 1920.0f / vp[2] : 1, ey = vp[3] ? 1080.0f / vp[3] : 1;
+  if (scissor) { d->clip[0] = (short)(scis[0] * ex); d->clip[1] = (short)((vp[3] - scis[1] - scis[3]) * ey);
+                 d->clip[2] = (short)(scis[2] * ex); d->clip[3] = (short)(scis[3] * ey); }
+  else { d->clip[0] = d->clip[1] = 0; d->clip[2] = 1920; d->clip[3] = 1080; }
+  nU4 = 0;
+}
 void __real_glDrawArrays(GLenum m, GLint f, GLsizei n);
 void __wrap_glDrawArrays(GLenum m, GLint f, GLsizei n) {
+  if (film) noteDraw(__builtin_frame_address(0));
   nDraws++; mix(&n, sizeof n);
   if (!blind || seeing > 0) __real_glDrawArrays(m, f, n);
 }
@@ -89,9 +141,16 @@ void __wrap_glDrawArrays(GLenum m, GLint f, GLsizei n) {
 U(glUniform1f, (GLint l, float a), (l, a), a)
 U(glUniform2f, (GLint l, float a, float b), (l, a, b), a, b)
 U(glUniform3f, (GLint l, float a, float b, float c), (l, a, b, c), a, b, c)
-U(glUniform4f, (GLint l, float a, float b, float c, float d), (l, a, b, c, d), a, b, c, d)
+void __real_glUniform4f(GLint l, float a, float b, float c, float d);
+void __wrap_glUniform4f(GLint l, float a, float b, float c, float d) {
+  float v[] = { a, b, c, d };
+  mix(&l, sizeof l); mix(v, sizeof v);
+  if (!nU4++) memcpy(firstU4, v, sizeof v);
+  memcpy(lastU4, v, sizeof v);
+  if (!timing) __real_glUniform4f(l, a, b, c, d);
+}
 void __real_glBindTexture(GLenum t, GLuint id);
-void __wrap_glBindTexture(GLenum t, GLuint id) { mix(&id, sizeof id); if (!timing) __real_glBindTexture(t, id); }
+void __wrap_glBindTexture(GLenum t, GLuint id) { texNow = id; mix(&id, sizeof id); if (!timing) __real_glBindTexture(t, id); }
 #define V(name, decl, call) \
   void __real_##name decl; \
   void __wrap_##name decl { if (!timing) __real_##name call; }
@@ -100,7 +159,23 @@ V(glTexImage2D, (GLenum t, GLint l, GLint i, GLsizei w, GLsizei h, GLint b, GLen
 V(glTexSubImage2D, (GLenum t, GLint l, GLint x, GLint yy, GLsizei w, GLsizei h, GLenum f, GLenum y, const void *p), (t, l, x, yy, w, h, f, y, p))
 V(glCopyTexSubImage2D, (GLenum t, GLint l, GLint x, GLint yy, GLint sx, GLint sy, GLsizei w, GLsizei h), (t, l, x, yy, sx, sy, w, h))
 V(glGenerateMipmap, (GLenum t), (t))
-V(glUseProgram, (GLuint p), (p))
+void __real_glUseProgram(GLuint p);
+void __wrap_glUseProgram(GLuint p) { progNow = p; if (!timing) __real_glUseProgram(p); }
+void __real_glScissor(GLint x, GLint y, GLsizei w, GLsizei h);
+void __wrap_glScissor(GLint x, GLint y, GLsizei w, GLsizei h) {
+  scis[0] = x; scis[1] = y; scis[2] = w; scis[3] = h; __real_glScissor(x, y, w, h);
+}
+void __real_glEnable(GLenum c);
+void __wrap_glEnable(GLenum c) { if (c == GL_SCISSOR_TEST) scissor = 1; __real_glEnable(c); }
+void __real_glDisable(GLenum c);
+void __wrap_glDisable(GLenum c) { if (c == GL_SCISSOR_TEST) scissor = 0; __real_glDisable(c); }
+void __real_glBindFramebuffer(GLenum t, GLuint f);
+void __wrap_glBindFramebuffer(GLenum t, GLuint f) { fboNow = (GLint)f; __real_glBindFramebuffer(t, f); }
+void __real_glViewport(GLint x, GLint y, GLsizei w, GLsizei h);
+void __wrap_glViewport(GLint x, GLint y, GLsizei w, GLsizei h) {
+  if (!fboNow) { vp[0] = x; vp[1] = y; vp[2] = w; vp[3] = h; }
+  __real_glViewport(x, y, w, h);
+}
 
 // --------------------------------------------------------------- the remote
 static const struct { const char *name; int scan; SDL_Keycode sym; } KEYS[] = {
@@ -217,12 +292,37 @@ static void shot(void) {
   free(px); free(row);
 }
 
+// One frame of the film: 'F', its number, keys pressed so far, how many things,
+// picture or not; then the things; then the picture (RGB, half the window's width).
+static int nKeys;
+static void filmFrame(int moved) {
+  static unsigned char *px, *small; static Uint32 number;
+  enum { K = 2 }; int w = vp[2], h = vp[3], sw = w / K, sh = h / K;
+  if (!px) { px = malloc((size_t)w * h * 4); small = malloc((size_t)sw * sh * 3); }
+  Uint32 head[7] = { 'F', number++, (Uint32)nKeys, (Uint32)nDrawn, (Uint32)moved, (Uint32)sw, (Uint32)sh };
+  fwrite(head, 4, 7, film); fwrite(drawn, sizeof *drawn, (size_t)nDrawn, film);
+  if (moved) {
+    glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    for (int y = 0; y < sh; y++)
+      for (int x = 0; x < sw; x++) {
+        const unsigned char *s = px + ((size_t)(h - 1 - y * K) * w + x * K) * 4;
+        for (int k = 0; k < 3; k++) {
+          int sum = 0;
+          for (int j = 0; j < K; j++) for (int i = 0; i < K; i++) sum += s[(i - j * w) * 4 + k];
+          small[(y * sw + x) * 3 + k] = (unsigned char)(sum / (K * K));
+        }
+      }
+    fwrite(small, 3, (size_t)sw * sh, film);
+  }
+}
+
 static void command(char *l) {
   char *arg = strchr(l, ' ');
   if (arg) *arg++ = 0; else arg = l + strlen(l);
   if (!strcmp(l, "key")) {
     int hold = 0; char *h = strchr(arg, ' ');
     if (h) { *h++ = 0; hold = atoi(h); }
+    nKeys++;
     say(press(arg, hold) ? "ok\n" : "?\n");
   } else if (!strcmp(l, "text")) {
     SDL_Event e; SDL_zero(e); e.type = SDL_TEXTINPUT;
@@ -285,6 +385,7 @@ void __wrap_SDL_GL_SwapWindow(SDL_Window *w) {
   if (timing && !nFrames) samplerStart();
   nFrames++; nFramesSince++;
   lastDraws = nDraws; nDraws = 0;
+  if (film) { filmFrame(hashNow != hashBefore || nFrames < 3); nDrawn = 0; filmTime += FILM_STEP; }
   if (job.kind == 'p' && --job.countdown <= 0) { shot(); job.kind = 0; say("ok\n"); }
   if (!blind || seeing > 0) __real_SDL_GL_SwapWindow(w);
   if (seeing > 0) seeing--;
@@ -302,6 +403,7 @@ void __wrap_SDL_GL_SwapWindow(SDL_Window *w) {
   serve();
   // Blind frames cost nothing: without this the loop would eat a whole CPU
   // re-drawing the same frame. 240 frames per second of app time are plenty.
+  if (film) { double left = 5 - (wallNow() - wall0); if (left > 0.05) usleep((useconds_t)(left * 1000)); }
   if (blind) { double left = 1000.0 / 240 / speed - (wallNow() - wall0); if (left > 0.05) usleep((useconds_t)(left * 1000)); }
   nowIn.n = 0; cpu0 = cpuNow(); wall0 = wallNow();
 }

@@ -5,6 +5,7 @@
     python3 tools/walk/walk.py play corner        # just these
     python3 tools/walk/walk.py --mash 8           # 8 rounds of random remote keys
     python3 tools/walk/walk.py --mash 1 --seed 7  # the same keys as round 7 again
+    python3 tools/walk/walk.py --film             # is every movement smooth? (motion.py)
     python3 tools/walk/walk.py --src /other/tree  # another checkout
 
 Each walk is the whole app (tools/build-linux.sh with AddressSanitizer and
@@ -56,6 +57,7 @@ class App:
         self.procs, self.app, self.sock, self.keys, self.n = [], None, None, [], 0
         self.trail = []    # after each press: where the app was
         self.frames = []   # (cpu ms, wall ms, what was on)
+        self.where = {}    # number of keys pressed -> where the app was then
         self.start()
 
     def start(self):
@@ -80,7 +82,7 @@ class App:
             open(art + "/addons.txt", "w").write("Mock\thttp://127.0.0.1:%d/manifest.json\t1\t1\t0\n" % port) \
                 if not os.path.lexists(art + "/addons.txt") else self.relink(art + "/addons.txt", port)
             cmd = [sys.executable, prev + "/mock_addon.py", str(port), real + "/art"]
-            if "no-film" not in o: cmd.append(film(a))
+            if "no-film" not in o: cmd.append(film(a, still=a.film))
             net = [x[4:] for x in o if x.startswith("net:")]
             if net: cmd[1:1] = [HERE + "/addon.py", net[0], str(len(self.name) * 7 + self.opts_seed)]
             self.procs.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
@@ -104,6 +106,7 @@ class App:
                                 "handle_sigfpe=2:handle_sigill=2:detect_stack_use_after_return=1:log_path=%s/san" % self.dir,
                    UBSAN_OPTIONS="print_stacktrace=1:log_path=%s/san" % self.dir,
                    TSAN_OPTIONS="halt_on_error=0:handle_segv=2:log_path=%s/san" % self.dir)
+        if a.film: env["NV_PROBE_FILM"] = self.tmp + "/film"
         for k in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "all_proxy"): env.pop(k, None)
         self.app = subprocess.Popen([a.bin, art], env=env, stdout=open(self.dir + "/out.txt", "w"), stderr=subprocess.STDOUT)
         t = time.time() + 40
@@ -139,6 +142,7 @@ class App:
         s = json.loads(self.ask("state"))
         self.trail.append("%-6s %s %s%s" % (self.keys[-1] if self.keys else "", s["screen"], "+".join(s["open"]),
                                             " " + s["title"] if s["title"] else ""))
+        self.where[len(self.keys)] = s["screen"] + ("+" + "+".join(s["open"]) if s["open"] else "")
         self.frames.append((s["cpu"], s["wall"], s["screen"] + ("+" + "+".join(s["open"]) if s["open"] else ""),
                             " ".join(self.keys[-3:]), s.get("stacks")))
         return s
@@ -146,7 +150,8 @@ class App:
     def press(self, key, hold=0, settle=900):
         self.keys.append(("hold:" if hold else "") + key)
         if self.ask("key %s %d" % (key, hold)) != "ok": raise SystemExit("unknown key: " + key)
-        self.ask("settle %d" % (settle + hold))
+        self.ask("settle %d" % (settle + hold) if settle >= 0 else "wait %d" % -settle)
+        if self.a.film: self.state()
 
     def shot(self, label=""):
         if self.a.timing: return 255   # nothing is drawn: there is no picture
@@ -167,6 +172,12 @@ class App:
                 p.terminate()
                 try: p.wait(6)
                 except subprocess.TimeoutExpired: p.kill(); p.wait()
+        self.motion, self.nframes = [], 0
+        if self.a.film and os.path.exists(self.tmp + "/film"):
+            r = subprocess.run([sys.executable, HERE + "/motion.py", self.tmp + "/film", self.a.bin, self.dir], text=True, capture_output=True,
+                               input=json.dumps({"keys": self.keys, "where": self.where}))
+            if r.returncode: raise Broken("motion.py: " + r.stderr.strip().split("\n")[-1])
+            self.motion, self.nframes = json.loads(r.stdout)
         open(self.dir + "/keys.txt", "w").write(" ".join(self.keys) + "\n")
         open(self.dir + "/trail.txt", "w").write("\n".join(self.trail) + "\n")
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -183,14 +194,15 @@ def wait_port(p):
     raise Broken("the local addon did not start")
 
 
-def film(a):
-    """48 minutes of test card (the length the addon announces) with two audio and two subtitle tracks, made once."""
-    p = os.path.join(tempfile.gettempdir(), "nuvio-walk-film-48.mkv")
+def film(a, still=False):
+    """48 minutes of test card (the length the addon announces) with two audio and two subtitle tracks, made once.
+    The still one is a single colour: when looking for things that jump, the film itself must not move."""
+    p = os.path.join(tempfile.gettempdir(), "nuvio-walk-film-%s48.mkv" % ("still-" if still else ""))
     if os.path.exists(p): return p
     d = tempfile.mkdtemp()
     srt = "".join("%d\n%s --> %s\nLine %d of the film\n\n" % (i + 1, stamp(i * 5 + 1), stamp(i * 5 + 4), i + 1) for i in range(570))
     open(d + "/a.srt", "w").write(srt)
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=480x270:r=6:d=2880",
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=0x2a4a6a:s=480x270:r=6:d=2880" if still else "testsrc=s=480x270:r=6:d=2880",
                     "-f", "lavfi", "-i", "sine=f=220:d=2880", "-i", d + "/a.srt", "-map", "0:v", "-map", "1:a", "-map", "1:a",
                     "-map", "2:s", "-map", "2:s", "-c:v", "libx264", "-preset", "ultrafast", "-g", "12", "-pix_fmt", "yuv420p",
                     "-c:a", "aac", "-b:a", "24k", "-c:s", "srt", "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=por",
@@ -264,6 +276,10 @@ def steps(app, todo):
         if k == "press":
             mm = re.match(r"(.+)\*(\d+)$", v); v, n = (mm[1], int(mm[2])) if mm else (v, 1)
             for _ in range(n): app.press(v)
+        elif k == "fast":    # fast:Right*6 - an impatient thumb, a press every 130 ms
+            v, n = v.split("*") if "*" in v else (v, 1)
+            for _ in range(int(n)): app.press(v, settle=-130)
+            app.ask("settle 1500")
         elif k == "hold": app.press(v, hold=1100)
         elif k == "expect": until(app, v)
         elif k == "until":   # until:Back:corner=1 - as often as it takes, four at most
@@ -347,7 +363,7 @@ def one(a, name, opts, fn):
         except Exception as e: problem = problem or "stop: %s" % e
     san = summary(app.reports())
     r = {"name": name, "ok": not problem and not san, "problem": problem, "san": san, "keys": len(app.keys),
-         "s": time.time() - t0, "frames": app.frames, "last": app.keys[-12:]}
+         "s": time.time() - t0, "frames": app.frames, "last": app.keys[-12:], "motion": getattr(app, "motion", []), "n": getattr(app, "nframes", 0)}
     print("%-4s %-22s %4d keys %5.1fs%s" % ("ok" if r["ok"] else "FAIL", name, r["keys"], r["s"],
           "" if r["ok"] else "  " + (problem or san[0])), flush=True)
     return r
@@ -391,6 +407,25 @@ def culprit(a, stacks):
     return list(best) or list(leaf)[:3]
 
 
+def motions(rs):
+    """The findings of all walks, each kind of place once, the most visible first."""
+    seen = {}
+    for r in rs:
+        for x in r["motion"]:
+            k = (x["kind"], x["who"]); x["walk"] = r["name"]
+            if k not in seen or x["size"] > seen[k][0]["size"]: seen[k] = [x, seen.get(k, [0, 0])[1]]
+            seen[k][1] += 1
+    out = ["", "%d frames looked at, %d movements an eye could trip over:" % (sum(r["n"] for r in rs), len(seen))]
+    order = ["jump", "blink", "flicker", "wobble", "stall", "cut", "shift"]
+    for x, n in sorted(seen.values(), key=lambda v: (order.index(v[0]["kind"]), -v[0]["size"])):
+        b = x["box"]
+        out += ["", "%-8s %s%s" % (x["kind"], x["note"], "  (%d times)" % n if n > 1 else ""),
+                "         %s, %d frames after %s, at %d,%d %dx%d%s" % (x["where"], x["after"], x["pressed"], b[0], b[1], b[2] - b[0], b[3] - b[1],
+                                                               ", with %d more" % x["also"] if x["also"] else ""),
+                "         drawn by %s" % x["who"], "         " + x["pic"]]
+    return out
+
+
 def journeys(path):
     out = []
     for l in open(path):
@@ -406,18 +441,20 @@ def main():
     p.add_argument("--file", default=os.path.join(HERE, "journeys.txt"), help="another list of journeys")
     p.add_argument("names", nargs="*"); p.add_argument("--mash", type=int, default=0, metavar="ROUNDS")
     p.add_argument("--seed", type=int, default=1); p.add_argument("--keys", type=int, default=250)
-    p.add_argument("--opt", action="append", default=[], help="option for the mash rounds (as in journeys.txt)")
+    p.add_argument("--opt", action="append", default=[], help="one more option for every walk (as in journeys.txt)")
     p.add_argument("--src", default=ROOT); p.add_argument("--bin"); p.add_argument("-o", dest="out", default="/tmp/nuvio-walk")
     p.add_argument("-j", type=int, default=0); p.add_argument("--timing", action="store_true")
     p.add_argument("--speed", type=float, default=None); p.add_argument("--draw", action="store_true")
+    p.add_argument("--film", action="store_true", help="record every frame on a 60 per second clock and list what jumps, blinks or stutters")
     p.add_argument("--selftest", action="store_true", help="check that broken apps are noticed")
     p.add_argument("--size", default="960x540")
     a = p.parse_args(); a.src = os.path.abspath(a.src); a.size = tuple(int(x) for x in a.size.split("x"))
-    if a.speed is None: a.speed = 1.0 if a.timing else 2.0
+    if a.speed is None: a.speed = 1.0 if a.timing or a.film else 2.0
+    if a.film: a.draw = True; a.size = (480, 270)   # software drawing: four times the pixels, four times the wait
     if not a.bin:
-        a.bin = "/tmp/nuvio-walk-fast" if a.timing else "/tmp/nuvio-walk-san"
+        a.bin = "/tmp/nuvio-walk-fast" if a.timing or a.film else "/tmp/nuvio-walk-san"
         subprocess.run(["bash", ROOT + "/tools/build-linux.sh"], check=True,
-                       env=dict(os.environ, NV_SRC=a.src, NV_SAIDA=a.bin, NV_PROBE="1", NV_SAN="" if a.timing else "1"))
+                       env=dict(os.environ, NV_SRC=a.src, NV_SAIDA=a.bin, NV_PROBE="1", NV_SAN="" if a.timing or a.film else "1"))
     os.makedirs(a.out, exist_ok=True)
     if a.selftest: film(a); selftest(a)
     if a.mash:
@@ -427,8 +464,8 @@ def main():
         js = journeys(a.file)
         if a.names: js = [j for j in js if j[0] in a.names]
         if not js: sys.exit("no journey called " + " ".join(a.names))
-        jobs = [(n, o, (lambda st: lambda app: journey(app, st))(st)) for n, o, st in js]
-    film(a); t0 = time.time()
+        jobs = [(n, o + a.opt, (lambda st: lambda app: journey(app, st))(st)) for n, o, st in js]
+    film(a, still=a.film); t0 = time.time()
     n = a.j or (1 if a.timing else os.cpu_count() or 2)
     with cf.ThreadPoolExecutor(n) as ex: rs = list(ex.map(lambda j: one(a, *j), jobs))
     out = ["%d of %d walks fine, %d keys in %.0f s" % (sum(r["ok"] for r in rs), len(rs), sum(r["keys"] for r in rs), time.time() - t0)]
@@ -455,6 +492,7 @@ def main():
             out.append("  %6.1f ms  %-26s after %-18s %s" % (f[0], f[2], f[3], " > ".join(culprit(a, f[4]))))
         if held: out += ["", "The UI thread stood still, waiting (disk, lock, network), not computing:"] + \
                         ["  %6.0f ms  %-26s after %s" % (f[1], f[2], f[3]) for f in held]
+    if a.film: out += motions(rs)
     text = "\n".join(out); open(a.out + "/report.txt", "w").write(text + "\n"); print("\n" + text)
     sys.exit(0 if all(r["ok"] for r in rs) else 1)
 

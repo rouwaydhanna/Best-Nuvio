@@ -3,7 +3,8 @@
 
     python3 tools/walk/addon.py MODE SEED MOCK.py PORT ART_DIR [FILM]
 
-MODE  slow     every answer takes 0.2 to 4 s
+MODE  late     an ordinary evening: lists after 0.1 to 0.8 s, pictures after 0.2 to 1.5 s
+      slow     every answer takes 0.2 to 4 s
       flaky    one in three answers is an error, cut short, empty or not JSON
       strange  valid JSON with surprising values: nulls, numbers as text, very long
                names, empty lists, missing fields, emoji
@@ -31,6 +32,7 @@ def warp(v, r, deep=0):
 
 def out(self, data, kind):
     with lock: r = random.Random(rnd.random())
+    if mode == "late": time.sleep(r.uniform(0.1, 0.8) if kind == "application/json" else r.uniform(0.2, 1.5))
     if mode == "slow": time.sleep(r.uniform(0.2, 4))
     if mode == "strange" and kind == "application/json": data = json.dumps(warp(json.loads(data), r)).encode()
     if mode == "flaky" and r.random() < 0.34:
