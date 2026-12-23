@@ -1,0 +1,462 @@
+#!/usr/bin/env python3
+"""Walks the real app like somebody on the sofa, and says what broke.
+
+    python3 tools/walk/walk.py                    # every journey in journeys.txt
+    python3 tools/walk/walk.py play corner        # just these
+    python3 tools/walk/walk.py --mash 8           # 8 rounds of random remote keys
+    python3 tools/walk/walk.py --mash 1 --seed 7  # the same keys as round 7 again
+    python3 tools/walk/walk.py --src /other/tree  # another checkout
+
+Each walk is the whole app (tools/build-linux.sh with AddressSanitizer and
+UBSan, plus probe.c) in its own virtual screen, with its own data folder and
+its own local addon, so several run at once. What makes a walk fail:
+
+  * the app died, froze, or closed by itself
+  * a memory error or undefined behaviour (the report names the source line)
+  * an `expect` of the journey that did not come true
+  * a black screen, or keys that lead nowhere: Back from any place must
+    end on Home in a few presses
+
+Slow frames are listed, not failed: CPU time of the UI thread, with the
+memory checks off (--timing).
+
+Output: DIR (default /tmp/nuvio-walk) with report.txt, and per walk the keys
+pressed, the app's log, the sanitizer's report and a picture of every step.
+"""
+import argparse, concurrent.futures as cf, glob, json, os, random, re, shutil, signal, socket
+import subprocess, sys, tempfile, time, zlib, struct
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+WHERE = "walk"
+
+
+def png(ppm, path):
+    d = open(ppm, "rb").read(); os.unlink(ppm)
+    m = re.match(rb"P6\n(\d+) (\d+)\n255\n", d); w, h = int(m[1]), int(m[2]); px = d[m.end():]
+    raw = b"".join(b"\0" + px[y * w * 3:(y + 1) * w * 3] for y in range(h))
+    def chunk(t, b): return struct.pack(">I", len(b)) + t + b + struct.pack(">I", zlib.crc32(t + b))
+    open(path, "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) +
+                           chunk(b"IDAT", zlib.compress(raw, 1)) + chunk(b"IEND", b""))
+    return px
+
+
+class Broken(Exception):
+    pass
+
+
+class App:
+    """One running app: its screen, its addon, its data folder and the probe."""
+    def __init__(self, a, name, opts):
+        self.a, self.name, self.opts = a, name, opts
+        self.opts_seed = int(re.sub(r"\D", "", name) or 0)
+        self.dir = os.path.join(a.out, name); shutil.rmtree(self.dir, ignore_errors=True); os.makedirs(self.dir)
+        self.tmp = tempfile.mkdtemp(prefix="nuvio-walk-")
+        self.data = os.path.join(self.tmp, "data"); os.makedirs(self.data)
+        self.procs, self.app, self.sock, self.keys, self.n = [], None, None, [], 0
+        self.trail = []    # after each press: where the app was
+        self.frames = []   # (cpu ms, wall ms, what was on)
+        self.start()
+
+    def start(self):
+        o, a = self.opts, self.a
+        prev = os.path.join(a.src, "tools", "preview")
+        if "logged-out" not in o:
+            import base64
+            load = base64.urlsafe_b64encode(b'{"sub":"demo","exp":9999999999}').rstrip(b"=").decode()
+            open(self.data + "/sessao.txt", "w").write("eyJhbGciOiJub25lIn0.%s.x\nrefresh\n0\n" % load)
+        if "fresh" not in o and "logged-out" not in o and os.path.exists(prev + "/seed.py"):
+            subprocess.run([sys.executable, prev + "/seed.py", self.data], check=True, stdout=subprocess.DEVNULL)
+        sets = dict(x[4:].split("=", 1) for x in o if x.startswith("set:"))
+        if sets:
+            with open(self.data + "/ajustes.txt", "a") as f:
+                for k, v in sets.items(): f.write("%s %s\n" % (k, v))
+        port = free_port()
+        art = os.path.join(self.tmp, "app", "art"); os.makedirs(art)
+        real = os.path.join(a.src, "deploy", "app")
+        for f in os.listdir(real + "/art"): os.symlink(real + "/art/" + f, art + "/" + f)
+        os.symlink(real + "/fonts", self.tmp + "/app/fonts")
+        if "no-addon" not in o:
+            open(art + "/addons.txt", "w").write("Mock\thttp://127.0.0.1:%d/manifest.json\t1\t1\t0\n" % port) \
+                if not os.path.lexists(art + "/addons.txt") else self.relink(art + "/addons.txt", port)
+            cmd = [sys.executable, prev + "/mock_addon.py", str(port), real + "/art"]
+            if "no-film" not in o: cmd.append(film(a))
+            net = [x[4:] for x in o if x.startswith("net:")]
+            if net: cmd[1:1] = [HERE + "/addon.py", net[0], str(len(self.name) * 7 + self.opts_seed)]
+            self.procs.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+            wait_port(port)
+        # A display number of our own (the addon's port): letting several Xvfb pick
+        # one at the same moment (-displayfd) sometimes left a walk without a screen.
+        disp, x11 = str(port), "/tmp/.X11-unix/X%d" % port
+        self.procs.append(subprocess.Popen(["Xvfb", ":" + disp, "-screen", "0", "%dx%dx24" % a.size, "-nolisten", "tcp"],
+                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        for _ in range(400):
+            t = socket.socket(socket.AF_UNIX)
+            try: t.connect(x11); break
+            except OSError: time.sleep(0.025)
+            finally: t.close()
+        env = dict(os.environ, DISPLAY=":" + disp, NUVIO_DADOS=self.data, HOME=self.tmp,
+                   NUVIO_LOG=self.dir + "/app.log", NV_PROBE_SOCK=self.tmp + "/s", TMPDIR=self.tmp,
+                   NV_PROBE_SPEED=str(a.speed), NV_PROBE_BLIND="0" if a.draw else "1", NV_PROBE_TIMING="1" if a.timing else "0",
+                   SDL_VIDEODRIVER="x11", SDL_VIDEO_X11_FORCE_EGL="1", SDL_OPENGL_ES_DRIVER="1",
+                   SDL_AUDIODRIVER="dummy", XDG_RUNTIME_DIR=self.tmp, LP_NUM_THREADS="1",
+                   ASAN_OPTIONS="halt_on_error=0:detect_leaks=0:handle_segv=2:handle_abort=2:handle_sigbus=2:"
+                                "handle_sigfpe=2:handle_sigill=2:detect_stack_use_after_return=1:log_path=%s/san" % self.dir,
+                   UBSAN_OPTIONS="print_stacktrace=1:log_path=%s/san" % self.dir,
+                   TSAN_OPTIONS="halt_on_error=0:handle_segv=2:log_path=%s/san" % self.dir)
+        for k in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "all_proxy"): env.pop(k, None)
+        self.app = subprocess.Popen([a.bin, art], env=env, stdout=open(self.dir + "/out.txt", "w"), stderr=subprocess.STDOUT)
+        t = time.time() + 40
+        while time.time() < t:
+            if self.app.poll() is not None: raise Broken("the app closed while starting (code %s)" % self.app.returncode)
+            s = socket.socket(socket.AF_UNIX)
+            try: s.connect(self.tmp + "/s"); s.settimeout(30); self.sock = s; self.buf = b""; return
+            except OSError: s.close(); time.sleep(0.05)
+        raise Broken("the app never drew a frame")
+
+    def relink(self, p, port):
+        os.unlink(p); open(p, "w").write("Mock\thttp://127.0.0.1:%d/manifest.json\t1\t1\t0\n" % port)
+
+    def ask(self, line):
+        try:
+            self.sock.sendall(line.encode() + b"\n")
+            while b"\n" not in self.buf:
+                d = self.sock.recv(65536)
+                if not d: raise ConnectionError
+                self.buf += d
+        except socket.timeout:
+            self.app.send_signal(signal.SIGABRT); time.sleep(1.5)   # the sanitizer prints where it was
+            raise Broken("the app froze (no frame for 30 s) after: %s" % " ".join(self.keys[-8:]))
+        except OSError:
+            try: rc = self.app.wait(8)
+            except subprocess.TimeoutExpired: rc = "?"
+            if rc == 0: raise Broken("the app closed itself after: %s" % " ".join(self.keys[-8:]))
+            raise Broken("the app died (code %s) after: %s" % (rc, " ".join(self.keys[-8:])))
+        r, self.buf = self.buf.split(b"\n", 1)
+        return r.decode()
+
+    def state(self):
+        s = json.loads(self.ask("state"))
+        self.trail.append("%-6s %s %s%s" % (self.keys[-1] if self.keys else "", s["screen"], "+".join(s["open"]),
+                                            " " + s["title"] if s["title"] else ""))
+        self.frames.append((s["cpu"], s["wall"], s["screen"] + ("+" + "+".join(s["open"]) if s["open"] else ""),
+                            " ".join(self.keys[-3:]), s.get("stacks")))
+        return s
+
+    def press(self, key, hold=0, settle=900):
+        self.keys.append(("hold:" if hold else "") + key)
+        if self.ask("key %s %d" % (key, hold)) != "ok": raise SystemExit("unknown key: " + key)
+        self.ask("settle %d" % (settle + hold))
+
+    def shot(self, label=""):
+        if self.a.timing: return 255   # nothing is drawn: there is no picture
+        p = "%s/%02d%s.png" % (self.dir, self.n, "-" + re.sub(r"\W+", "_", label)[:40] if label else ""); self.n += 1
+        self.ask("shot " + self.tmp + "/s.ppm")
+        px = png(self.tmp + "/s.ppm", p)
+        return max(px[::997]) if px else 0
+
+    def reports(self):
+        return "".join(open(f, errors="replace").read() for f in sorted(glob.glob(self.dir + "/san.*")))
+
+    def stop(self):
+        try:
+            if self.sock: self.sock.close()
+        except OSError: pass
+        for p in [self.app] + self.procs[::-1]:
+            if p and p.poll() is None:
+                p.terminate()
+                try: p.wait(6)
+                except subprocess.TimeoutExpired: p.kill(); p.wait()
+        open(self.dir + "/keys.txt", "w").write(" ".join(self.keys) + "\n")
+        open(self.dir + "/trail.txt", "w").write("\n".join(self.trail) + "\n")
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+
+def free_port():
+    s = socket.socket(); s.bind(("127.0.0.1", 0)); p = s.getsockname()[1]; s.close(); return p
+
+
+def wait_port(p):
+    for _ in range(200):
+        try: socket.create_connection(("127.0.0.1", p), 1).close(); return
+        except OSError: time.sleep(0.05)
+    raise Broken("the local addon did not start")
+
+
+def film(a):
+    """48 minutes of test card (the length the addon announces) with two audio and two subtitle tracks, made once."""
+    p = os.path.join(tempfile.gettempdir(), "nuvio-walk-film-48.mkv")
+    if os.path.exists(p): return p
+    d = tempfile.mkdtemp()
+    srt = "".join("%d\n%s --> %s\nLine %d of the film\n\n" % (i + 1, stamp(i * 5 + 1), stamp(i * 5 + 4), i + 1) for i in range(570))
+    open(d + "/a.srt", "w").write(srt)
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=480x270:r=6:d=2880",
+                    "-f", "lavfi", "-i", "sine=f=220:d=2880", "-i", d + "/a.srt", "-map", "0:v", "-map", "1:a", "-map", "1:a",
+                    "-map", "2:s", "-map", "2:s", "-c:v", "libx264", "-preset", "ultrafast", "-g", "12", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "-b:a", "24k", "-c:s", "srt", "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=por",
+                    "-metadata:s:s:0", "language=eng", "-metadata:s:s:1", "language=por", d + "/f.mkv"], check=True)
+    os.replace(d + "/f.mkv", p); shutil.rmtree(d); return p
+
+
+def stamp(s): return "%02d:%02d:%02d,000" % (s // 3600, s // 60 % 60, s % 60)
+
+
+def go_home(app, tries=14):
+    """Back from anywhere must end on Home, or close the app from there."""
+    for i in range(tries):
+        s = app.state()
+        if s["screen"] == "home" and not s["open"]: return
+        app.press("Back")
+    s = app.state()
+    if s["screen"] != "home" or s["open"]:
+        raise Broken("%d Backs did not lead Home: still at %s %s" % (tries, s["screen"], s["open"]))
+
+
+def check(app, cond, s=None):
+    """screen=home  open=player  !open=detail  corner=1  log=REGEX  title  pos>5"""
+    s = s or app.state()
+    neg = cond.startswith("!"); c = cond[1:] if neg else cond
+    if c.startswith("log="): ok = re.search(c[4:], open(app.dir + "/app.log", errors="replace").read()) is not None
+    elif c.startswith("open="): ok = c[5:] in s["open"]
+    elif ">" in c: k, v = c.split(">"); ok = float(s[k]) > float(v)
+    elif "<" in c: k, v = c.split("<"); ok = float(s[k]) < float(v)
+    elif "=" in c: k, v = c.split("=", 1); ok = str(s[k]) == v
+    else: ok = bool(s[c])
+    return ok != neg, s
+
+
+def until(app, cond, ms=20000):
+    t = time.time() + ms / 1000
+    while True:
+        ok, s = check(app, cond)
+        if ok: return
+        if time.time() > t:
+            raise Broken("expected %s, but: screen=%s open=%s title=%s video=%s pos=%s corner=%s" % (
+                cond, s["screen"], s["open"], s["title"], s["video"], s["pos"], s["corner"]))
+        app.ask("wait 150")
+
+
+def boot(app):
+    until(app, "!open=opening", 25000) if True else None
+    for _ in range(80):
+        s = app.state()
+        if s["screen"] in ("home", "login", "profiles") and s["pending"] == 0 and s["draws"] > 3: break
+        app.ask("wait 200")
+    # Rows still arrive from the addon after the first picture and move the others.
+    if "no-addon" not in app.opts and "logged-out" not in app.opts:
+        came = "log=catalogo da rede publicado|catalog built with"
+        if any(o.startswith("net:") for o in app.opts):   # on a bad day it may never come
+            t = time.time() + 6
+            while time.time() < t and not check(app, came)[0]: app.ask("wait 300")
+        else: until(app, came, 30000)
+    app.ask("settle 2500")
+
+
+def journey(app, todo):
+    boot(app); steps(app, todo); app.shot("end")
+    if app.state()["screen"] not in ("login", "profiles"): go_home(app); app.shot("home")
+
+
+def steps(app, todo):
+    for st in todo:
+        m = re.match(r"(\w+):(.*)", st)
+        k, v = (m[1], m[2]) if m else ("home", "") if st == "home" else ("press", st)
+        if k == "press":
+            mm = re.match(r"(.+)\*(\d+)$", v); v, n = (mm[1], int(mm[2])) if mm else (v, 1)
+            for _ in range(n): app.press(v)
+        elif k == "hold": app.press(v, hold=1100)
+        elif k == "expect": until(app, v)
+        elif k == "until":   # until:Back:corner=1 - as often as it takes, four at most
+            key, cond = v.split(":", 1)
+            for _ in range(4):
+                app.press(key)
+                if check(app, cond)[0]: break
+            until(app, cond, 5000)
+        elif k == "wait": app.ask("wait " + v)
+        elif k == "type": app.ask("text " + v); app.ask("settle 900")
+        elif k == "shot":
+            if app.shot(v) < 24: raise Broken("the screen is black at '%s'" % v)
+        elif k == "home": go_home(app)
+        else: raise SystemExit("journeys.txt: unknown step " + st)
+
+
+# What a thumb does: mostly arrows and OK, some Back, the odd colour key, and
+# bursts, because that is what an impatient person does.
+MASH = ["Up"] * 9 + ["Down"] * 14 + ["Left"] * 9 + ["Right"] * 14 + ["OK"] * 13 + ["Back"] * 6 + \
+       ["Blue", "Red", "Green", "Yellow", "ChUp", "ChDown", "Play", "Pause", "0"]
+
+
+# The rounds take turns: the default app, then each way it can be set up or let down.
+MASH_KINDS = [[], ["net:strange"], ["net:flaky"], ["set:colorLocal=2"], ["net:slow"], ["fresh"],
+              ["set:oneRowLocal=0", "set:threePlacesLocal=0", "set:tonightLocal=0"], ["set:cornerLocal=0", "no-film"],
+              ["net:strange", "set:threePlacesLocal=0"], ["set:style20Local=1", "set:estilo16Local=0", "set:oneRowLocal=0"]]
+
+
+# Where a round starts, and where it is put back when it gets stuck in one place.
+PLACES = ["", "Up Right*2 OK Down", "Up Right OK Down*2", "Down*2 OK wait:2500 Back", "Up Right*8 OK Down Right OK", "Up Right OK", "Up Right*2 OK", "Up Right*8 OK Down", "Down*2 OK", "Down OK", "Up Right*2 OK Down*2",
+          "Up Right*8 OK Down*2 OK", "Down*3 Right*2 OK", "Up Right*7 OK", "hold:OK", "Blue"]
+
+
+def mash(app, seed, count):
+    rnd = random.Random(seed); boot(app); left = count; here, stuck = None, 99
+    while left > 0:
+        if stuck > 45:
+            if here: go_home(app)
+            place = rnd.choice(PLACES) if here else PLACES[seed % len(PLACES)]
+            steps(app, place.split()); stuck, here = 0, "?"
+        k = rnd.choice(MASH)
+        if k == "Back" and here == "home": continue   # it would close the app, as it should
+        burst = rnd.choice([1, 1, 1, 1, 1, 2, 3, 6]) if k in ("Up", "Down", "Left", "Right") else 1
+        hold = 1100 if k in ("OK", "Down", "Right") and rnd.random() < 0.06 else 0
+        for _ in range(burst): app.press(k, hold, settle=rnd.choice([0, 0, 60, 200, 700]))
+        left -= burst
+        if rnd.random() < 0.03: app.ask("wait %d" % rnd.choice([800, 2500]))
+        s = app.state(); now = s["screen"] + "+".join(s["open"])
+        # Random OKs soon end in the player from anywhere: it gets a shorter stay.
+        stuck = stuck + burst * (3 if "player" in s["open"] else 1) if now == here or "player" in s["open"] else stuck // 2
+        here = now
+        if "log" in s["open"]: app.press("Back")   # the log panel eats every key
+        if len(app.keys) % 60 < burst and app.shot() < 12: raise Broken("the screen is black")
+    app.shot("end"); go_home(app)
+
+
+def summary(text):
+    """One line per distinct sanitizer finding: what, and the first line of ours."""
+    seen = {}
+    for block in re.split(r"(?=^=+\d+=+ERROR|^\S+:\d+:\d+: runtime error|^WARNING: ThreadSanitizer)", text, flags=re.M):
+        m = re.search(r"ERROR: \w+Sanitizer:? ([\w-]+)|runtime error: (.*)|ThreadSanitizer: (.*?) \(", block)
+        if not m: continue
+        frames = re.findall(r"#\d+ \S+ in (\S+) (?:\S*/)?src/([\w.]+:\d+)", block) or \
+                 re.findall(r"#\d+ (\S+) (?:\S*/)?src/([\w.]+:\d+)", block)
+        at = re.match(r"(?:\S*/)?src/([\w.]+:\d+)", block)
+        what = next(x for x in m.groups() if x)
+        where = " < ".join("%s %s" % f for f in frames[:3]) or (at[1] if at else "?")
+        seen.setdefault((what if "runtime" not in block[:200] else re.sub(r"0x\w+|\d{3,}", "N", what),
+                         frames[0][1] if frames else where), [where, 0])[1] += 1
+    return ["%s at %s (x%d)" % (k[0], v[0], v[1]) for k, v in seen.items()]
+
+
+def one(a, name, opts, fn):
+    t0, app, problem = time.time(), None, None
+    try:
+        app = App.__new__(App); App.__init__(app, a, name, opts); fn(app)
+    except Broken as e: problem = str(e)
+    except Exception as e: problem = "walk.py: %s: %s" % (type(e).__name__, e)
+    finally:
+        try: app.stop()
+        except Exception as e: problem = problem or "stop: %s" % e
+    san = summary(app.reports())
+    r = {"name": name, "ok": not problem and not san, "problem": problem, "san": san, "keys": len(app.keys),
+         "s": time.time() - t0, "frames": app.frames, "last": app.keys[-12:]}
+    print("%-4s %-22s %4d keys %5.1fs%s" % ("ok" if r["ok"] else "FAIL", name, r["keys"], r["s"],
+          "" if r["ok"] else "  " + (problem or san[0])), flush=True)
+    return r
+
+
+def selftest(a):
+    """Breaks the app on purpose in four ways: a walk that calls any of them fine is useless."""
+    def bad(i):
+        def run(app):
+            boot(app)
+            if i: app.sock.settimeout(4); app.ask("oops %d" % i)
+            else: app.ask("oops 0")
+            app.ask("settle 300"); app.state()
+        return run
+    names = ["crash", "use-after-free", "freeze", "closes"]
+    with cf.ThreadPoolExecutor(4) as ex: rs = list(ex.map(lambda i: one(a, "self-" + names[i], [], bad(i)), range(4)))
+    missed = [r["name"] for r in rs if r["ok"]] + ([] if rs[0]["san"] and rs[1]["san"] else ["no sanitizer report"])
+    print("selftest: " + ("the walk missed " + ", ".join(missed) if missed else "all four faults caught (the FAIL lines above are wanted)"))
+    sys.exit(1 if missed else 0)
+
+
+_names = {}
+
+
+def culprit(a, stacks):
+    """The deepest chain of our own functions that most samples of the frame share."""
+    want = sorted({pc for st in stacks for pc in st} - set(_names))
+    if want:
+        r = subprocess.run(["addr2line", "-f", "-e", a.bin] + ["%x" % max(0, pc - 1) for pc in want],
+                           capture_output=True, text=True).stdout.split("\n")
+        for i, pc in enumerate(want):
+            fn, at = r[2 * i], r[2 * i + 1]
+            _names[pc] = "%s %s" % (fn, os.path.basename(at).split(" ")[0]) if "/src/" in at or at.startswith("src/") else None
+    count = {}
+    for st in stacks:
+        chain = [_names[pc].split(" ")[0] for pc in reversed(st) if _names.get(pc) and not _names[pc].startswith(("main ", "sample "))]
+        for d in range(1, len(chain) + 1): count[tuple(chain[:d])] = count.get(tuple(chain[:d]), 0) + 1
+    good = [c for c, n in count.items() if n * 2 >= len(stacks)]
+    best = max(good, key=len, default=())
+    leaf = max((c for c in count if len(c) > len(best) and c[:len(best)] == best), key=lambda c: count[c], default=best)
+    return list(best) or list(leaf)[:3]
+
+
+def journeys(path):
+    out = []
+    for l in open(path):
+        l = l.split("#")[0].strip()
+        if not l: continue
+        name, opts, steps = (x.strip() for x in l.split("|"))
+        out.append((name, opts.split(), steps.split()))
+    return out
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--file", default=os.path.join(HERE, "journeys.txt"), help="another list of journeys")
+    p.add_argument("names", nargs="*"); p.add_argument("--mash", type=int, default=0, metavar="ROUNDS")
+    p.add_argument("--seed", type=int, default=1); p.add_argument("--keys", type=int, default=250)
+    p.add_argument("--opt", action="append", default=[], help="option for the mash rounds (as in journeys.txt)")
+    p.add_argument("--src", default=ROOT); p.add_argument("--bin"); p.add_argument("-o", dest="out", default="/tmp/nuvio-walk")
+    p.add_argument("-j", type=int, default=0); p.add_argument("--timing", action="store_true")
+    p.add_argument("--speed", type=float, default=None); p.add_argument("--draw", action="store_true")
+    p.add_argument("--selftest", action="store_true", help="check that broken apps are noticed")
+    p.add_argument("--size", default="960x540")
+    a = p.parse_args(); a.src = os.path.abspath(a.src); a.size = tuple(int(x) for x in a.size.split("x"))
+    if a.speed is None: a.speed = 1.0 if a.timing else 2.0
+    if not a.bin:
+        a.bin = "/tmp/nuvio-walk-fast" if a.timing else "/tmp/nuvio-walk-san"
+        subprocess.run(["bash", ROOT + "/tools/build-linux.sh"], check=True,
+                       env=dict(os.environ, NV_SRC=a.src, NV_SAIDA=a.bin, NV_PROBE="1", NV_SAN="" if a.timing else "1"))
+    os.makedirs(a.out, exist_ok=True)
+    if a.selftest: film(a); selftest(a)
+    if a.mash:
+        kinds = [MASH_KINDS[s % len(MASH_KINDS)] if not a.opt else a.opt for s in range(a.seed + a.mash)]
+        jobs = [("mash-%d" % s, kinds[s], (lambda s: lambda app: mash(app, s, a.keys))(s)) for s in range(a.seed, a.seed + a.mash)]
+    else:
+        js = journeys(a.file)
+        if a.names: js = [j for j in js if j[0] in a.names]
+        if not js: sys.exit("no journey called " + " ".join(a.names))
+        jobs = [(n, o, (lambda st: lambda app: journey(app, st))(st)) for n, o, st in js]
+    film(a); t0 = time.time()
+    n = a.j or (1 if a.timing else os.cpu_count() or 2)
+    with cf.ThreadPoolExecutor(n) as ex: rs = list(ex.map(lambda j: one(a, *j), jobs))
+    out = ["%d of %d walks fine, %d keys in %.0f s" % (sum(r["ok"] for r in rs), len(rs), sum(r["keys"] for r in rs), time.time() - t0)]
+    for r in rs:
+        if r["ok"]: continue
+        out += ["", "FAIL %s   (%s/%s)" % (r["name"], a.out, r["name"])]
+        if r["problem"]: out.append("  " + r["problem"])
+        out += ["  memory: " + x for x in r["san"]]
+    seen = {}
+    for r in rs:
+        for f in r["frames"]: seen[f[2]] = seen.get(f[2], 0) + 1
+    if a.mash and seen:
+        total = sum(seen.values())
+        out += ["", "Where the keys landed (screen + what was open over it):"] + \
+               ["  %4.1f%%  %s" % (100 * n / total, k) for k, n in sorted(seen.items(), key=lambda x: -x[1])[:40]]
+    if a.timing:
+        slow = sorted((f for r in rs for f in r["frames"] if f[0] >= 4), key=lambda f: -f[0])
+        out += ["", "Slowest frames: CPU of the UI thread without the drawing itself. The TV is about",
+                "5 times slower and has 16 ms per frame, so 4 ms here is already a skipped frame."]
+        seen = {}
+        for f in slow: seen.setdefault((f[2], tuple(culprit(a, f[4])[-1:])), f)
+        held = sorted((f for r in rs for f in r["frames"] if f[1] > 60 and f[1] > 4 * f[0]), key=lambda f: -f[1])[:6]
+        for f in list(seen.values())[:18]:
+            out.append("  %6.1f ms  %-26s after %-18s %s" % (f[0], f[2], f[3], " > ".join(culprit(a, f[4]))))
+        if held: out += ["", "The UI thread stood still, waiting (disk, lock, network), not computing:"] + \
+                        ["  %6.0f ms  %-26s after %s" % (f[1], f[2], f[3]) for f in held]
+    text = "\n".join(out); open(a.out + "/report.txt", "w").write(text + "\n"); print("\n" + text)
+    sys.exit(0 if all(r["ok"] for r in rs) else 1)
+
+
+if __name__ == "__main__": main()

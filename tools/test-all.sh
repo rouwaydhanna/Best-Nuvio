@@ -47,6 +47,14 @@ if [ "$(uname -s)" = Linux ]; then
   export SDL_VIDEO_X11_FORCE_EGL="${SDL_VIDEO_X11_FORCE_EGL:-1}" SDL_OPENGL_ES_DRIVER="${SDL_OPENGL_ES_DRIVER:-1}"
 fi
 export PATH="$PWD/tests/bin:$PATH"
+# Compiled objects shared by the tests of this run, and one lock file per CPU so
+# that compilers never outnumber them (tests/bin/cc).
+cpus="$( (nproc || sysctl -n hw.ncpu) 2>/dev/null || echo 4)"
+export NV_OBJS NV_CC_SLOTS
+NV_OBJS="$(mktemp -d "${TMPDIR:-/tmp}/nuvio-test-objs-XXXXXX")"; NV_CC_SLOTS="$NV_OBJS/cpus"
+mkdir "$NV_CC_SLOTS"; for i in $(seq "$cpus"); do : > "$NV_CC_SLOTS/$i"; done
+conhecidas="$(mktemp)"
+trap 'rm -rf "$NV_OBJS" "$conhecidas"' EXIT
 logs="${NV_TEST_LOGS:-/tmp/nvtestes}"
 mkdir -p "$logs"
 jobs="${NV_JOBS:-$( (nproc || sysctl -n hw.ncpu) 2>/dev/null || echo 4)}"
@@ -89,7 +97,7 @@ run_test() {
   elif [ $rc != 0 ]; then r=FAIL; fi
   printf '%-9s %s (%ss)\n' "$r" "$n" "$((SECONDS - t0))"
 }
-conhecidas="$(mktemp)"; sed 's/[[:space:]]*#.*//;/^$/d' tests/known.txt > "$conhecidas" 2>/dev/null || :
+sed 's/[[:space:]]*#.*//;/^$/d' tests/known.txt > "$conhecidas" 2>/dev/null || :
 export -f run_test has; export logs conhecidas
 printf '%s\n' "${list[@]}" | xargs -P "$jobs" -I{} bash -c 'run_test "$1"' _ {} | tee "$logs/_results.txt"
 
