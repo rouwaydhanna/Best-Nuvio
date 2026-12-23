@@ -8,6 +8,7 @@ MODE  late     an ordinary evening: lists after 0.1 to 0.8 s, pictures after 0.2
       flaky    one in three answers is an error, cut short, empty or not JSON
       strange  valid JSON with surprising values: nulls, numbers as text, very long
                names, empty lists, missing fields, emoji
+      channels an ordinary day, with a row of live channels
 The same SEED gives the same faults for the same request number.
 """
 import json, random, sys, threading, time
@@ -50,5 +51,29 @@ def out(self, data, kind):
     except (BrokenPipeError, ConnectionResetError): pass
 
 
+TV = ["News One", "Sports 4", "Cartoon Time", "Cinema Gold", "Music Box", "Nature HD", "Globe 24", "Kitchen TV"]
+get = H.do_GET
+
+
+def tv(i): return {"id": "tv:%d" % i, "type": "tv", "name": TV[i], "poster": "%s/art/poster/%02d.jpg" % (g["BASE"], i),
+                   "logo": "%s/art/logo/%02d.png" % (g["BASE"], i), "background": "%s/art/%02d.jpg" % (g["BASE"], i), "genres": ["Live"]}
+
+
+def do_GET(self):
+    """The mock's answers plus live channels, which play the film."""
+    p = self.path.split("?")[0]; send = lambda r: out(self, json.dumps(r).encode(), "application/json")
+    if p == "/manifest.json":
+        keep = self.out
+        def more(data, kind):
+            m = json.loads(data); m["types"].append("tv"); m["idPrefixes"].append("tv:"); m["catalogs"].insert(0, {"id": "live", "type": "tv", "name": "Live"})
+            keep(json.dumps(m).encode(), kind)
+        self.out = more
+    elif p.startswith("/catalog/tv/"): return send({"metas": [tv(i) for i in range(len(TV))]})
+    elif p.startswith("/meta/tv/"): return send({"meta": tv(int(p.split(":")[-1].split(".")[0]) % len(TV))})
+    elif p.startswith("/stream/tv/"): return send({"streams": [{"name": "Live HD", "title": "Live", "url": "%s/film.mkv" % g["BASE"]}]})
+    get(self)
+
+
 H.out = out
+if mode == "channels": H.do_GET = do_GET
 g["SERVER"].serve_forever()

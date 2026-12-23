@@ -5,7 +5,7 @@
 //
 //   SDL_GL_SwapWindow   once per frame, on the UI thread: answers the walk
 //   SDL_GetTicks & co.  a clock that can run NV_PROBE_SPEED times faster
-//   glDrawArrays        skipped while nobody looks (NV_PROBE_BLIND=1)
+//   glDrawArrays        skipped while nobody looks (NV_PROBE_BLIND=1), on the screen itself
 //   glUniform*          hashed: two equal frames in a row = nothing moves
 //
 // With NV_PROBE_TIMING=1 GL does nothing at all, so the CPU time of a frame is
@@ -55,6 +55,7 @@ int trailer_is_open(void);
 static double speed = 1.0;
 static int blind, timing, fdListen = -1, fdC = -1;
 static FILE *film;                       // NV_PROBE_FILM
+static int hitch;                        // NV_PROBE_HITCH: ms that one frame in 45 takes in the film
 static volatile Uint64 filmTime;         // app time in microseconds, by the frame
 #define FILM_STEP 16667
 static Uint64 perfZero;
@@ -71,6 +72,7 @@ __attribute__((constructor)) static void clockStart(void) {
   blind = getenv("NV_PROBE_BLIND") && atoi(getenv("NV_PROBE_BLIND"));
   perfZero = __real_SDL_GetPerformanceCounter();
   if (getenv("NV_PROBE_FILM")) { film = fopen(getenv("NV_PROBE_FILM"), "wb"); filmTime = 50000; }
+  if (getenv("NV_PROBE_HITCH")) hitch = atoi(getenv("NV_PROBE_HITCH"));
 }
 Uint64 __wrap_SDL_GetPerformanceCounter(void) {
   if (film) return perfZero + (Uint64)((double)filmTime * 1e-6 * (double)SDL_GetPerformanceFrequency());
@@ -87,6 +89,16 @@ static int nDraws, lastDraws, seeing = 4;   // frames still drawn for real
 static void mix(const void *p, size_t n) {
   const unsigned char *b = p;
   while (n--) hashNow = (hashNow ^ *b++) * 1099511628211ull;
+}
+
+// The photograph the app takes of a screen it leaves is as big as the TV. In a
+// small window that is another picture than the screen itself, a little sharper
+// here and softer there, and every fade would begin with a cut.
+int __real_gfx_snap_start(int w, int h);
+int __wrap_gfx_snap_start(int w, int h) {
+  GLint v[4];
+  if (film) { glGetIntegerv(GL_VIEWPORT, v); if (v[2] > 0 && v[3] > 0) { w = v[2]; h = v[3]; } }
+  return __real_gfx_snap_start(w, h);
 }
 
 // The film: one record per thing drawn on the screen itself (what goes into a
@@ -133,7 +145,8 @@ void __real_glDrawArrays(GLenum m, GLint f, GLsizei n);
 void __wrap_glDrawArrays(GLenum m, GLint f, GLsizei n) {
   if (film) noteDraw(__builtin_frame_address(0));
   nDraws++; mix(&n, sizeof n);
-  if (!blind || seeing > 0) __real_glDrawArrays(m, f, n);
+  // Into a texture always: a photograph of the screen is shown for many frames.
+  if (!blind || seeing > 0 || fboNow) __real_glDrawArrays(m, f, n);
 }
 #define U(name, decl, call, ...) \
   void __real_##name decl; \
@@ -385,7 +398,7 @@ void __wrap_SDL_GL_SwapWindow(SDL_Window *w) {
   if (timing && !nFrames) samplerStart();
   nFrames++; nFramesSince++;
   lastDraws = nDraws; nDraws = 0;
-  if (film) { filmFrame(hashNow != hashBefore || nFrames < 3); nDrawn = 0; filmTime += FILM_STEP; }
+  if (film) { filmFrame(hashNow != hashBefore || nFrames < 3); nDrawn = 0; filmTime += hitch && nFrames % 45 == 44 ? (Uint64)hitch * 1000 : FILM_STEP; }
   if (job.kind == 'p' && --job.countdown <= 0) { shot(); job.kind = 0; say("ok\n"); }
   if (!blind || seeing > 0) __real_SDL_GL_SwapWindow(w);
   if (seeing > 0) seeing--;

@@ -10,6 +10,7 @@ a slow computer: a jump in the film is a jump on the fastest TV too.
   flicker  a thing gets fainter and stronger again with nobody pressing anything
   wobble   a thing goes one way, then back
   stall    a movement stops for some frames and then goes on
+  flash    part of the picture is something else for 1 to 3 frames, then as before
   cut      part of the picture is another picture from one frame to the next
   shift    a thing at rest moves by itself, long after the last key
 
@@ -21,6 +22,7 @@ import numpy as np
 
 DRAWN = np.dtype([("who", "u4"), ("tex", "u4"), ("r", "f4", 4), ("c", "f4", 4), ("clip", "i2", 4), ("mode", "u2"), ("u4", "u2")])
 W, H = 1920.0, 1080.0
+GFX_COLOR, GFX_SNAP = 2 * 2 + 2, 2 * 8 + 2    # the GL program of each mode of gfx.h: they are made in order, two names each
 TILE = 8                      # tiles of the small picture, in its own pixels
 
 
@@ -86,6 +88,12 @@ def tracks(f):
         vis[:, 2] = np.minimum(np.minimum(box[:, 2], clip[:, 0] + clip[:, 2]), W)
         vis[:, 3] = np.minimum(np.minimum(box[:, 3], clip[:, 1] + clip[:, 3]), H)
         alpha = np.clip(d["c"][:, 3], 0, 1.5)
+        # What a photograph of the last screen (or a plain colour) lies over is
+        # only seen as far as that lets it through: a page settles under it.
+        for j in np.nonzero(((d["mode"] == GFX_SNAP) | (d["mode"] == GFX_COLOR)) & (alpha > 0.02) & ((vis[:, 2] - vis[:, 0]) * (vis[:, 3] - vis[:, 1]) > 0.2 * W * H))[0]:
+            v, c = vis[j], vis[:j]
+            under = (c[:, 0] >= v[0] - 40) & (c[:, 1] >= v[1] - 40) & (c[:, 2] <= v[2] + 40) & (c[:, 3] <= v[3] + 40)
+            alpha[:j][under] *= max(0.0, 1.0 - float(alpha[j]))
         who, tex, mode = d["who"].tolist(), d["tex"].tolist(), d["mode"].tolist()
         now = [None] * n
         old = collections.defaultdict(list)
@@ -242,33 +250,48 @@ def vec(s):
 def cuts(f, trs):
     """Parts of the picture that change at once, quiet before and quiet after."""
     ty, tx = f.sh // TILE, f.sw // TILE; diff = np.zeros((f.n, ty, tx), "f4")
+    def apart(a, b):
+        d = np.abs(f.pics[a][:ty * TILE, :tx * TILE].astype("i2") - f.pics[b][:ty * TILE, :tx * TILE]).max(axis=2)
+        return d.reshape(ty, TILE, tx, TILE).mean(axis=(1, 3))
     for t in range(1, f.n):
-        if f.pics[t] is f.pics[t - 1]: continue
-        d = np.abs(f.pics[t][:ty * TILE, :tx * TILE].astype("i2") - f.pics[t - 1][:ty * TILE, :tx * TILE]).max(axis=2)
-        diff[t] = d.reshape(ty, TILE, tx, TILE).mean(axis=(1, 3))
+        if f.pics[t] is not f.pics[t - 1]: diff[t] = apart(t, t - 1)
     out = []
+    def found(kind, t, until, hot, weight, note):
+        for box, n, strength in blobs(hot, weight):
+            if n < 0.012 * ty * tx: continue
+            r = [box[0] * TILE * W / f.sw, box[1] * TILE * H / f.sh, box[2] * TILE * W / f.sw, box[3] * TILE * H / f.sh]
+            x = culprit(t, r); share = n / (ty * tx) * 100
+            out.append(dict(kind=kind, t=t, size=float(strength * share), box=r, who=x.who if x else 0, mode=x.mode if x else 0, until=until,
+                            note=note % share, after=f.since[t], key=f.keys[t]))
+    def culprit(t, r):
+        """The thing that began, ended, moved or changed picture right there."""
+        best = (0, None)
+        for x in trs:
+            i = t - x.t0
+            if i == 0: b, a = x.vis[0], x.a[0]
+            elif x.end == t: b, a = x.vis[-1], x.a[-1]
+            elif t in x.swaps: b, a = x.vis[i], x.a[i]
+            elif 0 < i < len(x.a) and (abs(x.a[i] - x.a[i - 1]) > 0.2 or np.abs(x.box[i] - x.box[i - 1]).max() > 8): b, a = x.vis[i], abs(x.a[i] - x.a[i - 1]) + 0.3
+            else: continue
+            inter = area((max(b[0], r[0]), max(b[1], r[1]), min(b[2], r[2]), min(b[3], r[3]))); u = area(b) + area(r) - inter
+            if u > 0 and inter / u * min(1, a) > best[0]: best = (inter / u * min(1, a), x)
+        return best[1]
+    # There and back again: both sides change as much, so only the frames before
+    # and after it, which agree with each other, tell it from a movement.
+    for t in range(2, f.n - 3):
+        if diff[t].max() <= 10: continue
+        for k in (1, 2, 3):
+            away = np.minimum(diff[t], diff[t + k])
+            if (away > 10).sum() < 0.012 * ty * tx: continue
+            hot = (away > 10) & (apart(t - 1, t + k) < 0.2 * away)
+            if hot.sum() < 0.012 * ty * tx: continue
+            found("flash", t, t + k, hot, away, "%%.0f%%%% of the screen is something else for %d frame%s" % (k, "s" if k > 1 else "")); break
     for t in range(3, f.n - 2):
         if f.pics[t] is f.pics[t - 1]: continue
         near = np.maximum(np.maximum(diff[t - 1], diff[t - 2]), np.maximum(diff[t + 1], diff[t + 2]))
         hot = (diff[t] > 14) & (near < 0.25 * diff[t])
         if hot.sum() < 0.012 * ty * tx: continue
-        for box, n, strength in blobs(hot, diff[t]):
-            if n < 0.012 * ty * tx: continue
-            r = [box[0] * TILE * W / f.sw, box[1] * TILE * H / f.sh, box[2] * TILE * W / f.sw, box[3] * TILE * H / f.sh]
-            # Who: the thing that began, ended, moved or changed picture right there.
-            best = (0, None)
-            for x in trs:
-                i = t - x.t0
-                if i == 0: b, a = x.vis[0], x.a[0]
-                elif x.end == t: b, a = x.vis[-1], x.a[-1]
-                elif t in x.swaps: b, a = x.vis[i], x.a[i]
-                elif 0 < i < len(x.a) and (abs(x.a[i] - x.a[i - 1]) > 0.2 or np.abs(x.box[i] - x.box[i - 1]).max() > 8): b, a = x.vis[i], abs(x.a[i] - x.a[i - 1]) + 0.3
-                else: continue
-                inter = area((max(b[0], r[0]), max(b[1], r[1]), min(b[2], r[2]), min(b[3], r[3]))); u = area(b) + area(r) - inter
-                if u > 0 and inter / u * min(1, a) > best[0]: best = (inter / u * min(1, a), x)
-            x = best[1]; share = n / (ty * tx) * 100
-            out.append(dict(kind="cut", t=t, size=float(strength * share), box=r, who=x.who if x else 0, mode=x.mode if x else 0, until=t + 1,
-                            note="%.0f%% of the screen changes from one frame to the next" % share, after=f.since[t], key=f.keys[t]))
+        found("cut", t, t + 1, hot, diff[t], "%.0f%% of the screen changes from one frame to the next")
     return out
 
 
@@ -289,15 +312,16 @@ def blobs(hot, weight):
 def group(out):
     """Twenty things that jump together are one finding: the biggest speaks for all."""
     seen = {}
-    order = {"jump": 0, "blink": 1, "flicker": 2, "wobble": 3, "stall": 4, "cut": 5, "shift": 6}
+    order = {"jump": 0, "blink": 1, "flash": 1.5, "flicker": 2, "wobble": 3, "stall": 4, "cut": 5, "shift": 6}
     for x in sorted(out, key=lambda x: (order[x["kind"]], -(x["box"][2] - x["box"][0]) * (x["box"][3] - x["box"][1]))):
         k = next((q for q in seen if q[0] == x["kind"] and abs(q[1] - x["t"]) <= 2), None)
         if k: seen[k]["also"] += 1
         else: x["also"] = 0; seen[(x["kind"], x["t"])] = x
     keep = list(seen.values())
     # A cut in the frame of a jump or a blink is the same event told twice.
-    told = {t for x in keep if x["kind"] in ("jump", "blink") for t in (x["t"], x["until"])}
-    return [x for x in keep if x["kind"] != "cut" or x["t"] not in told]
+    told = {t for x in keep if x["kind"] in ("jump", "blink", "flash") for t in (x["t"], x["until"])}
+    twice = {t for x in keep if x["kind"] == "blink" for t in range(x["t"] - 1, x["until"] + 2)}
+    return [x for x in keep if not (x["kind"] == "cut" and x["t"] in told) and not (x["kind"] == "flash" and x["t"] in twice)]
 
 
 def names(binary, chains):

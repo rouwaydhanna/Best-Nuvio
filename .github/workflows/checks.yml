@@ -1,9 +1,12 @@
-# Checks every push to main: no leftover merge-conflict markers, the whole app
-# still compiles (Linux build, same sources as the TV), and the test suite
-# passes. It never builds an .ipk and never releases: that is release-ipk.yml.
+# Checks every push to main, in two jobs side by side:
+#   tests   no leftover merge-conflict markers, the whole app still compiles
+#           (Linux build, same sources as the TV), and the test suite passes
+#   walks   the real app is walked through its main journeys and some rounds of
+#           random remote keys, with the memory checker on (tools/walk)
+# It never builds an .ipk and never releases: that is release-ipk.yml.
 #
-# Run the same thing locally (Linux or macOS):
-#   bash tools/test-all.sh
+# Run the same thing locally:
+#   bash tools/check.sh
 # Known failures are listed in tests/known.txt (they run but don't fail
 # the check). Logs of every test are attached to the run as an artifact.
 name: Checks
@@ -24,7 +27,7 @@ permissions:
   contents: read
 
 jobs:
-  checks:
+  tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -37,14 +40,14 @@ jobs:
           fi
 
       - name: Install build and test dependencies
-        run: |
-          sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-            build-essential lld pkg-config ripgrep xvfb xauth ffmpeg \
-            libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libass-dev \
-            libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev \
-            libcurl4-openssl-dev zlib1g-dev libgl-dev libgles-dev libegl-dev \
-            libgl1-mesa-dri libegl-mesa0
+        run: bash tools/ci-deps.sh
+
+      # What did not change since the last run is not compiled again.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-tests-${{ github.run_id }}
+          restore-keys: ccache-tests-
 
       - uses: actions/setup-node@v4
         with:
@@ -67,4 +70,36 @@ jobs:
         with:
           name: test-logs
           path: /tmp/nvtestes/
+          retention-days: 7
+
+  walks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build and test dependencies
+        run: bash tools/ci-deps.sh
+
+      # What did not change since the last run is not compiled again.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-walks-${{ github.run_id }}
+          restore-keys: ccache-walks-
+
+      - name: Main journeys
+        run: python3 tools/walk/walk.py -o /tmp/walks/journeys
+
+      # Always the same keys, so that red means "this push broke it". New keys
+      # are for tools/check.sh, before a release.
+      - name: Random keys
+        run: python3 tools/walk/walk.py --mash 6 --seed 1 -o /tmp/walks/presses
+
+      - name: Keep the reports and pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: walks
+          path: /tmp/walks/
           retention-days: 7

@@ -55,6 +55,7 @@ class App:
         self.tmp = tempfile.mkdtemp(prefix="nuvio-walk-")
         self.data = os.path.join(self.tmp, "data"); os.makedirs(self.data)
         self.procs, self.app, self.sock, self.keys, self.n = [], None, None, [], 0
+        self.mashing = False
         self.trail = []    # after each press: where the app was
         self.frames = []   # (cpu ms, wall ms, what was on)
         self.where = {}    # number of keys pressed -> where the app was then
@@ -107,6 +108,8 @@ class App:
                    UBSAN_OPTIONS="print_stacktrace=1:log_path=%s/san" % self.dir,
                    TSAN_OPTIONS="halt_on_error=0:handle_segv=2:log_path=%s/san" % self.dir)
         if a.film: env["NV_PROBE_FILM"] = self.tmp + "/film"
+        for x in o:
+            if x.startswith("hitch:"): env["NV_PROBE_HITCH"] = x[6:]
         for k in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "all_proxy"): env.pop(k, None)
         self.app = subprocess.Popen([a.bin, art], env=env, stdout=open(self.dir + "/out.txt", "w"), stderr=subprocess.STDOUT)
         t = time.time() + 40
@@ -174,13 +177,20 @@ class App:
                 except subprocess.TimeoutExpired: p.kill(); p.wait()
         self.motion, self.nframes = [], 0
         if self.a.film and os.path.exists(self.tmp + "/film"):
-            r = subprocess.run([sys.executable, HERE + "/motion.py", self.tmp + "/film", self.a.bin, self.dir], text=True, capture_output=True,
-                               input=json.dumps({"keys": self.keys, "where": self.where}))
-            if r.returncode: raise Broken("motion.py: " + r.stderr.strip().split("\n")[-1])
-            self.motion, self.nframes = json.loads(r.stdout)
+            shutil.move(self.tmp + "/film", self.dir + "/film")
+            json.dump({"keys": self.keys, "where": self.where}, open(self.dir + "/film.json", "w"))
+            self.motion, self.nframes = look(self.a, self.dir)
         open(self.dir + "/keys.txt", "w").write(" ".join(self.keys) + "\n")
         open(self.dir + "/trail.txt", "w").write("\n".join(self.trail) + "\n")
         shutil.rmtree(self.tmp, ignore_errors=True)
+
+
+def look(a, folder):
+    """Runs motion.py on the film of one walk."""
+    for x in glob.glob(folder + "/*-frame*.png"): os.remove(x)
+    r = subprocess.run([sys.executable, HERE + "/motion.py", folder + "/film", a.bin, folder], text=True, capture_output=True, stdin=open(folder + "/film.json"))
+    if r.returncode: raise Broken("motion.py: " + r.stderr.strip().split("\n")[-1])
+    return json.loads(r.stdout)
 
 
 def free_port():
@@ -218,6 +228,8 @@ def go_home(app, tries=14):
     for i in range(tries):
         s = app.state()
         if s["screen"] == "home" and not s["open"]: return
+        # Signed out on the way: there is no Home to go back to.
+        if s["screen"] == "login" and app.mashing: return
         app.press("Back")
     s = app.state()
     if s["screen"] != "home" or s["open"]:
@@ -314,7 +326,7 @@ PLACES = ["", "Up Right*2 OK Down", "Up Right OK Down*2", "Down*2 OK wait:2500 B
 
 
 def mash(app, seed, count):
-    rnd = random.Random(seed); boot(app); left = count; here, stuck = None, 99
+    rnd = random.Random(seed); app.mashing = True; boot(app); left = count; here, stuck = None, 99
     while left > 0:
         if stuck > 45:
             if here: go_home(app)
@@ -416,7 +428,7 @@ def motions(rs):
             if k not in seen or x["size"] > seen[k][0]["size"]: seen[k] = [x, seen.get(k, [0, 0])[1]]
             seen[k][1] += 1
     out = ["", "%d frames looked at, %d movements an eye could trip over:" % (sum(r["n"] for r in rs), len(seen))]
-    order = ["jump", "blink", "flicker", "wobble", "stall", "cut", "shift"]
+    order = ["jump", "blink", "flash", "flicker", "wobble", "stall", "cut", "shift"]
     for x, n in sorted(seen.values(), key=lambda v: (order.index(v[0]["kind"]), -v[0]["size"])):
         b = x["box"]
         out += ["", "%-8s %s%s" % (x["kind"], x["note"], "  (%d times)" % n if n > 1 else ""),
@@ -446,6 +458,7 @@ def main():
     p.add_argument("-j", type=int, default=0); p.add_argument("--timing", action="store_true")
     p.add_argument("--speed", type=float, default=None); p.add_argument("--draw", action="store_true")
     p.add_argument("--film", action="store_true", help="record every frame on a 60 per second clock and list what jumps, blinks or stutters")
+    p.add_argument("--again", action="store_true", help="with --film: look at the films of the last run again (after changing motion.py)")
     p.add_argument("--selftest", action="store_true", help="check that broken apps are noticed")
     p.add_argument("--size", default="960x540")
     a = p.parse_args(); a.src = os.path.abspath(a.src); a.size = tuple(int(x) for x in a.size.split("x"))
@@ -465,11 +478,22 @@ def main():
         if a.names: js = [j for j in js if j[0] in a.names]
         if not js: sys.exit("no journey called " + " ".join(a.names))
         jobs = [(n, o + a.opt, (lambda st: lambda app: journey(app, st))(st)) for n, o, st in js]
+    if a.again:
+        def one_again(x):
+            m, n = look(a, os.path.dirname(x)); return dict(name=x.split("/")[-2], motion=m, n=n)
+        with cf.ThreadPoolExecutor(a.j or os.cpu_count() or 2) as ex: rs = list(ex.map(one_again, sorted(glob.glob(a.out + "/*/film"))))
+        text = "\n".join(motions(rs)); open(a.out + "/report.txt", "w").write(text + "\n"); print(text); return
     film(a, still=a.film); t0 = time.time()
     n = a.j or (1 if a.timing else os.cpu_count() or 2)
     with cf.ThreadPoolExecutor(n) as ex: rs = list(ex.map(lambda j: one(a, *j), jobs))
+    # An `expect` that came too late on a busy machine gets a second chance, alone.
+    # A crash, a freeze or a memory error never does.
+    again = [i for i, x in enumerate(rs) if not x["ok"] and not x["san"] and re.match("expected|walk.py: ", x["problem"] or "")]
+    for i in again if len(again) <= 3 else []:
+        first = rs[i]["problem"]; rs[i] = one(a, *jobs[i]); rs[i]["first"] = first
     out = ["%d of %d walks fine, %d keys in %.0f s" % (sum(r["ok"] for r in rs), len(rs), sum(r["keys"] for r in rs), time.time() - t0)]
     for r in rs:
+        if r["ok"] and r.get("first"): out += ["", "SECOND TRY %s   the first time: %s" % (r["name"], r["first"])]
         if r["ok"]: continue
         out += ["", "FAIL %s   (%s/%s)" % (r["name"], a.out, r["name"])]
         if r["problem"]: out.append("  " + r["problem"])
