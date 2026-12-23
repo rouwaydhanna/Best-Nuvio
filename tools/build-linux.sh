@@ -59,9 +59,9 @@ if [ -e "$obj/failed" ]; then grep -E -A4 'error' "$warnings" >&2 || cat "$warni
 wraps=()
 if [ -n "${NV_PROBE:-}" ]; then
   # Every `int X_is_open(void)` the headers declare becomes a line of the state.
-  { grep -hoE '\b[a-z0-9_]+_is_open\(void\)' src/*.h | sort -u | sed -E 's/^(.*)\(void\)$/int \1(void);/'
+  { grep -hoE '\b([a-z0-9_]+_is_open|opening_active)\(void\)' src/*.h | sort -u | sed -E 's/^(.*)\(void\)$/int \1(void);/'
     echo 'static const struct { const char *name; int (*fn)(void); } OPEN[] = {'
-    grep -hoE '\b[a-z0-9_]+_is_open\(void\)' src/*.h | sort -u | sed -E 's/^(.*)_is_open\(void\)$/  {"\1", \1_is_open},/'
+    grep -hoE '\b([a-z0-9_]+_is_open|opening_active)\(void\)' src/*.h | sort -u | sed -E 's/^(.*)(_is_open|_active)\(void\)$/  {"\1", \1\2},/'
     echo '  {0, 0} };'; } > "$obj/probe_open.inc"
   cc -c "$probe" -o "$obj/zz_probe.o" "${flags[@]}" -Wno-use-after-free -Isrc -I"$obj"
   objcopy --redefine-sym screen=nv_app_screen --globalize-symbol=nv_app_screen "$obj/app.o"

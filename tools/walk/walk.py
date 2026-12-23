@@ -249,7 +249,7 @@ def until(app, cond, ms=20000):
 
 
 def boot(app):
-    until(app, "!open=opening", 25000) if True else None
+    until(app, "!open=opening", 25000)   # it eats the key that would skip it
     for _ in range(80):
         s = app.state()
         if s["screen"] in ("home", "login", "profiles") and s["pending"] == 0 and s["draws"] > 3: break
