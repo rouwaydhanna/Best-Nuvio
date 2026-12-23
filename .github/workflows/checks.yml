@@ -88,6 +88,10 @@ jobs:
           key: ccache-walks-${{ github.run_id }}
           restore-keys: ccache-walks-
 
+      # With more address space shuffling than this the memory checker can die at start.
+      - name: Make room for the memory checker
+        run: sudo sysctl vm.mmap_rnd_bits=28
+
       - name: Main journeys
         run: python3 tools/walk/walk.py -o /tmp/walks/journeys
 
