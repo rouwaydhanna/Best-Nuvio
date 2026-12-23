@@ -764,7 +764,9 @@ int cat_write_cache_if_identity(const char *dirArt, const char *ownerExpected,
   char path_str[600], tmp[620];
   CacheCab c;
   FILE *f;
-  if (n < 1 && nRows_ < 1) return 0;
+  CatItem *copy;
+  static CatRow copyRows[CAT_ROW_MAX];   // only the discovery thread writes the cache
+  int nCopy, nCopyRows, ok;
   pathCache(dirArt, path_str, sizeof path_str);
   // Writes to a temp file and renames: whoever reads on the next launch never
   // gets a half file if the app is closed mid-write.
@@ -778,20 +780,33 @@ int cat_write_cache_if_identity(const char *dirArt, const char *ownerExpected,
   c.english = settings_lang_english();
   c.sizeItem = (unsigned)sizeof(CatItem);
   c.sizeRow = (unsigned)sizeof(CatRow);
-  c.nItems = n; c.nRows = nRows_;
   identityCurrent(c.user, sizeof c.user, &c.profile);
   if (!ownerExpected || strcmp(c.user, ownerExpected) || c.profile != profileExpected)
     return 0;
+  // FROM A COPY, taken in one go. Continue Watching is rebuilt on the drawing
+  // thread at any moment: reading the live block while writing let the header
+  // promise one count and the file hold another (a mangled Home on the next
+  // launch), or read past a block that had just shrunk.
+  pthread_mutex_lock(&pubLock);
+  nCopy = n; nCopyRows = nRows_;
+  copy = (nCopy > 0 || nCopyRows > 0)
+             ? malloc(sizeof(CatItem) * (size_t)(nCopy > 0 ? nCopy : 1)) : NULL;
+  if (copy) {
+    if (nCopy > 0) memcpy(copy, items, sizeof(CatItem) * (size_t)nCopy);
+    memcpy(copyRows, rows_, sizeof(CatRow) * (size_t)nCopyRows);
+  }
+  pthread_mutex_unlock(&pubLock);
+  if (!copy) return 0;
+  c.nItems = nCopy; c.nRows = nCopyRows;
   CACHE_FS_LOCK();
   f = fopen(tmp, "wb");
-  if (!f) { CACHE_FS_FREE(); return 0; }
-  if (fwrite(&c, sizeof c, 1, f) != 1 ||
-      fwrite(items, sizeof(CatItem), (size_t)n, f) != (size_t)n ||
-      (nRows_ > 0 &&
-       fwrite(rows_, sizeof(CatRow), (size_t)nRows_, f) != (size_t)nRows_)) {
-    fclose(f); remove(tmp); CACHE_FS_FREE(); return 0;
-  }
-  fclose(f);
+  if (!f) { CACHE_FS_FREE(); free(copy); return 0; }
+  ok = fwrite(&c, sizeof c, 1, f) == 1 &&
+       fwrite(copy, sizeof(CatItem), (size_t)nCopy, f) == (size_t)nCopy &&
+       fwrite(copyRows, sizeof(CatRow), (size_t)nCopyRows, f) == (size_t)nCopyRows;
+  if (fclose(f) != 0) ok = 0;
+  free(copy);
+  if (!ok) { remove(tmp); CACHE_FS_FREE(); return 0; }
   // A profile/account switch during serialization must not publish the old
   // catalogue under the new private identity.
   { char ownerNow[sizeof c.user]; int profileNow;
@@ -804,7 +819,7 @@ int cat_write_cache_if_identity(const char *dirArt, const char *ownerExpected,
   CACHE_FS_FREE();
   CACHE_MARK_DIRTY();
   printf("[cat] cache written to %s: %d titles, %d rows\n",
-         path_str, n, nRows_);
+         path_str, nCopy, nCopyRows);
   fflush(stdout);
   return 1;
 }
@@ -1010,7 +1025,11 @@ static int normalizeIndex(int idx_) {
   return ((idx_ % i) + i) % i;
 }
 
-void cat_point_episode(int idx_, int season, int episode2) {
+// WRITING INTO items[] TAKES pubLock. The network publishes and the Continue
+// Watching rebuild swap the block from different threads: an index checked
+// against the old count could write past the end of a smaller new block. The
+// ...Locked versions are for whoever already holds it.
+static void pointEpisodeLocked(int idx_, int season, int episode2) {
   int e;
   idx_ = normalizeIndex(idx_);
   if (idx_ < 0 || !(season > 0 && episode2 > 0)) return;
@@ -1028,13 +1047,25 @@ void cat_point_episode(int idx_, int season, int episode2) {
   }
 }
 
-void cat_apply_progress(int idx_,double pos,double dur,int season,int episode) {
+void cat_point_episode(int idx_, int season, int episode2) {
+  pthread_mutex_lock(&pubLock);
+  pointEpisodeLocked(idx_, season, episode2);
+  pthread_mutex_unlock(&pubLock);
+}
+
+static void applyProgressLocked(int idx_,double pos,double dur,int season,int episode) {
   idx_=normalizeIndex(idx_);if(idx_<0)return;
   ProgLog r={0};r.posSec=pos;r.durSec=dur;r.percent=-1;
   items[idx_].posSec=pos;items[idx_].durationSec=dur;
   items[idx_].progress=(int)(100*prog_fraction(&r));
   items[idx_].remainingMin=dur>pos?(int)((dur-pos)/60+.5):0;
-  cat_point_episode(idx_,season,episode);changed();
+  pointEpisodeLocked(idx_,season,episode);changed();
+}
+
+void cat_apply_progress(int idx_,double pos,double dur,int season,int episode) {
+  pthread_mutex_lock(&pubLock);
+  applyProgressLocked(idx_,pos,dur,season,episode);
+  pthread_mutex_unlock(&pubLock);
 }
 
 // Reapplies what's in progress.c onto itens[]. Records come newest to oldest,
@@ -1044,8 +1075,10 @@ void cat_apply_progress(int idx_,double pos,double dur,int season,int episode) {
 static int applyProgressOfDisk(void) {
   ProgLog *records=calloc(PROG_MAX,sizeof *records);
   if(!records)return 0;
+  // The records are read BEFORE pubLock: that read may touch the disk.
   int total=prog_read(records,PROG_MAX),applied=0;
-  for(int j=0;j<cat_n();j++) {
+  pthread_mutex_lock(&pubLock);
+  for(int j=0;j<n;j++) {
     if(items[j].resumeManaged)continue;
     char id[64];prog_content_id(id,sizeof id,items[j].imdb,NULL,NULL);
     if(!*id)continue;
@@ -1054,7 +1087,7 @@ static int applyProgressOfDisk(void) {
       if(strcmp(id,records[i].contentId))continue;
       found=1;
       if(items[j].resumedMs>records[i].lastWatchedMs)break;
-      cat_apply_progress(j,records[i].posSec,records[i].durSec,records[i].season,records[i].episode2);
+      applyProgressLocked(j,records[i].posSec,records[i].durSec,records[i].season,records[i].episode2);
       items[j].progress=(int)(100*prog_fraction(&records[i]));
       items[j].resumedMs=records[i].lastWatchedMs;applied++;
       break;
@@ -1063,6 +1096,7 @@ static int applyProgressOfDisk(void) {
       items[j].posSec=items[j].durationSec=0;items[j].progress=items[j].remainingMin=0;items[j].resumedMs=0;changed();
     }
   }
+  pthread_mutex_unlock(&pubLock);
   free(records);return applied;
 }
 void cat_reapply_progress(void) { applyProgressOfDisk(); }
@@ -1214,7 +1248,8 @@ int cat_remove_resume(const char *imdb) {
 }
 
 void cat_reset_progress(int idx_) {
-  if (idx_ < 0 || idx_ >= n) return;
+  pthread_mutex_lock(&pubLock);
+  if (idx_ < 0 || idx_ >= n) { pthread_mutex_unlock(&pubLock); return; }
   // The four fields Home reads to decide whether the card goes into "Continue
   // watching" and what to write in its caption. Clearing only `progresso` would
   // leave the "S1, E8 · 16 min" line drawn over a card with no bar.
@@ -1223,6 +1258,7 @@ void cat_reset_progress(int idx_) {
   items[idx_].season   = 0;
   items[idx_].episode2    = 0;
   changed();
+  pthread_mutex_unlock(&pubLock);
 }
 
 void cat_save_progress(int idx_, double posSec, double durSec) {
@@ -1230,8 +1266,11 @@ void cat_save_progress(int idx_, double posSec, double durSec) {
 }
 
 void cat_save_progress_ep(int idx_,double pos,double dur,int season,int episode) {
-  idx_=normalizeIndex(idx_);if(idx_<0)return;
-  const CatItem *item=&items[idx_];ProgLog r={0};r.percent=-1;
+  ProgLog r={0};r.percent=-1;
+  pthread_mutex_lock(&pubLock);
+  idx_=normalizeIndex(idx_);
+  if(idx_<0){pthread_mutex_unlock(&pubLock);return;}
+  const CatItem *item=&items[idx_];
   prog_content_id(r.contentId,sizeof r.contentId,item->imdb,NULL,NULL);
   snprintf(r.kind,sizeof r.kind,"%s",item->kind);
   /* Source coordinates are mapped back to this card, for every season card. */
@@ -1241,6 +1280,7 @@ void cat_save_progress_ep(int idx_,double pos,double dur,int season,int episode)
   snprintf(r.nameEpisode,sizeof r.nameEpisode,"%s",item->nameEpisode);
   snprintf(r.poster,sizeof r.poster,"%s",item->poster);snprintf(r.backdrop,sizeof r.backdrop,"%s",item->backdrop);
   snprintf(r.logo,sizeof r.logo,"%s",item->logo);
+  pthread_mutex_unlock(&pubLock);
   if(prog_write_log_local(&r))cat_apply_progress(idx_,pos,dur,season,episode);
 }
 
@@ -1304,13 +1344,15 @@ int cat_copy_row(const char *key2, CatItem *out2, int max,
 // - `n` is NOT zeroed: raising the count after the new block is already
 // published is safe, and zeroing would make Home flicker on every title opened.
 void cat_set_in_list(int i, int inList) {
-  if (!items || n <= 0 || i < 0 || i >= n) return;
+  pthread_mutex_lock(&pubLock);
   // ONLY BUMPS THE REVISION IF SOMETHING REALLY CHANGED: the reconcilers
   // (saved.c, account_lib.c) re-mark what was already marked, and a revision
   // bumping without change would make the Saved panel rebuild for nothing.
-  if (items[i].inList == (inList ? 1 : 0)) return;
-  items[i].inList = inList ? 1 : 0;
-  changed();
+  if (items && i >= 0 && i < n && items[i].inList != (inList ? 1 : 0)) {
+    items[i].inList = inList ? 1 : 0;
+    changed();
+  }
+  pthread_mutex_unlock(&pubLock);
 }
 
 // THE SAME TITLE LIVES IN SEVERAL ROWS, each with its own copy of the CatItem
@@ -1320,19 +1362,24 @@ void cat_set_in_list(int i, int inList) {
 // marked — the next menu offered "Remove" again for something already removed.
 int cat_set_in_list_imdb(const char *imdb, int inList) {
   int i, k = 0;
-  if (!items || n <= 0 || !imdb || !imdb[0]) return 0;
-  for (i = 0; i < n; i++)
+  if (!imdb || !imdb[0]) return 0;
+  pthread_mutex_lock(&pubLock);
+  for (i = 0; items && i < n; i++)
     if (!strcmp(items[i].imdb, imdb)) {
       if (items[i].inList != (inList ? 1 : 0)) { items[i].inList = inList ? 1 : 0; changed(); }
       k++;
     }
+  pthread_mutex_unlock(&pubLock);
   return k;
 }
 int cat_imdb_in_list(const char *imdb) {
-  int i;
-  if (!items || n <= 0 || !imdb || !imdb[0]) return 0;
-  for (i = 0; i < n; i++) if (items[i].inList && !strcmp(items[i].imdb, imdb)) return 1;
-  return 0;
+  int i, yes = 0;
+  if (!imdb || !imdb[0]) return 0;
+  pthread_mutex_lock(&pubLock);
+  for (i = 0; items && i < n && !yes; i++)
+    if (items[i].inList && !strcmp(items[i].imdb, imdb)) yes = 1;
+  pthread_mutex_unlock(&pubLock);
+  return yes;
 }
 
 // Updates an item mirror only when the index still belongs to the currently
@@ -1340,9 +1387,10 @@ int cat_imdb_in_list(const char *imdb) {
 // swapped the catalog; then ignoring is safe, writing through an old index
 // could change another title.
 void cat_update_item(int i, const CatItem *item) {
-  if (!item || !items || n <= 0 || i < 0 || i >= n) return;
-  items[i] = *item;
-  changed();
+  if (!item) return;
+  pthread_mutex_lock(&pubLock);
+  if (items && i >= 0 && i < n) { items[i] = *item; changed(); }
+  pthread_mutex_unlock(&pubLock);
 }
 
 // Appends N AT ONCE. cat_append copies the whole catalog on every call, and
