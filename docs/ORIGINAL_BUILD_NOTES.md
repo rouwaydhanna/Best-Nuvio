@@ -1,4 +1,9 @@
-# Building Better Nuvio
+# Building Better Nuvio (original notes)
+
+Kept from Better Nuvio, which Roroflix is built on. The current guide is
+[DEVELOPING.md](DEVELOPING.md). The catalog addresses below are Better Nuvio's,
+not Roroflix's. What still applies: `local.properties`, the macOS build and the
+Trakt proxy, which Roroflix still uses at Better Nuvio's address.
 
 The current client code lives in `src/`; the package resources live in `deploy/app/`. See `NOTICE.md` and `LICENSE` for attribution and the GPL-3.0 terms.
 

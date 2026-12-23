@@ -1,43 +1,62 @@
+<img src="homebrew/icon.png" width="96" alt="Roroflix icon: two black eyes with an edge of warm light">
+
 # Roroflix
 
-Roroflix (Best Nuvio until 2.0.0) is a personal fork of [Better Nuvio](https://github.com/alenkpedro/Better-Nuvio), a streaming client for LG webOS with previews for macOS and experimental work on other platforms. It is distributed under [GPL-3.0](LICENSE); attribution notices are in [NOTICE.md](NOTICE.md).
+A native streaming client for LG TVs (webOS), made for one LG C4 and one
+person's taste. It signs in to a Nuvio account, reads its add-ons, and plays
+films, series and live TV. Until 2.0.0 it was called Best Nuvio.
 
-## Installing on LG webOS
+It started as a fork of [Better Nuvio](https://github.com/alenkpedro/Better-Nuvio)
+and still stands on that work and on Nuvio itself: see [Credits](#credits). It
+is free software under [GPL-3.0](LICENSE), and an unofficial project with no
+affiliation with NuvioMedia, Netflix or LG.
 
-Add this catalog to the Homebrew Channel:
+## Install
+
+Add this address in the Homebrew Channel on the TV (Settings, Add repository),
+then install Roroflix from the list. Updates arrive the same way.
 
 ```text
-https://betternuvio.vercel.app/apps.json
+https://raw.githubusercontent.com/rouwaydhanna/Best-Nuvio/main/homebrew/apps.json
 ```
 
-The [updates site](https://betternuvio.vercel.app/) shows the release notes and the current IPK package. The catalog metadata lives in `lab-catalog/`. See [INSTALL.md](INSTALL.md) for other ways to install.
+The packages are also on the
+[releases page](https://github.com/rouwaydhanna/Best-Nuvio/releases). Other ways
+to install, and what the first start asks for, are in [INSTALL.md](INSTALL.md).
 
-## Publishing an update
+The repository and the app's internal id (`com.bestnuvio.app`) still carry the
+old name. The id stays: with another one the TV would install a second app
+without your settings and logins.
 
-The IPK is not pushed to GitHub. That is why the root `vercel.json` disables automatic deployment on every push: a deployment made from the source code alone would replace the catalog and make the **Update now** button get a 404. After building the IPK and updating the metadata in `lab-catalog/`, publish **from that directory** with `vercel deploy --prod --yes`. Check on the public domain that `/releases/latest.json` and the IPK announced by the JSON respond successfully, and compare the SHA-256 of the download with the announced `digest`.
+## What is in here
 
-## Source code
+| Path | What |
+| --- | --- |
+| `src/` | The app: C, SDL2, OpenGL ES 2, FFmpeg and libass |
+| `deploy/app/` | What goes into the package: version, art, fonts |
+| `plugin-service/` | The Node service that runs add-on plugins and reads embedded subtitles |
+| `homebrew/` | The files the Homebrew Channel reads, written by the release workflow |
+| `tools/`, `tests/` | Building, previewing, translating and testing |
 
-This repository started as a clean snapshot of the Better Nuvio code. It does not contain local Git history, keys, tokens, accounts, personal settings, IPK packages or generated binaries. The OAuth secret for Trakt lives only in the server environment; Seekr uses a personal key configured on the device.
+How to build, test, preview and release it is in
+[docs/DEVELOPING.md](docs/DEVELOPING.md). The bell's messages are described in
+[AVISOS.md](AVISOS.md), and the rebuilt subtitle and Continue watching engines in
+[ENGINE-REBUILD.md](ENGINE-REBUILD.md) (in Portuguese).
 
-The main components are in `src/` (native client), `deploy/app/` (resources), `plugin-service/` (local runner), `tools/` (build) and `tests/`. To build on a Mac, use `bash tools/mac.sh`; for LG, `bash tools/arm.sh --ipk`. See [the build notes](docs/ORIGINAL_BUILD_NOTES.md) for dependencies and local variables. Account files are created locally and are not distributed.
-
-Before the first build, run `npm ci --prefix tools/service-build`. The Mac build and the IPK use the same subtitle service, compiled for webOS's old Node. See [the service build](tools/service-build/README.md).
-
-The player needs the local files `NetflixSans-Regular.otf` and `NetflixSans-Medium.otf` in `deploy/app/fonts` to keep the subtitle typography. They are not part of the repository; the build scripts refuse to produce a package without them, so the font is never silently replaced.
-
-### Interface language
-
-The interface defaults to English. Translations live in `src/lang_tab.h`, keyed by the original Portuguese text, and are applied in `src/lang.c` as text is drawn. Run `bash tests/i18n.sh` (or `python3 tools/i18n-scan.py`) to find on-screen text that is missing a translation. Code identifiers and file names are still in Portuguese.
+No keys, tokens or accounts are in the repository. The interface is in English,
+with Portuguese as a second language.
 
 ## Credits
 
-Special thanks to **[iqui27](https://github.com/iqui27)**, creator of **[Nuvio Native Legacy](https://github.com/iqui27/nuvio-native-legacy)**, for the work on the native TV client and the code incorporated into Better Nuvio, and to **[alenkpedro](https://github.com/alenkpedro)** for Better Nuvio, which this fork builds on.
+Special thanks to **[iqui27](https://github.com/iqui27)**, creator of
+**[Nuvio Native Legacy](https://github.com/iqui27/nuvio-native-legacy)**, for the
+native TV client that Better Nuvio incorporates, and to
+**[alenkpedro](https://github.com/alenkpedro)** for
+**[Better Nuvio](https://github.com/alenkpedro/Better-Nuvio)**, which Roroflix is
+built on.
 
-Credit also to **[NuvioMedia](https://github.com/NuvioMedia)** for Nuvio and its original ecosystem.
+Credit also to **[NuvioMedia](https://github.com/NuvioMedia)** for Nuvio and its
+original ecosystem.
 
-Attribution notices are in [NOTICE.md](NOTICE.md). Roroflix is an unofficial project with no affiliation with NuvioMedia. See also the licenses of the libraries and fonts in their respective directories.
-
-## Rebuilt engines
-
-The rebuilt subtitle and Continue watching engines (merged from upstream's rebuild-engines branch) are documented in [ENGINE-REBUILD.md](ENGINE-REBUILD.md).
+The full attribution is in [NOTICE.md](NOTICE.md). The libraries and fonts have
+their own licenses in their directories.
