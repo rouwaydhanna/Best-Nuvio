@@ -509,6 +509,30 @@ static void photosOfCast(CatItem *d, const char *imdbSeries, int series2) {
   }
 }
 
+// THE DESCRIPTION OF AN OUTDATED ENTRY (Ray Gunn, 2026-12-23). The Cinemeta
+// entry that lists nobody was written when the film was announced, and so was its
+// text ("a passion project of Bird's that he's being trying to make"). It gives way to
+// TMDB's, also with "Title and synopsis" off: that option is about good texts. Only
+// when the text on screen IS that entry's: another addon's stays. `was` is the text
+// from before photosOfCast, which may have brought TMDB's already.
+static void synopsisOfStub(CatItem *d, const char *meta, const char *was, int series2) {
+  char theirs[sizeof d->synopsis] = "", text[sizeof d->synopsis], url[400], *body_text;
+  const char *m = strstr(meta, "\"meta\""), *obj = m ? strchr(m, '{') : NULL;
+  const char *key2 = desc_key_tmdb_fallback();
+  if (!obj || !key2[0] || d->tmdb <= 0 || strcmp(d->synopsis, was)) return;
+  js_text_root_em(obj, js_end(obj), "description", theirs, sizeof theirs);
+  if (was[0] && strcmp(was, theirs)) return;
+  snprintf(url, sizeof url, "%s/%s/%ld?api_key=%s&language=%s",
+           TMDB, series2 ? "tv" : "movie", d->tmdb, key2, desc_tmdb_lang());
+  body_text = net_download(url, 20);
+  if (!body_text) return;
+  if (js_text_root(body_text, "overview", text, sizeof text) && text[0]) {
+    snprintf(d->synopsis, sizeof d->synopsis, "%s", text);
+    printf("[desc] %s: description from TMDB\n", d->title_text);
+  }
+  free(body_text);
+}
+
 // Defined further on, with the rest of the Stremio meta parsing; declared here
 // because search, just below, builds CatItem from the same answer.
 static int ofMeta(const char *ini, const char *end_pos, const char *kind, CatItem *d);
@@ -4536,8 +4560,13 @@ static void *fetchEps(void *u) {
       snprintf(idBase, sizeof idBase, "%s", arc ? idArc : cat_id_source(it));
       dp = strchr(idBase, ':');
       if (dp) *(char *)dp = 0;
-      if (!arc || !strncmp(idBase, "tt", 2))
-        photosOfCast(&edit, idBase, !strcmp(it->kind, "series")); }
+      if (!arc || !strncmp(idBase, "tt", 2)) {
+        int nobody = !edit.nCast, tv = !strcmp(it->kind, "series");
+        char was[sizeof edit.synopsis];
+        snprintf(was, sizeof was, "%s", edit.synopsis);
+        photosOfCast(&edit, idBase, tv);
+        if (nobody) synopsisOfStub(&edit, body_text, was, tv);
+      } }
     cat_update_item(targetItem, &edit);
     printf("[desc] %s: %d actors, dir='%s', %d seasons\n",
            edit.title_text, edit.nCast, edit.direction, edit.nSeasons);

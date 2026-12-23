@@ -181,6 +181,7 @@ def tmdb(path, q):
     s, rate = [SERVICES[j % 6], SERVICES[(j * 5 + 2) % 6]], ["PG-13", "R", "TV-MA", "PG"][j % 4]
     d = dict(t_item(j), tagline=LINE[j % 5], genres=[{"id": 1, "name": GENRES[title(j)[3]][2]}] + [{"id": 2, "name": "Drama"}] * (title(j)[3] != "Drama"),
              credits={"cast": people(j)})
+    if at[0] == "movie" and title(j)[2] == "2026": d["overview"] = "What the film is about, now that it is out. " + d["overview"]
     d["watch/providers"] = {"results": {"US": {"link": "x", "flatrate": [
         {"provider_id": i, "provider_name": n, "logo_path": "/logo-%s.png" % c} for i, n, c in s]}}}
     if tv: d.update(number_of_seasons=j % 5 + 1, content_ratings={"results": [{"iso_3166_1": "US", "rating": rate}]})

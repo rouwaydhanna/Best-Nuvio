@@ -53,8 +53,10 @@ nextep   | only:2.0 | Down OK expect:open=player expect:pos>1 until:Down:open=de
 scenes   | only:2.0 seekr | Down OK expect:open=player expect:pos>1 until:Down:open=deck_row wait:600 Right*5 Down Right*3 wait:300 shot:start OK wait:1500 expect:!pos>60 until:Back:controls=0 fast:Right*15 wait:2500 expect:pos>150 wait:800 shot:skip OK wait:900 expect:pos>205 until:Back:controls=0 fast:Right*2,Back wait:900 shot:undone until:Back:controls=0 wait:300 Up expect:open=pause_screen wait:600 shot:paused OK wait:600 expect:!open=pause_screen fast:Right*46 wait:2500 shot:next Right shot:credits OK wait:900 home
 # A film: no episodes, and no colors of its own without thumbnails.
 film     | only:2.0 | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Back:controls=0 Down shot:controls Down wait:500 shot:row Up Right*3 shot:seek wait:1800 until:Back:controls=0 wait:300 Up expect:open=pause_screen wait:600 shot:paused Back*2 home
-# A new film whose details list nobody: its cast comes from TMDB, on its page and in the player.
-newfilm  | only:2.0 tmdb | Down*2 Right*3 OK expect:open=detail expect:log=5.actors.*0.seasons wait:1500 Down wait:800 shot:cast Up OK expect:open=player expect:pos>1 until:Down:open=deck_row wait:800 shot:people home
+# A new film whose details list nobody: its cast and its description come
+# from TMDB, on its page and in the player. First with the TMDB setting off, then on.
+newfilm  | only:2.0 tmdb set:tmdb_enabled=1 | Down*2 Right*3 OK expect:open=detail expect:log=5.actors.*0.seasons expect:log=description.from.TMDB wait:1500 Down wait:800 shot:cast Up OK expect:open=player expect:pos>1 until:Down:open=deck_row wait:800 shot:people home
+newfilm2 | only:2.0 tmdb | Down*2 Right*3 OK expect:open=detail expect:log=5.actors.*0.seasons wait:1500 Down wait:800 shot:cast home
 # The rest of the player's journeys are of the round buttons.
 # Up next starts the next episode, also when it is in the next season.
 upnext   | set:playerLookLocal=1 | Down OK expect:open=player expect:pos>1 controls Right*5 OK expect:open=episodes shot:list OK expect:log=guests.*S1E5 expect:pos>1 controls Right*4 OK expect:open=episodes Down*3 OK expect:log=guests.*S1E8 expect:pos>1 controls Right*5 OK expect:open=episodes shot:season OK expect:log=guests.*S2E1 expect:pos>1 shot:s2 home
