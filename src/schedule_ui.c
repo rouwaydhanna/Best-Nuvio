@@ -136,6 +136,7 @@
 // invented metadata.
 #include "imdb_ep.h"
 #include "schedule_ui.h"
+#include "eyes.h"
 #include "schedule.h"
 #include "gfx.h"
 #include "text.h"
@@ -2161,6 +2162,7 @@ void schedule_ui_draw(Uint32 now) {
     drawStation(it, x, y + AG_LINE_H * 0.5f, today, animFocus[i]);
     drawNo(xAxis, y + AG_LINE_H * 0.5f, it, today, animFocus[i]);
     drawContent(it, xCont, xDir, y, h, animFocus[i]);
+    if (animFocus[i] > 0.5f) eyes_watch(xCont + 260.0f, y + AG_LINE_H * 0.5f);
   }
   gfx_no_crop();
   // THE PINNED MONTH: the topmost visible row's month (or "No date expected"

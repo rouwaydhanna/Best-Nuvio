@@ -29,6 +29,7 @@
 // (no per-card pop-in); text colours are fixed rasters crossfaded by alpha.
 #include "skeleton.h"
 #include "showcase.h"
+#include "eyes.h"
 #include "missing_art.h"
 #include "settings.h"
 #include "catalog.h"
@@ -1554,7 +1555,7 @@ void showcase_draw(Uint32 now) {
     if (f->kind == ROW_POSTER) drawPoster(f, f->col, focusR, ca, focusF, rowAvailAlpha(f, now));
     else if (f->kind == ROW_SERVICES) drawService(f, f->col, focusR, ca);
     else drawGenre(f->col, focusR, ca);
-    if (focusF > .01f)
+    if (focusF > .01f && !eyes_card(focusR, radius, focusF, ca))
       gfx_ring((GfxRect){focusR.x - 6, focusR.y - 6, focusR.w + 12, focusR.h + 12},
                radius, 4.0f, 1, 1, 1, focusF * ca);
   }

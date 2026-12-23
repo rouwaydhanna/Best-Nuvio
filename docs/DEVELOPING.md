@@ -53,6 +53,15 @@ repository.
   and is closed before any video loads. If the app dies while the audio device
   opens, `abertura-som.txt` keeps that version silent from then on.
 - `NV_OPENING_AT=1.5` freezes the opening at that second, for screenshots.
+- `src/eyes.c` is the same pair of eyes in daily use: beside the menu, the edge
+  of light around the selected card, while a film opens, on empty pages, on
+  "Still watching?" and as the Night clock screensaver. Appearance > Roroflix
+  eyes (`settings_eyes()`) says how much of it. A new card asks
+  `eyes_card(rect, radius, focus, alpha)` before it draws its own frame, which
+  also tells the eyes where to look; a new empty page calls `eyes_nothing()`.
+  The drawing is three shaders in `gfx.c` (`gfx_eclipse_*`), no pictures.
+- `NV_STILL_ASK=4000` asks "Still watching?" after the first episode and lets the
+  eyes fall asleep 4 seconds later.
 
 ## Before a release: everything in one go
 

@@ -1,6 +1,7 @@
 #include "available.h"
 #include "card_label.h"
 #include "see_all.h"
+#include "eyes.h"
 #include "app.h"
 #include "detail.h"
 #include "missing_art.h"
@@ -679,7 +680,7 @@ void see_all_draw(Uint32 now) {
     if(timeline){timelineCard(i,cy,a,x0);continue;}
     if (!viewItem(i, &it)) continue;
     { GfxRect r = { cx, cy, cardW, VT_CARD_H };
-      if (fCard > 0.01f) {
+      if (fCard > 0.01f && !eyes_card(r, radius, fCard, a)) {
         GfxRect ring = { cx - 4, cy - 4, cardW + 8, VT_CARD_H + 8 };
         gfx_color(ring, settings_radius_poster_px() / (cardW + 8.0f), 1, 1, 1, a * fCard);
       }

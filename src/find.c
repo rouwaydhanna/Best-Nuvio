@@ -6,6 +6,7 @@
 // desc_fetch, which has its own threads. Browsing is browse.c: the find_ functions
 // at the end hand everything over to it while nobody is searching.
 #include "find.h"
+#include "eyes.h"
 #include "app.h"
 #include "browse.h"
 #include "showcase.h"
@@ -779,6 +780,7 @@ static void drawKeys(void) {             // inside the column's crop
       TxtLine l;
       if ((pass == 1) != (f > 0.01f)) continue;
       if ((a = topFade(r.y)) <= 0.01f) continue;
+      if (f > 0.5f) eyes_watch(r.x + r.w * 0.5f, r.y);
       if (i != K_TV) a *= 1.0f - 0.6f * tvA;            // the other keyboard is the one in use
       if (i < K_SPACE) { s[0] = keyboard_alphabet()[i]; s[1] = 0; }
       else snprintf(s, sizeof s, "%s", i18n(i == K_SPACE ? "space" : i == K_DELETE ? "delete" :
@@ -824,6 +826,7 @@ static void drawColumn(void) {
       r = (GfxRect){ x - 18.0f, y + 4.0f, w, h - 8.0f };
       if (on) gfx_color(r, NV_RADIUS_PILL, 1, 1, 1, 0.13f * a * (1.0f - f));
       if (f > 0.01f) gfx_color(r, NV_RADIUS_PILL, ar, ag, ab, f * a);
+      if (f > 0.5f) eyes_watch(r.x + r.w * 0.5f, r.y);
       txt_draw_ink(TXT_COND_CALLOUT, e->label2, FI_COL_W - 76.0f, on ? 255 : 196, ink, f,
                    x, y + (h - l.h) * 0.5f, a);
       if (on) {
@@ -854,7 +857,7 @@ static void drawTile(int i, float x, float y, float a, Uint32 now, float sweepNo
   float aArt = reveal_art(&rev[i], t != 0, now);
   // While the wall has the focus the other tiles step back a little.
   a *= 1.0f - 0.26f * zoneWall * (1.0f - f);
-  if (f > 0.01f) {
+  if (f > 0.01f && !eyes_card(r, radius, f, a)) {
     settings_accent(&ar, &ag, &ab);
     if (settings_focus_glow())
       gfx_rect((GfxRect){ r.x - 24.0f, r.y - 24.0f, r.w + 48.0f, r.h + 48.0f }, 0, GFX_SHADOW,
@@ -905,6 +908,9 @@ static void drawWall(Uint32 now) {
       txt_draw(l, x0, FI_TOP + 90.0f);
       l = txt_line(TXT_COND_DET_META, i18n(t2), 179, 182, 190, 255);
       txt_draw(l, x0, FI_TOP + 160.0f);
+      // They look at what was asked for: the words above, or the choices on the left.
+      if (eyes_quiet())
+        eyes_nothing(x0 + 172.0f, FI_TOP + 350.0f, 80.0f, 1.0f, typed() ? -0.25f : -1.0f, typed() ? -0.95f : -0.2f, now);
     }
     return;
   }

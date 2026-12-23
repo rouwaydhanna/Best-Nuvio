@@ -19,6 +19,7 @@
 // 4. the current screen (home, search, library or settings)
 #include "pointer.h"
 #include "app.h"
+#include "eyes.h"
 #include "crash.h"
 #include "log.h"
 #include "addons_ui.h"
@@ -3453,6 +3454,7 @@ static void drawScreens(Uint32 now) {
     GfxRect bg = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
     TxtLine t, sb;
     gfx_color(bg, 0.0f, NV_COLOR_BG_R, NV_COLOR_BG_G, NV_COLOR_BG_B, 1.0f);
+    if (eyes_quiet()) eyes_waiting(NV_SCREEN_W * 0.5f, 340.0f, 64.0f, 1.0f, 0.3f, 0, now);
     t = txt_line(TXT_TITLE2, "Getting your catalog ready…", 255, 255, 255, 255);
     txt_draw(t, (NV_SCREEN_W - t.w) * 0.5f, 460.0f);
     sb = txt_line(TXT_BODY,

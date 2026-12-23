@@ -242,6 +242,8 @@ typedef enum {
   // Cinema recordings, almost unseeded sources and titles with hardly any source
   // are left out (source_filter.h). On by default (Roro, 2026-12-23).
   AJ_HIDE_BAD,
+  // The eyes in daily use (eyes.c).
+  AJ_EYES,
   AJ_N
 } OptionId;
 
@@ -298,10 +300,11 @@ static const char *V_SOURCE_TITLE[] = { "Same as interface", "Condensed" };
 static const char *V_PROT_DELAY[] = { "Off", "1 min", "2 min", "5 min", "10 min", "15 min", "30 min" };
 static const int   PROT_MIN_OF[]   = { 0, 1, 2, 5, 10, 15, 30 };
 static const char *V_PROT_SOURCE[]  = { "Mix", "Continue Watching", "My list",
-                                       "Home rows", "Clock only" };
+                                       "Home rows", "Clock only", "Night clock" };
 static const char *V_PROT_SWAP[]  = { "10 s", "20 s", "30 s", "1 min" };
 static const int   PROT_SWAP_OF[] = { 10, 20, 30, 60 };
 static const char *V_OPENING[]    = { "With sound", "Silent", "Off" };   // OPENING_*
+static const char *V_EYES[]       = { "Everything", "With the menu", "Quiet moments", "Off" };   // EYES_*
 static const char *V_PROT_CLOCK[] = { "Time and date", "Time only", "Off" };
 // THE ORDER MATTERS: index 0 is the default (see the defaults list, which is
 // positional), and the default must be 1080p. On a TV that does NOT grant the
@@ -694,7 +697,7 @@ static const Option OPTIONS[AJ_N] = {
   ESC("Autoplay next episode", V_ON, 2),
   ACTION("Trakt rows on Home"),
   ESC("Screensaver",           V_PROT_DELAY, 7),
-  ESC("What to show",              V_PROT_SOURCE, 5),
+  ESC("What to show",              V_PROT_SOURCE, 6),
   ESC("Change picture every",     V_PROT_SWAP, 4),
   ESC("Clock",                    V_PROT_CLOCK, 3),
   ESC("Title name",             V_ON, 2),
@@ -737,6 +740,7 @@ static const Option OPTIONS[AJ_N] = {
   ESC("Opening animation", V_OPENING, 3),
   ESC("Card size", V_CARD_SIZE, 3),
   ESC("Hide bad sources", V_ON, 2),
+  ESC("Roroflix eyes", V_EYES, 4),
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -872,6 +876,7 @@ static const char *KEY[] = {
   "openingLocal",
   "cardSizeLocal",
   "hideBadSourcesLocal",
+  "eyesLocal",
 };
 // FOUR PARALLEL ARRAYS indexed by the same AJ_* enum: OPCOES, CHAVE,
 // valor and the sections. OPCOES is already declared [AJ_N], and `valor` silently accepts partial
@@ -962,7 +967,7 @@ static const Item SCREEN[] = {
     ROT("Layout"),
       OPC(AJ_ONE_ROW), OPC(AJ_CARD_SIZE), OPC(AJ_THREE_PLACES), OPC(AJ_BAR_RIGHT),
     ROT("Focus and motion"),
-      OPC(AJ_FOCUS_GLOW), OPC(AJ_FOCUS_DARKENS), OPC(AJ_ART_DRIFT), OPC(AJ_SCHEDULE_ART), OPC(AJ_ANIM), OPC(AJ_OPENING),
+      OPC(AJ_FOCUS_GLOW), OPC(AJ_FOCUS_DARKENS), OPC(AJ_ART_DRIFT), OPC(AJ_SCHEDULE_ART), OPC(AJ_ANIM), OPC(AJ_OPENING), OPC(AJ_EYES),
     ROT("Text"),
       OPC(AJ_LANG), OPC(AJ_SOURCE_APP), OPC(AJ_SOURCE_TITLES),
     ROT("Screensaver"),
@@ -1410,6 +1415,7 @@ int settings_tonight(void)      { return value[AJ_TONIGHT] == 0; }
 int settings_three_places(void) { return value[AJ_THREE_PLACES] == 0; }
 int settings_corner(void)       { return value[AJ_CORNER] == 0; }
 int settings_opening(void)          { return value[AJ_OPENING]; }
+int settings_eyes(void)             { return value[AJ_EYES]; }
 
 // THE PRESET behind "Estilo da interface". It writes the rows that make the
 // 1.6 look (or bring back the old one) in one go; every row stays editable
@@ -1442,6 +1448,7 @@ static void applyPreset20(int style) {
   value[AJ_ONE_ROW]      = on ? 0 : 1;
   value[AJ_TONIGHT]      = on ? 0 : 1;
   value[AJ_THREE_PLACES] = on ? 0 : 1;
+  value[AJ_EYES]         = on ? EYES_ALL : EYES_OFF;
   if (on && value[AJ_THEME] == 0) value[AJ_THEME] = AJ_THEME_IMMERSIVE;
 }
 
@@ -1812,7 +1819,7 @@ void settings_dir(const char *dir) {
   // FIRST START ON 1.6: a fresh install, or an ajustes.txt written before 1.6
   // (no "estilo16Local"), gets the 1.6 preset once. After that the file rules.
   if (!f) { applyPreset20(0); return; }
-  int sawStyle16 = 0, saw161 = 0, sawTabs = 0, saw20 = 0;
+  int sawStyle16 = 0, saw161 = 0, sawTabs = 0, saw20 = 0, sawEyes = 0;
   while (fgets(line, sizeof line, f)) {
     char key2[64]; int v, i;
     if (sscanf(line, "%63s %d", key2, &v) != 2) continue;
@@ -1820,6 +1827,7 @@ void settings_dir(const char *dir) {
     if (!strcmp(key2, "barraDireitaLocal")) saw161 = 1;
     if (!strcmp(key2, "paginaAbasLocal")) sawTabs = 1;
     if (!strcmp(key2, "style20Local")) saw20 = 1;
+    if (!strcmp(key2, "eyesLocal")) sawEyes = 1;
     if (!strcmp(key2, "legendaFavoritos")) {
       lang_favorites_set(v);
       continue;
@@ -1872,6 +1880,9 @@ void settings_dir(const char *dir) {
     write_out();
     sync_protect_settings_local();
   }
+  // The eyes came with 2.1: they are part of the 2.0 look, and someone who chose an
+  // older one is not given them.
+  if (!sawEyes && value[AJ_STYLE20] != 0) value[AJ_EYES] = EYES_OFF;
 #if defined(__EMSCRIPTEN__) && !defined(NV_TRAILER_AUTO_TIZEN)
   // ONE-TIME MIGRATION (1.3.10): the 1.3.9 .wgt came out of a build with
   // NV_TRAILER_AUTO_TIZEN (the one with the rating photos), so on Samsung the
@@ -2114,7 +2125,7 @@ static int onlyOfThisDevice(int op) {
     case AJ_ART_DRIFT: case AJ_READY_LINE: case AJ_WATCHED_DIM: case AJ_QUIET_BADGES:
     case AJ_EP_SPOTLIGHT: case AJ_SCHEDULE_ART:
     case AJ_STYLE20: case AJ_COLOR: case AJ_COLOR_FROM: case AJ_ONE_ROW:
-    case AJ_TONIGHT: case AJ_THREE_PLACES: case AJ_CORNER: case AJ_OPENING:
+    case AJ_TONIGHT: case AJ_THREE_PLACES: case AJ_CORNER: case AJ_OPENING: case AJ_EYES:
     case AJ_CARD_SIZE:
     case AJ_HIDE_BAD:
     case AJ_SOURCE_MANUAL:
@@ -2653,7 +2664,7 @@ static int inactive(int op) {
     case AJ_EXPAND_DELAY: return !settings_expand_poster();
     case AJ_TRAILER_POSTER: return !settings_expand_poster();
     case AJ_PROT_SWAP: case AJ_PROT_INFO:
-      return settings_screensaver_source() == SCREENSAVER_SO_CLOCK;
+      return settings_screensaver_source() >= SCREENSAVER_SO_CLOCK;
     // Without a new version on GitHub there is nothing to update: the row stays
     // visible and DIMMED, instead of vanishing — vanishing would change the row count
     // under the finger, which is the rule already written for the Layout screen.
@@ -2865,7 +2876,7 @@ static const char *helpOption(int op) {
     case AJ_EXPAND: return "The focused poster grows and reveals the landscape artwork behind it after a moment at rest.";
     case AJ_EXPAND_DELAY: return "How long the focus must rest before the poster expands.";
     case AJ_PROT_DELAY: return "How long with no key pressed before the screensaver appears. Never during a video. Any key returns; OK opens the title on screen.";
-    case AJ_PROT_SOURCE: return "Mix starts with what you are watching and your list, then the Home rows. Clock only leaves the screen black with the time moving around.";
+    case AJ_PROT_SOURCE: return "Mix starts with what you are watching and your list, then the Home rows. Clock only leaves the screen black with the time moving around. Night clock tells the time with the two eyes: hours on the left, minutes on the right.";
     case AJ_PROT_SWAP: return "How long each picture stays on screen. It slowly zooms and drifts meanwhile.";
     case AJ_PROT_CLOCK: return "24-hour time and the full date, in the corner of the screen.";
     case AJ_PROT_INFO: return "The title's logo or name, with the year and genre, in the corner of the screen.";
@@ -2909,6 +2920,7 @@ static const char *helpOption(int op) {
     case AJ_CTRL_HDR: return "On HDR or Dolby Vision video, the white player controls glare on an OLED TV. When on, they get a little darker on those videos only.";
     case AJ_ART_DRIFT: return "The background picture on Home and on title pages moves and zooms very slowly instead of standing still. Off when Animations is set to Reduced.";
     case AJ_READY_LINE: return "Once your add-ons have answered, shows beside Play what will start: resolution, HDR format, Atmos and size.";
+    case AJ_EYES: return "Everything: the eyes sit beside the menu and watch what you select, and the selected card gets their edge of light. Quiet moments: only while a film opens, on empty pages and on Still watching. Never over a film that is playing.";
     case AJ_OPENING: return "The three seconds of Roroflix when the app starts. Any button skips it. Off when Animations is set to Reduced.";
     case AJ_SCHEDULE_ART: return "In the Schedule tab, the art of the title you are on appears softly behind the timeline.";
     case AJ_EP_SPOTLIGHT: return "While you move along the episodes, the focused one is shown big above the row: name, runtime, date, rating and synopsis, over the show's art. Needs Clean episode cards.";

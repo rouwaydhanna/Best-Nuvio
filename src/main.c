@@ -84,6 +84,7 @@ static void toSignalFinish(int sig) {
 #include "sleep.h"
 #include "screensaver.h"
 #include "opening.h"
+#include "eyes.h"
 #include "crash.h"
 #ifdef __ANDROID__
 #include <SDL2/SDL_system.h>
@@ -915,6 +916,7 @@ int main(int argc, char **argv) {
       // app_event as if it came from the D-pad.
       // SCREENSAVER: every input counts as activity, and with it up the key
       // that wakes it is swallowed (screensaver.h).
+      if (e.type == SDL_KEYDOWN) eyes_key(e.key.keysym.sym);
       if (opening_event(&e)) continue;   // any key skips the opening
       if (screensaver_event(&e)) continue;
       if (pointer_event(&e, app_event)) continue;
@@ -1065,6 +1067,7 @@ int main(int argc, char **argv) {
     t0 = NV_T0();
     txt_new_frame();
     pointer_frame(now);
+    eyes_step(now);
     app_draw(now);
     pointer_draw();
     opening_draw();

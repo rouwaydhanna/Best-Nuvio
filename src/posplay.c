@@ -1,4 +1,5 @@
 #include "posplay.h"
+#include "eyes.h"
 #include "intro.h"
 #include "lang.h"
 #include "catalog.h"
@@ -14,7 +15,9 @@
 #include "video.h"
 #include "player.h"
 #include "sleep.h"
+#include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 // Constants from web 1.0.6 (postPlayRecommendationController), not chosen
@@ -89,6 +92,15 @@ static double durStable;
 // zone, or when the player opens another title.
 static int    dismissed;
 static int    question;              // "Still watching?" instead of a countdown
+// The eyes ask it (eyes.h): they take the still's place, and when nobody answers
+// they fall asleep and the screen goes dark with them. The first key wakes them.
+#define PP_SLEEP_MS 60000u
+// For the walks and screenshots: NV_STILL_ASK=4000 asks after the first episode and
+// falls asleep after that many milliseconds.
+static Uint32 hurry(void) { const char *e = getenv("NV_STILL_ASK"); return e ? (Uint32)atoi(e) : 0u; }
+static float  askedA, asleepA;       // how much of the question, and of the dark, there is
+static int    asleep, saidYes, stirred;
+static Uint32 askedAt, driftAt;
 static float  anim;
 static Uint32 closeEm;              // 0 = no countdown
 static int    pedT, pedE, pedTitle = -1;
@@ -98,6 +110,7 @@ static int    pedT, pedE, pedTitle = -1;
 // end-of-stream comeback already happened for this episode.
 static float  focusBtn[2];
 static Uint32 countMs;
+static float  sweepA, sweepAt;     // the countdown's fill: how visible, and how far it got
 static int    countStop;
 static int    endReopened;
 static int    nextT, nextE;          // next episode, when there is one
@@ -243,6 +256,18 @@ void posplay_update(float dt, Uint32 now, double posSec, double durSec,
   double creditsSec = video_credits();
   if (creditsSec <= 1.0) creditsSec = intro_credits_sec();
   anim = anim_spring(anim, visible ? 1.0f : 0.0f, dt, NV_SPRING_SCREEN);
+  // The question stays on the panel while it leaves, so nothing changes on the way out.
+  if (question) { saidYes = 0; askedA = anim_policy_reduced ? 1.0f : anim_ramp(askedA, 1.0f, dt, 420.0f); }
+  else if (visible || anim < 0.02f) askedA = 0.0f;
+  if (!question || stirred || !askedAt) askedAt = now ? now : 1u;
+  stirred = 0;
+  asleep = question && eyes_quiet() && now - askedAt > (hurry() ? hurry() : PP_SLEEP_MS);
+  if (asleepA <= 0.0f) driftAt = now;
+  asleepA = anim_ramp(asleepA, asleep ? 1.0f : 0.0f, dt, asleep ? 3200.0f : 380.0f);
+  // The button turns into the countdown and back in a fade. A full one already looks
+  // like the plain button.
+  if (closeEm) sweepA = anim_ramp(sweepA, 1.0f, dt, 240.0f);
+  else sweepA = sweepAt > 0.98f ? 0.0f : anim_ramp(sweepA, 0.0f, dt, 240.0f);
   focusBtn[0] = anim_spring(focusBtn[0], focus == 0 ? 1.0f : 0.0f, dt, NV_SPRING_FOCUS);
   focusBtn[1] = anim_spring(focusBtn[1], focus == 1 ? 1.0f : 0.0f, dt, NV_SPRING_FOCUS);
   if (durSec - durView > 2.0 || durView - durSec > 2.0) {
@@ -381,7 +406,7 @@ void posplay_update(float dt, Uint32 now, double posSec, double durSec,
       sleep_disable();
       hide();
       player_toast(i18n("Sleep timer: the next episode won't start"), 8000);
-    } else if (sleep_ask()) {
+    } else if (sleep_ask() || hurry()) {
       closeEm = 0;
       question = 1;
     } else {
@@ -396,6 +421,8 @@ int posplay_event(const SDL_Event *e) {
   int k;
   if (!visible || e->type != SDL_KEYDOWN) return 0;
   k = e->key.keysym.sym;
+  stirred = 1;
+  if (asleep) return 1;
   if (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE ||
       e->key.keysym.scancode == NV_SCANCODE_BACK) {
     // Dismissing CANCELS the countdown and lets the video finish in peace. And it
@@ -426,7 +453,7 @@ int posplay_event(const SDL_Event *e) {
       return 1;
     }
     if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
-      if (focus == 0) { pedT = nextT; pedE = nextE; }
+      if (focus == 0) { pedT = nextT; pedE = nextE; saidYes = 1; }
       hide();
       return 1;
     }
@@ -484,6 +511,7 @@ void posplay_draw(Uint32 now, float baseY) {
       prog = 1.0f - (float)missing / (float)countMs;
       if (prog < 0.0f) prog = 0.0f;
       if (prog > 1.0f) prog = 1.0f;
+      sweepAt = prog;
     }
 
     // SCRIM: a bottom veil (the same one the Audio and subtitles sheet
@@ -496,6 +524,7 @@ void posplay_draw(Uint32 now, float baseY) {
       gfx_rect((GfxRect){ 0, vs, NV_SCREEN_W, NV_SCREEN_H - vs }, 0, GFX_VEIL_LOW,
                0, 0, 0, 0.0f, 0, 0, 0, 0.30f * a); }
 
+    float eyes = eyes_quiet() ? anim_smooth(askedA) : 0.0f;
     // STILL, 16:9, with the episode number on it.
     tr.x = x0; tr.y = y0; tr.w = PP_EP_THUMB_W; tr.h = PP_EP_THUMB_H;
     { const char *art_img = (px && px->thumb[0]) ? px->thumb
@@ -508,7 +537,8 @@ void posplay_draw(Uint32 now, float baseY) {
         gfx_rect(tr, t, GFX_CARD, 0, 0, 0, radius, 0, 0, 0, a);
         gfx_tex_aspect_current = 0.0f;
       }
-      gfx_ring(tr, radius, 1.5f, 1.0f, 1.0f, 1.0f, 0.14f * a); }
+      gfx_ring(tr, radius, 1.5f, 1.0f, 1.0f, 1.0f, 0.14f * a);
+      if (eyes > 0.0f) gfx_color(tr, radius, 0.0f, 0.0f, 0.0f, a * eyes); }
 
     // TEXT beside the still: "Up next · S2E8", name, date · runtime, synopsis.
     { float tx = tr.x + tr.w + 28.0f;
@@ -516,10 +546,11 @@ void posplay_draw(Uint32 now, float baseY) {
       float ty = y0 + 2.0f;
       TxtLine t;
       snprintf(num, sizeof num, i18n("S%dE%d"), nextT, nextE);
-      if (question) snprintf(cab, sizeof cab, "%s", i18n("Still watching?"));
-      else snprintf(cab, sizeof cab, "%s  ·  %s", i18n("Up next"), num);
+      snprintf(cab, sizeof cab, "%s  ·  %s", i18n("Up next"), num);
       t = txt_line_cut(TXT_DET_META2, cab, 222, 224, 230, 255, tw);
-      txt_draw_alpha(t, tx, ty, a);
+      txt_draw_alpha(t, tx, ty, a * (1.0f - askedA));
+      if (askedA > 0.0f)
+        txt_draw_alpha(txt_line_cut(TXT_DET_META2, i18n("Still watching?"), 222, 224, 230, 255, tw), tx, ty, a * askedA);
       ty += t.h + 6.0f;
       t = txt_line_cut(TXT_HEADLINE, (px && px->name_str[0]) ? px->name_str : num,
                           255, 255, 255, 255, tw);
@@ -552,7 +583,7 @@ void posplay_draw(Uint32 now, float baseY) {
         float radius = 0.5f;
         float lx = bx + side + ic + ig, ly = by + (h - bright.h) * 0.5f;
         GfxRect ri = { bx + side, by + (h - ic) * 0.5f, ic, ic };
-        int sweeping = (b == 0 && prog > 0.0f);
+        float sw = b == 0 ? sweepA : 0.0f;
         if (b == 0 && bw < 300.0f) {
           float slack = (300.0f - bw) * 0.5f;
           bw = 300.0f; r.w = bw; lx += slack; ri.x += slack;
@@ -563,28 +594,34 @@ void posplay_draw(Uint32 now, float baseY) {
           gfx_rect(light, 0, GFX_SHADOW, 1.0f, 0, 0, 0.5f, 1.0f, 1.0f, 1.0f, 0.12f * f * a);
         }
         gfx_color(r, radius, .12f, .12f, .13f, .82f * a);
-        if (sweeping) {
-          // COUNTDOWN SWEEP: a lighter track, the solid white fill growing
-          // left to right, and the dark label only where the fill is.
-          gfx_color(r, radius, 1.0f, 1.0f, 1.0f, 0.22f * f * a);
-          txt_draw_alpha(bright, lx, ly, a);
-          if (icon) gfx_icon(ri, "play", 1.0f, 1.0f, 1.0f, a);
-          gfx_crop(r.x, r.y, r.w * prog, r.h);
-          gfx_color(r, radius, 0.97f, 0.97f, 0.97f, a);
-          txt_draw_alpha(dark, lx, ly, a);
-          if (icon) gfx_icon(ri, "play", .07f, .07f, .08f, a);
+        gfx_color(r, radius, 0.97f, 0.97f, 0.97f, f * (1.0f - sw) * a);
+        // COUNTDOWN SWEEP: a lighter track, the solid white fill growing left to
+        // right, and the dark label only where the fill is.
+        if (sw > 0.0f) gfx_color(r, radius, 1.0f, 1.0f, 1.0f, 0.22f * f * sw * a);
+        { float d = f * (1.0f - sw), k = 1.0f - d * 0.93f;
+          txt_draw_alpha(bright, lx, ly, (1.0f - d) * a);
+          txt_draw_alpha(dark, lx, ly, d * a);
+          if (icon) gfx_icon(ri, "play", k, k, k + d * 0.01f, a); }
+        if (sw > 0.0f && sweepAt > 0.0f) {
+          gfx_crop(r.x, r.y, r.w * sweepAt, r.h);
+          gfx_color(r, radius, 0.97f, 0.97f, 0.97f, sw * a);
+          txt_draw_alpha(dark, lx, ly, sw * a);
+          if (icon) gfx_icon(ri, "play", .07f, .07f, .08f, sw * a);
           gfx_no_crop();
-        } else {
-          gfx_color(r, radius, 0.97f, 0.97f, 0.97f, f * a);
-          txt_draw_alpha(bright, lx, ly, (1.0f - f) * a);
-          txt_draw_alpha(dark, lx, ly, f * a);
-          if (icon) {
-            float k = 1.0f - f * 0.93f;
-            gfx_icon(ri, "play", k, k, k + f * 0.01f, a);
-          }
         }
         bx += bw + 18.0f;
       } }
+
+    // The dark comes over everything, and the eyes go to the middle of it. There
+    // they drift, very slowly: nothing may stand still on an OLED all night.
+    if (eyes > 0.0f) {
+      float s = anim_smooth(asleepA), t = (float)((now - driftAt) % 600000u) / 1000.0f;
+      float mx = NV_SCREEN_W * 0.5f + 160.0f * sinf(t * 0.0209f), my = NV_SCREEN_H * 0.5f + 90.0f * sinf(t * 0.0314f);
+      float ex = tr.x + tr.w * 0.5f, ey = tr.y + tr.h * 0.5f;
+      if (asleepA > 0.0f) gfx_color((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0.0f, 0, 0, 0, s * a);
+      eyes_tired(ex + (mx - ex) * s, ey + (my - ey) * s, 62.0f, a * eyes * (1.0f - 0.45f * s),
+                 asleep ? 1.0f : 0.0f, saidYes && !visible, now);
+    }
     return;
   }
 

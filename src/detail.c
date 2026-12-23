@@ -24,6 +24,7 @@
 #include "skeleton.h"
 #include "restriction.h"
 #include "detail.h"
+#include "eyes.h"
 #include "app.h"
 #include "episodes.h"
 #include "card_label.h"
@@ -5035,7 +5036,7 @@ static void drawEpisodeClean(GfxRect r, int c, float f, float a, Uint32 now) {
   settings_accent(&ar, &ag, &ab);
 
   // Focus: accent ring (+ the soft 1.6 glow when that setting is on).
-  if (f > 0.01f) {
+  if (f > 0.01f && !eyes_card(th, radiusTh, f, a)) {
     if (settings_focus_glow()) {
       float g = th.h * 0.14f;
       gfx_rect((GfxRect){ th.x - g, th.y - g, th.w + 2 * g, th.h + 2 * g }, 0,
@@ -5155,7 +5156,7 @@ static void drawEpisode(GfxRect r, int c, float f, float a, Uint32 now) {
   // there is no scale at all (`transform: none`). The color follows the chosen
   // accent — the fixed white ring made this row clash precisely when the rest of
   // the screen already followed the theme.
-  if (f > 0.01f) {
+  if (f > 0.01f && !eyes_card(th, radiusTh, f, a)) {
     GfxRect ring = { th.x - NV_DETP_RING, th.y - NV_DETP_RING,
                      th.w + NV_DETP_RING * 2, th.h + NV_DETP_RING * 2 };
     float ar, ag, ab;
@@ -5464,7 +5465,7 @@ static void drawTrailer(float x, float y, int c, float f, float a) {
   float radius = NV_DETF_TR_RADIUS / NV_DETF_TR_VIDEO_H;   // fracao do MENOR lado
   GLuint tex = (mini && mini[0]) ? tex_get_larg(mini, NV_DETF_TR_W) : 0;
 
-  if (f > 0.01f) {
+  if (f > 0.01f && !eyes_card(v, radius, f, a)) {
     GfxRect ring = { v.x - NV_DETP_RING, v.y - NV_DETP_RING,
                      v.w + NV_DETP_RING * 2, v.h + NV_DETP_RING * 2 };
     float ar, ag, ab;
@@ -5551,14 +5552,14 @@ static void drawCast(float x, float y, int c, float f, float a) {
   if (settings_style16() && f > 0.001f) {
     float g = NV_DETP_EL_AVATAR * 0.06f * f;
     av = (GfxRect){ x - g, y - g - 10.0f * f, NV_DETP_EL_AVATAR + 2 * g, NV_DETP_EL_AVATAR + 2 * g };
-    if (settings_focus_glow()) {
+    if (settings_focus_glow() && !eyes_card(av, 0.5f, f, 0.0f)) {
       float ar, ag, ab; settings_accent(&ar, &ag, &ab);
       float h = av.h * 0.22f;
       gfx_rect((GfxRect){ av.x - h, av.y - h, av.w + 2 * h, av.h + 2 * h }, 0, GFX_SHADOW,
                0, 0, 0, 0.5f, ar, ag, ab, 0.35f * f * a);
     }
   }
-  if (f > 0.01f) {
+  if (f > 0.01f && !eyes_card(av, 0.5f, f, a)) {
     GfxRect ring = { av.x - NV_DETP_RING, av.y - NV_DETP_RING,
                      av.w + NV_DETP_RING * 2, av.h + NV_DETP_RING * 2 };
     float ar, ag, ab;
@@ -6823,7 +6824,7 @@ static void drawPerson(float a) {
       const char *po = person_credit_poster(i);
       GLuint t = po[0] ? tex_get_larg(po, PES_CARD_W) : 0;
       if (y + PES_CARD_H > NV_SCREEN_H - 24.0f) break;
-      if (i == personFocus) {
+      if (i == personFocus && !eyes_card(r, radiusPoster(PES_CARD_W, PES_CARD_H), 1.0f, a)) {
         GfxRect ring = { r.x - 4, r.y - 4, r.w + 8, r.h + 8 };
         gfx_color(ring, radiusPoster(PES_CARD_W, PES_CARD_H), 1, 1, 1, a);
       }

@@ -9,6 +9,7 @@
 // breathes as focus moves and the label slides out of the icon (clipped to
 // its cell) instead of popping in.
 #include "menu.h"
+#include "eyes.h"
 #include "profiles.h"
 #include "tex_cache.h"
 #include "gfx.h"
@@ -126,7 +127,7 @@ static float width(void) {
 // Left edge of cell i, from the capsule's left edge x.
 // Where the bar starts: centred, or with its first word on the content's edge.
 static float barX(void) {
-  return three() ? settings_content_x() - NAV_WORD_PAD - NAV_MARGIN : (NV_SCREEN_W - width()) * 0.5f;
+  return three() ? settings_content_x() - NAV_WORD_PAD - NAV_MARGIN + eyes_menu_room() : (NV_SCREEN_W - width()) * 0.5f;
 }
 static float cellX(float x, int i) {
   float cx = x + NAV_MARGIN;
@@ -497,6 +498,13 @@ void menu_draw(Uint32 now) {
     gfx_ring((GfxRect){profileX() - 31, cy - 31, 62, 62},
              .5f, 2.0f, ar, ag, ab, 1);
 
+  // The eyes stand where the words began, and look at the button the bar is on.
+  if (three()) {
+    if (is_open && !popupIsOpen)
+      eyes_watch(ehTab(line) ? cellX(x, line - FOCUS_START) + cellW(line - FOCUS_START) * .5f
+                 : line == focusSettings() ? settingsX() : line == focusNotices() ? noticesX() : cornerX(), cy);
+    eyes_menu_draw(settings_content_x(), cy, notices_n_new());
+  }
   GfxRect capsule = {x, NAV_Y, w, NAV_H};
   if (!three()) gfx_glass_top_draw(capsule, .5f);
   // BAR FOCUS: the glass gets brighter and the rim turns into a clear white

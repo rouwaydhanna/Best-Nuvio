@@ -25,6 +25,7 @@
 // is paused. Paused without controls the user stares at a
 // frozen frame without knowing what happened.
 #include "player.h"
+#include "eyes.h"
 #include "reveal.h"
 #include "osdbhash.h"
 #include "sleep.h"
@@ -2760,6 +2761,13 @@ static void drawCoverOver(const CatItem *c, Uint32 now) {
   GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
   float a = coverSeen();
   if (a <= 0.003f) return;
+  // Until it goes it is painted as before, over black: the eyes still open.
+  if (coverA >= 1.0f && !coverShot) {
+    gfx_color(screen, 0.0f, NV_COLOR_BG_R, NV_COLOR_BG_G, NV_COLOR_BG_B, 1.0f);
+    gfx_ambient(1.0f);
+    drawCover(c, 1.0f, now);
+    return;
+  }
   if (!coverShot && gfx_snap_ok() && !app_snap_active()) {
     gfx_snap_begin();
     gfx_color(screen, 0.0f, NV_COLOR_BG_R, NV_COLOR_BG_G, NV_COLOR_BG_B, 1.0f);
@@ -3967,12 +3975,18 @@ static void drawCover(const CatItem *c, float a, Uint32 now) {
     txt_draw_alpha(l, x, y, at);
     y += 46.0f;
   }
-  settings_accent(&fr, &fg, &fb);
-  gfx_color((GfxRect){ x, y + 14.0f, 420.0f, 4.0f }, 0.5f, 1, 1, 1, 0.20f * at);
-  if (coverLine > 0.01f)
-    gfx_color((GfxRect){ x, y + 14.0f, 420.0f * coverLine, 4.0f }, 0.5f, fr, fg, fb, at);
   { TxtLine l = txt_line(TXT_COND_HERO_META, i18n(waitingSource ? "Finding a source" : "Opening source"),
                          205, 207, 212, 255);
+    // The eyes instead of a line: they look around, and are wide open when it starts.
+    if (eyes_quiet()) {
+      eyes_waiting(x + 89.0f, y + 56.0f, 42.0f, at, coverLine, !player_loading(), now);
+      txt_draw_alpha(l, x + 206.0f, roundf(y + 56.0f - (float)l.h * 0.5f), 0.9f * at);
+      return;
+    }
+    settings_accent(&fr, &fg, &fb);
+    gfx_color((GfxRect){ x, y + 14.0f, 420.0f, 4.0f }, 0.5f, 1, 1, 1, 0.20f * at);
+    if (coverLine > 0.01f)
+      gfx_color((GfxRect){ x, y + 14.0f, 420.0f * coverLine, 4.0f }, 0.5f, fr, fg, fb, at);
     txt_draw_alpha(l, x, y + 34.0f, 0.9f * at); }
 }
 

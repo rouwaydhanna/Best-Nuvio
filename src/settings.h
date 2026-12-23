@@ -86,6 +86,7 @@ int settings_lang_english(void);
 #define SCREENSAVER_LIST       2
 #define SCREENSAVER_HOME        3
 #define SCREENSAVER_SO_CLOCK  4
+#define SCREENSAVER_NIGHT_CLOCK 5   // the two eyes as clock hands (eyes.h)
 #define SCREENSAVER_CLOCK_DATA 0
 #define SCREENSAVER_CLOCK_SO   1
 #define SCREENSAVER_CLOCK_NOT  2
@@ -120,6 +121,9 @@ int settings_schedule_art(void);     // 1 = focused title's art behind the Sched
 // The three seconds when the app starts (opening.h).
 enum { OPENING_SOUND = 0, OPENING_SILENT = 1, OPENING_OFF = 2 };
 int settings_opening(void);
+// How much of the two eyes there is in daily use (eyes.h).
+enum { EYES_ALL = 0, EYES_MENU = 1, EYES_QUIET = 2, EYES_OFF = 3 };
+int settings_eyes(void);
 int settings_ep_spotlight(void);     // 1 = focused episode big above the row (title page)
 // 2.0
 int settings_one_row(void);          // 1 = Home and title pages: full picture, one row at a time

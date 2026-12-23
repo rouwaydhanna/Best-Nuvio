@@ -64,6 +64,7 @@
 #include "imdb_ep.h"
 #include "library.h"
 #include "app.h"
+#include "eyes.h"
 #include "missing_art.h"
 #include "settings.h"
 #include "account_lib.h"
@@ -1448,8 +1449,9 @@ static const char *badgeBoxHigh(const char *key2) {
 
 // Empty state: 46/500 white and 28/400 rgb(179,179,179), centered in the usable
 // width. A blank grid looks like a broken screen.
-static void drawEmpty(void) {
+static void drawEmpty(Uint32 now) {
   const char *l1, *l2;
+  int wait = state() == EST_ITEMS ? lst_items_loading() : state() == EST_LISTS && lst_loading();
   if (state() == EST_ITEMS) {
     // INSIDE A LIST the SOURCE's notice does not apply: it talks about the request
     // that brings the lists, not about the items of this one. Reusing it here said "connect your
@@ -1492,8 +1494,11 @@ static void drawEmpty(void) {
     TxtLine t2 = txt_line_cut(TXT_COND_CALLOUT, l2, 150, 153, 162, 255, bibW());
     float cx = bibX() + bibW() * 0.5f;
     float y = gradeY() + 190.0f;
-    gfx_icon((GfxRect){cx - 32.0f, y - 100.0f, 64.0f, 64.0f},
-               "menu_library", 0.70f, 0.70f, 0.72f, 1.0f);
+    if (!eyes_quiet())
+      gfx_icon((GfxRect){cx - 32.0f, y - 100.0f, 64.0f, 64.0f},
+                 "menu_library", 0.70f, 0.70f, 0.72f, 1.0f);
+    else if (wait) eyes_waiting(cx, y - 78.0f, 48.0f, 1.0f, 0.3f, 0, now);
+    else eyes_nothing(cx, y - 78.0f, 48.0f, 1.0f, 0.0f, 0.9f, now);
     txt_draw_alpha(t1, cx - t1.w * 0.5f, y, 0.96f);
     txt_draw_alpha(t2, cx - t2.w * 0.5f, y + t1.h + 18.0f, 0.85f); }
 }
@@ -1607,7 +1612,7 @@ static void drawPoster(const CatItem *ci, GfxRect base, float f, float a,
   // outside. Art is the only place where the outline survives the 16/09 rule: a
   // poster cannot be filled. It obeys Ajustes > Foco no cartaz and comes out in the
   // highlight color, as at the other thirteen points of the app.
-  if (f > 0.01f && settings_border_focus()) {
+  if (f > 0.01f && !eyes_card(card, radius, f, a) && settings_border_focus()) {
     float ar, ag, ab;
     settings_accent(&ar, &ag, &ab);
     // Thickness in PIXELS: it was NV_BIB_POSTER_BORDER / card.w, but the ring measures
@@ -2154,7 +2159,7 @@ void library_draw(Uint32 now) {
   drawSummary();
 
   if (nCells == 0) {
-    drawEmpty();
+    drawEmpty(now);
     if (keyboard_is_open()) keyboard_draw(now);
     gfx_border_focus_current = 1.0f;
     return;

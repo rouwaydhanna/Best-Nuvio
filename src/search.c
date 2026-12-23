@@ -2,6 +2,7 @@
 // grid on the right when the query is empty. The own keyboard is necessary
 // because the SDL version does not open a system keyboard.
 #include "search.h"
+#include "eyes.h"
 #include "missing_art.h"
 #include "settings.h"
 #include "lang.h"
@@ -1028,7 +1029,7 @@ static void drawResults(Uint32 now) {
         // against the half-HEIGHT, so 22/248 asked for 0.089 of 372, that is 33 px
         // instead of the web's 22. Same mistake that was in home.c and detail.c.
         float radius = NV_SEARCH_RADIUS / NV_SEARCH_POSTER_H;
-        if (f > 0.01f) {
+        if (f > 0.01f && !eyes_card(poster, radius, f, 1.0f)) {
           GfxRect light = { poster.x - 22.0f, poster.y - 22.0f,
                           poster.w + 44.0f, poster.h + 44.0f };
           settings_accent(&ar, &ag, &ab);

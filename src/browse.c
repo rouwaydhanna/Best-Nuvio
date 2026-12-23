@@ -5,6 +5,7 @@
 // of services) and leave the answers in `job`; browse_update takes them from there.
 #include "browse.h"
 #include "app.h"
+#include "eyes.h"
 #include "showcase.h"
 #include "discovery.h"
 #include "schedule.h"
@@ -1000,7 +1001,7 @@ static void pointerTile(int i, int b) { (void)b; if (i < nTile) tileAt = i; }
 
 static void ring(GfxRect r, float radius, float f, float a) {
   float ar, ag, ab;
-  if (f <= 0.01f) return;
+  if (f <= 0.01f || eyes_card(r, radius, f, a)) return;
   settings_accent(&ar, &ag, &ab);
   if (settings_focus_glow())
     gfx_rect((GfxRect){ r.x - 24.0f, r.y - 24.0f, r.w + 48.0f, r.h + 48.0f }, 0, GFX_SHADOW,
@@ -1023,6 +1024,7 @@ static void drawLine(void) {
     gfx_color(r, NV_RADIUS_PILL, 0.05f, 0.052f, 0.06f, (on ? 0.0f : 0.50f) * a * (1.0f - f));
     if (on) gfx_color(r, NV_RADIUS_PILL, 1, 1, 1, 0.24f * a * (1.0f - f));
     if (f > 0.01f) gfx_color(r, NV_RADIUS_PILL, ar, ag, ab, f);
+    if (f > 0.5f) eyes_watch(x + w * 0.5f, r.y);
     cx = x + 22.0f;
     if (icon) {
       float g = (on ? 1.0f : 0.86f) * (1.0f - f) + ink / 255.0f * f;
@@ -1198,6 +1200,9 @@ void browse_draw(Uint32 now) {
     float a = 1.0f - hasA;
     int plain = !kind && genre < 0 && !service;
     TxtLine l = txt_line(TXT_COND_TITLE3, i18n(plain ? "Nothing to show yet" : "Nothing fits all of that"), 255, 255, 255, 255);
+    // They look up at the choices that left nothing.
+    if (a > 0.01f && eyes_quiet())
+      eyes_nothing(settings_content_x() + 172.0f, BR_ROW_Y - 130.0f, 80.0f, a, -0.15f, -0.95f, now);
     txt_draw_alpha(l, settings_content_x(), BR_ROW_Y, a);
     txt_block(TXT_COND_HERO_SIN, i18n(plain ? "Check the connection and come back here." : "Take one of the choices above off."),
               200, 203, 210, settings_content_x(), BR_ROW_Y + 66.0f, NV_ONE_SIN_W, NV_ONE_LD_SIN, a, 2);

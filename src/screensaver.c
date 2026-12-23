@@ -1,4 +1,5 @@
 #include "screensaver.h"
+#include "eyes.h"
 #include "screensaver_kb.h"
 #include "settings.h"
 #include "hero_art.h"
@@ -281,7 +282,7 @@ static void draw(Slide *s) {
 static void build(void) {
   int source2 = settings_screensaver_source(), cw = rowCw(), i;
   n = 0;
-  if (source2 == SCREENSAVER_SO_CLOCK) return;
+  if (source2 >= SCREENSAVER_SO_CLOCK) return;   // the clocks have no pictures
   if (source2 == SCREENSAVER_MIX) {
     // Mix: what is being watched and what was saved come first (shuffled
     // among themselves), then the Home rows (shuffled), so the first pictures
@@ -582,7 +583,6 @@ void screensaver_draw(Uint32 now) {
   int swapMs = settings_screensaver_swap_s() * 1000;
   float a = alpha;
   double ms = clockMs();
-  (void)now;
   if (a <= 0.004f) return;
 
   if (n > 0 && current >= 0 && current < n) {
@@ -611,8 +611,16 @@ void screensaver_draw(Uint32 now) {
     drawClock(roundf(NV_SCREEN_W - 96.0f + (relX - 0.5f) * 120.0f),
                     roundf(NV_SCREEN_H - 84.0f + (relY - 0.5f) * 60.0f), a * relAlpha, 0);
   } else {
-    // Clock only, on black, wandering.
     gfx_color(screen, 0, 0.0f, 0.0f, 0.0f, a);
+    // The night clock changes place with its eyes shut, and has the time in small
+    // digits below for a glance without the glasses.
+    if (settings_screensaver_source() == SCREENSAVER_NIGHT_CLOCK) {
+      float cx = roundf(NV_SCREEN_W * 0.5f + (relX - 0.5f) * 1100.0f), cy = roundf(480.0f + (relY - 0.5f) * 480.0f);
+      eyes_clock(cx, cy, a, 1.0f - relAlpha, now);
+      drawClock(cx, cy + 400.0f, a * relAlpha * 0.42f, 1);
+      return;
+    }
+    // Clock only, on black, wandering.
     drawClock(roundf(NV_SCREEN_W * relX), roundf(NV_SCREEN_H * relY + 60.0f), a * relAlpha, 1);
   }
 }

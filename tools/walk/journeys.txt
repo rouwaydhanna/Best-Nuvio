@@ -19,7 +19,8 @@
 # Options: fresh (empty data folder), logged-out, no-addon, no-film,
 #          look:1.6, look:classic (Interface style), set:KEY=VALUE (a line of
 #          ajustes.txt; for a switch 0 is on and 1 is off), only:2.0 (left
-#          out when --opt asks for an older look), net:late, net:slow,
+#          out when --opt asks for an older look), env:NAME=VALUE,
+#          net:late, net:slow,
 #          trailers (every title has one and it plays; only the holes and what is
 #          drawn over them can be judged here, the picture is the TV's),
 #          trakt-mute (linked to a Trakt that never answers),
@@ -92,3 +93,8 @@ tabs     | | Down*3 OK expect:open=detail wait:1500 Down*3 shot:t1 Right wait:60
 browse   | only:2.0 tmdb | Up Right OK expect:screen=find wait:2500 Down*2 shot:first Right*4 shot:card Down*3 shot:deep OK expect:open=detail wait:800 Back expect:!open=detail wait:600 shot:same Up*5 Right*5 OK shot:genres Right*3 OK wait:2500 shot:genre Right OK wait:1200 Right*2 hold:OK shot:mine OK wait:2500 Down*2 Right shot:both Back*2 wait:2500 shot:all hold:OK Back*2 home
 browse2  | only:2.0 tmdb net:slow | Up Right OK Down*2 fast:Right*8 fast:Down*4 fast:Up*2 fast:Right*3 wait:3000 shot:rows OK Back Back Up fast:Right*5 OK fast:Down*2 OK fast:Down*2 fast:Right*5 wait:3000 shot:genre home
 browse3  | only:2.0 | Up Right OK expect:screen=find wait:1500 Down*2 Right*3 shot:addons Down shot:row2 OK expect:open=detail Back expect:!open=detail Back Up Right*3 OK wait:1000 shot:movies home
+# The eyes (eyes.c): sleepy on Home, nothing found, a film that takes its time, and
+# "Still watching?" after an episode, with nobody there until a key wakes them.
+eyes     | only:2.0 net:slow | wait:27000 shot:sleepy Right shot:awake Up OK Up Right OK expect:screen=find Right OK expect:open=field wait:600 type:zzqx OK wait:2500 shot:nothing Left home Down OK wait:500 shot:opening expect:open=player expect:pos>1 home
+still    | only:2.0 env:NV_STILL_ASK=4000 | Down OK expect:open=player expect:pos>1 controls Up fast:Right*32 wait:26000 expect:pos>2874 wait:6000 shot:asked wait:8000 Down shot:woken OK expect:open=player expect:log=guests.*S1E5 expect:pos>1 home
+nightclk | only:2.0 set:protetorAtrasoLocal=1 set:protetorFonteLocal=5 | wait:25000 wait:25000 wait:14000 shot:clock Down shot:back Right home

@@ -217,6 +217,13 @@ static const char *FS_COVER =
   "  return uv;\n"
   "}\n";
 
+// The eclipse modes: how much of the quad is the eye, as numbers and as shader text.
+#define ECL_EXT      3.6f    // the eye's quad, in radii (its light reaches 1.75)
+#define ECL_EXT_GL   "3.6"
+#define ECL_BEAD     4.0f
+#define ECL_BEAD_GL  "4.0"
+#define ECL_EDGE     48.0f   // px of light around a card, at most
+#define ECL_EDGE_GL  "48.0"
 static const char *FS_BODY[GFX_NMODES] = {
   // GFX_CARD — art with corners and specular on focus
   "void main(){\n"
@@ -925,6 +932,94 @@ static const char *FS_BODY[GFX_NMODES] = {
   "  c += (1.0 - smoothstep(0.0, 0.85, vUv.y)) * 0.035;\n"
   "  gl_FragColor = nv_dither(c, uCor.a * m);\n"
   "}\n",
+
+  // GFX_ECLIPSE: one eye. The quad is ECL_EXT radii to each side, q is in radii.
+  // uFoco = open, uRaio = lid, uPar = where it looks. The colors and proportions
+  // are the opening's (tools/brand/looks.js, palette eclipse). highp: a slow
+  // glance in fp16 would move in steps.
+  "\n#ifdef GL_ES\n#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#endif\n#endif\n"
+  "float seg(float x, float a, float b){ return clamp((x - a) / (b - a), 0.0, 1.0); }\n"
+  "vec4 over(vec4 t, vec4 b){ float a = t.a + b.a * (1.0 - t.a); return vec4((t.rgb * t.a + b.rgb * b.a * (1.0 - t.a)) / max(a, 0.004), a); }\n"
+  "void main(){\n"
+  "  vec2 q = (vUv - 0.5) * " ECL_EXT_GL ";\n"
+  "  float px = " ECL_EXT_GL " / uAlt, lid = uRaio;\n"
+  "  float up = min(seg(uFoco, 0.02, 0.20), 1.0 - seg(lid, 0.80, 0.92));\n"
+  "  vec4 o = vec4(0.0);\n"
+  "  if (up > 0.0) {\n"
+  "    float e = max(uFoco, 0.02), k = min(e, 1.0);\n"
+  "    vec2 p = vec2(q.x / (1.0 + (1.0 - k) * 0.12), q.y / e);\n"
+  "    float h = clamp((length(p - vec2(0.0, lid * 0.34)) - 0.9 + lid * 0.3) / (0.85 + lid * 0.3), 0.0, 1.0);\n"
+  "    o = h < 0.25 ? mix(vec4(1.0, 0.690, 0.471, 0.50), vec4(0.878, 0.439, 0.361, 0.20), h / 0.25)\n"
+  "                 : mix(vec4(0.878, 0.439, 0.361, 0.20), vec4(0.478, 0.169, 0.290, 0.0), (h - 0.25) / 0.75);\n"
+  "    o.a *= 1.0 - lid * 0.72;\n"
+  "    float t = clamp((p.x * 1.2 + p.y * 2.0 + 2.72) / 5.44, 0.0, 1.0);\n"
+  "    vec3 c = t < 0.40 ? mix(vec3(1.0, 0.965, 0.886), vec3(1.0, 0.788, 0.561), t / 0.40)\n"
+  "           : t < 0.72 ? mix(vec3(1.0, 0.788, 0.561), vec3(0.878, 0.439, 0.361), (t - 0.40) / 0.32)\n"
+  "                      : mix(vec3(0.878, 0.439, 0.361), vec3(0.478, 0.169, 0.290), (t - 0.72) / 0.28);\n"
+  "    vec2 d = p - uPar * 0.1372;\n"
+  "    c *= 1.0 - clamp(0.5 - (length(d) - 0.86) * k / px, 0.0, 1.0);\n"
+  "    vec2 s = d - vec2(0.19 + uPar.x * 0.12, -0.21 + uPar.y * 0.12); s.y = abs(s.y);\n"
+  "    float tri = max(-s.x, s.x * 0.5 + s.y * 0.8660254) - 0.0985;\n"
+  "    c = mix(c, vec3(1.0, 0.914, 0.80), clamp(0.5 - tri * k / px, 0.0, 1.0));\n"
+  // The lid: a dark curve coming down, with the light on its edge.
+  "    if (lid > 0.005) {\n"
+  "      float x = (p.x + 1.2) / 2.4, y = p.y - (2.0 * lid - 1.0 + 0.6 * x * (1.0 - x));\n"
+  "      c = mix(c, vec3(0.110, 0.071, 0.063), clamp(0.5 - y * k / px, 0.0, 1.0));\n"
+  "      c = mix(c, vec3(1.0, 0.745, 0.549), 0.75 * clamp(0.5 - (abs(y) - max(0.0175, 0.6 * px)) * k / px, 0.0, 1.0));\n"
+  "    }\n"
+  "    o = over(vec4(c, clamp(0.5 - (length(p) - 1.0) * k / px, 0.0, 1.0)), o);\n"
+  "    o.a *= up;\n"
+  "  }\n"
+  // Asleep: one line of light, an arc with round ends.
+  "  if (up < 1.0) {\n"
+  "    vec2 d = vec2(abs(q.x), q.y + 0.62);\n"
+  "    float l = d.x <= d.y ? abs(length(d) - 1.06) : length(d - vec2(0.7495));\n"
+  "    o = over(vec4(1.0, 0.851, 0.659, (1.0 - up) * clamp(0.5 - (l - max(0.05, 0.7 * px)) / px, 0.0, 1.0)), o);\n"
+  "  }\n"
+  "  if (o.a <= 0.002) discard;\n"
+  "  gl_FragColor = nv_dither(o.rgb, o.a * uCor.a);\n"
+  "}\n",
+
+  // GFX_ECLIPSE_BEAD: the last bright bead of the sun at the edge of the moon.
+  // uPar = unit vector to the bead, uFoco = open.
+  "\n#ifdef GL_ES\n#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#endif\n#endif\n"
+  "vec4 over(vec4 t, vec4 b){ float a = t.a + b.a * (1.0 - t.a); return vec4((t.rgb * t.a + b.rgb * b.a * (1.0 - t.a)) / max(a, 0.004), a); }\n"
+  "void main(){\n"
+  "  vec2 p = (vUv - 0.5) * " ECL_BEAD_GL ";\n"
+  "  float px = " ECL_BEAD_GL " / uAlt, k = clamp(uFoco, 0.02, 1.0); p.y /= k;\n"
+  "  float l = length(p), b = length(p - uPar), w = acos(clamp(dot(p, uPar) / max(l, 0.001), -1.0, 1.0)) / 3.14159265;\n"
+  "  float h = clamp((l - 0.96) / 0.54, 0.0, 1.0);\n"
+  "  vec4 o = vec4(1.0, 0.690, 0.471, 0.18 * (1.0 - h) * (1.0 - h));\n"
+  "  float g = clamp(1.0 - b / 0.95, 0.0, 1.0);\n"
+  "  o = over(vec4(mix(vec3(0.6, 0.25, 0.32), vec3(1.0, 0.72, 0.48), g), 0.72 * g * g * g), o);\n"
+  "  o = over(vec4(0.0, 0.0, 0.0, clamp(0.5 - (l - 1.0) * k / px, 0.0, 1.0)), o);\n"
+  "  vec3 c = w < 0.16 ? mix(vec3(1.0, 0.965, 0.886), vec3(1.0, 0.698, 0.478), w / 0.16)\n"
+  "         : w < 0.50 ? mix(vec3(1.0, 0.698, 0.478), vec3(0.541, 0.275, 0.282), (w - 0.16) / 0.34)\n"
+  "                    : mix(vec3(0.541, 0.275, 0.282), vec3(0.290, 0.141, 0.188), (w - 0.50) / 0.50);\n"
+  "  o = over(vec4(c, clamp(0.5 - (abs(l - 1.0) - 0.011) * k / px, 0.0, 1.0)), o);\n"
+  "  float s = clamp(1.0 - b / 0.17, 0.0, 1.0);\n"
+  "  o = over(vec4(mix(vec3(1.0, 0.72, 0.48), vec3(1.0, 0.98, 0.94), smoothstep(0.35, 0.75, s)), smoothstep(0.0, 0.72, s)), o);\n"
+  "  if (o.a <= 0.002) discard;\n"
+  "  gl_FragColor = nv_dither(o.rgb, o.a * uCor.a * clamp(uFoco * 5.0, 0.0, 1.0));\n"
+  "}\n",
+
+  // GFX_ECLIPSE_EDGE: the light behind a card. The quad is the card plus uFoco (a
+  // fraction of the quad's height, ECL_EDGE px) on every side; uPar = the light's
+  // offset and uRaio = the card's corner, in the same unit.
+  "\n#ifdef GL_ES\n#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#endif\n#endif\n"
+  "float rr(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }\n"
+  "void main(){\n"
+  "  vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0), b = vec2(uAspect, 1.0) * 0.5 - uFoco;\n"
+  "  float u = uFoco / " ECL_EDGE_GL ", m = clamp(0.5 + rr(p, b, uRaio) * uAlt, 0.0, 1.0);\n"
+  "  if (m <= 0.002) discard;\n"
+  "  float d = rr(p - uPar, b + 2.5 * u, uRaio + 2.5 * u), n = max(length(uPar), 0.00001);\n"
+  "  vec2 v = uPar / n;\n"
+  "  float s = clamp(0.5 + 0.5 * dot(p, v) / dot(abs(v), b), 0.0, 1.0);\n"
+  "  float line = clamp(0.5 - d * uAlt, 0.0, 1.0), g = clamp(1.0 - max(d, 0.0) / (30.0 * u), 0.0, 1.0);\n"
+  "  g *= g * (0.10 + 0.46 * s) * clamp((uFoco - rr(p, b, uRaio)) / (8.0 * u), 0.0, 1.0);\n"
+  "  vec3 c = mix(uCor.rgb, vec3(1.0, 0.965, 0.886), 0.92 * smoothstep(0.50, 1.0, s) * line);\n"
+  "  gl_FragColor = nv_dither(c, uCor.a * m * max(line, g));\n"
+  "}\n",
 };
 
 // Each body declares what it uses; assembling only what is needed keeps the shader lean.
@@ -952,7 +1047,10 @@ static const struct { int sdf, cover; } NEEDS[GFX_NMODES] = {
   {1,0},   /* GFX_COLOR_GRAD — SDF do GFX_COLOR */
   {1,0},   /* GFX_RING_GRAD — SDF do GFX_RING */
   {0,0},   /* GFX_AMBIENT — procedural, full screen */
-  {1,0}    /* GFX_GLASS_TOP — mascara arredondada */
+  {1,0},   /* GFX_GLASS_TOP — mascara arredondada */
+  {0,0},   /* GFX_ECLIPSE — its own circles */
+  {0,0},   /* GFX_ECLIPSE_BEAD — idem */
+  {0,0}    /* GFX_ECLIPSE_EDGE — two rounded rectangles of its own */
 };
 
 static GLuint compiles(GLenum kind, const char *src) {
@@ -966,7 +1064,7 @@ static GLuint compiles(GLenum kind, const char *src) {
 
 int gfx_start(void) {
   GLuint vs = compiles(GL_VERTEX_SHADER, VS);
-  char source2[6000];
+  char source2[9000];
   for (int m = 0; m < GFX_NMODES; m++) {
     snprintf(source2, sizeof source2, "%s%s%s%s", FS_HEAD,
              NEEDS[m].sdf ? FS_SDF : "", NEEDS[m].cover ? FS_COVER : "",
@@ -1332,6 +1430,22 @@ void gfx_ring_outside(GfxRect piece, float radius, float slack, float esp,
   GfxRect r = { piece.x - g, piece.y - g, piece.w + 2.0f * g, piece.h + 2.0f * g };
   if (piece.h <= 0.0f) return;
   gfx_ring(r, (radius * piece.h + g) / r.h, esp, cr, cg, cb, ca);
+}
+void gfx_eclipse_eye(float cx, float cy, float r, float lookX, float lookY, float open, float lid, float a) {
+  float s = r * ECL_EXT;
+  if (a <= 0.003f || r <= 0.0f) return;
+  gfx_rect((GfxRect){ cx - s * 0.5f, cy - s * 0.5f, s, s }, 0, GFX_ECLIPSE, open, lookX, lookY,
+           lid < 0.0f ? 0.0f : lid > 1.0f ? 1.0f : lid, 1, 1, 1, a);
+}
+void gfx_eclipse_bead(float cx, float cy, float r, float dirX, float dirY, float open, float a) {
+  float s = r * ECL_BEAD;
+  if (a <= 0.003f || r <= 0.0f) return;
+  gfx_rect((GfxRect){ cx - s * 0.5f, cy - s * 0.5f, s, s }, 0, GFX_ECLIPSE_BEAD, open, dirX, dirY, 0, 1, 1, 1, a);
+}
+void gfx_eclipse_edge(GfxRect card, float radius, float lx, float ly, float cr, float cg, float cb, float a) {
+  GfxRect q = { card.x - ECL_EDGE, card.y - ECL_EDGE, card.w + 2.0f * ECL_EDGE, card.h + 2.0f * ECL_EDGE };
+  if (a <= 0.003f || card.w <= 0.0f || card.h <= 0.0f) return;
+  gfx_rect(q, 0, GFX_ECLIPSE_EDGE, ECL_EDGE / q.h, lx / q.h, ly / q.h, radius * card.h / q.h, cr, cg, cb, a);
 }
 void gfx_card_focus_glass(GfxRect r, float radius, float focus, float alpha,
                            float cr, float cg, float cb) {

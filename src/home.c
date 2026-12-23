@@ -3,6 +3,7 @@
 // infrastructure handles async cache, focus and transitions.
 #include "skeleton.h"
 #include "home.h"
+#include "eyes.h"
 #include "app.h"
 #include "art_stack.h"
 #include "missing_art.h"
@@ -4274,7 +4275,7 @@ static void drawShortcuts(int r, float y) {
     targetCard(x, y, w, h, r, c);
     // THE RING IS OPTIONAL (Settings > Poster focus). Without it focus is still
     // shown by the poster's size and animation — only the border goes.
-    if (f > .01f && settings_border_focus()) {
+    if (f > .01f && !eyes_card(card, radius, f, 1.0f) && settings_border_focus()) {
       float smaller = w < h ? w : h;
       float ar, ag, ab; settings_accent(&ar, &ag, &ab);
       gfx_color((GfxRect){x - NV_RING_FOCUS, y - NV_RING_FOCUS,
@@ -5537,6 +5538,9 @@ void home_draw(Uint32 now) {
           // it's ONE number for the whole app (NV_DETW_RING was already 4 and
           // only used on the detail page).
           float radius = radiusOf(w, h);
+          GfxRect lit = { px, py, w, h };
+          // THE EDGE OF LIGHT (eyes.h) replaces the frame and the halo, not the shadow.
+          int edge = f > 0.01f && eyes_card(lit, radius, f, 0.0f);
           // 1.6 FOCUS GLOW (Settings > Appearance > Brilho no foco): a soft
           // shadow under the focused card plus a halo in the accent colour
           // (the live art colour with the dynamic theme). Two GFX_SHADOW quads
@@ -5547,9 +5551,10 @@ void home_draw(Uint32 now) {
             GfxRect shadow = { px - g * 0.6f, py + g * 0.5f, w + g * 1.2f, h + g * 1.1f };
             gfx_rect(shadow, 0, GFX_SHADOW, 1.0f, 0, 0, 0.5f, 0, 0, 0, 0.55f * f);
             GfxRect halo = { px - g, py - g, w + g * 2.0f, h + g * 2.0f };
-            gfx_rect(halo, 0, GFX_SHADOW, 1.0f, 0, 0, 0.5f, ar, ag, ab, 0.30f * f);
+            if (!edge) gfx_rect(halo, 0, GFX_SHADOW, 1.0f, 0, 0, 0.5f, ar, ag, ab, 0.30f * f);
           }
-          if (f > 0.01f && settings_border_focus()) {
+          if (edge) eyes_card(lit, radius, f, 1.0f);
+          if (f > 0.01f && !edge && settings_border_focus()) {
             GfxRect border = { px - NV_RING_FOCUS, py - NV_RING_FOCUS,
                               w + NV_RING_FOCUS * 2, h + NV_RING_FOCUS * 2 };
             float ar, ag, ab; settings_accent(&ar, &ag, &ab);

@@ -1,5 +1,6 @@
 // "Yours": see yours.h.
 #include "yours.h"
+#include "eyes.h"
 #include "history.h"
 #include "schedule.h"
 #include "saved.h"
@@ -802,7 +803,7 @@ static void pointerCard(int r, int c) { row = r; if (c < count(r)) col[r] = c; m
 
 static void ring(GfxRect r, float radius, float f, float a) {
   float ar, ag, ab;
-  if (f <= 0.01f) return;
+  if (f <= 0.01f || eyes_card(r, radius, f, a)) return;
   settings_accent(&ar, &ag, &ab);
   if (settings_focus_glow())
     gfx_rect((GfxRect){ r.x - 24.0f, r.y - 24.0f, r.w + 48.0f, r.h + 48.0f }, 0, GFX_SHADOW,
@@ -1020,6 +1021,9 @@ void yours_draw(Uint32 now) {
     int wait = schedule_updating() || history_state() == HIST_LOADING;
     TxtLine l = txt_line(TXT_COND_TITLE3, i18n(wait ? "Getting your week\xe2\x80\xa6" : "Your week starts here"), 255, 255, 255, 255);
     txt_draw(l, x0, NV_ONE_TOP - 190.0f);
+    // In the empty half of the page, looking at the tile that would fill it.
+    if (eyes_quiet() && wait) eyes_waiting(1400.0f, NV_ONE_TOP - 250.0f, 96.0f, 1.0f, 0.3f, 0, now);
+    else if (eyes_quiet()) eyes_nothing(1400.0f, NV_ONE_TOP - 250.0f, 96.0f, 1.0f, -0.8f + 0.4f * (float)col[R_ALL], 0.6f, now);
     if (!wait)
       txt_block(TXT_COND_HERO_SIN, i18n("Save a show or a movie and its dates show up here, next to what you watched."),
                 200, 203, 210, x0, NV_ONE_TOP - 124.0f, NV_ONE_SIN_W, NV_ONE_LD_SIN, 1.0f, 2);

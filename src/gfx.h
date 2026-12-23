@@ -202,7 +202,13 @@ typedef enum {
   // single full-screen pass, with dither against banding. Use gfx_ambient.
   GFX_AMBIENT = 33,
   GFX_GLASS_TOP = 34, // captura desfocada sob a capsula de navegacao
-  GFX_NMODES = 35
+  // THE ECLIPSE (eyes.h): the Roroflix eye, the bright bead that is a clock's hand,
+  // and the same light coming from behind a card. Called through the three
+  // functions gfx_eclipse_* below.
+  GFX_ECLIPSE = 35,
+  GFX_ECLIPSE_BEAD = 36,
+  GFX_ECLIPSE_EDGE = 37,
+  GFX_NMODES = 38
 } GfxMode;
 
 typedef struct {
@@ -404,6 +410,15 @@ void gfx_hole_fade(GfxRect r, float radius, float k);
 // Multiplies the colour already in `r` by k (alpha untouched): dims drawn UI.
 void gfx_multiply(GfxRect r, float k);
 void gfx_texture(GfxRect r, GLuint tex);
+// One eye: a black disc in front of a warm light, with a play sign in it.
+// lookX/lookY -1..1, open 0..1.1 (a blink squeezes it), lid 0..1 (how far the
+// upper lid is down; from 0.8 on only a line of light is left).
+void gfx_eclipse_eye(float cx, float cy, float r, float lookX, float lookY, float open, float lid, float a);
+// A thin ring with one bright bead at (dirX, dirY), a unit vector.
+void gfx_eclipse_bead(float cx, float cy, float r, float dirX, float dirY, float open, float a);
+// Light behind a card, seen only outside it. (lx, ly) is how far the light stands
+// from the middle, in pixels: the frame is thickest on that side. radius as in gfx_color.
+void gfx_eclipse_edge(GfxRect card, float radius, float lx, float ly, float cr, float cg, float cb, float a);
 // Loading card: the skeleton surface with the light passing (GFX_SKELETON).
 void gfx_skeleton(GfxRect r, float radius, float cr, float cg, float cb, float ca);
 
