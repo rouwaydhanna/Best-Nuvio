@@ -31,12 +31,12 @@
 #define YO_MAX        40       // cards in a row; past it, "See all"
 #define YO_PAST       14       // of the week, how many may be behind today
 #define YO_PAST_DAYS  14
-#define YO_CARD_W    184.0f
-#define YO_CARD_H    276.0f
+#define YO_CARD_H    NV_ONE_CARD_H
+#define YO_CARD_W    (YO_CARD_H * (2.0f / 3.0f))
 #define YO_STEP      (YO_CARD_W + NV_CARD_GAP)
-#define YO_CARDS_Y   700.0f    // Home's: the cards of the row in focus start here
-#define YO_WEEK_TITLE 590.0f   // the week's title goes up, the days sit under it
-#define YO_WEEK_DAYS 654.0f
+#define YO_CARDS_Y   (NV_ONE_TOP + NV_ONE_HEAD)    // Home's: the cards of the row in focus start here
+#define YO_WEEK_TITLE (NV_ONE_TOP - 50.0f)   // the week's title goes up, the days sit under it
+#define YO_WEEK_DAYS (NV_ONE_TOP + 14.0f)
 #define YO_NOW_GAP    44.0f    // between what was and what will be
 #define YO_WEEK_BACK   2       // watched cards still in view when the focus is on today
 #define YO_TILE_W    408.0f

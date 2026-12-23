@@ -237,6 +237,8 @@ typedef enum {
   AJ_CORNER,
   // 2.0: the Roroflix opening when the app starts (opening.c).
   AJ_OPENING,
+  // 2.0.4 (Roro: "the cards are a bit small"): the cards of the one-row pages.
+  AJ_CARD_SIZE,
   AJ_N
 } OptionId;
 
@@ -286,6 +288,7 @@ static const char *V_ANIM[]      = { "Full", "Reduced" };
 static const char *V_STYLE20[]  = { "2.0", "1.6", "Classic" };
 static const char *V_COLOR[]    = { "Off", "Soft", "Rich" };
 static const char *V_COLOR_FROM[] = { "The picture", "Accent color" };
+static const char *V_CARD_SIZE[] = { "Small", "Medium", "Large" };
 static const char *V_STYLE16[]  = { "1.6", "Classic" };
 static const char *V_SOURCE_TITLE[] = { "Same as interface", "Condensed" };
 // Screensaver. The ORDER is what ajustes.txt saves: append, never insert.
@@ -729,6 +732,7 @@ static const Option OPTIONS[AJ_N] = {
   ESC("Three places in the top bar", V_ON, 2),
   ESC("Keep playing in a corner", V_ON, 2),
   ESC("Opening animation", V_OPENING, 3),
+  ESC("Card size", V_CARD_SIZE, 3),
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -862,6 +866,7 @@ static const char *KEY[] = {
   "style20Local", "colorLocal", "colorFromLocal", "oneRowLocal", "tonightLocal",
   "threePlacesLocal", "cornerLocal",
   "openingLocal",
+  "cardSizeLocal",
 };
 // FOUR PARALLEL ARRAYS indexed by the same AJ_* enum: OPCOES, CHAVE,
 // valor and the sections. OPCOES is already declared [AJ_N], and `valor` silently accepts partial
@@ -950,7 +955,7 @@ static const Item SCREEN[] = {
     ROT("Color"),
       OPC(AJ_COLOR), OPC(AJ_COLOR_FROM), OPC(AJ_THEME), OPC(AJ_BG_OLED),
     ROT("Layout"),
-      OPC(AJ_ONE_ROW), OPC(AJ_THREE_PLACES), OPC(AJ_BAR_RIGHT),
+      OPC(AJ_ONE_ROW), OPC(AJ_CARD_SIZE), OPC(AJ_THREE_PLACES), OPC(AJ_BAR_RIGHT),
     ROT("Focus and motion"),
       OPC(AJ_FOCUS_GLOW), OPC(AJ_FOCUS_DARKENS), OPC(AJ_ART_DRIFT), OPC(AJ_SCHEDULE_ART), OPC(AJ_ANIM), OPC(AJ_OPENING),
     ROT("Text"),
@@ -1237,6 +1242,7 @@ static int value[AJ_N] = {
   [AJ_PROT_DELAY] = 3,   /* screensaver: after 5 min */
   [AJ_PROT_SWAP]  = 1,   /* change picture every 20 s */
   [AJ_TREND]   = 1,   /* row-movement chip: off */
+  [AJ_CARD_SIZE]   = 1,   /* medium */
   [AJ_SUB_HDR]     = 1,   /* dimmer subtitles on HDR: off */
 };
 
@@ -1388,6 +1394,12 @@ int settings_ep_spotlight(void)     { return value[AJ_EP_SPOTLIGHT] == 0; }
 int settings_schedule_art(void)     { return value[AJ_SCHEDULE_ART] == 0; }
 // 2.0. The layout ones only make sense on top of the modern look.
 int settings_one_row(void)      { return value[AJ_ONE_ROW] == 0 && settings_style16(); }
+// How much taller than 2.0.0's 276 px its cards are.
+float settings_one_lift(void) {
+  static const float L[] = { 0.0f, 54.0f, 100.0f };
+  int i = value[AJ_CARD_SIZE];
+  return L[i >= 0 && i < 3 ? i : 1];
+}
 int settings_tonight(void)      { return value[AJ_TONIGHT] == 0; }
 int settings_three_places(void) { return value[AJ_THREE_PLACES] == 0; }
 int settings_corner(void)       { return value[AJ_CORNER] == 0; }
@@ -2097,6 +2109,7 @@ static int onlyOfThisDevice(int op) {
     case AJ_EP_SPOTLIGHT: case AJ_SCHEDULE_ART:
     case AJ_STYLE20: case AJ_COLOR: case AJ_COLOR_FROM: case AJ_ONE_ROW:
     case AJ_TONIGHT: case AJ_THREE_PLACES: case AJ_CORNER: case AJ_OPENING:
+    case AJ_CARD_SIZE:
     case AJ_SOURCE_MANUAL:
     case AJ_SOURCE_AUTO:
     case AJ_SOURCE_REFILL:
@@ -2618,6 +2631,7 @@ static int inactive(int op) {
     // 2.0: one picture and one row need the spotlight's picture, and have no
     // spotlight page to size or to rotate. Find is Search and Discover together.
     case AJ_ONE_ROW:      return !settings_hero_on() || !settings_style16();
+    case AJ_CARD_SIZE:    return !settings_one_row() || !settings_hero_on();
     case AJ_HERO_FULL: case AJ_HERO_ROTATION:
       return settings_one_row() && settings_hero_on();
     // Neither does the bar with three places have the profile picture.
@@ -2874,6 +2888,7 @@ static const char *helpOption(int op) {
     case AJ_COLOR: return "How much color the background takes. Off keeps it black.";
     case AJ_COLOR_FROM: return "The picture of the title you are on, or always your accent color.";
     case AJ_ONE_ROW: return "The picture fills the screen, with one row under it. Down changes it.";
+    case AJ_CARD_SIZE: return "How big the cards are while one row shows at a time.";
     case AJ_TONIGHT: return "What you were watching, new episodes and saved movies you can now stream.";
     case AJ_THREE_PLACES: return "Home, Find (Search and Discover) and Yours (Library and Schedule).";
     case AJ_CORNER: return "Back shrinks what is playing into a corner while you browse. The play button in the top bar brings it back.";

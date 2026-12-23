@@ -1243,7 +1243,9 @@ static float fitRow(int r) {
   if (!oneRow()) return 1.0f;
   if (r >= 0 && r < MAX_ROW && rows[r].schedule) lim -= 26.0f;   // the timeline strip
   h = heightNatural(r);
-  return h > lim ? lim / h : 1.0f;
+  // Every card grows with the size, wide ones too, and none past the ceiling.
+  { float k = NV_ONE_CARD_H / 276.0f;
+    return h * k > lim ? lim / h : k; }
 }
 static float widthRow(int r) {
   // 680 is the width of the Top 10 STACK, which doesn't come from widthOf: it's

@@ -19,6 +19,7 @@ W int  trailer_event(const SDL_Event *e) { (void)e; return 0; }
 W void trailer_close(void) {}
 W const char *trailer_source(void) { return ""; }
 W int  trailer_image(void) { return 0; }
+W GfxRect trailer_rect_box(void) { GfxRect r = { 0, 0, 0, 0 }; return r; }
 
 /* tex_cache.c: aspect unknown until the art is seen. */
 W float tex_aspect(const char *path_str) { (void)path_str; return 0.0f; }
