@@ -1558,7 +1558,11 @@ static int episodeTarget(int *temp, int *epis, int *origin) {
   const CatEp *ep = NULL;
   if (origin) *origin = 0;
 
-  if (focus.row == SEC_EPISODES) ep = cat_episode(idx, epAbsolute(focus.column));
+  // Only while the focus is IN the row. Back goes to the buttons (level 0) and
+  // leaves focus.row where it was: the button said a bare "Resume" and played
+  // the episode the focus had passed over, not the one half watched.
+  if (level > 0 && focus.row == SEC_EPISODES)
+    ep = cat_episode(idx, epAbsolute(focus.column));
   if (ep) {
     if (temp) *temp = ep->season;
     if (epis) *epis = ep->episode2;
