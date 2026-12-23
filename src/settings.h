@@ -20,6 +20,7 @@ void settings_update(float dt, Uint32 now);
 void settings_draw(Uint32 now);
 int  settings_modal_is_open(void);
 void settings_modal_draw(Uint32 now);
+void settings_sheet_leaves(Uint32 now);   // the sheet that was just closed, fading out over the page
 int  settings_wants_quit(void);
 // 1 when the "Addons" row was triggered. Read and zeroed on the call.
 int  settings_asked_addons(void);   // 1 when Back should close the screen

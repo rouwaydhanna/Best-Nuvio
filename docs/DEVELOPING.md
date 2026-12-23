@@ -186,6 +186,8 @@ where each one appears: eight pages, one list each, under small headings.
 - An option that loses its row goes into `noRow()` with the reason. One that is deleted
   leaves the enum: its line in an old `ajustes.txt` is ignored.
 - `tests/settings_sections.sh` and `tests/settings_defaults.sh` check all of this.
+- A sheet (choices, Edit Home rows, Subtitle style) fades by itself: `sheetDraw()`.
+  Clearing its `...IsOpen` closes it for the keys at once; what fades is a drawing.
 
 ## The 2.0 layout
 

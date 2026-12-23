@@ -1109,6 +1109,8 @@ static int emEdition;
 static int choiceIsOpen, choiceOp, choiceFocus, choiceTop;
 static int favoritesIsOpen, favoritesFocus, favoritesTop, favoritesTemp;
 static int styleIsOpen, styleFocus;   // SUBTITLE STYLE sheet
+static int sheetOn;                   // the sheet on screen, also while it leaves (sheetDraw); 0 = none
+static float sheetA;
 // SETTINGS SEARCH (1.6.22, Nuvio Legacy 2.0's "Settings search", Roro 10/12).
 // A magnifier at the top of the categories column; OK opens the TV's own
 // keyboard (field.c, so LG voice typing works too) and the results sheet
@@ -1141,7 +1143,7 @@ static float pageA = 1.0f;   // category page entrance (0..1)
 // already cached it is ready on the first frame and nothing waits.
 static int pageReady = 1;
 static Uint32 pageSince;
-static int infoKey = -999999, infoReady = 1, infoFirst;
+static int infoKey = -999999, infoReady = 1;
 static Uint32 infoSince, infoReadyEm;
 #define AJ_WARMS_MAX_MS 300u
 static int quit = 0;
@@ -2177,7 +2179,7 @@ int settings_start(void) {
   // change the colour, not find where it lives.
   if (openInColor) { openInColor = 0; focusOption(AJ_THEME); }
   rowIsOpen = 0; rowFocus = 0; rowField = 0; rowTook = 0; rowTop = 0;
-  emEdition = 0; choiceIsOpen = 0; favoritesIsOpen = 0; styleIsOpen = 0;
+  emEdition = 0; choiceIsOpen = 0; favoritesIsOpen = 0; styleIsOpen = 0; sheetOn = 0; sheetA = 0.0f;
   value[AJ_ROW_LIMIT] = row_limit();
   // Here too, and not only in settings_dir: without a settings file that path
   // returns early and the labels would be empty on the screen's first opening.
@@ -3954,13 +3956,18 @@ static void drawLine(int item, float y, float f, float dx, float aPage) {
       if (chevron)
         txt_draw_alpha(chv, xDir - chv.w,
                            vy + (val.h - chv.h) * 0.5f - 2.0f, aText);
-      txt_draw_alpha(val, valueDir - val.w, vy, aText);
+      txt_draw_ink(TXT_CALLOUT, v, op == AJ_SEND_LOG ? 640.0f : 340.0f, canChange ? 220 : 176,
+                   AJ_TEXT_DARK2, f, valueDir - val.w, vy, aText);
     }
   }
 
   TxtLine rot = txt_line_cut(TXT_CALLOUT, OPTIONS[op].label2, cr, cr, cr, 255,
                                  line.w - AJ_PAD * 2.0f - tail - 28.0f);
-  txt_draw_alpha(rot, line.x + AJ_PAD, y + (AJ_LINE_H - rot.h) * 0.5f, aText);
+  // Two inks, fading: switching halfway left the name out for a frame, until the new
+  // ink was rasterised.
+  txt_draw_ink(TXT_CALLOUT, OPTIONS[op].label2, line.w - AJ_PAD * 2.0f - tail - 28.0f,
+               (canChange || action) ? 240 : 192, AJ_TEXT_DARK, f,
+               line.x + AJ_PAD, y + (AJ_LINE_H - rot.h) * 0.5f, aText);
 }
 
 // The link's QR opens the activation page on the phone. The address and the code
@@ -5078,10 +5085,20 @@ static float drawPreview(int op, float x, float y, float w) {
   (void)y0;
 }
 
-// Lines the help may take: the longest one has to fit whole (tests/settings_help.sh).
+// Lines the help may take: the longest one has to fit whole.
 #define AJ_HELP_LINES 13
 static char infoNow[720], infoWas[720], infoNameNow[160], infoNameWas[160];   // the column on the right
 static int infoSecNow, infoSecWas;
+static char infoEffNow[400], infoEffWas[400];   // what it depends on, in green
+static int infoOpNow = -1, infoOpWas = -1;   // and the row whose drawing is under the words
+static float infoDrawY, infoDrawYWas;
+
+// The drawing under the words of a row, for the rows that have one.
+static void infoDrawing(int op, float x, float y, float w) {
+  if (op == AJ_TEX_MB) drawPanelImages(x, y, w);
+  else if (op == AJ_TK_LAST) drawPanelTrakt(x, y, w);
+  else drawPreview(op, x, y, w);
+}
 
 void settings_draw(Uint32 now) {
   drawnEm = now ? now : 1u;
@@ -5130,19 +5147,29 @@ void settings_draw(Uint32 now) {
     if (key2 != infoKey) {
       snprintf(infoWas, sizeof infoWas, "%s", infoNow);
       snprintf(infoNameWas, sizeof infoNameWas, "%s", infoNameNow);
-      infoSecWas = infoSecNow;
-      infoKey = key2; infoReady = 0; infoFirst = 1; infoSince = now;
+      snprintf(infoEffWas, sizeof infoEffWas, "%s", infoEffNow);
+      infoSecWas = infoSecNow; infoOpWas = infoOpNow; infoDrawYWas = infoDrawY;
+      infoKey = key2; infoReady = 0; infoSince = now;
     } }
   snprintf(infoNow, sizeof infoNow, "%s", help ? help : "");
   snprintf(infoNameNow, sizeof infoNameNow, "%s",
            focusIndex || focusOp < 0 ? "" : OPTIONS[focusOp].label2);
   infoSecNow = sec;
+  infoOpNow = focusIndex ? -1 : focusOp;
+  { const char *effect = infoOpNow < 0 ? NULL : effectOption(infoOpNow);
+    snprintf(infoEffNow, sizeof infoEffNow, "%s", effect ? effect : ""); }
   // The words of the row before leave while the new ones come in.
   if (infoWas[0] && infoSecWas == sec && !settings_animations_reduced() && now - infoSince < 120u) {
     float k = 1.0f - (float)(now - infoSince) / 120.0f;
     float w = NV_SCREEN_W - AJ_INFO_X - 56.0f, y = AJ_TOP + AJ_SEC_HEADER - 4.0f;
     y += txt_block(TXT_HEADLINE, infoNameWas, 246, 246, 248, AJ_INFO_X, y, w, 43.0f, k, 2) + 14.0f;
-    txt_block(TXT_CAPTION, infoWas, 218, 218, 222, AJ_INFO_X, y, w, 31.0f, k, AJ_HELP_LINES);
+    y += txt_block(TXT_CAPTION, infoWas, 218, 218, 222, AJ_INFO_X, y, w, 31.0f, k, AJ_HELP_LINES);
+    if (infoEffWas[0]) txt_block(TXT_CAPTION, infoEffWas, 175, 214, 172, AJ_INFO_X, y + 14.0f, w, 31.0f, k, 6);
+    if (infoOpWas >= 0) {
+      gfx_opacity_group = groupAnt * k;
+      infoDrawing(infoOpWas, AJ_INFO_X, infoDrawYWas, w);
+      gfx_opacity_group = groupAnt;
+    }
   }
   if (!infoReady) { gfx_opacity_group = 0.0f; txt_boost(8); }
   else if (!settings_animations_reduced() && now - infoReadyEm < 140u)
@@ -5165,25 +5192,21 @@ void settings_draw(Uint32 now) {
       txt_draw(cab, ix, iy); iy += cab.h + 8.0f;
       txt_draw(lk, ix, iy); iy += lk.h;
     }
-    { const char *effect = effectOption(focusOp);
-      if (effect) {
+    { if (infoEffNow[0]) {
         iy += 14.0f;
-        iy += txt_block(TXT_CAPTION, effect, 175, 214, 172, ix, iy, iw, 31.0f, 1.0f, 6);
+        iy += txt_block(TXT_CAPTION, infoEffNow, 175, 214, 172, ix, iy, iw, 31.0f, 1.0f, 6);
       }
       iy += 24.0f;
-      if (focusOp == AJ_TEX_MB) drawPanelImages(ix, iy, iw);
-      else if (focusOp == AJ_TK_LAST) drawPanelTrakt(ix, iy, iw);
-      else drawPreview(focusOp, ix, iy, iw);
+      infoDrawY = iy;
+      infoDrawing(focusOp, ix, iy, iw);
     }
     gfx_no_crop();
   }
   gfx_opacity_group = groupAnt;
   if (!infoReady && (txt_refused == recInfo || now - infoSince > AJ_WARMS_MAX_MS)) {
     infoReady = 1;
-    // Complete on its first frame (cached text): show it at once, no fade.
-    infoReadyEm = infoFirst && !infoWas[0] ? now - 1000u : now;
+    infoReadyEm = now;
   }
-  infoFirst = 0;
 
   gfx_crop(AJ_LIST_X - NV_RING_FOCUS, AJ_TOP,
            AJ_LIST_W + NV_RING_FOCUS * 2, AJ_BASE - AJ_TOP);
@@ -5258,14 +5281,34 @@ int settings_modal_is_open(void) {
          sa == SMK_REQUESTING || sa == SMK_WAITING || sa == SMK_ERROR;
 }
 
+// THE SHEETS FADE. One is closed for everybody the moment Back or OK says so, and what
+// is left of it is only a drawing, over the page that already answers to the keys.
+static void sheetDraw(Uint32 now, float target) {
+  static void (*const DRAW[])(void) = { drawRows, drawChoice, drawFavorites, drawStyle, drawSearch };
+  static Uint32 last;
+  const float group = gfx_opacity_group;
+  float dt = last && now - last < 100u ? (float)(now - last) / 1000.0f : 0.016f;
+  last = now;
+  if (settings_animations_reduced()) sheetA = target;
+  else if (sheetA < target) sheetA = sheetA + dt / 0.18f > 1.0f ? 1.0f : sheetA + dt / 0.18f;
+  else if (sheetA > target) sheetA = sheetA - dt / 0.18f < 0.0f ? 0.0f : sheetA - dt / 0.18f;
+  if (sheetA > 0.0f) {
+    gfx_opacity_group = group * anim_smooth(sheetA);
+    DRAW[sheetOn - 1]();
+    gfx_opacity_group = group;
+  }
+  if (sheetA <= 0.0f && target <= 0.0f) sheetOn = 0;
+}
+void settings_sheet_leaves(Uint32 now) {
+  if (sheetOn && !settings_modal_is_open()) sheetDraw(now, 0.0f);
+}
+
 // Drawn after the top bar: it belongs to the screen's background and has to
 // stay behind the sheet, including when the background is captured for blur.
 void settings_modal_draw(Uint32 now) {
-  if (rowIsOpen) drawRows();
-  if (choiceIsOpen) drawChoice();
-  if (favoritesIsOpen) drawFavorites();
-  if (styleIsOpen) drawStyle();
-  if (searchIsOpen) drawSearch();
+  int open = rowIsOpen ? 1 : choiceIsOpen ? 2 : favoritesIsOpen ? 3 : styleIsOpen ? 4 : searchIsOpen ? 5 : 0;
+  if (open && open != sheetOn) { sheetOn = open; sheetA = 0.0f; }
+  if (open) sheetDraw(now, 1.0f);
 
   // On top of everything: while a link is in progress, it is the screen's
   // question.

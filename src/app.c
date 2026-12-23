@@ -3523,6 +3523,7 @@ static void drawScreens(Uint32 now) {
                       (!ctx_is_open() || ctx_of_panel()) && !menu_is_open() &&
                       !player_mini_active() && !app_snap_active();
       spanel_bg(canStop, cat_revision(), drawBehindOfPanel, &now); }
+    if (screen == SCREEN_SETTINGS && !detail_is_open()) settings_sheet_leaves(now);
     // After the menu: both "Saved" layers darken the whole screen and must sit
     // on top of everything Home drew, including the rail.
     LAYER_IF(spanel_is_open());
