@@ -40,6 +40,10 @@ sources  | | Down*3 OK expect:open=detail wait:1500 Down*2 Right hold:OK shot:me
 sources2 | | Down OK expect:open=player expect:pos>1 Down Right*3 OK shot:in-player Down OK expect:open=player wait:2500 shot:other home
 cancel   | net:slow | Down OK Back shot:out Down OK Back OK Back OK expect:pos>1 shot:play home
 corner   | only:2.0 | Down OK expect:open=player expect:pos>1 until:Back:corner=1 shot:corner Down Right*3 shot:title until:Back:!open=detail Up*3 Right OK expect:screen=find Down*2 Right*3 shot:find Blue expect:open=player shot:full until:Back:corner=1 home until:Back:corner=0
+# Find: letters on the page, into the wall and back to the same letter; then the
+# TV's own keyboard, whose Enter goes to the results.
+find     | only:2.0 | Up Right OK expect:screen=find Down*2 Right*3 OK Right*2 OK shot:letters Right shot:wall Left Up*3 OK expect:open=field shot:tv type:martian shot:typed OK expect:!open=field OK expect:open=detail shot:title Back shot:back Left Down*7 shot:lists Up*8 Back*2 home
+find2    | only:2.0 net:slow | Up Right OK expect:screen=find Up OK expect:open=field wait:600 type:prestige OK wait:3000 shot:enter Left OK expect:open=field wait:600 Down expect:!open=field Left*2 Down*6 Right*2 OK shot:cleared home
 # Playing the third card of Tonight and going back keeps the highlight on it.
 remember | only:2.0 | Right*2 OK expect:title=tt9900002 wait:1500 home wait:1500 shot:still OK expect:title=tt9900002 home
 settings | | Up Right*8 OK expect:screen=settings Down shot:s1 Right Down*3 OK shot:s2 Back Left Down shot:s3 Right Down OK shot:s4 Back Left Down*2 shot:s5 Right OK shot:s6 Back*2

@@ -11,6 +11,7 @@
 #include "discovery.h"
 #include "recent_searches.h"
 #include "keyboard.h"
+#include "field.h"
 #include "catalog.h"
 #include "settings.h"
 #include "live_color.h"
@@ -32,25 +33,33 @@
 #include <string.h>
 
 #define FI_MAX       400
-#define FI_QUERY      48
+#define FI_QUERY      64
 #define FI_QUERY_Y   142.0f   // the line with what was typed (or chosen)
-#define FI_KEYS_Y    244.0f
-#define FI_KEY_W      42.0f
-#define FI_KEY_H      56.0f
-#define FI_WORD_W     98.0f   // "space" and "delete"
-#define FI_TOP       336.0f   // where the column and the wall begin
-#define FI_COL_W     300.0f
+#define FI_TOP       244.0f   // where the column and the wall begin
+// The keyboard heads the column: the TV's own, six rows of six, and the words.
+#define FI_KCOLS       6
+#define FI_KROWS       6
+#define FI_KEY_W      57.0f
+#define FI_KEY_H      52.0f
+#define FI_KEY_GAP     6.0f
+#define FI_KEY_STEP  (FI_KEY_H + FI_KEY_GAP)
+#define FI_PILL_H     60.0f
+#define FI_GRID_Y    (FI_PILL_H + 14.0f)          // from FI_TOP
+#define FI_KB_H      (FI_GRID_Y + (FI_KROWS + 1) * FI_KEY_STEP + 8.0f)
+#define FI_COL_W     (FI_KCOLS * FI_KEY_W + (FI_KCOLS - 1) * FI_KEY_GAP)   // 372
 #define FI_LINE       58.0f
 #define FI_HEAD       60.0f
 #define FI_COLS        6
-#define FI_TILE_W    210.0f
-#define FI_TILE_H    315.0f
-#define FI_STEP_X    234.0f
-#define FI_STEP_Y    372.0f
-#define FI_RADIUS     18.0f
-#define FI_WALL_X    (settings_content_x() + 320.0f)
+#define FI_TILE_W    194.0f
+#define FI_TILE_H    291.0f
+#define FI_STEP_X    218.0f
+#define FI_STEP_Y    348.0f
+#define FI_RADIUS     17.0f
+#define FI_WALL_X    (settings_content_x() + FI_COL_W + 48.0f)
 
 enum { Z_KEYS, Z_COL, Z_WALL };
+// The keys: the 36 of keyboard_alphabet(), then these.
+enum { K_SPACE = FI_KCOLS * FI_KROWS, K_DELETE, K_CLEAR, K_TV, K_N };
 
 // --- What is on the wall -----------------------------------------------------
 static ShowcaseItem *items;
@@ -64,12 +73,17 @@ static Uint32 arrivedAt;                 // for the wall's entrance
 // --- What was chosen ---------------------------------------------------------
 static int  order, kindOnly, genre_name = -1, regionList;
 static long service;
-static char query[FI_QUERY];
+static char query[FI_QUERY], term[FI_QUERY * 2];   // as typed, and as it is searched
 static int  nQuery;
+static Uint32 termEm;                    // when the search last changed
+static int  noneNow;                     // there is nothing, and it was said
 
 // --- Where the focus is ------------------------------------------------------
 static int zone, keyAt, colAt, wallAt;
-static float keyA[40], colA[64], scrollCol, velCol, scrollY, velY, zoneWall;
+static int leftZone;                     // Left from the wall goes back to it
+static int keyCol;                       // the letter's column, kept over a wide key
+static int goWall;                       // Enter came before the answer did
+static float keyA[K_N], colA[64], scrollCol, velCol, scrollY, velY, zoneWall, tvA, emptyA;
 static int  quit, started, asked;
 static HomeItem askedItem;
 static GfxRect rectFocus;
@@ -138,7 +152,14 @@ typedef struct { int type, value; long id; char label2[64]; } Entry;
 static Entry entry[FI_ENTRIES];
 static int nEntry;
 
-static int typed(void) { return nQuery >= 2; }
+// What is searched: no case, no accents, and nothing left over at the end, such as
+// the space before the next word or the full stop of a spoken title.
+static void setTerm(void) {
+  size_t n;
+  search_normalize(query, term, sizeof term);
+  for (n = strlen(term); n && strchr(" .,?!", term[n - 1]); n--) term[n - 1] = 0;
+}
+static int typed(void) { return term[0] && term[1]; }
 
 static void add(int type, int value, long id, const char *label2) {
   Entry *e;
@@ -236,8 +257,8 @@ static Uint32 drawnEm;
 static int    faded;          // the wall is coming in under a photograph
 static void snapWall(void) {
   faded = drawnEm && SDL_GetTicks() - drawnEm < 100u &&
-          app_snap_area(FI_WALL_X - 40.0f, FI_TOP - 40.0f, NV_SCREEN_W - FI_WALL_X + 40.0f,
-                        NV_SCREEN_H - FI_TOP + 40.0f);
+          app_snap_area(FI_WALL_X - 30.0f, FI_TOP - 30.0f, NV_SCREEN_W - FI_WALL_X + 30.0f,
+                        NV_SCREEN_H - FI_TOP + 30.0f);
 }
 // The staggered entrance is for the first time: under a photograph it is all there.
 static Uint32 entersAt(Uint32 now) { return faded ? now - 60000u : now; }
@@ -279,7 +300,7 @@ static int addItem(const ShowcaseItem *v) {
 }
 
 // How well a title answers what was typed: 0 is best.
-static int rankOf(const char *title_text, const char *term) {
+static int rankOf(const char *title_text) {
   char t[256];
   const char *p;
   search_normalize(title_text, t, sizeof t);
@@ -309,12 +330,12 @@ static void takeTyped(const CatItem *c) {
 // the catalog on every batch that arrives would cost more than it gives.
 #define FI_HERE 60
 static struct { char term[FI_QUERY * 2]; int n, idx[FI_HERE]; char rank[FI_HERE]; } here;
-static void findHere(const char *term) {
+static void findHere(void) {
   if (!strcmp(here.term, term) && here.n) {
     int i, still = 1;                    // the catalog may have been swapped
     for (i = 0; i < here.n && still; i++) {
       const CatItem *c = cat_item(here.idx[i]);
-      still = c && rankOf(c->title_text, term) == here.rank[i];
+      still = c && rankOf(c->title_text) == here.rank[i];
     }
     if (still) return;
   }
@@ -325,28 +346,26 @@ static void findHere(const char *term) {
     int r;
     if (!c || !c->imdb[0] || !c->title_text[0] || (strcmp(c->kind, "movie") && strcmp(c->kind, "series")) ||
         strchr(c->imdb, ':')) continue;
-    if ((r = rankOf(c->title_text, term)) > 2) continue;
+    if ((r = rankOf(c->title_text)) > 2) continue;
     here.idx[here.n] = i; here.rank[here.n++] = (char)r;
   }
 }
 static void refillTyped(void) {
-  char term[FI_QUERY * 2];
   static CatItem ci;
   int nT, r, i, t, more;
   char keep[48] = "";
-  search_normalize(query, term, sizeof term);
   desc_fetch(term);
   nT = desc_search_n_targets();
   if (zone == Z_WALL && wallAt < nItems) snprintf(keep, sizeof keep, "%s", items[wallAt].id);
   nItems = 0;
-  findHere(term);
+  findHere();
   for (r = 0; r < 4; r++) {
     for (i = 0; i < here.n; i++) if (here.rank[i] == r) takeTyped(cat_item(here.idx[i]));
     for (i = 0, more = 1; more && i < 60; i++)
       for (more = 0, t = 0; t < nT; t++) {
         if (i >= desc_search_target_n(t, term)) continue;
         more = 1;
-        if (desc_search_target_item(t, i, &ci) && ci.title_text[0] && rankOf(ci.title_text, term) == r)
+        if (desc_search_target_item(t, i, &ci) && ci.title_text[0] && rankOf(ci.title_text) == r)
           takeTyped(&ci);
       }
   }
@@ -355,6 +374,13 @@ static void refillTyped(void) {
   if (keep[0]) for (i = 0; i < nItems; i++) if (!strcmp(items[i].id, keep)) { wallAt = i; return; }
   if (wallAt >= nItems) wallAt = nItems ? nItems - 1 : 0;
   if (!nItems && zone == Z_WALL) zone = Z_KEYS;
+}
+
+// Is there still something to wait for? "Nothing" is not said in the first moments:
+// a spoken title arrives whole, before the addons have even been asked.
+static int waiting(Uint32 now) {
+  if (typed()) return desc_search_loading() || now - termEm < 700u;
+  return waitingPage || !endReached;
 }
 
 static void changed(void) {              // a choice or the text changed
@@ -366,23 +392,27 @@ static void changed(void) {              // a choice or the text changed
 }
 static void queryChanged(void) {
   int before = typed();
+  char was[sizeof term];
+  memcpy(was, term, sizeof was);
   query[nQuery] = 0;
-  if (typed() || before) changed();
+  setTerm();
+  if (strcmp(was, term)) termEm = SDL_GetTicks();
+  if ((typed() || before) && strcmp(was, term)) changed();
 }
 static void setQuery(const char *s) {
   snprintf(query, sizeof query, "%s", s ? s : "");
   nQuery = (int)strlen(query);
-  changed();
+  queryChanged();
 }
 
 void find_start(void) {
   quit = asked = 0;
   regionList = 0;
-  zone = Z_KEYS; keyAt = 0; colAt = 0;
-  scrollCol = velCol = 0.0f; zoneWall = 0.0f;
+  zone = leftZone = Z_KEYS; keyAt = keyCol = 0; colAt = 0; goWall = 0;
+  scrollCol = velCol = 0.0f; zoneWall = tvA = 0.0f; emptyA = 1.0f; noneNow = 0;
   okSince = 0; okDone = 0;
   memset(keyA, 0, sizeof keyA); memset(colA, 0, sizeof colA);
-  query[0] = 0; nQuery = 0;
+  query[0] = term[0] = 0; nQuery = 0;
   if (!started) { started = 1; pageNext = 1; }
   buildColumn();
   { int i;                               // the focus of the column starts on what is chosen
@@ -405,10 +435,8 @@ static void openAt(int i) {
   if (i < 0 || i >= nItems) return;
   if (typed()) {
     // The whole result, not the short copy the wall keeps.
-    char term[FI_QUERY * 2];
     static CatItem ci;
     int t, k;
-    search_normalize(query, term, sizeof term);
     for (t = 0; t < desc_search_n_targets() && idx < 0; t++)
       for (k = 0; k < desc_search_target_n(t, term) && idx < 0; k++)
         if (desc_search_target_item(t, k, &ci) && !strncmp(ci.imdb, items[i].id, sizeof items[i].id - 1)) {
@@ -432,21 +460,95 @@ static void openAt(int i) {
 // ---------------------------------------------------------------------------
 // Keys
 // ---------------------------------------------------------------------------
-static int nKeys(void) { return (int)strlen(keyboard_alphabet()) + 2; }
-static float keyW(int i) { return i >= nKeys() - 2 ? FI_WORD_W : FI_KEY_W; }
-static float keyX(int i) {
-  float x = settings_content_x() - 12.0f;
-  int letters = nKeys() - 2;
-  return i <= letters ? x + (float)i * FI_KEY_W
-                      : x + (float)letters * FI_KEY_W + FI_WORD_W;
+static GfxRect keyRect(int i) {          // on the screen, as the column scrolls
+  float x = settings_content_x(), y = FI_TOP - scrollCol, w;
+  if (i == K_TV) return (GfxRect){ x, y, FI_COL_W, FI_PILL_H };
+  y += FI_GRID_Y;
+  if (i < K_SPACE) return (GfxRect){ x + (float)(i % FI_KCOLS) * (FI_KEY_W + FI_KEY_GAP),
+                                     y + (float)(i / FI_KCOLS) * FI_KEY_STEP, FI_KEY_W, FI_KEY_H };
+  w = (FI_COL_W - 2.0f * FI_KEY_GAP) / 3.0f;
+  return (GfxRect){ x + (float)(i - K_SPACE) * (w + FI_KEY_GAP), y + FI_KROWS * FI_KEY_STEP, w, FI_KEY_H };
 }
 static void type(char c) {
   if (nQuery + 1 >= FI_QUERY || (c == ' ' && !nQuery)) return;
   query[nQuery++] = c;
   queryChanged();
 }
-static void erase(void) {
-  if (nQuery > 0) { nQuery--; queryChanged(); }
+static void erase(void) {                // a whole letter, also one with an accent
+  if (nQuery <= 0) return;
+  while (nQuery > 1 && ((unsigned char)query[nQuery - 1] & 0xC0) == 0x80) nQuery--;
+  nQuery--;
+  queryChanged();
+}
+static void clearAll(void) {
+  if (typed()) recent_searches_register(query);
+  setQuery("");
+}
+
+// THE TV'S OWN KEYBOARD, with its microphone. It covers the bottom third of the
+// screen; the line with the text and the first row of the wall stay in view.
+static void openTv(void) {
+  zone = leftZone = Z_KEYS; keyAt = K_TV;
+  field_open_on_page((SDL_Rect){ (int)settings_content_x(), (int)FI_QUERY_Y,
+                                 (int)(NV_SCREEN_W - NV_CONTENT_PAD - settings_content_x()), 72 },
+                     query, FI_QUERY - 1);
+}
+void find_search_open(int tvKeyboard) {
+  zone = leftZone = Z_KEYS; keyAt = keyCol = 0;
+  if (tvKeyboard) openTv();
+}
+static void toWall(void) {
+  if (nItems) { zone = Z_WALL; wallAt = 0; goWall = 0; }
+  else goWall = typed() && waiting(SDL_GetTicks());
+}
+// 1 when the key still has to do its usual work: the TV's keyboard was already gone.
+static int tvEvent(const SDL_Event *e) {
+  int r, back;
+  // The pointer clicked something else on the page.
+  if (e->type == SDL_KEYDOWN && e->key.keysym.sym == SDLK_RETURN && (zone != Z_KEYS || keyAt != K_TV)) {
+    field_dismiss();
+    return 1;
+  }
+  field_event(e);
+  if (strcmp(field_live(), query)) setQuery(field_live());
+  if (field_is_open()) return 0;
+  r = field_result();
+  if (r == FIELD_READY) { toWall(); return 0; }
+  back = e->key.keysym.sym == SDLK_AC_BACK || e->key.keysym.sym == SDLK_ESCAPE;
+  return !back;                          // Back only puts the keyboard away
+}
+
+static void pressKey(int i, int repeat) {
+  if (i == K_DELETE) { erase(); return; }              // held, it goes on
+  if (repeat) return;
+  if (i == K_TV)         openTv();
+  else if (i == K_CLEAR) clearAll();
+  else                   type(i == K_SPACE ? ' ' : keyboard_alphabet()[i]);
+}
+// One step on the keyboard; what is past its edge is another part of the page.
+static void moveKey(SDL_Keycode k) {
+  int row = keyAt / FI_KCOLS, c = keyAt % FI_KCOLS;
+  if (keyAt == K_TV) {
+    if (k == SDLK_UP) quit = 1;
+    else if (k == SDLK_DOWN) keyAt = keyCol;
+    else if (k == SDLK_RIGHT && nItems) { zone = Z_WALL; }
+    return;
+  }
+  if (keyAt >= K_SPACE) {
+    c = keyAt - K_SPACE;
+    if (k == SDLK_LEFT && c > 0) { keyAt--; keyCol = (c - 1) * 2 + 1; }
+    else if (k == SDLK_RIGHT) {
+      if (c < 2) { keyAt++; keyCol = (c + 1) * 2; }
+      else if (nItems) zone = Z_WALL;
+    } else if (k == SDLK_UP) keyAt = (FI_KROWS - 1) * FI_KCOLS + keyCol;
+    else if (k == SDLK_DOWN) { int n = entryStep(-1, 1); if (n >= 0) { zone = Z_COL; colAt = n; } }
+    return;
+  }
+  if (k == SDLK_LEFT && c > 0) keyAt--;
+  else if (k == SDLK_RIGHT) { if (c < FI_KCOLS - 1) keyAt++; else if (nItems) zone = Z_WALL; }
+  else if (k == SDLK_UP)   { if (row > 0) keyAt -= FI_KCOLS; else keyAt = K_TV; }
+  else if (k == SDLK_DOWN) { if (row < FI_KROWS - 1) keyAt += FI_KCOLS; else keyAt = K_SPACE + c / 2; }
+  if (keyAt < K_SPACE) keyCol = keyAt % FI_KCOLS; else keyCol = c;
 }
 
 static void choose(int i) {
@@ -504,6 +606,8 @@ void find_event(const SDL_Event *e) {
   SDL_Keycode k = e->key.keysym.sym;
   int back, ok = k == SDLK_RETURN || k == SDLK_KP_ENTER;
   if (e->type == SDL_QUIT) { quit = 1; return; }
+  if (e->type == SDL_KEYDOWN || e->type == SDL_TEXTINPUT) goWall = 0;
+  if (field_is_open() && !tvEvent(e)) return;
   // The column acts on the way up: held, OK marks a service as the person's own
   // or forgets a recent search.
   if (ok && zone == Z_COL) {
@@ -522,7 +626,7 @@ void find_event(const SDL_Event *e) {
   // A real keyboard types from anywhere.
   if (!(e->key.keysym.mod & (KMOD_CTRL | KMOD_ALT | KMOD_GUI)) &&
       ((k >= SDLK_a && k <= SDLK_z) || (k >= SDLK_0 && k <= SDLK_9) || k == SDLK_SPACE)) {
-    zone = Z_KEYS;
+    zone = leftZone = Z_KEYS;
     type((char)k);
     return;
   }
@@ -534,34 +638,21 @@ void find_event(const SDL_Event *e) {
     // what was typed, and only then out of the page.
     if (regionList) leaveRegion();
     else if (zone == Z_WALL && wallAt >= FI_COLS) wallAt = 0;
-    else if (nQuery) { if (typed()) recent_searches_register(query); zone = Z_KEYS; setQuery(""); }
+    else if (nQuery) { zone = leftZone = Z_KEYS; clearAll(); }
     else quit = 1;
     return;
   }
   switch (zone) {
     case Z_KEYS:
-      if (k == SDLK_LEFT)       keyAt = keyAt > 0 ? keyAt - 1 : nKeys() - 1;   // it wraps: Z is one step from A
-      else if (k == SDLK_RIGHT) keyAt = keyAt + 1 < nKeys() ? keyAt + 1 : 0;
-      else if (k == SDLK_UP)    quit = 1;
-      else if (k == SDLK_DOWN) {
-        // Straight down: the column under the first letters, the wall under the rest.
-        float x = keyX(keyAt) + keyW(keyAt) * 0.5f;
-        if (nItems && x >= FI_WALL_X - 20.0f) {
-          int c = (int)((x - FI_WALL_X) / FI_STEP_X);
-          if (c > FI_COLS - 1) c = FI_COLS - 1;
-          if (c < 0) c = 0;
-          zone = Z_WALL;
-          wallAt = wallAt / FI_COLS * FI_COLS + c;
-          if (wallAt >= nItems) wallAt = nItems - 1;
-        } else zone = Z_COL;
-      } else if (ok) {
-        if (keyAt == nKeys() - 1) erase();
-        else type(keyAt == nKeys() - 2 ? ' ' : keyboard_alphabet()[keyAt]);
+      if (ok) pressKey(keyAt, e->key.repeat);
+      else {
+        moveKey(k);
+        if (zone == Z_WALL && wallAt >= nItems) wallAt = nItems - 1;
       }
       break;
     case Z_COL: {
       int n;
-      if (k == SDLK_UP) { n = entryStep(colAt, -1); if (n >= 0) colAt = n; else zone = Z_KEYS; }
+      if (k == SDLK_UP) { n = entryStep(colAt, -1); if (n >= 0) colAt = n; else { zone = Z_KEYS; keyAt = K_SPACE + keyCol / 2; } }
       else if (k == SDLK_DOWN) { n = entryStep(colAt, 1); if (n >= 0) colAt = n; }
       else if (k == SDLK_RIGHT && nItems) {
         int row = (int)((scrollY + FI_STEP_Y * 0.4f) / FI_STEP_Y);
@@ -571,15 +662,16 @@ void find_event(const SDL_Event *e) {
       }
       break; }
     default:
-      if (k == SDLK_LEFT)  { if (wallAt % FI_COLS) wallAt--; else zone = Z_COL; }
+      if (k == SDLK_LEFT)  { if (wallAt % FI_COLS) wallAt--; else zone = leftZone; }
       else if (k == SDLK_RIGHT) { if (wallAt % FI_COLS < FI_COLS - 1 && wallAt + 1 < nItems) wallAt++; }
-      else if (k == SDLK_UP) { if (wallAt >= FI_COLS) wallAt -= FI_COLS; else zone = Z_KEYS; }
+      else if (k == SDLK_UP) { if (wallAt >= FI_COLS) wallAt -= FI_COLS; else quit = 1; }
       else if (k == SDLK_DOWN) {
         if (wallAt + FI_COLS < nItems) wallAt += FI_COLS;
         else if (wallAt / FI_COLS < (nItems - 1) / FI_COLS) wallAt = nItems - 1;
       } else if (ok && !e->key.repeat) openAt(wallAt);
       break;
   }
+  if (zone != Z_WALL) leftZone = zone;
 }
 
 static void okHeld(void) {
@@ -608,11 +700,10 @@ void find_update(float dt, Uint32 now) {
   }
   // What arrived for what was typed.
   if (typed()) {
-    char term[FI_QUERY * 2];
     int n, g;
-    search_normalize(query, term, sizeof term);
     n = desc_search_n(term); g = desc_search_gen();
     if (n != seenRemote || g != seenGen) { seenRemote = n; snapWall(); refillTyped(); seenGen = desc_search_gen(); }
+    if (goWall && (nItems || !waiting(now))) toWall();
   } else seenRemote = seenGen = -1;
   // What arrived from the worker.
   { ShowcaseItem *v = NULL;
@@ -659,8 +750,14 @@ void find_update(float dt, Uint32 now) {
     pthread_mutex_lock(&lock); job.wantServ = 1; wake(); pthread_mutex_unlock(&lock);
   }
 
+  { int none = !nItems && !waiting(now);
+    if (none && !noneNow) snapWall();    // the waiting tiles fade into the sentence
+    noneNow = none; }
+
   // Focus, on springs.
-  for (i = 0; i < nKeys() && i < 40; i++) {
+  emptyA = nQuery ? 0.0f : anim_spring(emptyA, 1.0f, dt, NV_SPRING_BLUR);   // the hint comes back softly
+  tvA = anim_spring(tvA, field_is_open() ? 1.0f : 0.0f, dt, NV_SPRING_BLUR);
+  for (i = 0; i < K_N; i++) {
     float t = zone == Z_KEYS && i == keyAt ? 1.0f : 0.0f;
     keyA[i] = anim_spring(keyA[i], t, dt, NV_SPRING_FOCUS);
   }
@@ -673,15 +770,17 @@ void find_update(float dt, Uint32 now) {
     if (focusA[i] != t) focusA[i] = anim_spring(focusA[i], t, dt, NV_SPRING_FOCUS);
   }
   zoneWall = anim_spring(zoneWall, zone == Z_WALL ? 1.0f : 0.0f, dt, NV_SPRING_BLUR);
-  { float y = entryY(colAt), t, view = NV_SCREEN_H - FI_TOP - 40.0f, end = nEntry ? entryY(nEntry) : 0.0f;
-    t = y - view * 0.42f;
+  // The keyboard and the lists are one column: it moves only once the focus is low.
+  { float t, view = NV_SCREEN_H - FI_TOP - 40.0f, end = FI_KB_H + entryY(nEntry);
+    t = leftZone == Z_COL ? FI_KB_H + entryY(colAt) - view * 0.66f : 0.0f;
     if (t > end - view) t = end - view;
     if (t < 0.0f) t = 0.0f;
     scrollCol = anim_spring2(&velCol, scrollCol, t, dt, NV_SPRING2_SCROLL); }
   { float t = (float)(wallAt / FI_COLS) * FI_STEP_Y;
     int rows2 = (nItems + FI_COLS - 1) / FI_COLS;
-    if (t > (rows2 - 2) * FI_STEP_Y + 80.0f) t = (rows2 - 2) * FI_STEP_Y + 80.0f;
-    if (t < 0.0f || rows2 <= 1) t = 0.0f;
+    float end = (float)rows2 * FI_STEP_Y - (NV_SCREEN_H - FI_TOP - 20.0f);
+    if (t > end) t = end;
+    if (t < 0.0f) t = 0.0f;
     scrollY = anim_spring2(&velY, scrollY, t, dt, NV_SPRING2_SCROLL); }
 
   // Quality badges for what is near the focus, like every other poster.
@@ -704,8 +803,8 @@ void find_update(float dt, Uint32 now) {
 // ---------------------------------------------------------------------------
 // Drawing
 // ---------------------------------------------------------------------------
-static void pointerKey(int i, int b)  { (void)b; zone = Z_KEYS; keyAt = i; }
-static void pointerCol(int i, int b)  { (void)b; if (i < nEntry) { zone = Z_COL; colAt = i; } }
+static void pointerKey(int i, int b)  { (void)b; zone = leftZone = Z_KEYS; keyAt = i; }
+static void pointerCol(int i, int b)  { (void)b; if (i < nEntry) { zone = leftZone = Z_COL; colAt = i; } }
 static void pointerTile(int i, int b) { (void)b; if (i < nItems) { zone = Z_WALL; wallAt = i; } }
 
 static void drawQuery(Uint32 now) {
@@ -723,8 +822,13 @@ static void drawQuery(Uint32 now) {
   }
   if (nQuery) {
     l = txt_line_cut(TXT_COND_TITLE2, query, 255, 255, 255, 255, right - x - 20.0f);
-    txt_draw(l, x, FI_QUERY_Y);
     w = l.w;
+    // Selected: what is typed or said next takes its place.
+    if (field_selected()) {
+      settings_accent(&ar, &ag, &ab);
+      gfx_color((GfxRect){ x - 8.0f, FI_QUERY_Y + 2.0f, w + 16.0f, l.h - 4.0f }, 0.14f, ar, ag, ab, 0.42f * tvA);
+    }
+    txt_draw(l, x, FI_QUERY_Y);
   } else {
     // Nothing typed: the line says what the wall is showing.
     size_t k = 0;
@@ -740,46 +844,71 @@ static void drawQuery(Uint32 now) {
 #undef FI_ADD
     if (!t[0]) snprintf(t, sizeof t, "%s", i18n("Type, or just narrow it down"));
     l = txt_line_cut(TXT_COND_TITLE2, t, 150, 153, 162, 255, right - x - 20.0f);
-    txt_draw(l, x, FI_QUERY_Y);
+    if (tvA < 0.99f) txt_draw_alpha(l, x, FI_QUERY_Y, emptyA * (1.0f - tvA));
     w = l.w;
+    if (tvA > 0.01f) {
+      TxtLine v = txt_line_cut(TXT_COND_TITLE2, i18n("Type, or pick the microphone and say it"),
+                               150, 153, 162, 255, right - x - 20.0f);
+      txt_draw_alpha(v, x, FI_QUERY_Y, emptyA * tvA);
+      w += (v.w - w) * tvA;
+    }
   }
   if (zone == Z_KEYS && ((now / 530) % 2 == 0 || settings_animations_reduced())) {
     settings_accent(&ar, &ag, &ab);
-    gfx_color((GfxRect){ x + w + 10.0f, FI_QUERY_Y + 8.0f, 4.0f, l.h - 16.0f }, 0.5f, ar, ag, ab, 1.0f);
+    gfx_color((GfxRect){ x + w + 10.0f, FI_QUERY_Y + 8.0f, 4.0f, l.h - 16.0f }, 2.0f / (l.h - 16.0f), ar, ag, ab, 1.0f);
   }
 }
 
-static void drawKeys(void) {
+// How much of something at `y` in the column is seen: it fades before the line above.
+static float topFade(float y) {
+  return y < FI_TOP - 4.0f ? anim_clamp(1.0f - (FI_TOP - 4.0f - y) / 44.0f, 0.0f, 1.0f) : 1.0f;
+}
+static void drawKeys(void) {             // inside the column's crop
   float ar, ag, ab;
-  int ink = settings_ink_focus(), n = nKeys();
+  int ink = settings_ink_focus();
   settings_accent(&ar, &ag, &ab);
-  for (int i = 0; i < n; i++) {
-    char s[24];
-    float f = i < 40 ? keyA[i] : 0.0f, x = keyX(i), w = keyW(i);
-    GfxRect r = { x, FI_KEYS_Y, w, FI_KEY_H };
-    TxtStyle est = i >= n - 2 ? TXT_COND_HERO_META : TXT_COND_PLR_BODY;
-    if (i == n - 2) snprintf(s, sizeof s, "%s", i18n("space"));
-    else if (i == n - 1) snprintf(s, sizeof s, "%s", i18n("delete"));
-    else { s[0] = keyboard_alphabet()[i]; s[1] = 0; }
-    if (f > 0.01f) gfx_color(r, 0.24f, ar, ag, ab, f);
-    { TxtLine l = txt_line(est, s, 205, 207, 214, 255);
-      txt_draw_ink(est, s, w, 205, ink, f, x + (w - l.w) * 0.5f, r.y + (r.h - l.h) * 0.5f, 1.0f); }
-    pointer_target(x, r.y, w, r.h, pointerKey, NULL, i, 0);
-  }
+  for (int pass = 0; pass < 2; pass++)   // the one in focus grows over its neighbours
+    for (int i = 0; i < K_N; i++) {
+      char s[32];
+      float f = keyA[i], a, esc = 1.0f + (i < K_SPACE ? 0.12f : 0.03f) * f, tx, iw = 0.0f;
+      GfxRect r = keyRect(i), g;
+      TxtStyle est = i < K_SPACE ? TXT_COND_PLR_BODY : i == K_TV ? TXT_COND_CALLOUT : TXT_COND_HERO_META;
+      TxtLine l;
+      if ((pass == 1) != (f > 0.01f)) continue;
+      if ((a = topFade(r.y)) <= 0.01f) continue;
+      if (i != K_TV) a *= 1.0f - 0.6f * tvA;            // the other keyboard is the one in use
+      if (i < K_SPACE) { s[0] = keyboard_alphabet()[i]; s[1] = 0; }
+      else snprintf(s, sizeof s, "%s", i18n(i == K_SPACE ? "space" : i == K_DELETE ? "delete" :
+                                            i == K_CLEAR ? "clear" : "TV keyboard and voice"));
+      g = (GfxRect){ r.x - r.w * (esc - 1.0f) * 0.5f, r.y - r.h * (esc - 1.0f) * 0.5f, r.w * esc, r.h * esc };
+      { float radius = i == K_TV ? NV_RADIUS_PILL : 13.0f / FI_KEY_H;
+        gfx_color(g, radius, 1, 1, 1, (i == K_TV ? 0.13f : 0.075f) * a * (1.0f - f));
+        if (f > 0.01f) gfx_color(g, radius, ar, ag, ab, f * a); }
+      if (i == K_TV) iw = 38.0f;
+      l = txt_line_cut(est, s, 216, 218, 224, 255, r.w - iw - 12.0f);
+      tx = r.x + (r.w - l.w - iw) * 0.5f;
+      if (i == K_TV) {
+        float c = (216.0f + ((float)ink - 216.0f) * f) / 255.0f;
+        gfx_icon((GfxRect){ tx - 2.0f, r.y + (r.h - 28.0f) * 0.5f, 28.0f, 28.0f }, "aj_mic", c, c, c, a);
+      }
+      txt_draw_ink(est, s, r.w - iw - 12.0f, 216, ink, f, tx + iw, r.y + (r.h - l.h) * 0.5f, a);
+      if (r.y >= FI_TOP - 4.0f) pointer_target(r.x, r.y, r.w, r.h, pointerKey, NULL, i, 0);
+    }
 }
 
 static void drawColumn(void) {
-  float x = settings_content_x(), y = FI_TOP - scrollCol, ar, ag, ab;
+  float x = settings_content_x(), y = FI_TOP + FI_KB_H - scrollCol, ar, ag, ab;
   int ink = settings_ink_focus();
   settings_accent(&ar, &ag, &ab);
   gfx_crop(0, FI_TOP - 16.0f, FI_WALL_X - 16.0f, NV_SCREEN_H - FI_TOP + 16.0f);
+  drawKeys();
   for (int i = 0; i < nEntry; i++) {
     const Entry *e = &entry[i];
     float h = entryH(i), a = 1.0f, f = colA[i];
     int on = chosen(e);
     if (y > NV_SCREEN_H) break;
     if (y + h < FI_TOP - 20.0f) { y += h; continue; }
-    if (y < FI_TOP - 4.0f) a = anim_clamp(1.0f - (FI_TOP - 4.0f - y) / 44.0f, 0.0f, 1.0f);
+    a = topFade(y);
     if (y > NV_SCREEN_H - 90.0f) a = anim_clamp((NV_SCREEN_H - 20.0f - y) / 70.0f, 0.0f, 1.0f);
     if (e->type == E_HEAD) {
       TxtLine l = txt_line(TXT_COND_CAPTION2, e->label2, 150, 153, 162, 255);
@@ -863,13 +992,13 @@ static void drawWall(Uint32 now) {
   float x0 = FI_WALL_X, sweepNow = reveal_sweep(&sweep, zone == Z_WALL ? wallAt : -1, now);
   int pass, i;
   if (!nItems) {
-    int loading = typed() ? desc_search_loading() : waitingPage || !endReached;
-    if (loading) {
+    if (!noneNow) {
       if (faded) app_snap_wait();   // most answers come before the old wall has to go
-      for (i = 0; i < FI_COLS * 2; i++)
+      for (i = 0; i < FI_COLS * 3; i++)
         gfx_skeleton((GfxRect){ x0 + (float)(i % FI_COLS) * FI_STEP_X, FI_TOP + (float)(i / FI_COLS) * FI_STEP_Y,
                                 FI_TILE_W, FI_TILE_H }, FI_RADIUS / FI_TILE_H,
-                     NV_COLOR_SKELETON_R, NV_COLOR_SKELETON_G, NV_COLOR_SKELETON_B, i < FI_COLS ? 0.9f : 0.5f);
+                     NV_COLOR_SKELETON_R, NV_COLOR_SKELETON_G, NV_COLOR_SKELETON_B,
+                     i < FI_COLS ? 0.9f : i < FI_COLS * 2 ? 0.5f : 0.25f);
     } else {
       const char *t1 = typed() ? "Nothing with that name" : "Nothing fits all of that";
       const char *t2 = typed() ? "Check the spelling, or try fewer letters."
@@ -903,7 +1032,6 @@ void find_draw(Uint32 now) {
     live_color_set(items[restAt].bg, LIVE_COLOR_HOME);
   }
   drawQuery(now);
-  drawKeys();
   drawColumn();
   drawWall(now);
 }

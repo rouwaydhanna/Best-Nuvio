@@ -27,7 +27,7 @@
 #define NV_RECENT_SEARCHES_H
 
 #define RECENT_SEARCHES_MAX   10
-#define RECENT_SEARCHES_TERM 48   // = BU_MAX_QUERY de search.c (47 bytes + NUL)
+#define RECENT_SEARCHES_TERM 64   // = FI_QUERY in find.c (63 bytes + NUL)
 
 // How many terms the ACTIVE profile has. Reloads from disk by itself when
 // profiles_active() changed since the last read.

@@ -52,6 +52,7 @@
 #include "discover.h"
 #include "showcase.h"
 #include "find.h"
+#include "field.h"
 #include "yours.h"
 #include "library.h"
 #include "explore.h"
@@ -515,6 +516,7 @@ static int   swapWaits;              // see app_snap_wait
 static float swapWas;                // what was left of the fade a new swap cut short
 static void swapScreen(Screen_ new2) {
   if (new2 == screen) return;
+  field_dismiss();   // the TV's keyboard does not outlive the page that called it
   // Only between screens that actually draw something under the bar: login
   // and profile pick have their own entrances.
   swapWas = swapPhase == 2 ? anim_smooth(1.0f - swapT) : 0.0f;
@@ -1218,6 +1220,12 @@ void app_event(const SDL_Event *e) {
   // swallows the whole keyboard, including the KEYUP of the press that opened
   // or closed it (see the trap note in log.c).
   if (log_event(e)) return;
+  // THE TV'S KEYBOARD IS UP over Find: letters are letters, not shortcuts.
+  if (screen == SCREEN_FIND && field_is_open() && !player_is_open()) {
+    if (e->type == SDL_KEYDOWN) leftByUp = e->key.keysym.sym == SDLK_UP;
+    find_event(e);
+    return;
+  }
   // THE NOTICE CENTER comes right after the log panel: with the toast on screen
   // BLUE/CH+ open the list, and with the list open it eats the keyboard.
   // Outside those two states it touches nothing (see notices.h).

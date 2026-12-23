@@ -30,55 +30,94 @@ static int   kindWatched[4];
 static char  lastKey;
 static Uint32 lastKeyEm;   // which input paths the keyboard used, for the log
 
+static int onPage, selected;     // see field_open_on_page
+static SDL_Rect area;
+static Uint32 openedAt;
+
 static void keyboard(int enable) {
   if (enable) {
-    SDL_Rect r = { (int)((NV_SCREEN_W - CP_W) * 0.5f + CP_PAD),
-                   (int)((NV_SCREEN_H - CP_H) * 0.5f + 150.0f),
-                   (int)(CP_W - CP_PAD * 2.0f), (int)CP_FIELD_H };
-    SDL_SetTextInputRect(&r);
+    SDL_SetTextInputRect(&area);
     SDL_StartTextInput();
   } else if (SDL_IsTextInputActive()) {
     SDL_StopTextInput();
   }
 }
 
-void field_open(const char *t, const char *d, int max, int hide) {
-  is_open = 1; result = FIELD_NOTHING; focus = 0; secret = hide;
-  text[0] = composite[0] = 0;
+static void opens(int max) {
+  is_open = 1; result = FIELD_NOTHING; focus = 0;
+  text[0] = composite[0] = 0; lastKey = 0;
   memset(kindWatched, 0, sizeof kindWatched);
   maxN = max > 0 && max <= FIELD_MAX ? max : FIELD_MAX;
+  openedAt = SDL_GetTicks();
+  keyboard(1);
+  printf("[field] opened%s (max %d), TV keyboard requested\n", onPage ? " on the page" : "", maxN);
+  fflush(stdout);
+}
+void field_open(const char *t, const char *d, int max, int hide) {
+  onPage = selected = 0; secret = hide;
   snprintf(title_text, sizeof title_text, "%s", t ? t : "");
   snprintf(hint, sizeof hint, "%s", d ? d : "");
-  keyboard(1);
-  printf("[field] opened (max %d), TV keyboard requested\n", maxN);
-  fflush(stdout);
+  area = (SDL_Rect){ (int)((NV_SCREEN_W - CP_W) * 0.5f + CP_PAD),
+                     (int)((NV_SCREEN_H - CP_H) * 0.5f + 150.0f),
+                     (int)(CP_W - CP_PAD * 2.0f), (int)CP_FIELD_H };
+  opens(max);
+}
+void field_open_on_page(SDL_Rect where, const char *initial, int max) {
+  onPage = 1; secret = 0;
+  area = where;
+  opens(max);
+  snprintf(text, (size_t)maxN + 1, "%s", initial ? initial : "");
+  selected = text[0] != 0;
 }
 
 int field_is_open(void) { return is_open; }
 int field_result(void) { int r = result; result = FIELD_NOTHING; return r; }
 const char *field_text(void) { return text; }
+int field_selected(void) { return is_open && selected; }
+const char *field_live(void) {
+  static char v[FIELD_MAX * 2 + 2];
+  snprintf(v, sizeof v, "%s%s", text, composite);
+  return v;
+}
 
 static void attach(const char *s) {
-  size_t n = strlen(text);
-  for (; s && *s && n < (size_t)maxN; s++)
-    if ((unsigned char)*s >= 32 && *s != 127) text[n++] = *s;
+  size_t n;
+  if (selected && s && *s) { selected = 0; text[0] = 0; }
+  n = strlen(text);
+  while (s && *s) {
+    // Whole UTF-8 characters: a long text must not end in half a letter.
+    size_t k = 1;
+    while (((unsigned char)s[k] & 0xC0) == 0x80) k++;
+    if (n + k > (size_t)maxN) break;
+    if ((unsigned char)*s >= 32 && *s != 127) { memcpy(text + n, s, k); n += k; }
+    s += k;
+  }
   text[n] = 0;
+}
+static void eraseLast(char *s) {   // a whole UTF-8 character, not one byte of it
+  size_t n = strlen(s);
+  while (n > 0 && ((unsigned char)s[n - 1] & 0xC0) == 0x80) n--;
+  if (n > 0) n--;
+  s[n] = 0;
 }
 static void eraseOne(void) {
-  size_t n = strlen(text);
-  // Whole UTF-8 character, not one byte of it.
-  while (n > 0 && ((unsigned char)text[n - 1] & 0xC0) == 0x80) n--;
-  if (n > 0) n--;
-  text[n] = 0;
+  if (selected) { selected = 0; text[0] = 0; }
+  else eraseLast(composite[0] ? composite : text);
 }
 static void close_(int r) {
-  if (r == FIELD_READY && composite[0]) { attach(composite); composite[0] = 0; }
-  is_open = 0; result = r;
+  if ((r == FIELD_READY || onPage) && composite[0]) attach(composite);
+  composite[0] = 0;
+  is_open = selected = 0; result = r;
   keyboard(0);
   printf("[field] closed: %s, %d characters (textinput=%d editing=%d keys=%d)\n",
          r == FIELD_READY ? "save" : "cancel", (int)strlen(text),
          kindWatched[1], kindWatched[2], kindWatched[3]);
   fflush(stdout);
+}
+void field_dismiss(void) {
+  if (!is_open) return;
+  close_(FIELD_CANCELLED);
+  result = FIELD_NOTHING;
 }
 static void watched(int i) {
   if (!kindWatched[i]) {
@@ -105,10 +144,19 @@ void field_event(const SDL_Event *e) {
   if (e->type == SDL_TEXTEDITING) {
     watched(2);
     snprintf(composite, sizeof composite, "%s", e->edit.text);
+    if (selected && composite[0]) { selected = 0; text[0] = 0; }
     return;
   }
   if (e->type != SDL_KEYDOWN) return;
   k = e->key.keysym.sym;
+  // On a page there is nothing to save or cancel. An arrow that gets here means
+  // that the TV's keyboard is gone, because it keeps them to itself while it is up.
+  if (onPage && (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_UP || k == SDLK_DOWN ||
+                 k == SDLK_LEFT || k == SDLK_RIGHT)) {
+    printf("[field] left with %s\n", SDL_GetKeyName(k));
+    close_(FIELD_CANCELLED);
+    return;
+  }
   // Back on the remote reaches here as AC_BACK (main.c normalises webOS's 482),
   // so Backspace is the keyboard's delete key, never "leave".
   // Back with the TV keyboard up and something typed only puts the keyboard
@@ -119,7 +167,7 @@ void field_event(const SDL_Event *e) {
     return;
   }
   if (k == SDLK_BACKSPACE || k == SDLK_DELETE) {
-    if (composite[0]) composite[strlen(composite) - 1] = 0; else eraseOne();
+    eraseOne();
     return;
   }
   if (k == SDLK_v && (e->key.keysym.mod & (KMOD_CTRL | KMOD_GUI))) {
@@ -129,6 +177,9 @@ void field_event(const SDL_Event *e) {
   }
   if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
     if (e->key.repeat) return;
+    // The TV repeats a held OK as new presses: the one that opened the keyboard
+    // must not also be its Enter.
+    if (onPage && SDL_GetTicks() - openedAt < 450u) return;
     // The keyboard's Enter (or OK on Save) saves; OK on the field brings the
     // TV keyboard back if it was dismissed; OK on Cancel cancels.
     if (focus == 2) close_(FIELD_CANCELLED);
@@ -156,9 +207,9 @@ void field_event(const SDL_Event *e) {
 }
 
 void field_update(float dt) {
-  if (!is_open && anim < 0.002f) { anim = 0.0f; return; }
-  anim = settings_animations_reduced() ? (is_open ? 1.0f : 0.0f)
-                                       : anim_spring(anim, is_open ? 1.0f : 0.0f, dt, NV_SPRING_SCREEN);
+  if ((!is_open || onPage) && anim < 0.002f) { anim = 0.0f; return; }
+  { float t = is_open && !onPage ? 1.0f : 0.0f;
+    anim = settings_animations_reduced() ? t : anim_spring(anim, t, dt, NV_SPRING_SCREEN); }
 }
 
 static void button(float x, float y, const char *rot, int sel, float a) {

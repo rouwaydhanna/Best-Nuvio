@@ -44,7 +44,7 @@ SVG="$DIR/lucide"
 # left the list. rows.c uses house/folders/puzzle on the rows sheet.
 NAMES="
 chevron-down chevron-right circle-play database file-text folders gallery-vertical-end house
-images info layout-dashboard list-checks monitor-cog palette panel-top plug puzzle
+images info layout-dashboard list-checks mic monitor-cog palette panel-top plug puzzle
 rotate-ccw-clock rows-3 scan star user-round
 "
 # Check: every aj_* cited in src/ has to be in NOMES, and every NOMES

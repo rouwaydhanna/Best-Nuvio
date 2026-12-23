@@ -16,6 +16,15 @@ enum { FIELD_NOTHING = 0, FIELD_READY, FIELD_CANCELLED };
 
 // `ocultar`: a secret; only its start and end are drawn.
 void field_open(const char *title_text, const char *hint, int max, int hide);
+// ON THE PAGE: the same input with nothing drawn here, for a page that shows the
+// text itself and answers while it is typed (Find). `area` is where that text
+// is. `initial` starts SELECTED: the first letter, or a whole spoken title, takes
+// its place. An arrow or Back closes it as FIELD_CANCELLED, and the text stays:
+// the page reads field_live() as it goes.
+void field_open_on_page(SDL_Rect area, const char *initial, int max);
+const char *field_live(void);        // typed, plus what is still being composed
+int  field_selected(void);           // the initial text is still to be replaced
+void field_dismiss(void);            // the page is going away
 int  field_is_open(void);
 void field_event(const SDL_Event *e);
 void field_update(float dt);

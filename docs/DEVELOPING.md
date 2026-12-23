@@ -168,8 +168,16 @@ Classic still work: check them when you touch Home, the title page or the player
 | One picture, one row | `home.c` and `detail.c` (`oneRow()`, `onePg()`), positions `NV_ONE_*` in `layout.h` | Appearance > One row at a time |
 | Tonight row | `tonight.c` picks and explains, `home.c` draws | Home > Rows |
 | Home, Find, Yours | `menu.c`, `find.c` (Search + Discover), `yours.c` (Library + Schedule) | Appearance > Three places in the top bar |
+| Two keyboards in Find | `find.c` (letters on the page), `field.c` (`field_open_on_page`: LG's own, with the microphone) | none |
 | The picture stays until the video moves | `player.c` (`coverStep`, `drawCover`), `streams.c` | with one row at a time |
 | Keep playing in a corner | `player.c` (`player_film_minimizable` on), `app.c` (`cornerStep`) | Playback |
+
+LG's keyboard covers the bottom third of the screen and keeps the arrows while it
+is up, so an arrow that reaches the app means it is gone. Its microphone hides it
+for a moment and then delivers the words like typed text: never stop the text
+input because the keyboard seems to have left. The log says which way the text came
+(`[field] keyboard delivers via ...`). There is no LG keyboard on the PC build: there,
+OK on "TV keyboard and voice" takes what the real keyboard types.
 
 The corner is the same media element shrunk with the exported window, so nothing
 else may open one meanwhile: `trailer_set_guard` keeps automatic trailers shut.
