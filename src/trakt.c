@@ -1229,7 +1229,8 @@ int trakt_resume(CatItem *out2, int max) {
       s = (int)js_num(ep, fe, "season", 0);
       e = (int)js_num(ep, fe, "number", 0);
     }
-    { int outside = d->resumedMs > 0 && d->resumedMs < cut;
+    // Paused at 0% is no place to resume from, and it hid the show's up next.
+    { int outside = d->progress < 1 || (d->resumedMs > 0 && d->resumedMs < cut);
       if (!outside && series2 && kickoff(imdb)) outside = 1;
       if (!outside && !series2) { long long v = movieWatchedEm(imdb); outside = v > 0 && v > d->resumedMs; }
       if (!outside && series2) {

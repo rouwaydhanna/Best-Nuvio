@@ -157,6 +157,16 @@ static const Fake BROTHERS[] = {
 static const Fake MONSTERS[] = {
   { "tt13207736:3:2", 0, 42, 990000, 0 },
 };
+// Roro, 2026-12-23: S6E13 is the show's next episode on Trakt.
+static const Fake MODERN[] = {
+  { "tt1442437:6:13", 1,  0, 900500, -4000 },
+  { "tt1",            0, 40, 900400,     0 },
+};
+// The same show, half way through S6E12.
+static const Fake MODERN_HALF[] = {
+  { "tt1442437:6:12", 0, 50, 900500, 0 },
+  { "tt1",            0, 40, 900400, 0 },
+};
 static const Fake *table = FAKE;
 static int noDataFirst;   // 1 = o primeiro da tabela vem sem `released`
 static int nTable = (int)(sizeof FAKE / sizeof *FAKE);
@@ -205,6 +215,79 @@ static void check(const char *label2, const char *const *expected, int n) {
 }
 
 
+static void playedHere(const char *id, int s, int e, double pos, double dur) {
+  ProgLog r = {0};
+  r.percent = -1; r.profile = 1; r.season = s; r.episode2 = e; r.posSec = pos; r.durSec = dur;
+  snprintf(r.contentId, sizeof r.contentId, "%s", id);
+  snprintf(r.kind, sizeof r.kind, "%s", e > 0 ? "series" : "movie");
+  assert(prog_write_log_local(&r));
+}
+static const CatItem *cardOf(const CatItem *v, int n, const char *id) {
+  for (int i = 0; i < n; i++) if (!strcmp(v[i].imdb, id)) return &v[i];
+  return NULL;
+}
+// AN EPISODE OPENED FOR A FEW SECONDS DOES NOT TAKE ITS SHOW OFF THE ROW,
+// whichever source the row has. With "Both" the 4-second record was the newest
+// thing known about the show and too short to be shown, so nothing was.
+static void fewSeconds(void) {
+  CatItem v[CONT_MAX], staged[CONT_MAX];
+  const CatItem *c;
+  const int sources[] = { AJ_CWF_BOTH, AJ_CWF_TRAKT };
+  int n;
+  modeTest = CWO_DEFAULT; notShownTest = 1;
+  for (int k = 0; k < 2; k++) {
+    sourceTest = sources[k];
+    table = MODERN; nTable = 2;
+    prog_forget_all(); cw_service_reset();
+    n = cw_service_build(v, CONT_MAX, NULL);
+    assert(n == 2 && (c = cardOf(v, n, "tt1442437")) && c->episode2 == 13 && c->resumeFollowing);
+    playedHere("tt1442437", 6, 13, 4, 1290);
+    n = cw_service_build(v, CONT_MAX, NULL);
+    c = cardOf(v, n, "tt1442437");
+    if (!c) { fprintf(stderr, "source %d: the show left the row after 4 seconds\n", sourceTest); exit(1); }
+    assert(n == 2 && c->season == 6 && c->episode2 == 13 && c->progress == 1 && c->remainingMin == 21);
+    // The provisional row, shown while the details are looked up, has it too.
+    assert(cardOf(staged, cw_service_snapshot(staged, CONT_MAX), "tt1442437"));
+    // Another episode than the one half way: the show is where it was last
+    // opened, as on Trakt and on its own page.
+    table = MODERN_HALF;
+    n = cw_service_build(v, CONT_MAX, NULL);
+    assert(n == 2 && (c = cardOf(v, n, "tt1442437")) && c->episode2 == 13);
+    // A title that was not in the row still does not enter it by accident.
+    playedHere("ttAccident", 0, 0, 4, 7200);
+    n = cw_service_build(v, CONT_MAX, NULL);
+    assert(n == 2 && !cardOf(v, n, "ttAccident"));
+  }
+  // Only the account, no Trakt: what was there before stays.
+  sourceTest = AJ_CWF_ACCOUNT;
+  prog_forget_all(); cw_service_reset();
+  nowMs -= 60000; playedHere("tt1442437", 6, 12, 600, 1290);
+  nowMs += 60000; playedHere("tt1442437", 6, 13, 4, 1290);
+  n = cw_service_build(v, CONT_MAX, NULL);
+  assert(n == 1 && !strcmp(v[0].imdb, "tt1442437") && v[0].season == 6);
+  // The same episode again: finished or half way, a replay left in seconds does
+  // not erase it. A minute of it does count.
+  { ProgLog kept;
+    prog_forget_all(); cw_service_reset();
+    playedHere("ttHalf", 1, 2, 600, 1290);
+    assert(!prog_write_local("ttHalf", 1, 2, 4, 1290));
+    assert(prog_by_key("ttHalf_s1e2", &kept) && kept.posSec == 600);
+    n = cw_service_build(v, CONT_MAX, NULL);
+    assert(n == 1 && !strcmp(v[0].imdb, "ttHalf") && v[0].progress == 46);
+    playedHere("ttHalf", 1, 2, 1280, 1290);
+    assert(!prog_write_local("ttHalf", 1, 2, 4, 1290));
+    assert(prog_by_key("ttHalf_s1e2", &kept) && prog_done(&kept));
+    playedHere("ttHalf", 1, 2, 61, 1290);
+    assert(prog_by_key("ttHalf_s1e2", &kept) && kept.posSec == 61);
+    // Removed from the row and opened again: nothing old to keep.
+    prog_remove("ttHalf_s1e2");
+    playedHere("ttHalf", 1, 2, 4, 1290);
+    assert(prog_by_key("ttHalf_s1e2", &kept) && kept.posSec == 4); }
+  prog_forget_all(); cw_service_reset();
+  table = FAKE; nTable = (int)(sizeof FAKE / sizeof *FAKE);
+  puts("ok few seconds: an episode barely started keeps its show in the row");
+}
+
 int watched_ep_state(const char *id,int season,int episode){(void)id;(void)season;(void)episode;return 0;}
 int main(void) {
   CatItem canonical;
@@ -222,6 +305,7 @@ int main(void) {
   cat_swap_resume(cards,n);
   assert(cat_item(0)->progress==cards[0].progress);
   assert(cat_item(1)->season==cards[1].season);
+  fewSeconds();
   prog_forget_all();sourceTest=AJ_CWF_ACCOUNT;modeTest=CWO_DEFAULT;notShownTest=1;
   // Full account history must survive selection, sorting, worker and publisher.
   {

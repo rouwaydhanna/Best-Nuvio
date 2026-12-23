@@ -457,8 +457,9 @@ static void watchCheckpoint(int force) {
   if (!force&&now-watchSavedAt<5000) return;
   if (fabs(pos-watchSession.posSec)<.05 && fabs(dur-watchSession.durSec)<.05) return;
   watchSession.posSec=pos;watchSession.durSec=dur;watchSession.percent=-1;
+  watchSavedAt=now;   // refused too (the first seconds of a replay): try in 5 s, not every frame
   if (prog_write_log_local(&watchSession)) {
-    watchSavedAt=now;cat_reapply_progress();sync_dirty_progress();
+    cat_reapply_progress();sync_dirty_progress();
   }
 }
 

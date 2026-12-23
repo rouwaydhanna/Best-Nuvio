@@ -160,12 +160,18 @@ static void preserveMetadata(ProgLog *dst,const ProgLog *old) {
   KEEP(title_text);KEEP(nameEpisode);KEEP(poster);KEEP(backdrop);KEEP(logo);KEEP(videoId);
 #undef KEEP
 }
+/* A start of a few seconds, the same floor cw_state_visible has. */
+static int onlySeconds(const ProgLog *r) { return r->posSec<60 && prog_fraction(r)<.02; }
 int prog_write_log_local(const ProgLog *input) {
   if(!input)return 0;ProgLog r=*input;if(r.profile<1)r.profile=profiles_active();r.removed_one=0;
   if(!normalize(&r)||r.posSec<1 || (r.durSec>0 && r.durSec<60))return 0;
   pthread_mutex_lock(&mu);load();int i=find(r.profile,r.key2);if(i<0)i=slot();
   if(i<0){pthread_mutex_unlock(&mu);return 0;}
   if(rows[i].profile==r.profile && !strcmp(rows[i].key2,r.key2)) {
+    /* AN EPISODE FINISHED OR HALF WAY, PLAYED AGAIN FROM THE START AND LEFT IN
+     * SECONDS, KEEPS WHAT IT HAD: those seconds over it were too little to
+     * show, and the show left Continue Watching (Roro, 2026-12-23). */
+    if(!rows[i].removed_one && !onlySeconds(&rows[i]) && onlySeconds(&r)){pthread_mutex_unlock(&mu);return 0;}
     preserveMetadata(&r,&rows[i]);r.remoteMs=rows[i].remoteMs;
     if(r.durSec<=0)r.durSec=rows[i].durSec;
   }
