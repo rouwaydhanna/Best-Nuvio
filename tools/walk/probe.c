@@ -47,6 +47,7 @@ extern Screen_ nv_app_screen;   // app.c's static `screen`, renamed by objcopy
 void tex_stats(int *items, int *pending, long *bytes, int *hot, long *bytesHot);
 const char *detail_imdb(void) __attribute__((weak));
 int player_mini_active(void);
+int player_controls_visible(void);
 float player_pos_sec(void);
 int video_active(void);
 int trailer_is_open(void);
@@ -267,9 +268,9 @@ static void sayState(void) {
   for (int i = 0; OPEN[i].name; i++)
     if (OPEN[i].fn()) { n += snprintf(b + n, sizeof b - (size_t)n, "%s\"%s\"", first ? "" : ",", OPEN[i].name); first = 0; }
   n += snprintf(b + n, sizeof b - (size_t)n,
-    "],\"title\":\"%s\",\"corner\":%d,\"video\":%d,\"pos\":%.1f,\"pending\":%d,\"texMB\":%.1f,\"rssMB\":%.0f,"
+    "],\"title\":\"%s\",\"corner\":%d,\"controls\":%d,\"video\":%d,\"pos\":%.1f,\"pending\":%d,\"texMB\":%.1f,\"rssMB\":%.0f,"
     "\"frames\":%ld,\"draws\":%d,\"cpu\":%.1f,\"cpuWall\":%.1f,\"wall\":%.1f,\"ms\":%u,\"stacks\":[",
-    detail_imdb ? detail_imdb() : "", player_mini_active(), video_active(), player_pos_sec(), pend,
+    detail_imdb ? detail_imdb() : "", player_mini_active(), player_is_open() && player_controls_visible(), video_active(), player_pos_sec(), pend,
     bytes / 1048576.0, res * 4096.0 / 1048576.0, nFramesSince, lastDraws, worstCpu, worstCpuWall, worstWall,
     SDL_GetTicks());
   if (worstCpu > 4)

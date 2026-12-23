@@ -1,3 +1,38 @@
 # Movements somebody looked at and let through: "walk kind function", written by
 # walk.py --film --accept. The report lists them last, in one line each, so that
 # what is new stands out. Take a line out to have it told in full again.
+cancel cut home_draw
+cancel flicker home_draw
+corner cut drawTile
+corner cut home_draw
+late flash drawLoading
+late jump drawButton
+late wobble drawButton
+late2 shift player_draw
+live cut drawSwap
+live cut guide_draw
+live cut home_draw
+live cut mac_video_draw_alpha
+minifade shift player_draw
+movie blink sfBlock
+otherep cut surfaceFocusPlayer
+panels cut drawArtHero
+panels cut drawPanel
+panels cut home_draw
+quick flash home_draw
+quick jump pill
+quick2 blink drawPoster
+quick2 cut home_draw
+seek cut surfaceFocusPlayer
+series flash drawEpisodeClean
+settings jump drawLine
+settings jump drawSwitch
+slow cut drawLoading
+slow flicker drawLoading
+slow flicker home_draw
+sources jump source_badges_draw
+sources2 jump line16Look
+topbar cut drawSwap
+topbar cut home_draw
+upnext cut player_mini_draw
+upnext cut surfaceFocusPlayer

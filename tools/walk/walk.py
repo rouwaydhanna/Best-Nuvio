@@ -304,7 +304,7 @@ def journey(app, todo):
 def steps(app, todo):
     for st in todo:
         m = re.match(r"(\w+):(.*)", st)
-        k, v = (m[1], m[2]) if m else ("home", "") if st == "home" else ("press", st)
+        k, v = (m[1], m[2]) if m else (st, "") if st in ("home", "controls") else ("press", st)
         if k == "press":
             mm = re.match(r"(.+)\*(\d+)$", v); v, n = (mm[1], int(mm[2])) if mm else (v, 1)
             for _ in range(n): app.press(v)
@@ -318,9 +318,11 @@ def steps(app, todo):
         elif k == "until":   # until:Back:corner=1 - as often as it takes, four at most
             key, cond = v.split(":", 1)
             for _ in range(4):
-                app.press(key)
                 if check(app, cond)[0]: break
+                app.press(key)
             until(app, cond, 5000)
+        elif k == "controls":   # hidden, OK pauses and shows them with Play in focus; the second one goes on
+            until(app, "controls=0"); app.press("OK"); app.press("OK")
         elif k == "wait": app.ask("wait " + v)
         elif k == "type": app.ask("text " + v); app.ask("settle 900")
         elif k == "shot":
