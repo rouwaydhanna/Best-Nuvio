@@ -10,6 +10,7 @@ touching the scripts:
   * a source compiled with the same flags by two tests is compiled ONCE per
     run (objects in $NV_OBJS, shared by all tests of the run, one builder at a
     time per object), and once per change when ccache is installed
+  * a test ends when its main does, whatever its threads are doing (exit_now.c)
   * compilers never outnumber the CPUs, however many tests run at the same
     time ($NV_CC_SLOTS, a directory with one lock file per CPU)
 
@@ -68,6 +69,8 @@ if objs and link and "-" in args:   # `cc a.c -x c - <<EOF`: the part typed in t
     open(typed + ".%d" % os.getpid(), "wb").write(text); os.replace(typed + ".%d" % os.getpid(), typed)
     at = args.index("-"); args[at] = typed
     if args[at - 2:at] == ["-x", "c"]: del args[at - 2:at]
+if link and not any("-fsanitize" in a or a == "-shared" for a in args):
+    args += [me + "/exit_now.c", "-Wl,--wrap=main", "-Wl,--wrap=exit"]
 sources = [a for a in args if a.endswith(".c") and not a.startswith("-")]
 if not (link and objs and sources):
     os.execv(real, [real] + extra + args + late + libs)
