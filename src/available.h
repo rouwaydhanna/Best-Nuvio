@@ -63,8 +63,4 @@ void avail_draw(const CatItem *ci, float x, float y, float maxW, float focus, fl
 
 // A real source search is going to the network: drop the lookup in progress.
 void avail_yield(void);
-
-// Pure, for the test: 1 when the source text says it is a cinema rip
-// (CAM, HDCAM, TS, TELESYNC, TC, TELECINE).
-int  avail_text_cam(const char *text);
 #endif

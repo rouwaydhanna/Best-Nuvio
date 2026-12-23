@@ -70,6 +70,9 @@ int settings_source_manual(void);
 // the first source in the addon's order and checks ONLY it. 0 = "Melhor fonte", the
 // scoring rule of streams.c. See auto_source.h.
 int settings_source_first(void);
+// "Hide bad sources": see source_filter.h. Applies to movies and episodes, in the
+// Sources sheet, Play and the poster badges.
+int settings_hide_bad_sources(void);
 // "Outra fonte se falhar": how many OTHER sources the automatic mode tries when the
 // chosen one does not open (0..3; 0 = none). Does not apply to a manual choice nor
 // to a live channel, which has its own watchdog in app.c.

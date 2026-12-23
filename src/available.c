@@ -1,6 +1,8 @@
 // Stream availability on Home cards. See available.h.
 #include "available.h"
 #include "source_cache.h"
+#include "source_filter.h"
+#include "plugins.h"
 #include "streams.h"
 #include "badges.h"
 #include "debrid.h"
@@ -13,12 +15,10 @@
 #include "data.h"
 #include <sys/stat.h>
 #include <time.h>
-#include <ctype.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 
 // HOW LONG AN ANSWER HOLDS. Found sources rarely disappear, so 6 h. "None"
 // is what changes on release day, so it is asked again after 30 min. No addon
@@ -44,6 +44,7 @@ typedef struct {
   AvailInfo info;      // estado AVAIL_NOTHING = failed (no addon answered)
   long em;            // time(NULL) when it was stored
   int used;
+  int hides;          // answered with "Hide bad sources" on: the other way it counts anew
 } Entry;
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
@@ -73,38 +74,6 @@ void avail_id(const CatItem *ci, char *dst, size_t n) {
   snprintf(dst, n, "%s:%d:%d", cat_id_source(ci), t, e);
 }
 
-// --- cinema rips ---------------------------------------------------------------
-// A movie still in theaters often HAS sources: camera recordings. Those are not
-// "out on a streaming platform", which is the question Roro asked, so they do
-// not count as available and get their own gray "CAM" pill.
-static int word(const char *t, const char *w, int box) {
-  size_t n = strlen(w);
-  const char *p;
-  for (p = t; *p; p++) {
-    if (box ? strncmp(p, w, n) : strncasecmp(p, w, n)) continue;
-    if (p > t && isalnum((unsigned char)p[-1])) continue;
-    if (isalnum((unsigned char)p[n])) continue;
-    return 1;
-  }
-  return 0;
-}
-
-int avail_text_cam(const char *t) {
-  static const char *longs[] = { "HDCAM", "CAMRIP", "CAM-RIP", "TELESYNC", "HDTS",
-                                  "TELECINE", "HDTC", "HD-TS", "HD-CAM" };
-  static const char *shorts[] = { "CAM", "TS", "TC" };   // upper case only
-  size_t i;
-  if (!t || !*t) return 0;
-  for (i = 0; i < sizeof longs / sizeof *longs; i++) if (word(t, longs[i], 0)) return 1;
-  for (i = 0; i < sizeof shorts / sizeof *shorts; i++) if (word(t, shorts[i], 1)) return 1;
-  return 0;
-}
-
-static int ehCam(const Stream *s) {
-  return avail_text_cam(s->label2) || avail_text_cam(s->title_text) ||
-         avail_text_cam(s->description) || avail_text_cam(s->file);
-}
-
 static const char *serviceOf(uint64_t m) {
   static const struct { const char *id, *name_str; } t[] = {
     { "p-netflix", "Netflix" }, { "p-prime", "Prime Video" }, { "p-appletv", "Apple TV+" },
@@ -117,7 +86,11 @@ static const char *serviceOf(uint64_t m) {
   return "";
 }
 
-static void summarize(const Stream *l, int n, AvailInfo *o) {
+// A movie still in theaters often HAS sources: camera recordings. Those are not
+// "out on a streaming platform", which is the question Roro asked, so they never
+// count. With "Hide bad sources" the app does not show them either, and the card
+// says "No sources"; without it they get their own gray "CAM" pill.
+static void summarize(const Stream *l, int n, int hides, AvailInfo *o) {
   int i, cams = 0, votes[16] = {0}, k, best = -1;
   const char *names[16];
   int nNames = 0;
@@ -128,7 +101,8 @@ static void summarize(const Stream *l, int n, AvailInfo *o) {
     // Same rule as the source list: a torrent without a url only plays with a
     // debrid service (streams.c stream_set_list).
     if (!s->url[0] && !debrid_active()) continue;
-    if (ehCam(s)) { cams++; continue; }
+    if (source_is_cam(s)) { cams += !hides; continue; }
+    if (hides && source_few_seeders(s)) continue;
     o->sources++;
     if (s->height_px > o->height_px) o->height_px = s->height_px;
     if (s->dolbyVision || badges_has(m, "v-dv") || badges_has(m, "a-atmos-dv") ||
@@ -142,6 +116,12 @@ static void summarize(const Stream *l, int n, AvailInfo *o) {
         if (k == nNames && nNames < 16) names[nNames++] = sv;
         if (k < 16) votes[k]++;
       } }
+  }
+  // The same minimum as the list of the title (stream_set_found). The plugins are
+  // not asked here: with them the title may still have enough.
+  if (hides && o->sources < SOURCE_MIN_GOOD && !plugins_active()) {
+    memset(o, 0, sizeof *o);
+    nNames = 0;
   }
   for (k = 0; k < nNames; k++) if (best < 0 || votes[k] > votes[best]) best = k;
   if (best >= 0) snprintf(o->service, sizeof o->service, "%s", names[best]);
@@ -167,10 +147,13 @@ static long validity(const Entry *e) {
   return e->info.state == AVAIL_HAS ? AVAIL_WORTH_HAS_S
        : e->info.state == AVAIL_NOTHING ? AVAIL_WORTH_CRASH_S : AVAIL_WORTH_NO_S;
 }
-static int fresh(const Entry *e) { return e && time(NULL) - e->em < validity(e); }
+static int fresh(const Entry *e) {
+  return e && e->hides == settings_hide_bad_sources() && time(NULL) - e->em < validity(e);
+}
 
 // --- disk: one line per answer, rewritten after each new one ----------------
-// "<id>\t<estado>\t<altura>\t<dv>\t<hdr>\t<fontes>\t<servico>\t<em>"
+// "<id>\t<estado>\t<altura>\t<dv>\t<hdr>\t<fontes>\t<servico>\t<em>\t<hides>"
+// Lines without the last field are from before "Hide bad sources": asked again.
 static void path_str(char *dst, size_t n) {
   if (!data_path(dst, (unsigned)n, "disponivel.txt")) dst[0] = 0;
 }
@@ -183,17 +166,18 @@ static void load(void) {   // with `trava` held
   if (!c[0] || !(f = fopen(c, "r"))) return;
   while (fgets(l, sizeof l, f)) {
     Entry e;
-    char *field[8], *p = l;
+    char *field[9], *p = l;
     int k = 0;
     memset(&e, 0, sizeof e);
     l[strcspn(l, "\r\n")] = 0;
-    while (k < 8) { field[k++] = p; p = strchr(p, '\t'); if (!p) break; *p++ = 0; }
-    if (k < 8) continue;
+    while (k < 9) { field[k++] = p; p = strchr(p, '\t'); if (!p) break; *p++ = 0; }
+    if (k < 9) continue;
     snprintf(e.id, sizeof e.id, "%s", field[0]);
     e.info.state = atoi(field[1]); e.info.height_px = atoi(field[2]);
     e.info.dv = atoi(field[3]); e.info.hdr = atoi(field[4]); e.info.sources = atoi(field[5]);
     snprintf(e.info.service, sizeof e.info.service, "%s", field[6]);
-    e.em = atol(field[7]); e.used = 1; e.h = hashId(e.id);
+    e.em = atol(field[7]); e.hides = atoi(field[8]);
+    e.used = 1; e.h = hashId(e.id);
     if (!e.id[0] || e.info.state < AVAIL_HAS || !fresh(&e)) continue;
     cache[next] = e; next = (next + 1) % AVAIL_MAX;
   }
@@ -211,21 +195,22 @@ static void write_out(void) {   // with `trava` held
   for (i = 0; i < AVAIL_MAX; i++) {
     const Entry *e = &cache[(next + i) % AVAIL_MAX];   // oldest first
     if (!e->used || e->info.state < AVAIL_HAS || !fresh(e)) continue;
-    fprintf(f, "%s\t%d\t%d\t%d\t%d\t%d\t%s\t%ld\n", e->id, e->info.state, e->info.height_px,
-            e->info.dv, e->info.hdr, e->info.sources, e->info.service, e->em);
+    fprintf(f, "%s\t%d\t%d\t%d\t%d\t%d\t%s\t%ld\t%d\n", e->id, e->info.state, e->info.height_px,
+            e->info.dv, e->info.hdr, e->info.sources, e->info.service, e->em, e->hides);
   }
   fclose(f);
   rename(tmp, c);
   data_mark_dirty(1);
 }
 
-static void store(const char *id, const AvailInfo *info) {
+static void store(const char *id, const AvailInfo *info, int hides) {
   Entry *e = find(id);
   if (!e) { e = &cache[next]; next = (next + 1) % AVAIL_MAX; }
   memset(e, 0, sizeof *e);
   snprintf(e->id, sizeof e->id, "%s", id);
   e->h = hashId(e->id);
   e->info = *info;
+  e->hides = hides;
   e->em = (long)time(NULL);
   e->used = 1;
 }
@@ -244,14 +229,14 @@ static int wasCancelled(void *u) { const Request *p = u; return cancel != p->gen
 static void *thread(void *u) {
   Request *p = u;
   Stream *l = NULL;
-  int replied = 0, n;
+  int replied = 0, n, hides = settings_hide_bad_sources();
   AvailInfo info;
   n = addons_query_counting(p->id, p->kind, AVAIL_THREADS, wasCancelled, p, &l, &replied);
   pthread_mutex_lock(&lock);
   if (n >= 0 && cancel == p->gen) {
     if (n == 0 && replied == 0) memset(&info, 0, sizeof info);   // network, not title
-    else summarize(l, n, &info);
-    store(p->id, &info);
+    else summarize(l, n, hides, &info);
+    store(p->id, &info, hides);
     if (info.state >= AVAIL_HAS) write_out();
     printf("[available] %s: %d sources, %d real, best %dp%s (%d addons answered)\n",
            p->id, n, info.sources, info.height_px,

@@ -893,7 +893,10 @@ static void errorNoSource(void) {
     // does. Without this sentence the person read "no source" on a full list.
     player_error_source_reason(i18n("The torrent sources in this list aren't cached on your debrid service"),
         i18n("Open Sources and pick one: the service starts downloading it."));
-  } else if (addons_reason_empty(reason, sizeof reason))
+  } else if (!channel && stream_reason_hidden(reason, sizeof reason))
+    player_error_source_reason(reason,
+        i18n("To see them anyway, turn off \"Hide bad sources\" in Settings, Playback."));
+  else if (addons_reason_empty(reason, sizeof reason))
     player_error_source_reason(reason, channel
         ? i18n("Pick another channel in the guide or try again later.")
         : i18n("Open Sources to pick another option or reload."));
@@ -2296,17 +2299,20 @@ void app_update(float dt, Uint32 now) {
     // query — the sources sheet stayed empty until switching titles.
     { static char lastTarget[32] = "";
       static unsigned lastVersion = 0, lastVersionPlugins = 0;
+      static int lastHide = -1;   // the list went through "Hide bad sources"
       int i = detail_index();
       const CatItem *ci = cat_item(i);
       char target[32];
       idOfTarget(ci, target, sizeof target);
       if (!player_is_open() && waitingSource != 2 && ci && ci->imdb[0] &&
           (strcmp(target, lastTarget) || (detail_is_open() &&
-            (lastVersion != addons_version() || lastVersionPlugins != plugins_version())))) {
+            (lastVersion != addons_version() || lastVersionPlugins != plugins_version() ||
+             lastHide != settings_hide_bad_sources())))) {
         if (!strcmp(target, lastTarget)) printf("[addons] list changed: redoing the source search for %s\n", target);
         snprintf(lastTarget, sizeof lastTarget, "%s", target);
         lastVersion = addons_version();
         lastVersionPlugins = plugins_version();
+        lastHide = settings_hide_bad_sources();
         { stream_set_target(target); addons_fetch(target, ci->kind); }
         // Episodes of the open title, in the season where the owner stopped.
         // Comes from the

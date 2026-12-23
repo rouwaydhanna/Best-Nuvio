@@ -97,6 +97,14 @@ int stream_sheet_reload(void);
 
 // Replaces the current title's list. Call when the addons answer.
 void stream_set_list(const Stream *list, int n);
+// The same for what the add-ons answered about a movie or episode: goes through
+// "Hide bad sources" (source_filter.h) first. Returns how many are listed.
+// `complete` = 0 while plugins are still answering: fewer than SOURCE_MIN_GOOD
+// is then "not yet", and nothing is listed.
+int  stream_set_found(const Stream *list, int n, int complete);
+// Why the list is empty although the add-ons had sources: "Hide bad sources"
+// took them all out. 0 when that is not the reason.
+int  stream_reason_hidden(char *dst, unsigned size);
 
 // WHOSE LIST IS IN MEMORY — issue #101.
 //
@@ -225,7 +233,8 @@ int  stream_channel_deadline_long(int idx);
 void stream_sheet_open(void);
 int  stream_sheet_is_open(void);
 // HOW MANY LINES THE SHEET SHOWS NOW — issue #132 ("only 1 source listed"). The
-// sheet lists the WHOLE list from stream_set_list; only the filters the person
+// sheet lists the WHOLE list from stream_set_list (which "Hide bad sources"
+// already went over, see stream_set_found); only the filters the person
 // turns on IN THE SHEET ITSELF (provider, "MP4") remove lines. Automatic
 // verification, "Automatic source" (Best/First in list), the candidates that
 // failed (stream_auto_delete) and the uncached source DON'T hide anything.

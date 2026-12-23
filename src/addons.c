@@ -365,12 +365,21 @@ int addons_has_catalog(int i) {
 int addons_has_meta(int i) {
   return (i >= 0 && i < nAddon) ? (addon[i].active && addon[i].meta) : 0;
 }
+// Hands the answer to the list. A movie's or an episode's bad sources stay out of
+// it (stream_set_found); a live channel's list goes in as it came. Returns how many
+// sources are listed.
+static int publishSources(const Stream *l, int n, int complete) {
+  if (!strcmp(targetKind, "movie") || !strcmp(targetKind, "series"))
+    return stream_set_found(l, n, complete);
+  stream_set_list(l, n);
+  return n;
+}
 AddState addons_state(void) {
   AddState e = atomic_load(&state);
   // The HTTP addons have answered, but JS plugins may still be reading
   // providers. Show the direct sources now and allow autoplay.
   if (atomic_exchange(&partialReady, 0)) {
-    if (!pendId[0]) stream_set_list(partialResult, nPartial);
+    if (!pendId[0]) publishSources(partialResult, nPartial, 0);
     free(partialResult);
     partialResult = NULL;
     nPartial = 0;
@@ -379,7 +388,7 @@ AddState addons_state(void) {
   if (threadLive && e != ADD_FETCHING) {
     pthread_join(thread, NULL);
     threadLive = 0;
-    if (!pendId[0]) stream_set_list(result, nResult);
+    if (!pendId[0] && !publishSources(result, nResult, 1)) state = ADD_EMPTY;
     free(result); result = NULL; nResult = 0;
     if (pendId[0]) {
       char id[64], kind[16];
@@ -400,7 +409,7 @@ AddState addons_state(void) {
     if (r == FC_HIT) {
       adopted = 0;
       printf("[addons] %s: %d sources from prefetch\n", targetId, n);
-      stream_set_list(l, n);
+      n = publishSources(l, n, 1);
       free(l);
       state = n ? ADD_READY : ADD_EMPTY;
       return atomic_load(&state);
@@ -1544,7 +1553,7 @@ void addons_fetch(const char *imdb, const char *kind) {
     int r = source_cache_take(targetId, targetKind, &l, &n);
     if (r == FC_HIT) {
       printf("[addons] %s: %d sources from cache\n", targetId, n);
-      stream_set_list(l, n);
+      n = publishSources(l, n, 1);
       free(l);
       state = n ? ADD_READY : ADD_EMPTY;
       return;

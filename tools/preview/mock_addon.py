@@ -100,11 +100,17 @@ def streams(kind, ident):
     i = int(re.search(r"tt99(\d{5})", ident).group(1))
     n = re.sub(r"\W+", ".", title(i)[0])
     tags = [["2160p WEB-DL DV HDR Atmos HEVC NF", 18.4], ["2160p BluRay REMUX HDR10 TrueHD", 54.0],
-            ["1080p WEB-DL H.264 AAC", 5.2], ["720p WEB H.264", 1.6]][i % 5 % 3:]
+            ["1080p WEB-DL H.264 AAC", 5.2], ["720p WEB H.264", 1.6]][i % 5 % 2:]
     if i % 9 == 8:
-        return []
+        tags = []
+    # What "Hide bad sources" keeps out of sight: a cinema recording of every film
+    # of the year (some films have nothing else) and a file nobody shares any more.
+    bad = [["1080p HDCAM x264", 3.1, 900]] if title(i)[2] == "2026" else []
+    if tags:
+        bad.append(["2160p WEB-DL HEVC", 21.0, 1])
+    tags = [[t, gb, 40 + i] for t, gb in tags] + bad
     return [{"name": "Mock\n" + t.split()[0], "title": "%s.%s\n\U0001f4be %.1f GB \U0001f464 %d" % (
-             n, t.replace(" ", "."), gb, 40 + i), "url": "%s/%s.mkv" % (BASE, "film" if FILM else "none")} for t, gb in tags]
+             n, t.replace(" ", "."), gb, seeds), "url": "%s/%s.mkv" % (BASE, "film" if FILM else "none")} for t, gb, seeds in tags]
 
 
 # --- TMDB, metahub, Trakt -----------------------------------------------------

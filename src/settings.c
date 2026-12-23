@@ -239,6 +239,9 @@ typedef enum {
   AJ_OPENING,
   // 2.0.4 (Roro: "the cards are a bit small"): the cards of the one-row pages.
   AJ_CARD_SIZE,
+  // Cinema recordings, almost unseeded sources and titles with hardly any source
+  // are left out (source_filter.h). On by default (Roro, 2026-12-23).
+  AJ_HIDE_BAD,
   AJ_N
 } OptionId;
 
@@ -733,6 +736,7 @@ static const Option OPTIONS[AJ_N] = {
   ESC("Keep playing in a corner", V_ON, 2),
   ESC("Opening animation", V_OPENING, 3),
   ESC("Card size", V_CARD_SIZE, 3),
+  ESC("Hide bad sources", V_ON, 2),
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -867,6 +871,7 @@ static const char *KEY[] = {
   "threePlacesLocal", "cornerLocal",
   "openingLocal",
   "cardSizeLocal",
+  "hideBadSourcesLocal",
 };
 // FOUR PARALLEL ARRAYS indexed by the same AJ_* enum: OPCOES, CHAVE,
 // valor and the sections. OPCOES is already declared [AJ_N], and `valor` silently accepts partial
@@ -999,7 +1004,7 @@ static const Item SCREEN[] = {
   SEC("Playback", "Player, sources, audio and subtitles", "aj_circle-play"),
     OPC(AJ_PAUSE_OVERLAY), OPC(AJ_NEXT_AUTO), OPC(AJ_CORNER),
     ROT("Player and source selection"),
-      OPC(AJ_SOURCE_MANUAL), OPC(AJ_SOURCE_AUTO), OPC(AJ_SOURCE_REFILL),
+      OPC(AJ_HIDE_BAD), OPC(AJ_SOURCE_MANUAL), OPC(AJ_SOURCE_AUTO), OPC(AJ_SOURCE_REFILL),
       OPC(AJ_SEEKR_KEY),
     ROT("Audio and video"),
       OPC(AJ_QUALITY), OPC(AJ_DV), OPC(AJ_ATMOS),
@@ -1367,6 +1372,7 @@ int settings_dolby_atmos(void)         { return is_on(AJ_ATMOS); }
 int settings_pause_overlay(void)       { return is_on(AJ_PAUSE_OVERLAY); }
 int settings_source_manual(void)        { return is_on(AJ_SOURCE_MANUAL); }
 int settings_source_first(void)      { return value[AJ_SOURCE_AUTO] == 1; }
+int settings_hide_bad_sources(void)  { return is_on(AJ_HIDE_BAD); }
 int settings_source_refill(void) {
   int v = value[AJ_SOURCE_REFILL];
   return v < 0 ? 0 : v > 3 ? 3 : v;     // hand-edited file: inside the table
@@ -2110,6 +2116,7 @@ static int onlyOfThisDevice(int op) {
     case AJ_STYLE20: case AJ_COLOR: case AJ_COLOR_FROM: case AJ_ONE_ROW:
     case AJ_TONIGHT: case AJ_THREE_PLACES: case AJ_CORNER: case AJ_OPENING:
     case AJ_CARD_SIZE:
+    case AJ_HIDE_BAD:
     case AJ_SOURCE_MANUAL:
     case AJ_SOURCE_AUTO:
     case AJ_SOURCE_REFILL:
@@ -2786,6 +2793,7 @@ static const char *helpOption(int op) {
     }
     case AJ_XTREAM_PASSWORD: return "The subscription password. It is a credential: it travels inside every channel URL and never shows in the clear on this screen.";
     case AJ_XTREAM_CLEAR: return "Erases server, username and password for this profile, and the channels leave the guide. Signing out erases them too.";
+    case AJ_HIDE_BAD: return "Leaves out movies recorded in a cinema (CAM, TS) and sources with fewer than 3 seeders. A title left with fewer than 3 sources counts as having none, also on posters.";
     case AJ_SOURCE_MANUAL: return "On Play, opens the source list instead of picking on its own. Live channels never ask.";
     case AJ_SOURCE_AUTO: return "Best source: prefers 4K, Dolby Vision and MP4 and checks one source at a time. First in list: plays the first one the addon sent and checks no other — for people who already filter and sort in AIOStreams.";
     case AJ_SOURCE_REFILL: return "How many other sources automatic playback tries when the chosen one doesn't open. Each try may add a file to your debrid account.";

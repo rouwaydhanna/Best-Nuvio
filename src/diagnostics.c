@@ -49,6 +49,7 @@
 #include "net.h"
 #include "auto_source.h"
 #include "streams.h"
+#include "source_filter.h"
 #include "throughput.h"
 #include "tex_cache.h"
 #include "text.h"
@@ -1184,7 +1185,8 @@ static int sendWorker(void *arg) {
 // DIRECT LINK ONLY: a torrent without url (infoHash only) would require telling
 // the debrid to resolve it, and a source marked as not cached would tell the
 // service to DOWNLOAD (#130). A notice link (slate, downloading.mp4, error clip)
-// would measure the notice server. All three are left out before any request.
+// would measure the notice server. All three are left out before any request,
+// and so is what "Hide bad sources" would not play.
 
 // Splits the proxyHeaders ("Name: value" per line) into a vector for net.h,
 // like playlistEmpty in streams.c. `copia` holds the lines.
@@ -1202,7 +1204,8 @@ static const char *const *vecHeaders(const char *cab, char *copy, size_t n,
 
 static int candidateMeasurable(const Stream *s) {
   return s->url[0] && !strncmp(s->url, "http", 4) && !s->outsideCache &&
-         !throughput_url_notice(s->url);
+         !throughput_url_notice(s->url) &&
+         !(settings_hide_bad_sources() && (source_is_cam(s) || source_few_seeders(s)));
 }
 
 // Up to EMPTY_BY_ADDON sources of this addon, in the order the automatic mode

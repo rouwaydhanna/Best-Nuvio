@@ -90,6 +90,8 @@ void stream_set_list(const Stream *l, int n) {
   for (int i = 0; l && i < n && i < 2; i++)
     snprintf(namesPublished[i], sizeof namesPublished[i], "%s", l[i].addonName);
 }
+int stream_set_found(const Stream *l, int n, int complete) {
+  (void)complete; stream_set_list(l, n); return n; }
 void debrid_set_episode(int t, int e) { (void)t; (void)e; }
 void debrid_new_search(void) { nDebridNewSearch++; }
 const char *i18n(const char *s) { return s; }

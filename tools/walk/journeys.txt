@@ -44,6 +44,8 @@ upnext   | | Down OK expect:open=player expect:pos>1 controls Right*5 OK expect:
 cast     | | Down OK expect:open=player expect:pos>1 OK Right*6 OK expect:open=player_panel wait:7000 expect:open=player_panel expect:!open=pause_screen shot:cast Back wait:7000 expect:open=pause_screen shot:paused home
 sources  | | Down*3 OK expect:open=detail wait:1500 Down*2 Right hold:OK shot:menu Down*3 OK expect:open=stream_sheet shot:sheet Down OK expect:open=player expect:pos>1 shot:play home
 sources2 | | Down OK expect:open=player expect:pos>1 Down Right*3 OK shot:in-player Down OK expect:open=player wait:2500 shot:other home
+# A film with nothing but a cinema recording: Play and the Sources sheet say so.
+nosource | only:2.0 | Up Right OK expect:screen=find Right OK expect:open=field wait:600 type:invite OK expect:!open=field wait:1500 OK expect:open=detail expect:log=1.cinema.recordings wait:1500 shot:title OK wait:2500 shot:play OK expect:open=stream_sheet wait:800 shot:sheet Back*2 home
 cancel   | net:slow | Down OK Back shot:out Down OK Back OK Back OK expect:pos>1 shot:play home
 corner   | only:2.0 | Down OK expect:open=player expect:pos>1 until:Back:corner=1 shot:corner Down Right*3 shot:title until:Back:!open=detail Up*3 Right OK expect:screen=find Down*2 Right*3 shot:find Blue expect:open=player shot:full until:Back:corner=1 home until:Back:corner=0
 # Find: letters on the page, into the wall and back to the same letter; then the

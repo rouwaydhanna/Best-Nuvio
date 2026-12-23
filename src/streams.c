@@ -21,6 +21,7 @@
 #include "milestone.h"
 #include "debrid.h"
 #include "auto_source.h"
+#include "source_filter.h"
 #include "video.h"
 #include "buttons.h"
 #include "pointer.h"
@@ -143,12 +144,16 @@ static Uint32 receivedEm;
 // addons don't have it" (1.3.12: "145 torrents without debrid discarded" and
 // empty sheet).
 static int discardedNoDebrid;
+// What "Hide bad sources" took out of the last list (source_filter.h).
+static SourceHidden hidden;
 
 Uint32 stream_age_ms(void) {
   return receivedEm ? SDL_GetTicks() - receivedEm : 0xFFFFFFFFu;
 }
 
-void stream_set_list(const Stream *l, int count) {
+// `answer` = what the add-ons said about a movie or episode, which goes through
+// "Hide bad sources"; `complete` = nobody is still answering.
+static void setList(const Stream *l, int count, int answer, int complete) {
   int i, k = 0;
   receivedEm = SDL_GetTicks();
   Stream *new2 = l && count > 0 ? malloc(sizeof(Stream) * (size_t)count) : NULL;
@@ -159,6 +164,18 @@ void stream_set_list(const Stream *l, int count) {
     if (l[i].url[0] || debrid_active()) new2[k++] = l[i];
   if (new2 && count - k) printf("[source] %d torrents without debrid discarded\n", count - k);
   discardedNoDebrid = new2 ? count - k : 0;
+  memset(&hidden, 0, sizeof hidden);
+  if (new2 && answer && settings_hide_bad_sources()) {
+    int before = k;
+    k = source_filter(new2, k, &hidden);
+    // TOO FEW TO TRUST counts as none. While the plugins are still answering it
+    // is only "not yet": the list waits empty and the search goes on.
+    if (k < SOURCE_MIN_GOOD) { hidden.few = k; k = 0; }
+    if (!k && !complete) memset(&hidden, 0, sizeof hidden);
+    else if (k < before)
+      printf("[source] bad ones hidden: %d cinema recordings, %d with few seeders, %d too few to trust; %d of %d stay\n",
+             hidden.cam, hidden.seeds, hidden.few, k, before);
+  }
   pthread_mutex_lock(&seeLock);
   free(list); list = new2; n = new2 ? k : 0; current = -1;
   listGen++;
@@ -176,6 +193,24 @@ void stream_set_list(const Stream *l, int count) {
   // when the response arrives. The stamp comes from whoever asked, in app.c,
   // and it's what lets any consumer ask "is this list for the episode I want?".
   snprintf(targetList, sizeof targetList, "%s", targetRequest);
+}
+
+void stream_set_list(const Stream *l, int count) { setList(l, count, 0, 1); }
+int stream_set_found(const Stream *l, int count, int complete) {
+  setList(l, count, 1, complete);
+  return n;
+}
+
+int stream_reason_hidden(char *dst, unsigned size) {
+  if (!dst || !size || n > 0) return 0;
+  if (hidden.few == 1) snprintf(dst, size, "%s", i18n("Only 1 good source found, too few to trust"));
+  else if (hidden.few) snprintf(dst, size, i18n("Only %d good sources found, too few to trust"), hidden.few);
+  else if (hidden.cam && hidden.seeds)
+    snprintf(dst, size, "%s", i18n("Only cinema recordings and sources with fewer than 3 seeders"));
+  else if (hidden.cam) snprintf(dst, size, "%s", i18n("Only cinema recordings (CAM) so far"));
+  else if (hidden.seeds) snprintf(dst, size, "%s", i18n("Every source has fewer than 3 seeders"));
+  else return 0;
+  return 1;
 }
 
 void stream_invalidate(const char *because) {
@@ -1075,8 +1110,9 @@ void stream_sheet_open(void) {
   excl = nAutoDeleted;
   pthread_mutex_unlock(&autoExclLock);
   printf("[source] sheet: %d of %d in the list (%d addon(s); %d torrent(s) without debrid "
-         "discarded; %d already refused by auto, still in the sheet)\n",
-         nFiltered(), n, nProviders - 1, discardedNoDebrid, excl);
+         "discarded; %d bad one(s) hidden; %d already refused by auto, still in the sheet)\n",
+         nFiltered(), n, nProviders - 1, discardedNoDebrid,
+         hidden.cam + hidden.seeds + hidden.few, excl);
   fflush(stdout);
 }
 int stream_sheet_is_open(void) { return is_open_f; }
@@ -1543,7 +1579,8 @@ void stream_sheet_draw(Uint32 now) {
     // Order: torrents discarded for lack of debrid first (if there were
     // sources, "the addons don't have it" would be false), then the query
     // summary.
-    char cause[160], phrase[320];
+    char cause[160], phrase[400];
+    const char *then="Use Reload to try again.";
     const char *s=n ? (filter && !kindFilter && !qualityFilter && !extraFilter
                        ? i18n("This add-on returned no sources for this title.")
                        : i18n("No source matches the filters."))
@@ -1553,8 +1590,10 @@ void stream_sheet_draw(Uint32 now) {
       if (discardedNoDebrid > 0) {
         snprintf(cause,sizeof cause,i18n("%d sources need a debrid account, and none is connected"),discardedNoDebrid);
         has = 1;
+      } else if (stream_reason_hidden(cause,sizeof cause)) {
+        has = 1; then = "To see them anyway, turn off \"Hide bad sources\" in Settings, Playback.";
       } else has = addons_reason_empty(cause,sizeof cause);
-      if (has) { snprintf(phrase,sizeof phrase,"%s. %s",cause,i18n("Use Reload to try again.")); s=phrase; }
+      if (has) { snprintf(phrase,sizeof phrase,"%s. %s",cause,i18n(then)); s=phrase; }
     }
     txt_block(TXT_COND_PG_END,s,196,199,204,x+56,SHEET_TOP+40,SHEET_W-112,28,anim,3);
     }
