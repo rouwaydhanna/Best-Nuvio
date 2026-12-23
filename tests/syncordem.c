@@ -406,7 +406,9 @@ int main(int argc, char **argv) {
   untilFinish();
   // The interrupted cycle cannot swallow the chosen profile's cycle: if the
   // thread was still alive when the person answered, the full cycle has to
-  // start when it ends, and not five minutes later (sync_periodic).
+  // start when it ends, and not five minutes later (sync_periodic). It is
+  // sync_step that starts it, so the loop has to turn once more.
+  frames(3);
   untilFinish();
   check("the chosen profile's full cycle ran", rpcCatHome > rpcBefore);
   check("final order is the account's", !strcmp(cat_order_key(0), expected));
