@@ -60,6 +60,7 @@ W int addons_build_url(int i, const char *resource, char *dst, size_t size) {
 /* settings.c: defaults, without TMDB. */
 W int settings_tmdb_on(void) { return 0; }
 W void eyes_watch(float x, float y) { (void)x; (void)y; }
+W int opening_busy(void) { return 0; }
 
 /* cloud.c: a build without the Simkl key. */
 W const char *cloud_simkl_client(void) { return ""; }

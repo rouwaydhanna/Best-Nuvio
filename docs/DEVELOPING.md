@@ -50,7 +50,9 @@ repository.
   `splash.png`, so the launch picture seems to come alive. The timeline in
   `scene()` follows the same look in `looks.js`: change both.
 - The sound is plain SDL audio, not LG's media pipeline (one media at a time),
-  and is closed before any video loads. If the app dies while the audio device
+  and is closed before any video loads. Whatever starts a video by itself, like
+  the trailer behind Home, first waits for `opening_busy()` to be 0, or it cuts
+  the sound off. If the app dies while the audio device
   opens, `abertura-som.txt` keeps that version silent from then on.
 - `NV_OPENING_AT=1.5` freezes the opening at that second, for screenshots.
 - `src/eyes.c` is the same pair of eyes in daily use: beside the menu, the edge

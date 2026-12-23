@@ -23,11 +23,11 @@
 #define OUT 2.45f
 #define END 3.10f
 #define SKIP_S     0.18f   // fade when a key skips it
-#define SOUND_S    4.30f   // length of sound.wav
 #define FADE_S     0.12f   // the sound's fade when a key is pressed
 // The clock starts once the TV is drawing smoothly and the audio device
 // answered, or after this long whatever happens.
 #define WAIT_MS    900u
+#define STUCK_MS   3000u   // no sound asked for in this long: the device is given up
 // Holds the app's version while the audio device is being opened. If it is still
 // there at the next start, that call took the app down: this version stays silent.
 #define OP_MARK "abertura-som.txt"
@@ -114,7 +114,13 @@ static int SDLCALL openAudio(void *path_str) {
 static void closeAudio(void) {
   int st = atomic_load(&audio);
   if (st == A_NONE || st == A_OPENING) return;   // the thread still owns it
-  if (dev) { SDL_CloseAudioDevice(dev); dev = 0; printf("[opening] audio device closed\n"); fflush(stdout); }
+  if (dev) {
+    unsigned pos = atomic_load(&playPos), rate = (unsigned)wavSpec.freq * wavSpec.channels * 2u;
+    SDL_CloseAudioDevice(dev); dev = 0;
+    printf("[opening] sound %s, %.2f of %.2f s\n", pos >= wavLen ? "played to its end" :
+           atomic_load(&fading) ? "stopped by a key" : "cut off", (double)pos / rate, (double)wavLen / rate);
+    fflush(stdout);
+  }
   if (SDL_WasInit(SDL_INIT_AUDIO)) SDL_QuitSubSystem(SDL_INIT_AUDIO);
   if (wav) { SDL_FreeWAV(wav); wav = NULL; }
   atomic_store(&audio, A_NONE);
@@ -318,6 +324,7 @@ static void scene(float t) {
 
 /* ---------- the module ---------- */
 int opening_active(void) { return state != S_OFF; }
+int opening_busy(void) { return state != S_OFF || (atomic_load(&audio) == A_READY && !atomic_load(&fading)); }
 
 void opening_start(const char *dirArt) {
   char *path; size_t n;
@@ -351,12 +358,16 @@ void opening_draw(void) {
   Uint32 now = SDL_GetTicks();
   float t = 0;
   if (state == S_OFF) {                         // only the end of the sound is left
-    static Uint32 fadeSince;
+    static Uint32 fadeSince, movedAt;
+    static unsigned lastPos;
     unsigned pos;
     if (atomic_load(&audio) == A_NONE || atomic_load(&audio) == A_OPENING) return;
     pos = atomic_load(&playPos);
+    if (pos != lastPos || !movedAt) { lastPos = pos; movedAt = now; }
     if (atomic_load(&fading) && !fadeSince) fadeSince = now;
-    if (!dev || pos >= wavLen || (fadeSince && now - fadeSince > (Uint32)(FADE_S * 1000) + 60u)) closeAudio();
+    // A device that stopped asking for sound must not hold the trailers back for good.
+    if (!dev || pos >= wavLen || now - movedAt > STUCK_MS ||
+        (fadeSince && now - fadeSince > (Uint32)(FADE_S * 1000) + 60u)) closeAudio();
     return;
   }
   frames++;

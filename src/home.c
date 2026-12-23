@@ -4,6 +4,7 @@
 #include "skeleton.h"
 #include "home.h"
 #include "eyes.h"
+#include "opening.h"
 #include "app.h"
 #include "art_stack.h"
 #include "missing_art.h"
@@ -4800,7 +4801,7 @@ static void posterTrailerStep(int top, float dt, Uint32 now) {
       posterTried = 0;
     }
   }
-  if (!trailer_is_open() && !posterTried && !screensaver_active() &&
+  if (!trailer_is_open() && !posterTried && !screensaver_active() && !opening_busy() &&
       now - posterSince >= NV_TRAILER_POSTER_WAIT_MS &&
       posterStoppedSince && now - posterStoppedSince >= 300u) {
     TrailerCandidates c;
@@ -4949,7 +4950,7 @@ void home_trailer_step(int top, float dt, Uint32 now) {
   }
   elapsed = now - heroTrailerSince;
   if (ready && ci && ci->imdb[0] && heroTrailerItem == heroCurrent &&
-      !trailer_is_open() && !heroTrailerTried &&
+      !trailer_is_open() && !heroTrailerTried && !opening_busy() &&
       now - heroTrailerSince >= NV_TRAILER_HERO_WAIT_MS) {
     // THE ORDER is the "Trailer source" setting's (trailer_source.h).
     // Automatic:

@@ -26,5 +26,9 @@ int  opening_event(const SDL_Event *e);
 // Last thing drawn in the frame, on top of everything.
 void opening_draw(void);
 int  opening_active(void);   // 1 while it covers the screen
+// 1 until the sound has ended too (it rings on over Home). Loading a video closes
+// the sound, so nothing may start one by itself meanwhile: the trailer behind Home
+// did, and cut the opening off halfway (Roro on the C4, 2.0.12).
+int  opening_busy(void);
 
 #endif

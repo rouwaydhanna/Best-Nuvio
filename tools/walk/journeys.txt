@@ -55,6 +55,8 @@ find     | only:2.0 | Up Right OK expect:screen=find OK wait:600 Down*2 Right*3 
 find2    | only:2.0 net:slow | Up Right OK expect:screen=find Right OK expect:open=field wait:600 type:prestige OK wait:3000 shot:enter Left OK expect:open=field wait:600 Down expect:!open=field Left*2 Down*6 Right*2 OK shot:cleared home
 # Playing the third card of Tonight and going back keeps the highlight on it.
 remember | only:2.0 | Right*2 OK expect:title=tt9900002 wait:1500 home wait:1500 shot:still OK expect:title=tt9900002 home
+# The opening's sound plays to its end; only then the trailer behind Home starts.
+opening  | trailers | expect:log=sound.played.to.its.end expect:log=in.the.background wait:1500 shot:trailer home
 # CH+ takes the trailer behind Home to full screen, Back brings Home back over it.
 trailer  | only:2.0 trailers | expect:log=in.the.background wait:2500 shot:behind ChUp expect:log=hero:.fullscreen wait:900 shot:full Right Down Up OK OK wait:300 shot:keys Back wait:900 expect:screen=home expect:open=trailer shot:back ChDown wait:1500 burst:ChUp,Back wait:900 shot:quick ChUp wait:800 Back wait:800 expect:screen=home
 # An episode played again and left after a few seconds: its show stays in the row.

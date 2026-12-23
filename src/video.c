@@ -193,6 +193,7 @@ int video_play(const char *u) {
   snprintf(urlCurrent, sizeof urlCurrent, "%s", u ? u : "");
 #ifdef NV_MAC_VIDEO
   mac_video_prefer_audio(lang_audio());
+  if (video_before_load) video_before_load();   // as on the TV, so the walks see what it cuts off
   return mac_video_play(u, headersMac);
 #else
   return 0;
