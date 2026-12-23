@@ -63,6 +63,7 @@
 //      row to the top pushes the header off screen on the first descent.
 #include "imdb_ep.h"
 #include "library.h"
+#include "app.h"
 #include "missing_art.h"
 #include "settings.h"
 #include "account_lib.h"
@@ -621,7 +622,7 @@ static void sortByDate(void) {
   }
 }
 
-// WHAT A CHOICE CHANGES FADES INTO THE NEW RESULT (2.0.3, Roro: "too snappy compared
+// WHAT A CHOICE CHANGES FADES INTO THE NEW RESULT (2.0.5, Roro: "too snappy compared
 // with the rest"): a filter, the order, another tab, a list opened or closed. From `y`
 // down, so what stays above does not even take part. Call it before the change.
 // Not while the grid scrolls: the old picture would stand still over it.

@@ -39,6 +39,9 @@ if command -v ccache >/dev/null && [ -z "${NV_NO_CCACHE:-}" ]; then cc="ccache $
 if [ -n "${NV_PROBE:-}" ]; then san+=(-fno-omit-frame-pointer -fno-optimize-sibling-calls); fi   # who drew it
 # shellcheck disable=SC2046
 flags=(${NV_OTIM:--O1} -g -Wall -Wno-misleading-indentation ${san[@]+"${san[@]}"}
+  # What the TV's compiler refuses stops this build too: a missing #include
+  # passed here as a warning and only broke the release (2.0.5).
+  -Werror=implicit-function-declaration -Werror=int-conversion -Werror=incompatible-pointer-types
   -DNV_MAC_VIDEO -DNV_ASS_LIBASS "-DNV_VERSION=\"${version:-dev}\""
   '-DNV_SUPABASE_URL=""' '-DNV_SUPABASE_ANON_KEY=""' '-DNV_TV_LOGIN_BASE=""'
   '-DNV_TRAKT_CLIENT_ID=""' '-DNV_TRAKT_CLIENT_SECRET=""'
