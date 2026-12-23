@@ -210,6 +210,8 @@ of those, migrate the old file or key in the same commit.
 ## Release
 
 Commit `Version x.y.z` (the version in `deploy/app/appinfo.json`) to main.
+Change `tools/tizen-config.xml` to the same version in that commit: three tests
+compare the two, and Checks goes red without it.
 The release workflow builds the `.ipk`, publishes `vx.y.z` and updates
 `homebrew/`, and the TV's Homebrew Channel picks it up. Anything that changes
 only tests, tools, docs or CI must **not** bump the version. Don't edit
