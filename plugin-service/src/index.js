@@ -17,6 +17,7 @@ const FETCH_TIMEOUT = 15000;
 const serviceId = "com.bestnuvio.app.plugin";
 const fetchServer = require("../runtime/plugin-http.cjs").createPluginHttpServer({port: FETCH_PORT});
 const embeddedSubtitles = require("../runtime/nuvio/embedded-subtitles.cjs");
+const {sceneShot} = require("./scene-shot.js");
 let service;
 try { service = new (require("webos-service"))(serviceId); }
 catch (error) {
@@ -251,6 +252,12 @@ const server = http.createServer(async (req,res) => {
         statusCode: error.details && error.details.statusCode ? Number(error.details.statusCode) : 0
       }));
     }
+    return;
+  }
+  // What is on the TV right now, for the paused film (scene_shot.c).
+  if (req.method === "POST" && req.url === "/scene-shot") {
+    try { respond(res,200,JSON.stringify(await sceneShot(service,await readJson(req)))); }
+    catch (error) { respond(res,500,JSON.stringify({attempts:[],error:String(error.message || error)})); }
     return;
   }
   if (req.method !== "POST" || req.url !== "/streams") {respond(res,404);return;}

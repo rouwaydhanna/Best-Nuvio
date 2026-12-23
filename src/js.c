@@ -127,6 +127,39 @@ int js_text_lines(const char *ini, const char *end_pos, const char *key2,
   return textMode(ini, end_pos, key2, dst, size, 1);
 }
 
+static int b64(int c) {
+  if (c >= 'A' && c <= 'Z') return c - 'A';
+  if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+  if (c >= '0' && c <= '9') return c - '0' + 52;
+  if (c == '+') return 62;
+  if (c == '/') return 63;
+  return -1;
+}
+unsigned char *js_bytes(const char *ini, const char *end_pos, const char *key2, size_t *n) {
+  const char *p = findsKey(ini, end_pos, key2), *f;
+  unsigned char *out;
+  size_t k = 0;
+  unsigned acc = 0;
+  int bits = 0;
+  *n = 0;
+  if (!p) return NULL;
+  p = skips(p);
+  if (*p != '"' || (end_pos && p >= end_pos)) return NULL;
+  p++;
+  f = end_pos ? memchr(p, '"', (size_t)(end_pos - p)) : strchr(p, '"');
+  if (!f) return NULL;
+  out = malloc((size_t)(f - p) / 4 * 3 + 4);
+  if (!out) return NULL;
+  for (; p < f; p++) {
+    int v = *p == '\\' ? -2 : b64((unsigned char)*p);
+    if (v < 0) continue;   // '=' padding, escapes: skipped
+    acc = acc << 6 | (unsigned)v; bits += 6;
+    if (bits >= 8) { bits -= 8; out[k++] = (unsigned char)(acc >> bits); }
+  }
+  *n = k;
+  return out;
+}
+
 double js_num(const char *ini, const char *end_pos, const char *key2, double default_) {
   char search[64];
   const char *p = ini;

@@ -71,42 +71,6 @@ unsigned subtitle_engine_image_owner(void) {
   return g;
 }
 
-static int b64(int c) {
-  if (c >= 'A' && c <= 'Z') return c - 'A';
-  if (c >= 'a' && c <= 'z') return c - 'a' + 26;
-  if (c >= '0' && c <= '9') return c - '0' + 52;
-  if (c == '+') return 62;
-  if (c == '/') return 63;
-  return -1;
-}
-/* Decodes the base64 string value of `"chave":"..."` in `json`, in place of a
- * copy: a PGS window is up to 3 MB of .sup (4 MB of base64). */
-static unsigned char *base64Field(const char *json, const char *key2, size_t *n) {
-  char pad[48];
-  const char *p, *f;
-  unsigned char *out;
-  size_t k = 0;
-  unsigned acc = 0;
-  int bits = 0;
-  *n = 0;
-  snprintf(pad, sizeof pad, "\"%s\":\"", key2);
-  p = strstr(json, pad);
-  if (!p) return NULL;
-  p += strlen(pad);
-  f = strchr(p, '"');
-  if (!f) return NULL;
-  out = malloc((size_t)(f - p) / 4 * 3 + 4);
-  if (!out) return NULL;
-  for (; p < f; p++) {
-    int v = *p == '\\' ? -2 : b64((unsigned char)*p);
-    if (v < 0) continue;   /* '=' padding, escapes: skipped */
-    acc = acc << 6 | (unsigned)v; bits += 6;
-    if (bits >= 8) { bits -= 8; out[k++] = (unsigned char)(acc >> bits); }
-  }
-  *n = k;
-  return out;
-}
-
 typedef struct { unsigned owner; int frames; } PgsDest;
 static void storeFrame(double start, PgsFrame *frame, void *u) {
   PgsDest *d = u;
@@ -119,7 +83,7 @@ static void storeFrame(double start, PgsFrame *frame, void *u) {
  * per window is right. Returns the decoded frame count, -1 when it was not PGS. */
 static int installImageWindow(const char *response, unsigned owner) {
   size_t n;
-  unsigned char *sup = base64Field(response, "supBase64", &n);
+  unsigned char *sup = js_bytes(response, NULL, "supBase64", &n);
   PgsDest d = { owner, 0 };
   Pgs *dec;
   if (!sup) return strstr(response, "\"supBase64\":\"\"") ? 0 : -1;
@@ -128,7 +92,7 @@ static int installImageWindow(const char *response, unsigned owner) {
   free(sup);
   return d.frames;
 }
-static void ensureService(void) {
+void tv_service_wake(void) {
 #ifdef __arm__
   char *health = net_download("http://127.0.0.1:2742/health", 1);
   if (!health) (void)system("/usr/bin/luna-send-pub -n 1 -f luna://" NV_APP_ID ".plugin/ping '{}' >/dev/null 2>&1");
@@ -149,7 +113,7 @@ static void *loadWindow(void *arg) {
   jsw_ci(&w,"endSeconds",(long long)(q->start+WINDOW_SECONDS));
   jsw_key(&w,"includeAssBody"); jsw_bool(&w,q->ass);
   subtitle_engine_json_headers(&w,q->headers); jsw_obj_end(&w);
-  ensureService();
+  tv_service_wake();
   int status=0;
   const char *endpoint=getenv(q->pgs?"NUVIO_SUBTITLE_BITMAP_URL":"NUVIO_SUBTITLE_SERVICE_URL");
   if(!endpoint||!*endpoint)endpoint=q->pgs?"http://127.0.0.1:2742/subtitles/bitmap-window":"http://127.0.0.1:2742/subtitles/window";

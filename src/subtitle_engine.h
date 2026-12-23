@@ -18,6 +18,8 @@ const char *subtitle_engine_reason(void);
 int subtitle_engine_image(void);
 /* Owner of the PGS frames to draw (imgsub_draw), 0 = none. Any thread. */
 unsigned subtitle_engine_image_owner(void);
+/* Starts the app's local service (port 2742) if it is asleep. Blocks: from a thread. */
+void tv_service_wake(void);
 /* Writes "headers":{...} from "Name: value" lines into an open JSON object. */
 #include "jsw.h"
 void subtitle_engine_json_headers(Jsw *w, const char *lines);

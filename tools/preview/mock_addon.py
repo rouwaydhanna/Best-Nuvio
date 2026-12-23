@@ -15,7 +15,7 @@ recommendations, details, services and a watch history.
 With FILM (preview.sh --film) every source plays that file, after a short wait
 like the one of a real source. Without it no source opens.
 """
-import json, os, random, re, sys, time, zlib
+import base64, json, os, random, re, sys, time, zlib
 from urllib.parse import parse_qs, unquote, urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -209,6 +209,19 @@ def history():
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
+
+    def do_POST(self):
+        """What the app's local service answers about the paused film (src/scene_shot.c)."""
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        what = self.path.rsplit("/", 1)[-1]
+        if not self.path.startswith("/scene-shot/"): return self.send_error(404)
+        time.sleep(0.4)
+        shot = lambda f: {"route": "remote", "method": "DISPLAY", "ms": 412, "jpg": base64.b64encode(open(f, "rb").read()).decode()}
+        refused = {"route": "inside", "method": "VIDEO", "ms": 9, "error": "Denied method call \"executeOneShot\" for category \"/\""}
+        r = {"attempts": [refused], "clientKey": "mock-key", "error": ""}
+        if what == "film": r["attempts"].append(shot(ART + "/03.jpg"))
+        else: r.update(clientKey="", error="403 User rejected pairing")
+        self.out(json.dumps(r).encode(), "application/json")
 
     def do_GET(self):
         p = self.path.split("?")[0]

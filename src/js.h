@@ -21,6 +21,10 @@ int js_text(const char *ini, const char *end_pos, const char *key2,
 int js_text_lines(const char *ini, const char *end_pos, const char *key2,
                     char *dst, size_t size);
 
+// Bytes of a base64 value (a PGS window is up to 3 MB of .sup, a picture less). To
+// be freed by the caller; NULL without the key. Padding and escapes are skipped.
+unsigned char *js_bytes(const char *ini, const char *end_pos, const char *key2, size_t *n);
+
 // Number of "chave". Requires the character after the key to be a digit/sign,
 // which avoids matching an OBJECT of the same name — the real case is
 // {"currentTime":{"currentTime":8580}}, where the first occurrence gives 0.

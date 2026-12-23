@@ -28,6 +28,7 @@
 #          trailers (every title has one and it plays; only the holes and what is
 #          drawn over them can be judged here, the picture is the TV's),
 #          trakt-mute (linked to a Trakt that never answers),
+#          tv-shot:film, tv-shot:no (the TV gives a picture of the paused film, or refuses),
 #          net:flaky, net:strange (see addon.py), tmdb (TMDB and Trakt answer
 #          too, from mock_addon.py: Find has all of its rows), seekr (thumbnails, an
 #          intro and credits for every title, from the same place), hitch:MS (with --film: one
@@ -130,3 +131,7 @@ browse3  | only:2.0 | Up Right OK expect:screen=find wait:1500 Down*2 Right*3 sh
 eyes     | only:2.0 net:slow | wait:27000 shot:sleepy Right shot:awake Up OK Up Right OK expect:screen=find Right OK expect:open=field wait:600 type:zzqx OK wait:2500 shot:nothing Left home Down OK wait:500 shot:opening expect:open=player expect:pos>1 home
 still    | only:2.0 env:NV_STILL_ASK=4000 | Down OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*32 wait:26000 expect:pos>2874 wait:6000 shot:asked wait:8000 Down shot:woken OK expect:open=player expect:log=guests.*S1E5 expect:pos>1 home
 nightclk | only:2.0 set:protetorAtrasoLocal=1 set:protetorFonteLocal=5 | wait:25000 wait:25000 wait:14000 shot:clock Down shot:back Right home
+# The paused film's picture from the TV: its card holds back the pause screen and leaves
+# with the pause; it is asked for once per title, and never again after a no.
+tvshot   | tv-shot:film | Down OK expect:open=player expect:pos>1 OK expect:open=scene_shot expect:log=remote.DISPLAY..film wait:900 shot:picture expect:!open=pause_screen OK wait:600 expect:!open=scene_shot OK wait:2500 expect:!open=scene_shot expect:open=pause_screen shot:paused home
+tvshotno | tv-shot:no | Down OK expect:open=player expect:pos>1 OK expect:open=scene_shot expect:log=no.picture..403 wait:900 shot:refused OK wait:600 expect:!open=scene_shot OK wait:2500 expect:!open=scene_shot home

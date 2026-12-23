@@ -146,6 +146,7 @@ class App:
         if a.film: env["NV_PROBE_FILM"] = self.tmp + "/film"
         for x in o:
             if x.startswith("hitch:"): env["NV_PROBE_HITCH"] = x[6:]
+            if x.startswith("tv-shot:"): env["NUVIO_SCENE_SHOT_URL"] = "http://127.0.0.1:%d/scene-shot/%s" % (port, x[8:])
             if x.startswith("env:"): env.update([x[4:].split("=", 1)])
         for k in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "all_proxy"): env.pop(k, None)
         self.app = subprocess.Popen([a.bin, art], env=env, stdout=open(self.dir + "/out.txt", "w"), stderr=subprocess.STDOUT,

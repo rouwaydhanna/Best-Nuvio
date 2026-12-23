@@ -252,6 +252,12 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   sit low and leave the picture free.
 - `pause_screen.c` and `posplay.c` have a second drawing each, chosen by `player_light()`.
 - Nothing hides by itself while a row is open, and the pause screen waits.
+- `scene_shot.c`: a test (2.1.4) of whether the TV gives the app a picture of the paused
+  film, for recognizing who is in it. A second after pausing, the local service
+  (`plugin-service/src/scene-shot.js`) asks for a screenshot, inside the TV first and then
+  through its remote-control port, which asks the owner once. The card shows what came
+  back; every try is in the log as `[scene] ...`. Quiet after eight answers. Walks:
+  `tvshot`, `tvshotno`; the pretend TV is in `tests/scene_shot.cjs`.
 - The letters are never under 28 px: styles `TXT_DK_*` in `text.h`.
 - Walks: `words`, `nextep`, `scenes`, `film`, `still`; the option `seekr` gives every title
   thumbnails, an intro and credits. The round buttons have `upnext`, `cast`, `sources2`.
