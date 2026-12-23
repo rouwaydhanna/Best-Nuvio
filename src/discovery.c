@@ -280,7 +280,7 @@ void desc_match_photos_by_name(CatItem *d, const char *body_text) {
 static void photosSoByName(CatItem *d, const char *imdbSeries, int series2, long idTmdb) {
   const char *key2 = desc_key_tmdb_fallback();
   char url[400], *body_text;
-  if (!key2[0] || !d->nCast) return;
+  if (!key2[0]) return;
   if (!idTmdb && !strncmp(imdbSeries, "tt", 2)) {
     snprintf(url, sizeof url, "%s/find/%s?api_key=%s&external_source=imdb_id",
              TMDB, imdbSeries, key2);
@@ -303,6 +303,9 @@ static void photosSoByName(CatItem *d, const char *imdbSeries, int series2, long
 // Fills the cast's photo and character. Cinemeta gives only the NAME; the
 // character and portrait come from TMDB, which needs two trips: find its id
 // from the IMDb id and only then ask for the credits.
+// AN EMPTY CAST STILL ASKS (Roro, 2026-12-23: no cast on "Ray Gunn"). Cinemeta's
+// entry for a new film may be the stub from when it was announced, with
+// `cast: []`, and TMDB already has everybody: the whole list then comes from there.
 static void photosOfCast(CatItem *d, const char *imdbSeries, int series2) {
   char url[400], *body_text;
   const char *key2;
@@ -310,7 +313,6 @@ static void photosOfCast(CatItem *d, const char *imdbSeries, int series2) {
   char logoBefore[512];
   logoBefore[0] = 0;
   if (d->logo[0]) snprintf(logoBefore, sizeof logoBefore, "%s", d->logo);
-  if (!d->nCast) return;
   for (int k = 0; k < d->nCast; k++) desc_undo_entities(d->cast[k].name_str);
   key2 = desc_key_tmdb();            // "" with the integration off
   if (!key2[0]) { photosSoByName(d, imdbSeries, series2, d->tmdb); return; }

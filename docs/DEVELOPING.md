@@ -166,7 +166,7 @@ commas, numbers are ms waits) and saves `00.png` (start) then one shot per step.
 - `--mock` serves the bundled art through a local Stremio addon
   (`tools/preview/mock_addon.py`), so Home rows and title pages have names,
   synopses, episodes and sources. Use it for anything on Home or a title page.
-- `--tmdb` (with `--mock`) also plays TMDB, metahub and Trakt from the same local
+- `--tmdb` (with `--mock`) also plays TMDB, metahub, Trakt and Cinemeta's title details from the same local
   server, for Find: rows, details, services, "Because you watched". PC builds
   only: `NV_FAKE_NET=http://127.0.0.1:PORT` in `net.c`.
 - `python3 tools/preview/seed.py DIR` writes a lived-in profile (half-watched

@@ -85,7 +85,8 @@ def item(i, full=False):
          "genres": [genre], "runtime": "%d min" % (48 if kind == "series" else 97 + i),
          "description": SYN % name}
     if full:
-        m["cast"] = ["First Actor", "Second Actor", "Third Actor"]
+        # A film of this year is still the entry from when it was announced: nobody in it.
+        m["cast"] = [] if (kind, year) == ("movie", "2026") else ["First Actor", "Second Actor", "Third Actor"]
         m["director"] = ["Some Director"]
         if kind == "series":
             m["videos"] = [{"id": "%s:%d:%d" % (m["id"], s, e), "season": s, "episode": e,
@@ -133,6 +134,7 @@ def t_item(j):
             "vote_average": 6.1 + j * 7 % 30 / 10}
 
 
+def people(j): return [{"id": 500 + (j + k) % 6, "name": CAST[(j + k) % 6], "character": "Someone"} for k in range(5)]
 def png(rgb):    # stored, not compressed: the app takes under 512 bytes for an error page
     raw = b"".join(b"\0" + bytes.fromhex(rgb) * 32 for _ in range(32))
     def chunk(t, b): return len(b).to_bytes(4, "big") + t + b + zlib.crc32(t + b).to_bytes(4, "big")
@@ -159,6 +161,10 @@ def tmdb(path, q):
         random.Random(zlib.crc32((at[0] + key).encode())).shuffle(every)
         every.sort(key=lambda j: j // 40)
         return {"page": page, "results": [t_item(j) for j in every[page * 20 - 20:page * 20]], "total_pages": 9}
+    if at[0] == "find":
+        j = int(at[1][4:]) if re.match(r"tt99\d{5}$", at[1]) else 240
+        if j >= 240: return None
+        return {"movie_results": [], "tv_results": [], ("tv" if title(j)[1] == "series" else "movie") + "_results": [t_item(j)]}
     if at[0] == "watch":
         return {"results": [{"provider_id": i, "provider_name": n, "logo_path": "/logo-%s.png" % c, "display_priority": k}
                             for k, (i, n, c) in enumerate(SERVICES)]}
@@ -170,10 +176,11 @@ def tmdb(path, q):
         r = [i for i in range(80) if (title(i)[1] == "series") == tv and i != j]
         random.Random(j).shuffle(r)
         return {"results": [t_item(i) for i in r[:20]]}
+    if at[2:] in (["credits"], ["aggregate_credits"]): return {"id": 1000 + j, "cast": people(j)}
     if at[2:]: return None
     s, rate = [SERVICES[j % 6], SERVICES[(j * 5 + 2) % 6]], ["PG-13", "R", "TV-MA", "PG"][j % 4]
     d = dict(t_item(j), tagline=LINE[j % 5], genres=[{"id": 1, "name": GENRES[title(j)[3]][2]}] + [{"id": 2, "name": "Drama"}] * (title(j)[3] != "Drama"),
-             credits={"cast": [{"name": CAST[(j + k) % 6], "character": "Someone"} for k in range(5)]})
+             credits={"cast": people(j)})
     d["watch/providers"] = {"results": {"US": {"link": "x", "flatrate": [
         {"provider_id": i, "provider_name": n, "logo_path": "/logo-%s.png" % c} for i, n, c in s]}}}
     if tv: d.update(number_of_seasons=j % 5 + 1, content_ratings={"results": [{"iso_3166_1": "US", "rating": rate}]})
