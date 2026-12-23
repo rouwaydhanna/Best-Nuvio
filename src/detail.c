@@ -256,14 +256,19 @@ static float towards(float k, int on, float ms) {
 enum { GL_PLAY, GL_START, GL_REMEMBER, GL_BUTTONS, GL_FACTS = GL_BUTTONS + 16, GL_N = GL_FACTS + 24 };
 static struct { float x, vel, a; Uint32 seen; } glides[GL_N];
 static int glideSettle;     // frames left in which everything is simply there
+static unsigned pageFrame;  // frames of this page: a slow one is not an absence
+static unsigned glideFrame[GL_N];
 static float glide(int slot, float target, float *alpha) {
   Uint32 now = SDL_GetTicks();
   float ms;
+  int absent;
   if (slot < 0 || slot >= GL_N) { *alpha = 1.0f; return target; }
   ms = (float)(now - glides[slot].seen);
+  absent = !glides[slot].seen || pageFrame - glideFrame[slot] > 1u;
+  glideFrame[slot] = pageFrame;
   if (glideSettle > 0 || app_snap_held() || anim_policy_reduced) {
     glides[slot].x = target; glides[slot].vel = 0.0f; glides[slot].a = 1.0f;
-  } else if (!glides[slot].seen || ms > 120.0f) {
+  } else if (absent) {
     glides[slot].x = target; glides[slot].vel = 0.0f; glides[slot].a = 0.0f;
   } else if (ms > 0.0f) {
     if (ms > 33.0f) ms = 33.0f;
@@ -1599,6 +1604,7 @@ static int episodeFollowing(int t, int e, int *ot, int *oe) {
 }
 
 // `origem` (optional) returns 1 = focus, 2 = resume, 3 = next, 0 = first.
+static int drawingButtons;
 static int episodeTarget(int *temp, int *epis, int *origin) {
   const CatItem *ci = cat_item(idx);
   const CatEp *ep = NULL;
@@ -1607,7 +1613,9 @@ static int episodeTarget(int *temp, int *epis, int *origin) {
   // Only while the focus is IN the row. Back goes to the buttons (level 0) and
   // leaves focus.row where it was: the button said a bare "Resume" and played
   // the episode the focus had passed over, not the one half watched.
-  if (level > 0 && focus.row == SEC_EPISODES)
+  // Nor for the button itself in the 2.0 page: it leaves the screen when the focus
+  // enters the row, and changing its words then moved the rest on the way out.
+  if (level > 0 && focus.row == SEC_EPISODES && !drawingButtons)
     ep = cat_episode(idx, epAbsolute(focus.column));
   if (ep) {
     if (temp) *temp = ep->season;
@@ -1748,6 +1756,7 @@ static void anchorNoTarget(void) {
   }
   if (found < 0) return;   // that season's episodes are not here yet
   anchorT = t; anchorE = e;
+  if (season != tab) snapEpisodes();
   season = tab; epAnchor = found;
   focus.columnRemembered[SEC_SEASONS] = tab;
   focus.columnRemembered[SEC_EPISODES] = found;
@@ -3282,7 +3291,12 @@ void detail_update(float dt, Uint32 now) {
   // content, and sectionN looks at data arriving from the network. Recalculating
   // with the previous frame's count would leave the layout one frame behind —
   // visible as a jerk when the cast or the trailers arrive.
-  recomputeLayout();
+  // What comes in above the row in focus pushes the page, not the row: it stays where
+  // the eye is.
+  { int r = focus.row, hold = onePg() && level >= 1 && r >= 0 && r < N_SECTIONS;
+    float before = hold ? groupTop[r] : 0.0f;
+    recomputeLayout();
+    if (hold) scrollY += groupTop[r] - before; }
   t  = anim_spring(t,  leaving ? 0.0f : 1.0f, dt, NV_SPRING_SCREEN);
   // Its own stiffness: the web takes 0.8s to fade the backdrop (cubic-bezier
   // .4,0,.2,1), and NV_SPRING_SCREEN's spring settles in ~330ms.
@@ -3966,6 +3980,11 @@ static float copyRest = 1.0f, copyLogo = 1.0f;
 static void heroWeb(float a, float offset) {
   const float aWhole = a;
   if (a <= 0.005f) return;
+  // Coming back after an absence the block fades in whole, with each piece in its
+  // place: only what arrives while it is on the screen glides.
+  { static unsigned last;
+    if (pageFrame - last > 1u && glideSettle < 1) glideSettle = 1;
+    last = pageFrame; }
   if (onePg()) a *= copyRest;
   const CatItem *ci = cat_item(idx);
 
@@ -4118,6 +4137,8 @@ static void heroWeb(float a, float offset) {
       if (f < 1.0f) aLogo *= f < 0.0f ? 0.0f : f; }
   } else logoWatched[0] = 0;
   int showsName = !texLogo && (!fileLogo || tex_failed(fileLogo));
+  static RevealArt revName;
+  float aName = app_snap_held() ? reveal_settled(&revName) : reveal_art(&revName, showsName, SDL_GetTicks());
   if (texLogo) {
     float asp = tex_aspect(fileLogo);
     if (asp <= 0.0f) asp = 2.5f;
@@ -4170,10 +4191,10 @@ static void heroWeb(float a, float offset) {
       // not jump between a title with a logo and one without.
       float baseLogo = (hasResume > 0.0f || agLine[0] ? yState : yActions)
                        - NV_DETW_LOGO_GAP;
-      if (onePg()) txt_draw_alpha(t2, NV_DETW2_X, ONE_PG_LOGO + offset - t2.h, aWhole * copyLogo);
+      if (onePg()) txt_draw_alpha(t2, NV_DETW2_X, ONE_PG_LOGO + offset - t2.h, aWhole * copyLogo * aName);
       else txt_draw_alpha(t2, NV_DETW2_X,
                          baseLogo - NV_DETW_LOGO_H
-                                  + (NV_DETW_LOGO_H - t2.h) * 0.5f, a);
+                                  + (NV_DETW_LOGO_H - t2.h) * 0.5f, a * aName);
     }
   }
 
@@ -4193,6 +4214,7 @@ static void heroWeb(float a, float offset) {
   // (first unwatched) and "Reproduzir" (never opened). The third state was
   // taken as impossible here; it is possible since extras_ep_watched exists.
   char rot[48];
+  drawingButtons = onePg();
   { int t = 0, e = 0, of = 0;
     if (ehSeries() && episodeTarget(&t, &e, &of) && t > 0 && e > 0 && of >= 2)
       // i18n IN THE FORMAT AND IN THE WORD. The assembled phrase never matches a
@@ -4273,7 +4295,8 @@ static void heroWeb(float a, float offset) {
       if (a > 0.3f) pointer_target(rc.x, rc.y, rc.w, rc.h, pointerDetail, NULL, -1, nb);
       bx += NV_DETW2_CIRC + NV_DETW2_BTN_GAP;
     }
-    drawReady(ci, bx + 8.0f, cyBtn, a); }
+    drawReady(ci, bx + 8.0f, cyBtn, a);
+    drawingButtons = 0; }
 
   // How much of the 1.6 circular caption is showing (see labelCircular). The
   // SUM of the springs and not the largest: they share one stiffness, so between
@@ -6384,6 +6407,11 @@ static float heightTarget(int r) {
   }
 }
 
+static float groupAlpha(int r) {
+  float gone = (winTop - (groupTop[r] - scrollY)) / 90.0f;
+  if (r == SEC_PHRASES && focus.row == r && level >= 1) gone = 0.0f;
+  return (0.72f + 0.28f * anim_clamp(pg, 0.0f, 1.0f)) * (1.0f - anim_clamp(gone, 0.0f, 1.0f));
+}
 static void drawSection(int r, float a, Uint32 now) {
   int n = sectionN(r);
   // 1.6: WHICH ROW HAS THE FOCUS must read from across the room (Roro: the
@@ -6396,9 +6424,7 @@ static void drawSection(int r, float a, Uint32 now) {
   if (onePg() && r < N_SECTIONS) {
     // Steps back while the buttons have the focus, and a group that leaves
     // through the top fades within its first 90 px instead of crossing the text.
-    float gone = (winTop - (groupTop[r] - scrollY)) / 90.0f;
-    if (r == SEC_PHRASES && focus.row == r && level >= 1) gone = 0.0f;
-    a *= (0.72f + 0.28f * anim_clamp(pg, 0.0f, 1.0f)) * (1.0f - anim_clamp(gone, 0.0f, 1.0f));
+    a *= groupAlpha(r);
     if (a <= 0.005f) return;
   }
   // Info tab other than "Criador e elenco": the web SWAPS the section's
@@ -6580,6 +6606,8 @@ static void drawSkeletonEpisodes(float a) {
   float yt, ye;
   if (!ehSeries() || cat_n_episodes(idx) > 0 ||
       !desc_episodes_loading(idx)) return;
+  if (onePg()) a *= groupAlpha(SEC_SEASONS);   // they leave like the real ones
+  if (a <= 0.005f) return;
   yt = (onePg() ? contentSec[SEC_SEASONS] : NV_DETP_TEMP_Y) - scrollY;
   ye = (onePg() ? contentSec[SEC_EPISODES] : NV_DETP_EP_Y) - scrollY;
 
@@ -6859,6 +6887,7 @@ static void drawDetail(Uint32 now) {
     if (lg) live_color_set_logo(lg, LIVE_COLOR_DETAIL); }
   float s = smooth(t), a2 = phase2();
   if (glideSettle > 0) glideSettle--;
+  pageFrame++;
 
   if (!detail_covers_screen()) {
     GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
@@ -6947,7 +6976,7 @@ static void drawDetail(Uint32 now) {
   // contained composition, with no cover crop.
   // Art that was still decoding fades in when it lands instead of popping.
   if (!tex && art_img) app_snap_wait();
-  float rv = app_snap_active() && tex ? reveal_settled(&revHero) : reveal_art(&revHero, tex != 0, now);
+  float rv = app_snap_held() && tex ? reveal_settled(&revHero) : reveal_art(&revHero, tex != 0, now);
   if (tex && rv < 1.0f)
     gfx_color(target, 0.0f, NV_COLOR_BG_R, NV_COLOR_BG_G, NV_COLOR_BG_B, aEntry);
   drawArtDetail(target, tex, art_img, artPoster,

@@ -10,6 +10,7 @@
 #include "text.h"
 #include "layout.h"
 #include "anim.h"
+#include "reveal.h"
 #include "watched_ep.h"
 #include "watched.h"
 #include "buttons.h"
@@ -691,8 +692,100 @@ static void pointerEpSeason(int i, int b) {
   desc_episodes(title_text, numSeason(season));
 }
 
+#define EP_FOCUS_N 64
+static RevealFocus lineFocus[EP_FOCUS_N], closeFocus;
+
+// One line of the list, as it looks with the focus or without it.
+static void drawEpLine(const CatEp *ep, int sel, float x, float y, float a) {
+  float ar, ag, ab, ink = settings_accent_ink(&ar, &ag, &ab);
+  int focusTxt = (int)(ink * 255.0f + 0.5f);
+  GfxRect row = { x+40, y, EP_W-80, EP_ROW-14 };
+  // Each episode gets a dark base, almost merged into the panel; the focus
+  // rises to plum. The short difference preserves the rhythm of the cards
+  // without stacking borders or letting the pink accent dominate the sheet.
+  if (sel) {
+    if (ink < .5f) {
+      // A white accent asks for a light surface: the dark ink returned by
+      // settings_accent_ink now has real contrast, not just theoretical.
+      gfx_color(row,.12f,.78f,.79f,.82f,.98f*a);
+    } else {
+      gfx_color(row,.12f,.088f+ar*.055f,.075f+ag*.035f,
+              .09f+ab*.045f,.98f*a);
+    }
+  } else {
+    gfx_color(row,.12f,.062f,.066f,.079f,.92f*a);
+  }
+  const CatItem *ci=cat_item(title_text);
+  const char *art_img=ep->thumb[0]?ep->thumb:(ci?ci->backdrop:"");
+  GLuint tex=tex_get_larg(art_img,184);
+  // A still that doesn't exist (neither metahub nor TMDB): the series' background,
+  // with the badge's T%dE%d on top, instead of the empty frame. See detail.c.
+  if(!tex&&ep->thumb[0]&&tex_failed(ep->thumb)&&ci){
+    const char *res=ci->backdrop[0]?ci->backdrop:ci->poster;
+    GLuint t3=res[0]?tex_get_larg(res,184):0;
+    if(t3){art_img=res;tex=t3;}
+  }
+  GfxRect tr={x+54,y+14,184,130};
+  gfx_color(tr,.10f,sel?.16f:.145f,sel?.17f:.15f,sel?.20f:.17f,a);
+  // BLURRING UNWATCHED (#133), with the same rule as the detail card:
+  // only what the map states as watched stays sharp — and what is playing
+  // now, which the person is already seeing. Without a ready copy, the
+  // background stays.
+  if(tex&&settings_blur_not_watched()&&
+     !(ep->season==currentT&&ep->episode2==currentE)&&
+     !(ci&&watched_ep_state(cat_id_source(ci),ep->season,ep->episode2)==1))
+    tex=gfx_blurred(tex,art_img);
+  if(tex){gfx_tex_aspect_current=tex_aspect(art_img);gfx_rect(tr,tex,GFX_CARD,0,0,0,.10f,0,0,0,a);gfx_tex_aspect_current=0;}
+  char num[40];snprintf(num,sizeof num,i18n("S%dE%d"),ep->season,ep->episode2);
+  gfx_color((GfxRect){tr.x+8,tr.y+92,72,30},.15f,
+          sel?.045f:.025f,sel?.048f:.025f,sel?.06f:.03f,.92f*a);
+  { int badgeTxt = sel && ink < .5f ? 242 : sel ? focusTxt : 240;
+    txt_draw_alpha(txt_line(TXT_MINI,num,badgeTxt,badgeTxt,
+                                 sel && ink < .5f ? 245 : badgeTxt,255),
+                       tr.x+15,tr.y+97,a); }
+  float tx=x+260, w=EP_W-310;
+  txt_draw_alpha(txt_line_cut(TXT_PANEL_ITEM,ep->name_str[0]?ep->name_str:num,
+                                     sel?focusTxt:242,sel?focusTxt:243,
+                                     sel?focusTxt:245,255,w),tx,y+16,a);
+  int current=ep->season==currentT && ep->episode2==currentE;
+  // THE STATE COMES FROM THE MAP, and no longer from extras.c's [20][40]
+  // matrix. The matrix only stores the "yes": it doesn't distinguish "didn't
+  // watch" from "don't know", and silently cut off season 21 and episode 40.
+  // The map distinguishes, and it is what the batch-marking actions change —
+  // drawing from one source and acting on another would make the row not
+  // change after the gesture.
+  const CatItem *cim=cat_item(title_text);
+  int watched=cim?watched_ep_state(cim->imdb,ep->season,ep->episode2):-1;
+  char state[96];
+  if(current) snprintf(state,sizeof state,"Now playing");
+  else if(watched==1) snprintf(state,sizeof state,i18n("✓ Watched%s%s"),ep->duration[0]?" · ":"",ep->duration);
+  else snprintf(state,sizeof state,"%s%s%s",ep->data,ep->data[0]&&ep->duration[0]?" · ":"",ep->duration);
+  if (current)
+    gfx_color((GfxRect){tx-18,y+25,8,8},.5f,ar,ag,ab,.95f*a);
+  { int er,eg,eb;
+    if (current) { er=sel?focusTxt:(int)(ar*255.0f+0.5f); eg=sel?focusTxt:(int)(ag*255.0f+0.5f); eb=sel?focusTxt:(int)(ab*255.0f+0.5f); }
+    else if (watched==1) er=eg=eb=sel?focusTxt:198;
+    else er=eg=eb=sel?focusTxt:180;
+    TxtLine le=txt_line_cut(TXT_PG_END,state,er,eg,eb,255,w);
+    txt_draw_alpha(le,tx,y+48,a);
+    // TMDB vote per episode (issue #87), in the same dark badge that the episode
+    // card on the detail page uses for Trakt and TMDB.
+    if(ep->rating>0){
+      char value[32];
+      snprintf(value,sizeof value,settings_lang_english()?"TMDB %d.%d":"TMDB %d,%d",ep->rating/10,ep->rating%10);
+      TxtLine ln=txt_line(TXT_PG_END,value,229,231,236,255);
+      GfxRect badge={tx+le.w+10,y+45,ln.w+14,26};
+      gfx_color(badge,.18f,sel?.08f:.15f,sel?.085f:.15f,sel?.10f:.17f,.94f*a);
+      txt_draw_alpha(ln,badge.x+7,y+48,a);
+    } }
+  txt_block(TXT_PG_END,ep->synopsis,sel?focusTxt*.78f:186,sel?focusTxt*.80f:188,
+           sel?focusTxt*.84f:194,tx,y+78,w,25,a,3);
+}
+
 void episodes_draw(void) {
+  Uint32 now = SDL_GetTicks();
   if (anim < .005f) return;
+  txt_boost(8);   // a line that takes the focus needs its words in the other ink at once
   float x = NV_SCREEN_W - EP_W + (1 - anim) * EP_W;
   float ar, ag, ab;
   float ink = settings_accent_ink(&ar, &ag, &ab);
@@ -709,15 +802,15 @@ void episodes_draw(void) {
     pointer_target(x, 0, EP_W, NV_SCREEN_H, NULL, NULL, 0, 0);
     pointer_target(x+EP_W-146, 44, 110, 50, pointerEpClose, NULL, 0, 0);
   }
-  { int color=group2==-1?focusTxt:190;
+  { float f = reveal_focus(&closeFocus, group2==-1, now);
     // Ghost action: no permanent box, the surface appears only when it gets
     // focus, with the same restrained tone used by the season selection.
-    if (group2==-1)
+    if (f > 0.0f)
       gfx_color((GfxRect){x+EP_W-146,44,110,50},.3f,
               ink>.5f?.15f+ar*.10f:.78f,
               ink>.5f?.065f+ag*.03f:.79f,
-              ink>.5f?.09f+ab*.045f:.82f,anim);
-    txt_draw_alpha(txt_line(TXT_PG_LABEL,"Close",color,color,color,255),x+EP_W-130,55,anim); }
+              ink>.5f?.09f+ab*.045f:.82f,anim*f);
+    txt_draw_ink(TXT_PG_LABEL,"Close",0,190,focusTxt,f,x+EP_W-130,55,anim); }
   gfx_crop(x+36,120,EP_W-72,64);
   int first = season > 1 ? season - 1 : 0;
   for (int i = first; i < nSeasons() && i < first+3; i++) {
@@ -752,93 +845,15 @@ void episodes_draw(void) {
     const CatEp *ep=epLine(i);
     int sel=group2==1 && i==focus;
     GfxRect row={x+40,y,EP_W-80,EP_ROW-14};
-    GfxRect r=row;
     if (ptr) {
       float t = y < EP_TOP ? EP_TOP : y;
       float b = y + row.h > NV_SCREEN_H - 32 ? NV_SCREEN_H - 32 : y + row.h;
       if (b > t) pointer_target(row.x, t, row.w, b - t, pointerEpLine, NULL, i, 0);
     }
-    // Each episode gets a dark base, almost merged into the panel; the focus
-    // rises to plum. The short difference preserves the rhythm of the cards
-    // without stacking borders or letting the pink accent dominate the sheet.
-    if (sel) {
-      if (ink < .5f) {
-        // A white accent asks for a light surface: the dark ink returned by
-        // settings_accent_ink now has real contrast, not just theoretical.
-        gfx_color(row,.12f,.78f,.79f,.82f,.98f*anim);
-      } else {
-        gfx_color(row,.12f,.088f+ar*.055f,.075f+ag*.035f,
-                .09f+ab*.045f,.98f*anim);
-      }
-    } else {
-      gfx_color(row,.12f,.062f,.066f,.079f,.92f*anim);
-    }
-    r.x+=3; r.y+=3; r.w-=6; r.h-=6;
-    const CatItem *ci=cat_item(title_text);
-    const char *art_img=ep->thumb[0]?ep->thumb:(ci?ci->backdrop:"");
-    GLuint tex=tex_get_larg(art_img,184);
-    // A still that doesn't exist (neither metahub nor TMDB): the series' background,
-    // with the badge's T%dE%d on top, instead of the empty frame. See detail.c.
-    if(!tex&&ep->thumb[0]&&tex_failed(ep->thumb)&&ci){
-      const char *res=ci->backdrop[0]?ci->backdrop:ci->poster;
-      GLuint t3=res[0]?tex_get_larg(res,184):0;
-      if(t3){art_img=res;tex=t3;}
-    }
-    GfxRect tr={x+54,y+14,184,130};
-    gfx_color(tr,.10f,sel?.16f:.145f,sel?.17f:.15f,sel?.20f:.17f,anim);
-    // BLURRING UNWATCHED (#133), with the same rule as the detail card:
-    // only what the map states as watched stays sharp — and what is playing
-    // now, which the person is already seeing. Without a ready copy, the
-    // background stays.
-    if(tex&&settings_blur_not_watched()&&
-       !(ep->season==currentT&&ep->episode2==currentE)&&
-       !(ci&&watched_ep_state(cat_id_source(ci),ep->season,ep->episode2)==1))
-      tex=gfx_blurred(tex,art_img);
-    if(tex){gfx_tex_aspect_current=tex_aspect(art_img);gfx_rect(tr,tex,GFX_CARD,0,0,0,.10f,0,0,0,anim);gfx_tex_aspect_current=0;}
-    char num[40];snprintf(num,sizeof num,i18n("S%dE%d"),ep->season,ep->episode2);
-    gfx_color((GfxRect){tr.x+8,tr.y+92,72,30},.15f,
-            sel?.045f:.025f,sel?.048f:.025f,sel?.06f:.03f,.92f*anim);
-    { int badgeTxt = sel && ink < .5f ? 242 : sel ? focusTxt : 240;
-      txt_draw_alpha(txt_line(TXT_MINI,num,badgeTxt,badgeTxt,
-                                   sel && ink < .5f ? 245 : badgeTxt,255),
-                         tr.x+15,tr.y+97,anim); }
-    float tx=x+260, w=EP_W-310;
-    txt_draw_alpha(txt_line_cut(TXT_PANEL_ITEM,ep->name_str[0]?ep->name_str:num,
-                                       sel?focusTxt:242,sel?focusTxt:243,
-                                       sel?focusTxt:245,255,w),tx,y+16,anim);
-    int current=ep->season==currentT && ep->episode2==currentE;
-    // THE STATE COMES FROM THE MAP, and no longer from extras.c's [20][40]
-    // matrix. The matrix only stores the "yes": it doesn't distinguish "didn't
-    // watch" from "don't know", and silently cut off season 21 and episode 40.
-    // The map distinguishes, and it is what the batch-marking actions change —
-    // drawing from one source and acting on another would make the row not
-    // change after the gesture.
-    const CatItem *cim=cat_item(title_text);
-    int watched=cim?watched_ep_state(cim->imdb,ep->season,ep->episode2):-1;
-    char state[96];
-    if(current) snprintf(state,sizeof state,"Now playing");
-    else if(watched==1) snprintf(state,sizeof state,i18n("✓ Watched%s%s"),ep->duration[0]?" · ":"",ep->duration);
-    else snprintf(state,sizeof state,"%s%s%s",ep->data,ep->data[0]&&ep->duration[0]?" · ":"",ep->duration);
-    if (current)
-      gfx_color((GfxRect){tx-18,y+25,8,8},.5f,ar,ag,ab,.95f*anim);
-    { int er,eg,eb;
-      if (current) { er=sel?focusTxt:(int)(ar*255.0f+0.5f); eg=sel?focusTxt:(int)(ag*255.0f+0.5f); eb=sel?focusTxt:(int)(ab*255.0f+0.5f); }
-      else if (watched==1) er=eg=eb=sel?focusTxt:198;
-      else er=eg=eb=sel?focusTxt:180;
-      TxtLine le=txt_line_cut(TXT_PG_END,state,er,eg,eb,255,w);
-      txt_draw_alpha(le,tx,y+48,anim);
-      // TMDB vote per episode (issue #87), in the same dark badge that the episode
-      // card on the detail page uses for Trakt and TMDB.
-      if(ep->rating>0){
-        char value[32];
-        snprintf(value,sizeof value,settings_lang_english()?"TMDB %d.%d":"TMDB %d,%d",ep->rating/10,ep->rating%10);
-        TxtLine ln=txt_line(TXT_PG_END,value,229,231,236,255);
-        GfxRect badge={tx+le.w+10,y+45,ln.w+14,26};
-        gfx_color(badge,.18f,sel?.08f:.15f,sel?.085f:.15f,sel?.10f:.17f,.94f*anim);
-        txt_draw_alpha(ln,badge.x+7,y+48,anim);
-      } }
-    txt_block(TXT_PG_END,ep->synopsis,sel?focusTxt*.78f:186,sel?focusTxt*.80f:188,
-             sel?focusTxt*.84f:194,tx,y+78,w,25,anim,3);
+    // The focused look comes in over the resting one, which leaves once covered.
+    { float f = reveal_focus(&lineFocus[i % EP_FOCUS_N], sel, now);
+      if (f < 1.0f) drawEpLine(ep, 0, x, y, anim);
+      if (f > 0.0f) drawEpLine(ep, 1, x, y, anim * f); }
   }
   if(!n && settings_style16() && desc_episodes_loading(title_text)) {
     // 1.6: three episode rows taking shape while the list loads.

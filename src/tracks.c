@@ -10,6 +10,7 @@
 #include "gfx.h"
 #include "text.h"
 #include "anim.h"
+#include "reveal.h"
 #include "layout.h"
 #include "subtitle.h"
 #include "subtitle_engine.h"
@@ -1288,7 +1289,7 @@ static void adjustScroll(void) {
   if (*r < 0) *r = 0;
 }
 
-static void linePanel(float x, float y, float w, const char *rot,
+static void linePanelLook(float x, float y, float w, const char *rot,
                          const char *sub, int focused, int active, int erased,
                          int recommended, float a) {
   GfxRect r = { x, y, w, 70 };
@@ -1319,6 +1320,17 @@ static void linePanel(float x, float y, float w, const char *rot,
     txt_draw_alpha(txt_line(TXT_BODY,"✓",c,c,c,255),x+w-43,y+17,a);
 }
 
+// One record per place on the screen, for the sheets that have a single list.
+#define FX_FOCUS_N 32
+static RevealFocus panelFocus[FX_FOCUS_N], stepFocus[FX_FOCUS_N][2], headFocus, round16[3], line16K[3][FX_FOCUS_N];
+static void linePanel(float x, float y, float w, const char *rot,
+                         const char *sub, int focused, int active, int erased,
+                         int recommended, float a) {
+  float f = reveal_focus(&panelFocus[(int)(y / FX_LINE) % FX_FOCUS_N], focused, SDL_GetTicks());
+  if (f < 1.0f) linePanelLook(x, y, w, rot, sub, 0, active, erased, recommended, a);
+  if (f > 0.0f) linePanelLook(x, y, w, rot, sub, 1, active, erased, recommended, a * f);
+}
+
 static void lineStyle(float x, float y, float w, int i, int focused, float a) {
   char value[64];
   int erased = 0;
@@ -1332,16 +1344,17 @@ static void lineStyle(float x, float y, float w, int i, int focused, float a) {
   float fr,fg,fb; colorFocusTrack(&fr,&fg,&fb);
   for (int j=0;j<2;j++) {
     int sel = focused && !erased && (j ? styleSide>0 : styleSide<0);
-    gfx_color(step[j],.3f,sel?fr:.15f,sel?fg:.15f,sel?fb:.15f,
-            (sel?1.f:.75f)*a);
-    gfx_ring(step[j],.3f,2,sel?fr:.8f,sel?fg:.8f,sel?fb:.8f,
-              (sel?1.f:.18f)*a);
+    float f = reveal_focus(&stepFocus[i % FX_FOCUS_N][j], sel, SDL_GetTicks());
+    gfx_color(step[j],.3f,.15f,.15f,.15f,.75f*a);
+    gfx_ring(step[j],.3f,2,.8f,.8f,.8f,.18f*a*(1.f-f));
+    if (f > 0.0f) {
+      gfx_color(step[j],.3f,fr,fg,fb,f*a);
+      gfx_ring(step[j],.3f,2,fr,fg,fb,f*a);
+    }
     const char *symbol = j ? "+" : "−";
     TxtLine t = txt_line(TXT_BODY,symbol,
-                           sel?settings_ink_focus():erased?110:235,
-                           sel?settings_ink_focus():erased?110:235,
-                           sel?settings_ink_focus():erased?110:235,255);
-    txt_draw_alpha(t,step[j].x+(step[j].w-t.w)*.5f,
+                           erased?110:235,erased?110:235,erased?110:235,255);
+    txt_draw_ink(TXT_BODY,symbol,0,erased?110:235,settings_ink_focus(),f,step[j].x+(step[j].w-t.w)*.5f,
                         step[j].y+(step[j].h-t.h)*.5f,a);
   }
   int c=erased?128:245, sub=erased?112:170;
@@ -1375,7 +1388,7 @@ static int scrollTo(int focusLine, int total, int vis, int current) {
 static const float F16_X[3] = { 96.0f, 580.0f, 1064.0f };
 static const float F16_W[3] = { 448.0f, 448.0f, 760.0f };
 
-static void line16(float x, float y, float w, const char *rot, const char *sub,
+static void line16Look(float x, float y, float w, const char *rot, const char *sub,
                     const char *dir, int focused, int active, int recommended, float a) {
   GfxRect r = { x, y, w, F16_LIN_H - 8.0f };
   int c = focused ? 22 : 242, s2 = focused ? 90 : 160;
@@ -1409,6 +1422,14 @@ static void line16(float x, float y, float w, const char *rot, const char *sub,
     } else txt_draw_alpha(t, x + 22.0f, y + (r.h - t.h) * 0.5f, a); }
 }
 
+// The focused look comes in over the resting one, which leaves once covered.
+static void line16(RevealFocus *k, float x, float y, float w, const char *rot, const char *sub,
+                    const char *dir, int focused, int active, int recommended, float a) {
+  float f = reveal_focus(k, focused, SDL_GetTicks());
+  if (f < 1.0f) line16Look(x, y, w, rot, sub, dir, 0, active, recommended, a);
+  if (f > 0.0f) line16Look(x, y, w, rot, sub, dir, 1, active, recommended, a * f);
+}
+
 static void header16(int col, const char *rot, float a) {
   char up[96]; int i = 0;
   for (; rot[i] && i < (int)sizeof up - 1; i++) up[i] = (rot[i] >= 'a' && rot[i] <= 'z') ? rot[i] - 32 : rot[i];
@@ -1417,6 +1438,7 @@ static void header16(int col, const char *rot, float a) {
                      F16_X[col] + 6.0f, F16_CAB_Y, a);
 }
 
+static int optLang; static float optK; static Uint32 optAt;   // the column of tracks
 static void drawSheet16(float a) {
   int vis = (int)((F16_END - F16_LIN_Y) / F16_LIN_H);
   int activeGroup = groupDaTrack(subtitleActive()), nA = video_n_audio();
@@ -1430,16 +1452,16 @@ static void drawSheet16(float a) {
   // Header buttons: subtitle timing, then settings (style, sync, font).
   for (int q = 2; q >= 1; q--) {
     GfxRect b = { 1824.0f - 64.0f - (q == 2 ? 84.0f : 0.0f), F16_TITLE_Y + 4.0f, 64.0f, 64.0f };
-    int f = focusHeader == q;
-    float t = f ? .08f : 1.0f;
-    gfx_color(b, .5f, 1, 1, 1, (f ? .95f : .16f) * a);
+    float f = reveal_focus(&round16[q], focusHeader == q, SDL_GetTicks());
+    float t = 1.0f - .92f * f;
+    gfx_color(b, .5f, 1, 1, 1, (.16f + .79f * f) * a);
     gfx_icon((GfxRect){ b.x + 17.0f, b.y + 17.0f, 30.0f, 30.0f },
               q == 2 ? "plr_timer" : "plr_sliders-horizontal", t, t, t, a);
-    if (f) {
+    if (f > 0.0f) {
       TxtLine l = txt_line(TXT_PG_END, i18n(q == 2 ? "Subtitle timing" : "Subtitle settings"),
                              235, 235, 235, 255);
       float x0 = 1824.0f - 64.0f - 84.0f;
-      txt_draw_alpha(l, x0 - 18.0f - l.w, b.y + (b.h - l.h) * 0.5f, a);
+      txt_draw_alpha(l, x0 - 18.0f - l.w, b.y + (b.h - l.h) * 0.5f, a * f);
     }
   }
   // AUDIO
@@ -1452,7 +1474,7 @@ static void drawSheet16(float a) {
     gfx_crop(F16_X[0], F16_LIN_Y, F16_W[0], F16_END - F16_LIN_Y);
     for (int i = scroll[0]; i < nA && i < scroll[0] + vis; i++) {
       const VideoTrack *f = video_audio(i);
-      line16(F16_X[0], F16_LIN_Y + (i - scroll[0]) * F16_LIN_H, F16_W[0],
+      line16(&line16K[0][i % FX_FOCUS_N], F16_X[0], F16_LIN_Y + (i - scroll[0]) * F16_LIN_H, F16_W[0],
               f ? f->label2 : "", f ? i18n(lang_name(f->lang)) : "", NULL,
               !focusHeader && inAudio && focus[0] == i, i == video_audio_current(), 0, a);
     }
@@ -1465,21 +1487,32 @@ static void drawSheet16(float a) {
   for (int g = scrollLang; g < nGroups && g < scrollLang + vis; g++) {
     char n[16] = "";
     if (g) snprintf(n, sizeof n, "%d", groups[g].total);
-    line16(F16_X[1], F16_LIN_Y + (g - scrollLang) * F16_LIN_H, F16_W[1], groups[g].name_str, NULL, n,
+    line16(&line16K[1][g % FX_FOCUS_N], F16_X[1], F16_LIN_Y + (g - scrollLang) * F16_LIN_H, F16_W[1], groups[g].name_str, NULL, n,
             !focusHeader && !inAudio && !focusOptions && focusLang == g,
             g == activeGroup, 0, a);
   }
   gfx_no_crop();
   // Tracks of the focused language.
-  if (focusLang <= 0 || focusLang >= nGroups || !groups[focusLang].total) return;
-  header16(2, groups[focusLang].name_str, a);
-  if (focusOption >= groups[focusLang].total) focusOption = groups[focusLang].total - 1;
-  if (focusOption < 0) focusOption = 0;
-  scrollOption = scrollTo(focusOption, groups[focusLang].total, vis, scrollOption);
-  { int best = bestSubtitleGroup(focusLang);
+  // They follow the focus with a short fade: the old ones out, then the new ones in.
+  { Uint32 now = SDL_GetTicks();
+    float ms = now - optAt > 400u ? 1000.0f : (float)(now - optAt);
+    if (ms > 33.0f && ms < 1000.0f) ms = 33.0f;
+    optAt = now;
+    if (focusOptions || anim_policy_reduced || ms >= 1000.0f) { optLang = focusLang; optK = 1.0f; }
+    else if (optLang != focusLang) { optK -= ms / 90.0f; if (optK <= 0.0f) { optK = 0.0f; optLang = focusLang; } }
+    else optK = anim_clamp(optK + ms / 140.0f, 0.0f, 1.0f);
+    a *= optK; }
+  if (optLang <= 0 || optLang >= nGroups || !groups[optLang].total) return;
+  header16(2, groups[optLang].name_str, a);
+  if (optLang == focusLang) {
+    if (focusOption >= groups[optLang].total) focusOption = groups[optLang].total - 1;
+    if (focusOption < 0) focusOption = 0;
+  }
+  scrollOption = scrollTo(focusOption, groups[optLang].total, vis, scrollOption);
+  { int best = bestSubtitleGroup(optLang);
     gfx_crop(F16_X[2], F16_LIN_Y, F16_W[2], F16_END - F16_LIN_Y);
-    for (int o = scrollOption; o < groups[focusLang].total && o < scrollOption + vis; o++) {
-      int i = trackDaOption(focusLang, o);
+    for (int o = scrollOption; o < groups[optLang].total && o < scrollOption + vis; o++) {
+      int i = trackDaOption(optLang, o);
       const char *brand = NULL, *rot = labelSubtitle(i, &brand);
       char sub[200];
       if (!brand) brand = i < video_n_subtitle() ? i18n("Embedded") : "OpenSubtitles";
@@ -1488,7 +1521,7 @@ static void drawSheet16(float a) {
         const char *meta = l ? subtitle_metadata(l) : "";
         snprintf(sub, sizeof sub, "%s%s%s", brand, meta && *meta ? " · " : "", meta ? meta : "");
       } else snprintf(sub, sizeof sub, "%s", brand);
-      line16(F16_X[2], F16_LIN_Y + (o - scrollOption) * F16_LIN_H, F16_W[2], rot, sub, NULL,
+      line16(&line16K[2][o % FX_FOCUS_N], F16_X[2], F16_LIN_Y + (o - scrollOption) * F16_LIN_H, F16_W[2], rot, sub, NULL,
               !focusHeader && !inAudio && focusOptions && focusOption == o, i == subtitleActive(),
               i == best, a);
     }
@@ -1498,6 +1531,7 @@ static void drawSheet16(float a) {
 void tracks_draw(Uint32 now) {
   (void)now;
   if (anim < .01f) return;
+  txt_boost(8);   // a line that takes the focus needs its words in the other ink at once
   float a = anim, h, y, contentX = FX_X + 32, contentW = FX_W - 64;
   int nAudio = video_n_audio();
   buildGroups();
@@ -1516,19 +1550,17 @@ void tracks_draw(Uint32 now) {
   txt_draw_alpha(txt_line(TXT_PG_LABEL,title_text,172,172,172,255),
                     contentX+20,y+42,a);
   GfxRect bot = { FX_X+FX_W-210, y+27, 174, 52 };
-  gfx_color(bot,.3f, focusHeader ? .30f : .12f,
-          focusHeader ? .30f : .12f, focusHeader ? .30f : .12f,
-          focusHeader ? a : .70f*a);
-  if (focusHeader) {
-    float fr,fg,fb; colorFocusTrack(&fr,&fg,&fb);
-    gfx_color(bot,.3f,fr,fg,fb,a);
-    gfx_ring(bot,.3f,2,fr,fg,fb,a);
-  } else gfx_ring(bot,.3f,2,.7f,.7f,.7f,.28f*a);
-  TxtLine bt = txt_line(TXT_PG_LABEL,action,
-                          focusHeader?settings_ink_focus():242,
-                          focusHeader?settings_ink_focus():242,
-                          focusHeader?settings_ink_focus():242,255);
-  txt_draw_alpha(bt,bot.x+(bot.w-bt.w)*.5f,bot.y+(bot.h-bt.h)*.5f,a);
+  { float fr,fg,fb, f = reveal_focus(&headFocus, focusHeader != 0, SDL_GetTicks());
+    TxtLine bt = txt_line(TXT_PG_LABEL,action,242,242,242,255);
+    colorFocusTrack(&fr,&fg,&fb);
+    gfx_color(bot,.3f,.12f,.12f,.12f,.70f*a);
+    gfx_ring(bot,.3f,2,.7f,.7f,.7f,.28f*a*(1.f-f));
+    if (f > 0.0f) {
+      gfx_color(bot,.3f,fr,fg,fb,f*a);
+      gfx_ring(bot,.3f,2,fr,fg,fb,f*a);
+    }
+    txt_draw_ink(TXT_PG_LABEL,action,0,242,settings_ink_focus(),f,
+                 bot.x+(bot.w-bt.w)*.5f,bot.y+(bot.h-bt.h)*.5f,a); }
   gfx_color((GfxRect){contentX+8,y+96,contentW-16,1},0,1,1,1,.18f*a);
   float start = y+116, end_pos = y+h-28;
   if (pageMix) {

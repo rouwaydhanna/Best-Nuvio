@@ -1,4 +1,5 @@
 #include "streams.h"
+#include "app.h"
 #include "lang.h"
 #include "badges.h"
 #include "source_badges.h"
@@ -7,6 +8,7 @@
 #include "gfx.h"
 #include "text.h"
 #include "anim.h"
+#include "reveal.h"
 #include "layout.h"
 #include "settings.h"   /* settings_quality: o teto de "Qualidade maxima" */
 #include <stdio.h>
@@ -1078,12 +1080,18 @@ void stream_sheet_open(void) {
   fflush(stdout);
 }
 int stream_sheet_is_open(void) { return is_open_f; }
+// The list, or the filters over it, changes under a fade: what was there leaves
+// while the new one comes in. Only with the sheet settled, which covers the video.
+static void listFades(void) {
+  if(anim>.98f) app_snap_sheet();
+}
+static void closeFilters(void) { listFades(); filtersOpen=0; group2=3; focus=0; }
 int stream_sheet_n(void) { return nFiltered(); }
 void stream_sheet_event(const SDL_Event *e) {
   if(!is_open_f || e->type!=SDL_KEYDOWN) return;
   SDL_Keycode k=e->key.keysym.sym;
   if(k==SDLK_ESCAPE || k==SDLK_AC_BACK || k==SDLK_BACKSPACE || k==SDLK_DELETE) {
-    if(filtersOpen) { filtersOpen=0; group2=3; focus=0; }
+    if(filtersOpen) closeFilters();
     else is_open_f=0;
     return;
   }
@@ -1102,12 +1110,14 @@ void stream_sheet_event(const SDL_Event *e) {
     } else if(group2==-1 && (k==SDLK_LEFT || k==SDLK_RIGHT)) {
       focus=k==SDLK_RIGHT?1:0;
     } else if(group2==0 && (k==SDLK_LEFT || k==SDLK_RIGHT)) {
+      int was=filter;
       filter+=k==SDLK_RIGHT?1:-1;
       if(filter<0) filter=0;
       if(filter>=nProviders) filter=nProviders-1;
+      if(filter!=was) listFades();
       focus=0;scroll=0;velRol=0;
     } else if(k==SDLK_RETURN || k==SDLK_KP_ENTER) {
-      if(group2==-1 && focus==0) { filtersOpen=1; group2=1; filterAux=kindFilter; focus=0; }
+      if(group2==-1 && focus==0) { listFades(); filtersOpen=1; group2=1; filterAux=kindFilter; focus=0; }
       else if(group2==-1) { reload=1; group2=3; focus=0; }
       else if(group2==0) { group2=3; focus=0; }
       else { choice=filtered(focus); if(choice>=0) is_open_f=0; }
@@ -1135,7 +1145,8 @@ void stream_sheet_event(const SDL_Event *e) {
       // The image comes back (or not) on the player screen itself.
       if (video_can_force_sdr()) { video_force_sdr(); is_open_f=0; }
     }
-    else if(group2==1) {
+    else listFades();
+    if(group2==1) {
       kindFilter=filterAux;
       focus=0;scroll=0;velRol=0;
     }
@@ -1198,11 +1209,13 @@ static void pointerSheetLine(int row, int b) { (void)b; group2 = 3; focus = row;
 static void pointerSheetFilter(int i, int b) {
   (void)b;
   if (i < 0 || i >= nProviders) return;
+  if (i != filter) listFades();
   filter = i; focus = 0; scroll = 0; group2 = 0;
 }
 static void pointerSheetAux(int i, int b) {
   (void)b;
   if(i<0 || i>11) return;
+  listFades();
   group2=i<3?1:i<8?2:4;
   filterAux=i<3?i:i<8?i-3:i-8;
   if(i<3) kindFilter=i; else if(i<8) qualityFilter=i-3; else extraFilter=i-8;
@@ -1210,8 +1223,133 @@ static void pointerSheetAux(int i, int b) {
 }
 static void pointerSheetOutside(int a, int b) {
   (void)a; (void)b;
-  if(filtersOpen) { filtersOpen=0; group2=3; focus=0; }
+  if(filtersOpen) closeFilters();
   else is_open_f=0;
+}
+
+#define SHEET_FOCUS_N 64
+static RevealFocus lineFocus[SHEET_FOCUS_N], chipFocus[SHEET_FOCUS_N], auxFocus[3][5], topFocus[2],
+                   stripFocus, sdrFocus;
+
+// One source of the list, as it looks with the focus or without it.
+static void drawSourceLine(int i, int sel, int auto_f, float x, float y, float a, Uint32 now) {
+  int colorTitle,colorProv,colorDesc;
+  const Stream *s=&list[i];
+  // Cartao cheio e silencioso; o foco solido usa tinta calculada no accent.
+  GfxRect r={x+40,y,SHEET_W-80,SHEET_LINE-14};
+  if(sel) focusSource(r,.10f,a);
+  else gfx_color(r,.10f,.062f,.066f,.079f,.92f*a);
+  // The colored material itself identifies focus; don't overlay another dot.
+  { int ink=settings_ink_focus(), ink2=settings_ink_focus2();
+    int c1=sel?ink:240, c2=sel?ink2:175;
+    int c3=sel?ink2:194;
+    colorTitle=c1; colorProv=c2; colorDesc=c3; }
+  float lx=x+62,w=SHEET_W-124;
+  char name_str[sizeof s->label2],description[sizeof s->description];
+  const char *addon = nameAddonSource(s);
+  const char *subtitle = addon;
+  if (s->title_text[0] && (!strcmp(s->label2, s->provider) || !strcmp(s->label2, addon)))
+    subtitle = s->title_text;
+  snprintf(name_str,sizeof name_str,"%s",s->label2);snprintf(description,sizeof description,"%s",s->description);
+  // Seeders and size are badges now: drop their emoji fragments from the text.
+  source_clear_description(description);
+  if (!strcmp(description, subtitle) || !strcmp(description, name_str)) description[0] = 0;
+  // SDL_ttf doesn't interpret control chars; txt_block interprets \n as a
+  // break.
+  for(char *p=name_str;*p;p++)if((unsigned char)*p<32)*p=' ';
+  for(char *p=description;*p;p++)if((unsigned char)*p<32 && *p!='\n')*p=' ';
+  txt_draw_alpha(txt_line_cut(TXT_COND_PANEL_ITEM,name_str,colorTitle,C8(colorTitle+1),C8(colorTitle+3),255,w),lx,y+16,a);
+  // THE REMEMBERED SOURCE, MARKED. Without the mark, whoever opens the sheet
+  // to check keeps looking for their own source among dozens of lines — which
+  // is the literal complaint of issue #56 ("search through many links to find
+  // the same source again"). Anchored on the RIGHT of the same provider line:
+  // it's the line's only empty space, and right-aligned it pushes nothing.
+  //
+  // Doesn't appear on the one playing: there "Now playing" already takes the
+  // line and saying both would be noise.
+  //
+  // THE PROVIDER LINE LOSES THE MARK'S WIDTH, and that's why it's drawn
+  // BEFORE. Cutting both by the full width would make a long addon name pass
+  // under the mark's text — and in Portuguese the mark is wider than in
+  // English, so the defect would only show in one of the two languages.
+  //
+  // THE MARK IS A PILL in the accent color with dark text — the same design
+  // as focus in the rest of the app since 16/09 — and not loose text: at
+  // three meters, 20 px colored text disappears among four lines of text; the
+  // pill is the line's only filled shape and the eye goes to it.
+  //
+  // ON THE SELECTED LINE IT INVERTS, like the rest of the line. The accent
+  // is white by default: an accent pill over a light line is an invisible
+  // pill with loose dark text — worse than having no mark. It stays FILLED,
+  // only swapping figure and ground (dark background, light text); a dark
+  // outline would bring back exactly the outline the owner removed from the
+  // app on 16/09, and at 3 m a 2 px stroke loses to a filled shape.
+  float wProv = w;
+  if (i != current && i == preferred) {
+    float ar, ag, ab;
+    TxtLine m;
+    GfxRect pil;
+    const char *rot = (i == preferred && i == auto_f) ? "Last used · best for this TV"
+                    : (i == preferred) ? "Last used"
+                    : "Best for this TV";
+    settings_accent(&ar, &ag, &ab);
+    // Over a light line the pill wears the line's resting surface
+    // (.135,.135,.14) with the light text of the other unselected lines.
+    if (sel) { ar = .135f; ag = .135f; ab = .14f; }
+    m = txt_line(TXT_COND_MINI, rot, sel ? 234 : settings_ink_focus(), sel ? 236 : settings_ink_focus(), sel ? 242 : settings_ink_focus(), 255);
+    pil = (GfxRect){ lx + w - (float)m.w - 24.0f, y + 44.0f, (float)m.w + 24.0f, (float)m.h + 10.0f };
+    gfx_color(pil, NV_RADIUS_PILL, ar, ag, ab, a);
+    txt_draw_alpha(m, pil.x + 12.0f, pil.y + 5.0f, a);
+    // 40 px AND NOT 24 OF SLACK. With 24 a long addon name was cut 23 px from
+    // the pill — two blocks of text touching that the eye reads as one.
+    // Owner's report (16/09): "make the badge less stuck to the text".
+    wProv = w - pil.w - 40.0f;
+    if (wProv < 120.0f) wProv = 120.0f;
+  }
+  // The active source gets breathing room for the equalizer. The label stays
+  // text, so the translation of "Now playing" remains in the language layer
+  // and doesn't become a different badge on each screen.
+  if (i == current) wProv -= SHEET_AUDIO_W + 14.0f;
+  if (wProv < 120.0f) wProv = 120.0f;
+  txt_draw_alpha(txt_line_cut(TXT_COND_PG_END,i==current?"Now playing":subtitle,colorProv,C8(colorProv+3),C8(colorProv+10),255,wProv),lx,y+46,a);
+  if (i == current)
+    drawAudioBars(lx + w - SHEET_AUDIO_W, y + 40.0f, a, sel, now);
+  // Two lines keep container and badges inside the card on the TV.
+  txt_block(TXT_COND_PG_END,description,colorDesc,C8(colorDesc+3),C8(colorDesc+8),lx,y+86,w,22,a,2);
+  // COLORED BADGES (Roro, 1.5.43: "all white text, a bit bland"). Two rows
+  // of filled pills, colored by family (source_badges.h): the first says what
+  // the PICTURE is (container, resolution, DV/HDR, source, codec) with size
+  // and seeders anchored on the right; the second says what the SOUND is and
+  // which service the release came from. Filled pills read on the dark row
+  // and on the light focused row alike, so nothing flips to dark ink here.
+  float metaY = y+146.0f;
+  float mx = lx;
+  const char *cont = containerDa(s);
+  SourceBadge badges[SOURCE_BADGE_MAX], info[2];
+  int ns, ni;
+  float wInfo = 0.0f;
+  // MP4 HIGHLIGHTED: filled pill in the accent color, because on LG it's the
+  // container worth choosing (see points()). Over the light focused row it
+  // wears the resting surface, like the "Sua escolha anterior" mark.
+  { float ar, ag, ab;
+    int ehMp4 = !strcmp(cont, "MP4"), ink;
+    TxtLine m;
+    GfxRect pil;
+    if (ehMp4) { settings_accent(&ar, &ag, &ab); ink = settings_ink_focus();
+                 if (sel) { ar = .135f; ag = .135f; ab = .14f; ink = 236; } }
+    else { ar = .227f; ag = .259f; ab = .322f; ink = 236; }
+    m = txt_line(TXT_COND_MINI, cont, ink, ink, ink, 255);
+    pil = (GfxRect){ lx, metaY, (float)m.w + 26.0f, SOURCE_BADGE_H };
+    gfx_color(pil, NV_RADIUS_PILL, ar, ag, ab, a);
+    txt_draw_alpha(m, pil.x + 13.0f, pil.y + (SOURCE_BADGE_H - (float)m.h) * 0.5f, a);
+    mx = lx + pil.w + 8.0f; }
+  ni = source_badges_info(s, info, 2);
+  for (int k = 0; k < ni; k++) wInfo += source_badge_width(&info[k]) + (k ? 8.0f : 0.0f);
+  if (ni) source_badges_draw(info, ni, lx + w - wInfo, metaY, wInfo + 1.0f, a);
+  ns = source_badges(s, 0, badges, SOURCE_BADGE_MAX);
+  source_badges_draw(badges, ns, mx, metaY, w - (mx - lx) - (ni ? wInfo + 16.0f : 0.0f), a);
+  ns = source_badges(s, 1, badges, SOURCE_BADGE_MAX);
+  if (ns) source_badges_draw(badges, ns, lx, metaY + SOURCE_BADGE_H + 8.0f, w, a);
 }
 
 void stream_sheet_draw(Uint32 now) {
@@ -1287,16 +1425,16 @@ void stream_sheet_draw(Uint32 now) {
     GfxRect button=i ? (GfxRect){x+SHEET_W-220,52,180,50}
                     : (GfxRect){x+SHEET_W-290,52,58,50};
     int sel=!filtersOpen && group2==-1 && focus==i;
+    float f=reveal_focus(&topFocus[i],sel,now);
     if(ptr && !filtersOpen)
       pointer_target(button.x,button.y,button.w,button.h,pointerSheetButton,NULL,i,0);
-    if(sel) focusSource(button,.3f,anim);
-    else gfx_color(button,.3f,.075f,.079f,.092f,anim);
-    int c=sel?settings_ink_focus():224;
+    gfx_color(button,.3f,.075f,.079f,.092f,anim);
+    focusSource(button,.3f,anim*f);
     if(i) {
-      TxtLine l=txt_line(TXT_COND_PG_END,"Reload",c,c,c,255);
-      txt_draw_alpha(l,button.x+(button.w-l.w)*.5f,66,anim);
+      TxtLine l=txt_line(TXT_COND_PG_END,"Reload",224,224,224,255);
+      txt_draw_ink(TXT_COND_PG_END,"Reload",0,224,settings_ink_focus(),f,button.x+(button.w-l.w)*.5f,66,anim);
     } else {
-      float color=c/255.0f;
+      float color=anim_mix(224.0f,(float)settings_ink_focus(),f)/255.0f;
       for(int j=0;j<3;j++)
         gfx_color((GfxRect){button.x+15,button.y+13+j*12,28,2},.5f,color,color,color,anim);
       gfx_color((GfxRect){button.x+23,button.y+9,7,7},.5f,color,color,color,anim);
@@ -1304,34 +1442,33 @@ void stream_sheet_draw(Uint32 now) {
       gfx_color((GfxRect){button.x+20,button.y+33,7,7},.5f,color,color,color,anim);
     }
   }
-  if(!filtersOpen && group2==0) {
+  float stripF=reveal_focus(&stripFocus,group2==0&&!filtersOpen,now);
+  if(stripF>0.0f) {
     float gx=x+40-offsetAddon;
     for(int i=0;i<filter;i++) gx+=widthAddon(i)+12.0f;
     if(gx>x+30 && gx<x+SHEET_W-40)
-      button_light((GfxRect){gx,184,widthAddon(filter),50},.55f,anim);
+      button_light((GfxRect){gx,184,widthAddon(filter),50},.55f,anim*stripF);
   }
   gfx_crop(x+40,182,SHEET_W-80,62);
   float tx=x+40-offsetAddon;
   for(int i=0;i<nProviders;i++) {
     float w=widthAddon(i);int sel=i==filter;
     if(tx+w<x+40 || tx>x+SHEET_W-40) {tx+=w+12;continue;}
-    int c=sel&&group2==0?settings_ink_focus():sel?245:190;
+    // How much it is chosen, and how much of that is the focus.
+    float on=reveal_focus(&chipFocus[i%SHEET_FOCUS_N],sel,now), f=on*stripF;
     if(ptr && !filtersOpen) {
       float targetX=tx<x+40?x+40:tx;
       float targetEnd=tx+w>x+SHEET_W-40?x+SHEET_W-40:tx+w;
       pointer_target(targetX,184,targetEnd-targetX,50,NULL,pointerSheetFilter,i,0);
     }
-    if(sel && group2==0 && !filtersOpen) {
-      float cr,cg,cb; settings_accent(&cr,&cg,&cb);
-      gfx_color((GfxRect){tx,184,w,50},.5f,cr,cg,cb,anim);
-    } else gfx_color((GfxRect){tx,184,w,50},.5f,
-                   sel?.092f:.075f,sel?.096f:.079f,sel?.110f:.092f,anim);
-    TxtLine l=txt_line_cut(TXT_COND_PG_END,providers[i],c,c,c,255,w-24);
-    txt_draw_alpha(l,tx+(w-l.w)*.5f,198,anim);
-    if(sel && group2!=0) {
-      float cr,cg,cb; settings_accent(&cr,&cg,&cb);
-      gfx_color((GfxRect){tx+16,238,w-32,2},1,cr,cg,cb,anim);
-    }
+    float cr,cg,cb; settings_accent(&cr,&cg,&cb);
+    gfx_color((GfxRect){tx,184,w,50},.5f,
+            .075f+.017f*on,.079f+.017f*on,.092f+.018f*on,anim);
+    if(f>0.0f) gfx_color((GfxRect){tx,184,w,50},.5f,cr,cg,cb,anim*f);
+    TxtLine l=txt_line_cut(TXT_COND_PG_END,providers[i],190,190,190,255,w-24);
+    txt_draw_ink(TXT_COND_PG_END,providers[i],w-24,190,stripF>.5f?settings_ink_focus():245,
+                 stripF>.5f?f:on,tx+(w-l.w)*.5f,198,anim);
+    if(on>f) gfx_color((GfxRect){tx+16,238,w-32,2},1,cr,cg,cb,anim*(on-f));
     tx+=w+12;
   }
   gfx_no_crop();
@@ -1371,8 +1508,6 @@ void stream_sheet_draw(Uint32 now) {
     }
     if(y+SHEET_LINE<SHEET_TOP || y>NV_SCREEN_H-32) continue;
     int i=filtered(row),sel=group2==3 && focus==row;
-    int colorTitle,colorProv,colorDesc;
-    const Stream *s=&list[i];
     // Cartao cheio e silencioso; o foco solido usa tinta calculada no accent.
     GfxRect r={x+40,y,SHEET_W-80,SHEET_LINE-14};
     if (ptr && !filtersOpen) {
@@ -1381,119 +1516,10 @@ void stream_sheet_draw(Uint32 now) {
       float b = y + r.h > NV_SCREEN_H - 32 ? NV_SCREEN_H - 32 : y + r.h;
       if (b > t) pointer_target(r.x, t, r.w, b - t, pointerSheetLine, NULL, row, 0);
     }
-    if(sel) focusSource(r,.10f,anim);
-    else gfx_color(r,.10f,.062f,.066f,.079f,.92f*anim);
-    // The colored material itself identifies focus; don't overlay another dot.
-    { int ink=settings_ink_focus(), ink2=settings_ink_focus2();
-      int c1=sel?ink:240, c2=sel?ink2:175;
-      int c3=sel?ink2:194;
-      colorTitle=c1; colorProv=c2; colorDesc=c3; }
-    float lx=x+62,w=SHEET_W-124;
-    char name_str[sizeof s->label2],description[sizeof s->description];
-    const char *addon = nameAddonSource(s);
-    const char *subtitle = addon;
-    if (s->title_text[0] && (!strcmp(s->label2, s->provider) || !strcmp(s->label2, addon)))
-      subtitle = s->title_text;
-    snprintf(name_str,sizeof name_str,"%s",s->label2);snprintf(description,sizeof description,"%s",s->description);
-    // Seeders and size are badges now: drop their emoji fragments from the text.
-    source_clear_description(description);
-    if (!strcmp(description, subtitle) || !strcmp(description, name_str)) description[0] = 0;
-    // SDL_ttf doesn't interpret control chars; txt_block interprets \n as a
-    // break.
-    for(char *p=name_str;*p;p++)if((unsigned char)*p<32)*p=' ';
-    for(char *p=description;*p;p++)if((unsigned char)*p<32 && *p!='\n')*p=' ';
-    txt_draw_alpha(txt_line_cut(TXT_COND_PANEL_ITEM,name_str,colorTitle,C8(colorTitle+1),C8(colorTitle+3),255,w),lx,y+16,anim);
-    // THE REMEMBERED SOURCE, MARKED. Without the mark, whoever opens the sheet
-    // to check keeps looking for their own source among dozens of lines — which
-    // is the literal complaint of issue #56 ("search through many links to find
-    // the same source again"). Anchored on the RIGHT of the same provider line:
-    // it's the line's only empty space, and right-aligned it pushes nothing.
-    //
-    // Doesn't appear on the one playing: there "Now playing" already takes the
-    // line and saying both would be noise.
-    //
-    // THE PROVIDER LINE LOSES THE MARK'S WIDTH, and that's why it's drawn
-    // BEFORE. Cutting both by the full width would make a long addon name pass
-    // under the mark's text — and in Portuguese the mark is wider than in
-    // English, so the defect would only show in one of the two languages.
-    //
-    // THE MARK IS A PILL in the accent color with dark text — the same design
-    // as focus in the rest of the app since 16/09 — and not loose text: at
-    // three meters, 20 px colored text disappears among four lines of text; the
-    // pill is the line's only filled shape and the eye goes to it.
-    //
-    // ON THE SELECTED LINE IT INVERTS, like the rest of the line. The accent
-    // is white by default: an accent pill over a light line is an invisible
-    // pill with loose dark text — worse than having no mark. It stays FILLED,
-    // only swapping figure and ground (dark background, light text); a dark
-    // outline would bring back exactly the outline the owner removed from the
-    // app on 16/09, and at 3 m a 2 px stroke loses to a filled shape.
-    float wProv = w;
-    if (i != current && i == preferred) {
-      float ar, ag, ab;
-      TxtLine m;
-      GfxRect pil;
-      const char *rot = (i == preferred && i == auto_f) ? "Last used · best for this TV"
-                      : (i == preferred) ? "Last used"
-                      : "Best for this TV";
-      settings_accent(&ar, &ag, &ab);
-      // Over a light line the pill wears the line's resting surface
-      // (.135,.135,.14) with the light text of the other unselected lines.
-      if (sel) { ar = .135f; ag = .135f; ab = .14f; }
-      m = txt_line(TXT_COND_MINI, rot, sel ? 234 : settings_ink_focus(), sel ? 236 : settings_ink_focus(), sel ? 242 : settings_ink_focus(), 255);
-      pil = (GfxRect){ lx + w - (float)m.w - 24.0f, y + 44.0f, (float)m.w + 24.0f, (float)m.h + 10.0f };
-      gfx_color(pil, NV_RADIUS_PILL, ar, ag, ab, anim);
-      txt_draw_alpha(m, pil.x + 12.0f, pil.y + 5.0f, anim);
-      // 40 px AND NOT 24 OF SLACK. With 24 a long addon name was cut 23 px from
-      // the pill — two blocks of text touching that the eye reads as one.
-      // Owner's report (16/09): "make the badge less stuck to the text".
-      wProv = w - pil.w - 40.0f;
-      if (wProv < 120.0f) wProv = 120.0f;
-    }
-    // The active source gets breathing room for the equalizer. The label stays
-    // text, so the translation of "Now playing" remains in the language layer
-    // and doesn't become a different badge on each screen.
-    if (i == current) wProv -= SHEET_AUDIO_W + 14.0f;
-    if (wProv < 120.0f) wProv = 120.0f;
-    txt_draw_alpha(txt_line_cut(TXT_COND_PG_END,i==current?"Now playing":subtitle,colorProv,C8(colorProv+3),C8(colorProv+10),255,wProv),lx,y+46,anim);
-    if (i == current)
-      drawAudioBars(lx + w - SHEET_AUDIO_W, y + 40.0f, anim, sel, now);
-    // Two lines keep container and badges inside the card on the TV.
-    txt_block(TXT_COND_PG_END,description,colorDesc,C8(colorDesc+3),C8(colorDesc+8),lx,y+86,w,22,anim,2);
-    // COLORED BADGES (Roro, 1.5.43: "all white text, a bit bland"). Two rows
-    // of filled pills, colored by family (source_badges.h): the first says what
-    // the PICTURE is (container, resolution, DV/HDR, source, codec) with size
-    // and seeders anchored on the right; the second says what the SOUND is and
-    // which service the release came from. Filled pills read on the dark row
-    // and on the light focused row alike, so nothing flips to dark ink here.
-    float metaY = y+146.0f;
-    float mx = lx;
-    const char *cont = containerDa(s);
-    SourceBadge badges[SOURCE_BADGE_MAX], info[2];
-    int ns, ni;
-    float wInfo = 0.0f;
-    // MP4 HIGHLIGHTED: filled pill in the accent color, because on LG it's the
-    // container worth choosing (see points()). Over the light focused row it
-    // wears the resting surface, like the "Sua escolha anterior" mark.
-    { float ar, ag, ab;
-      int ehMp4 = !strcmp(cont, "MP4"), ink;
-      TxtLine m;
-      GfxRect pil;
-      if (ehMp4) { settings_accent(&ar, &ag, &ab); ink = settings_ink_focus();
-                   if (sel) { ar = .135f; ag = .135f; ab = .14f; ink = 236; } }
-      else { ar = .227f; ag = .259f; ab = .322f; ink = 236; }
-      m = txt_line(TXT_COND_MINI, cont, ink, ink, ink, 255);
-      pil = (GfxRect){ lx, metaY, (float)m.w + 26.0f, SOURCE_BADGE_H };
-      gfx_color(pil, NV_RADIUS_PILL, ar, ag, ab, anim);
-      txt_draw_alpha(m, pil.x + 13.0f, pil.y + (SOURCE_BADGE_H - (float)m.h) * 0.5f, anim);
-      mx = lx + pil.w + 8.0f; }
-    ni = source_badges_info(s, info, 2);
-    for (int k = 0; k < ni; k++) wInfo += source_badge_width(&info[k]) + (k ? 8.0f : 0.0f);
-    if (ni) source_badges_draw(info, ni, lx + w - wInfo, metaY, wInfo + 1.0f, anim);
-    ns = source_badges(s, 0, badges, SOURCE_BADGE_MAX);
-    source_badges_draw(badges, ns, mx, metaY, w - (mx - lx) - (ni ? wInfo + 16.0f : 0.0f), anim);
-    ns = source_badges(s, 1, badges, SOURCE_BADGE_MAX);
-    if (ns) source_badges_draw(badges, ns, lx, metaY + SOURCE_BADGE_H + 8.0f, w, anim);
+    // The focused look comes in over the resting one, which leaves once covered.
+    { float f=reveal_focus(&lineFocus[row%SHEET_FOCUS_N],sel,now);
+      if(f<1.0f) drawSourceLine(i,0,auto_f,x,y,anim,now);
+      if(f>0.0f) drawSourceLine(i,1,auto_f,x,y,anim*f,now); }
   }
   if(!nf) {
     if (addons_state()==ADD_FETCHING) {
@@ -1563,16 +1589,17 @@ void stream_sheet_draw(Uint32 now) {
         float w=line==2?140:line?110:142;
         int active=line==2?extraFilter==j:line?qualityFilter==j:kindFilter==j;
         int sel=group2==groupLine && filterAux==j;
+        float f=reveal_focus(&auxFocus[line][j],sel,now);
         char rotChip[64];
         GfxRect chip={ax,yy,w,48};
         if(ptr) pointer_target(ax,yy,w,48,NULL,pointerSheetAux,ix,0);
-        if(sel) focusSource(chip,.48f,anim);
-        else gfx_color(chip,.48f,active?.17f:.095f,active?.18f:.10f,
+        gfx_color(chip,.48f,active?.17f:.095f,active?.18f:.10f,
                      active?.20f:.115f,anim);
-        int c=sel?settings_ink_focus():active?246:count?194:120;
+        focusSource(chip,.48f,anim*f);
+        int c=active?246:count?194:120;
         snprintf(rotChip,sizeof rotChip,"%s %d",i18n(aux[ix]),count);
         TxtLine label=txt_line_cut(TXT_COND_PG_END,rotChip,c,c,c,255,w-16);
-        txt_draw_alpha(label,ax+(w-label.w)*.5f,yy+12,anim);
+        txt_draw_ink(TXT_COND_PG_END,rotChip,w-16,c,settings_ink_focus(),f,ax+(w-label.w)*.5f,yy+12,anim);
         ax+=w+(line==1?9:12);
       }
     }
@@ -1581,11 +1608,12 @@ void stream_sheet_draw(Uint32 now) {
       int sel=group2==-1;
       if(ptr) pointer_target(button.x,button.y,button.w,button.h,
                             pointerSheetNoHdr,NULL,0,0);
-      if(sel) focusSource(button,.4f,anim);
-      else gfx_color(button,.4f,.095f,.10f,.115f,anim);
-      int c=sel?settings_ink_focus():230;
-      TxtLine label=txt_line(TXT_COND_PG_END,"No HDR",c,c,c,255);
-      txt_draw_alpha(label,button.x+(button.w-label.w)*.5f,button.y+14,anim);
+      float f=reveal_focus(&sdrFocus,sel,now);
+      gfx_color(button,.4f,.095f,.10f,.115f,anim);
+      focusSource(button,.4f,anim*f);
+      TxtLine label=txt_line(TXT_COND_PG_END,"No HDR",230,230,230,255);
+      txt_draw_ink(TXT_COND_PG_END,"No HDR",0,230,settings_ink_focus(),f,
+                   button.x+(button.w-label.w)*.5f,button.y+14,anim);
       txt_draw_alpha(txt_line_cut(TXT_COND_PG_END,
         "For a black picture with audio: reopens the source without HDR or Dolby Vision.",
         175,181,189,255,ow-280),ox+260,oy+458,anim);

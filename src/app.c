@@ -501,6 +501,8 @@ static unsigned long swapRefused;
 // The same fade for pages that open OVER the screen (title page to title page,
 // "See all"): see app_snap_screen in app.h.
 static int overOn, overSkip, overBlack;
+static int overSheet;     // the photograph is of the Sources sheet, and goes over it
+static int overKeep;      // the photograph of what comes next is already taken
 static int overHold;
 static GfxRect overArea;           // w 0: the whole screen
 static int overWaits, overWaited;     // see app_snap_wait
@@ -625,11 +627,11 @@ static void openSourcesOfTitle(void) {
   if(player_is_open()) {
     stream_sheet_context(player_line_episode());
   } else if(item && !strcmp(item->kind,"series") && detail_ep_focus(&t,&e) && t>0 && e>0) {
-    snprintf(line,sizeof line,"T%d E%d",t,e);
+    snprintf(line,sizeof line,settings_lang_english()?"S%dE%d":"T%dE%d",t,e);
     for(int i=0;i<cat_n_episodes(idx);i++) {
       const CatEp *ep=cat_episode(idx,i);
       if(ep && ep->season==t && ep->episode2==e && ep->name_str[0]) {
-        snprintf(line,sizeof line,"T%d E%d · %s",t,e,ep->name_str);
+        snprintf(line,sizeof line,settings_lang_english()?"S%dE%d · %s":"T%dE%d · %s",t,e,ep->name_str);
         break;
       }
     }
@@ -691,7 +693,7 @@ static int trailerGuard(int wanted) {
 }
 static void cornerStep(void) {
   int film = player_mini_film();
-  if (film && (player_mini_ended() || screen == SCREEN_GUIDE || screen == SCREEN_LOGIN ||
+  if (film && (player_mini_ended() || player_mini_faded() || screen == SCREEN_GUIDE || screen == SCREEN_LOGIN ||
                screen == SCREEN_CHOICE_PROFILE)) { leaveTitle(); film = 0; }
   menu_set_corner(film);
   if (menu_asked_corner() && film) { cornerBack(); return; }
@@ -1352,7 +1354,8 @@ void app_event(const SDL_Event *e) {
         screen == SCREEN_HOME && !detail_is_open() && !spanel_is_open() &&
         !menu_is_open() && !ctx_is_open() && !see_all_is_open() &&
         (!player_mini_film() || (home_at_top() && !notices_is_open()))) {
-      if (player_mini_film()) leaveTitle(); else player_close_mini();
+      if (!player_mini_film()) player_close_mini();
+      else if (!player_mini_fade_out()) leaveTitle();   // cornerStep ends it
       return;
     }
     if (mk == SDLK_s || msc == NV_SCANCODE_BLUE) { cornerBack(); return; }
@@ -1578,6 +1581,40 @@ static void unsavedReconcile(void) {
       if (!back) cat_set_in_list(i, 0); }
   }
   seen = cat_revision_items();
+}
+
+// ANOTHER EPISODE FROM INSIDE THE PLAYER. The film goes down to black first and
+// the cover of the new one comes up from there: the page the play came from is
+// not on the screen, and used to show for a moment.
+static struct { int on, t, e, point; const char *what; } other;
+static void otherEpisode(int t, int e, int point, const char *what) {
+  other.on = 1; other.t = t; other.e = e; other.point = point; other.what = what;
+}
+static void otherEpisodeStep(float dt) {
+  int title_text;
+  if (!other.on) return;
+  if (!player_is_open() || waitingSource == 2) { other.on = 0; return; }
+  if (!player_go_dark(dt)) return;
+  other.on = 0;
+  title_text = player_index();
+  if (player_went_dark() || !app_snap_of(player_draw)) app_snap_black();
+  overKeep = 1;
+  player_end();
+  player_open(title_text, NULL);
+  overKeep = 0;
+  player_set_episode(other.t, other.e);
+  // AFTER player_set_episode, and the order is the fix for a bug that only
+  // exists in the reversed order: definir_episodio resumes the position
+  // when the requested episode IS the one the item points to. Pointing
+  // first would make the NEW episode inherit the progress of the one that
+  // ended — pressing OK at 85% would start the next at 85%.
+  //
+  // Pointing, though, must happen: it's from ci->temporada/ci->episodio
+  // that the next post-playback finds which episode to offer.
+  if (other.point) cat_point_episode(title_text, other.t, other.e);
+  milestone(other.what);
+  fetchToPlayer();
+  waitingSource = 1;
 }
 
 void app_update(float dt, Uint32 now) {
@@ -2794,20 +2831,12 @@ void app_update(float dt, Uint32 now) {
     }
   }
   { int t,e;
-    if (waitingSource != 2 && episodes_chose(&t,&e) && player_is_open()) {
-      int title_text=player_index();
-      player_end(); player_open(title_text,NULL);
-      player_set_episode(t,e);
-      milestone("buscando fontes"); fetchToPlayer(); waitingSource=1;
-    }
+    if (waitingSource != 2 && episodes_chose(&t,&e) && player_is_open())
+      otherEpisode(t, e, 0, "buscando fontes");
   }
   { int t,e;
-    if (waitingSource != 2 && player_asked_next(&t,&e) && player_is_open()) {
-      int title_text=player_index();
-      player_end(); player_open(title_text,NULL); player_set_episode(t,e);
-      cat_point_episode(title_text, t, e);   // same as the Up Next path below
-      milestone("proximo episodio: buscando fontes"); fetchToPlayer(); waitingSource=1;
-    }
+    if (waitingSource != 2 && player_asked_next(&t,&e) && player_is_open())
+      otherEpisode(t, e, 1, "proximo episodio: buscando fontes");   // same as the Up Next path below
   }
   episodes_update(dt);
   // The player returns 1 for the audio column and 2 for the subtitle one.
@@ -2903,23 +2932,9 @@ void app_update(float dt, Uint32 now) {
       // - fetchToPlayer asks for SUBTITLES too, and builds the id via
       //   targetPlayer
       // (which already cuts at ':' — what the shortcut reimplemented by hand).
-      int title_text = player_index();
-      player_end();
-      player_open(title_text, NULL);
-      player_set_episode(t, e);
-      // AFTER player_set_episode, and the order is the fix for a bug that only
-      // exists in the reversed order: definir_episodio resumes the position
-      // when the requested episode IS the one the item points to. Pointing
-      // first would make the NEW episode inherit the progress of the one that
-      // ended — pressing OK at 85% would start the next at 85%.
-      //
-      // Pointing, though, must happen: it's from ci->temporada/ci->episodio
-      // that the next post-playback finds which episode to offer.
-      cat_point_episode(title_text, t, e);
-      milestone("posplay: proximo episodio");
-      fetchToPlayer();
-      waitingSource = 1;
+      otherEpisode(t, e, 1, "posplay: proximo episodio");
     } }
+  otherEpisodeStep(dt);
   { int i = posplay_asked_title();
     if (i >= 0) {
       const CatItem *ci = cat_item(i);
@@ -3208,6 +3223,7 @@ static void overStart(int black) {
   overOn = 1; overBlack = black; overEm = 0; overT = 0.0f; overDrawn = 0;
   overWaits = overWaited = 0; overRefused = txt_refused;
   overArea = (GfxRect){ 0, 0, 0, 0 };
+  overSheet = 0;
 }
 void app_snap_black(void) {
   if (anim_policy_reduced) return;
@@ -3224,6 +3240,7 @@ float app_snap_progress(void) { return overOn ? overT : 1.0f; }
 
 int app_snap_screen(void) {
   Uint32 now = SDL_GetTicks();
+  if (overKeep) return 1;   // see otherEpisodeStep
   int skip = overSkip;
   overSkip = 0;
   // Two pages opened by the same key (Play on Home opens the title page and the
@@ -3278,6 +3295,10 @@ int app_snap_area(float x, float y, float w, float h) {
   if (!app_snap_screen()) return 0;
   if (!whole) overArea = (GfxRect){ x, y, w, h };
   return 1;
+}
+
+int app_snap_sheet(void) {
+  return overSheet = app_snap_of(stream_sheet_draw);
 }
 
 static void drawOver(Uint32 now) {
@@ -3350,7 +3371,7 @@ static void drawBehindOfPanel(void *ctx) {
   }
   if (screen == SCREEN_HOME && !detail_is_open()) home_draw_about(now);
   // With the Saved panel up it goes over the panel (drawScreens).
-  if (!player_is_open() && (!spanel_visible() || detail_is_open())) drawOver(now);
+  if (!player_is_open() && !overSheet && (!spanel_visible() || detail_is_open())) drawOver(now);
 }
 
 static void drawScreens(Uint32 now) {
@@ -3472,12 +3493,12 @@ static void drawScreens(Uint32 now) {
       spanel_draw(now);
       LAYER_IF(ctx_is_open());
       if (ctx_is_open() || spanel_can_options_title()) ctx_draw(now);
-      if (!player_is_open()) drawOver(now);
+      if (!player_is_open() && !overSheet) drawOver(now);
     }
   }
   LAYER_IF(player_is_open());
   player_draw(now);
-  if (player_is_open()) drawOver(now);   // the page the play came from, fading out
+  if (player_is_open() && !overSheet) drawOver(now);   // the page the play came from, fading out
   // The guide overlay goes ON TOP of the player — the video keeps running
   // behind the 94% background, which says "the TV didn't stop" while changing
   // channels.
@@ -3489,6 +3510,7 @@ static void drawScreens(Uint32 now) {
   // opening, it must not show over the loading art. If the person opened
   // Sources on purpose, the panel stays usable.
   if (!player_loading() || stream_sheet_is_open()) stream_sheet_draw(now);
+  if (overSheet) { drawOver(now); if (!overOn) overSheet = 0; }
   LAYER_IF(tracks_is_open());
   if (!player_loading() || tracks_is_open()) tracks_draw(now);
   LAYER_IF(tracks_time_is_open());

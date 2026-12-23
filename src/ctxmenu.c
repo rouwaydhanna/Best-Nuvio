@@ -240,6 +240,7 @@ static void join(const char *rot, int action) {
 }
 
 static void build(void) {
+  if (nOps && (!is_open || closeToConfirm)) return;   // on its way out: it keeps its lines
   int i = indexCurrent();
   const CatItem *ci = itemCurrent();
   nOps = 0;
@@ -351,6 +352,7 @@ static void openCommon(int idx_) {
   mirrorApplied = 0;
   opImdb[0] = 0;
   memset(focusAnim, 0, sizeof focusAnim);
+  nOps = 0;
   build();
 }
 

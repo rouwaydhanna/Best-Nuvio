@@ -44,6 +44,8 @@ void app_snap_black(void);
 int  app_snap_of(void (*draw)(Uint32 now));
 // The photograph of one part of the screen: the rest stays live while it fades.
 int  app_snap_area(float x, float y, float w, float h);
+// The Sources sheet, which covers everything, about to show another list.
+int  app_snap_sheet(void);
 // "Not ready yet": whoever is under the fade calls it while its picture is still
 // decoding. The photograph waits for it, a moment at most.
 void app_snap_wait(void);

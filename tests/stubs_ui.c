@@ -33,3 +33,6 @@ W int menu_is_open(void) { return 0; }
 W void undo_offer_resume(const char *imdb, const char *key) { (void)imdb; (void)key; }
 W void undo_offer_unsave(const char *imdb, const char *kind, int dests) { (void)imdb; (void)kind; (void)dests; }
 W void undo_forget(const char *imdb) { (void)imdb; }
+
+/* The fade between two states of a page (app.c): nothing to photograph here. */
+W int app_snap_sheet(void) { return 0; }

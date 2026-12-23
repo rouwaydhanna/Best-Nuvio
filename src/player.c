@@ -25,6 +25,7 @@
 // is paused. Paused without controls the user stares at a
 // frozen frame without knowing what happened.
 #include "player.h"
+#include "reveal.h"
 #include "osdbhash.h"
 #include "sleep.h"
 #include "data.h"
@@ -986,7 +987,10 @@ static PlrRect cnAt;
 static float   cnK = 1.0f;          // how open, before the easing
 static float   cnCover;             // 0..1, a sheet is on top of the corner
 static int     wasLoading;          // the opening screen (not the cover) was up
+static float   coverSeen(void);
 static float   leaveK;              // 0..1, the film going down to black on the way out
+static int     cnEnd;               // Back on the corner: fading out before it ends
+static float   darkK;               // 0..1, the same for another episode of the film
 static float   cnGone;              // the corner was closed: black, fading out
 static PlrRect cnGoneAt;
 static int     cnWaited;
@@ -1604,8 +1608,9 @@ void player_end(void) {
     fflush(stdout); }
   withVideo = 0; waitingSource = 0; is_open = 0; leaving = 0; askedQuit = 0;
   if (mini && !miniGuide && !channelSession && !miniCovered && cnPhase != CN_MOVED &&
-      !cnAtFull && !anim_policy_reduced) { cnGone = 1.0f; cnGoneAt = cnAt; }
+      cnCover < 0.5f && !cnAtFull && !anim_policy_reduced) { cnGone = 1.0f; cnGoneAt = cnAt; }
   mini = 0; wantsMini = 0; miniGuide = 0; janActive = 0; miniEnded = 0; cnPhase = CN_STILL;
+  cnEnd = 0; darkK = 0.0f;
   notifyShellIsOpen(0);
   // BOTH clocks, and not just the first frame's. `pgSince` surviving the close
   // would make the next playback think the notice window had already run — the
@@ -1697,7 +1702,7 @@ static void cornerMove(Uint32 now, float dt) {
   if (ms > 33.0f) ms = 33.0f;
   if (cnGone > 0.0f) cnGone = anim_clamp(cnGone - ms / CN_OPEN_MS, 0.0f, 1.0f);
   cnCover = anim_policy_reduced ? (float)(miniCovered != 0)
-          : anim_clamp(cnCover + (miniCovered ? ms : -ms) / CN_CLOSE_MS, 0.0f, 1.0f);
+          : anim_clamp(cnCover + (miniCovered || cnEnd ? ms : -ms) / CN_CLOSE_MS, 0.0f, 1.0f);
   (void)now;
   if (cnPhase == CN_STILL) return;
   if (cnToFull) app_snap_hold();
@@ -1763,7 +1768,7 @@ void player_minimize(void) {
     pause_screen_close(); episodes_close(); posplay_close(); seekr_close();
     // Back again before the photograph of the page was gone: go on from there.
     if (cnPhase == CN_STILL) { cnAtFull = 1; cnK = app_snap_progress(); }
-    cnCover = 0.0f; cnGone = 0.0f;
+    cnCover = 0.0f; cnGone = 0.0f; cnEnd = 0;
     cornerStart(0);
     return;
   }
@@ -1844,7 +1849,7 @@ void player_minimize_to_guide(float x, float y, float w, float h) {
 
 void player_restore(void) {
   if (!mini) return;
-  miniFocus = miniFocusTo = 0.0f;
+  miniFocus = miniFocusTo = 0.0f; cnEnd = 0;
   if (!channelSession) { hero_art_logo_session_start(hasFixed ? &itemFixed : NULL); miniEnded = 0; }
   if (!channelSession && !miniGuide && withVideo) {
     // The page is photographed, the corner closes on the photograph, and the
@@ -1875,6 +1880,14 @@ void player_restore(void) {
   notifyShellIsOpen(1);
   applyAspect();   // returns the full-screen destination to the plane
 }
+
+int player_mini_fade_out(void) {
+  if (!mini || channelSession || miniGuide || miniCovered || cnPhase != CN_STILL || cnAtFull ||
+      anim_policy_reduced) return 0;
+  cnEnd = 1;
+  return 1;
+}
+int player_mini_faded(void) { return mini && cnEnd && cnCover >= 1.0f; }
 
 void player_close_mini(void) {
   if (!mini) return;
@@ -1913,6 +1926,17 @@ static void drawCornerVideo(GfxRect f, float radius, float open) {
   gfx_hole_fade(f, radius, open);
 #endif
 }
+// Its picture on the screen, and not the cover or an error over it.
+static int filmSeen(void) {
+  return player_with_video() && !player_loading() && !errorSource && coverSeen() < 0.5f;
+}
+int player_go_dark(float dt) {
+  if (!is_open || anim_policy_reduced || (darkK <= 0.0f && !filmSeen())) return 1;
+  darkK = anim_clamp(darkK + (dt > 0.033f ? 0.033f : dt) / 0.18f, 0.0f, 1.0f);
+  return darkK >= 1.0f;
+}
+int player_went_dark(void) { return is_open && darkK >= 1.0f; }
+
 // The page fading in over the video that still has the whole screen.
 static void drawPageOverVideo(float open) {
   PlrRect r = destWithIndent(aspectVisible(aspect));
@@ -1958,8 +1982,11 @@ static void drawMiniFilm(PlrRect r, Uint32 now) {
   // How to get back to it, only at the beginning, and only where the top bar is one
   // key away. A title page has no bar: there the main button says "Full screen".
   { float a = anim_clamp((8.0f - miniHint) / 0.5f, 0.0f, 1.0f) * k;
-    if (a > 0.01f && !detail_is_open() && mini) {
+    static float in;   // it comes with the page that has the bar
+    in = detail_is_open() || !mini ? 0.0f : anim_clamp(in + dt / 0.25f, 0.0f, 1.0f);
+    if (a > 0.01f && in > 0.0f) {
       miniHint += dt;
+      a *= anim_smooth(in);
       TxtLine l = txt_line_cut(TXT_MINI, i18n("Full screen: up, then the play button"), 220, 222, 229, 255, f.w - 30.0f);
       GfxRect q = { f.x + (f.w - l.w - 32.0f) * 0.5f, f.y + f.h + 12.0f, l.w + 32.0f, l.h + 16.0f };
       if (!miniTop) q.y = f.y - q.h - 12.0f;
@@ -1979,8 +2006,8 @@ void player_mini_draw(Uint32 now) {
   static float lx = -1.0f, ly, lw, lh;
   PlrRect r; GfxRect f;
   float fr, fg, fb;
-  if (is_open && leaving && leaveK > 0.0f)
-    gfx_color((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0.0f, 0, 0, 0, anim_smooth(leaveK));
+  { float k = !is_open ? 0.0f : leaving ? leaveK : darkK;
+    if (k > 0.0f) gfx_color((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0.0f, 0, 0, 0, anim_smooth(k)); }
   // The corner was closed: the video stops at once and its place fades out.
   if (cnGone > 0.0f && !mini)
     gfx_color((GfxRect){ cnGoneAt.x, cnGoneAt.y, cnGoneAt.w, cnGoneAt.h }, 18.0f / cnGoneAt.h,
@@ -3128,6 +3155,43 @@ static void drawBadges(float x, float yBase, float ac) {
 #define PES_PX   (NV_SCREEN_W - 56.0f - PES_PW)
 #define PES_PCAB  132.0f
 #define PES_PLIN  104.0f
+// A row in its two looks: the focused one comes in over the resting one, which
+// leaves once it is covered.
+static RevealFocus panelRow[64];
+static void drawPanelRow(void (*row)(int, int, float, float), int i, float y, float a) {
+  float f = reveal_focus(&panelRow[i % 64], i == panelFocus, SDL_GetTicks());
+  if (f < 1.0f) row(i, 0, y, a);
+  if (f > 0.0f) row(i, 1, y, a * f);
+}
+static void drawPersonRow(int i, int sel, float y, float a) {
+  int ink = sel ? (int)(PLR_INK * 255.0f) : 240;
+  GfxRect lin = { PES_PX + 14.0f, y, PES_PW - 28.0f, PES_PLIN - 8.0f };
+  const char *po = person_credit_poster(i);
+  GfxRect pr = { lin.x + 12.0f, lin.y + 6.0f, (lin.h - 12.0f) * 2.0f / 3.0f, lin.h - 12.0f };
+  GLuint t2 = po[0] ? tex_get_larg(po, pr.w) : 0;
+  char sub[120];
+  if (sel) gfx_color(lin, 0.15f, 1, 1, 1, 0.95f * a);
+  if (t2) {
+    gfx_tex_aspect_current = tex_aspect(po);
+    gfx_rect(pr, t2, GFX_SNAP, 0, 0, 0, 0.0f, 0, 0, 0, a);
+    gfx_tex_aspect_current = 0.0f;
+  } else {
+    gfx_color(pr, 8.0f / pr.w, 0.2f, 0.21f, 0.24f, a);
+    gfx_icon((GfxRect){ pr.x + (pr.w - 26.0f) * 0.5f, pr.y + (pr.h - 26.0f) * 0.5f, 26.0f, 26.0f },
+              "plr_list-video", 0.8f, 0.8f, 0.84f, a);
+  }
+  { const char *year = person_credit_year(i), *pap = person_credit_role(i);
+    const char *kind = !strcmp(person_credit_kind(i), "tv") ? i18n("TV Show") : i18n("Filme");
+    snprintf(sub, sizeof sub, "%s%s%s%s%s", year, year[0] ? "  \xc2\xb7  " : "", kind,
+             pap[0] ? "  \xc2\xb7  " : "", pap); }
+  { TxtLine nm = txt_line_cut(TXT_BODY, person_credit_title(i), ink, ink, ink, 255,
+                                  lin.w - pr.w - 48.0f);
+    TxtLine sb = txt_line_cut(TXT_CAPTION, sub, sel ? ink : 190, sel ? ink : 192,
+                                  sel ? ink : 198, 255, lin.w - pr.w - 48.0f);
+    float ty = lin.y + (lin.h - nm.h - 4.0f - sb.h) * 0.5f;
+    txt_draw_alpha(nm, pr.x + pr.w + 20.0f, ty, a);
+    txt_draw_alpha(sb, pr.x + pr.w + 20.0f, ty + nm.h + 4.0f, a * (sel ? 1.0f : 0.85f)); }
+}
 static void drawPanelPerson(float a) {
   int n = person_n_credits(), vis = (int)((PNL_HMAX - PES_PCAB - PNL_FOOTER) / PES_PLIN);
   int lines = n > 0 ? (n < vis ? n : vis) : 1;
@@ -3172,48 +3236,111 @@ static void drawPanelPerson(float a) {
     txt_draw_alpha(l, PES_PX + 28.0f, y + (PES_PLIN - l.h) * 0.5f, a);
   }
   for (int i = panelTop; i < n && i < panelTop + vis; i++, y += PES_PLIN) {
-    int sel = i == panelFocus, ink = sel ? (int)(PLR_INK * 255.0f) : 240;
-    GfxRect lin = { PES_PX + 14.0f, y, PES_PW - 28.0f, PES_PLIN - 8.0f };
-    const char *po = person_credit_poster(i);
-    GfxRect pr = { lin.x + 12.0f, lin.y + 6.0f, (lin.h - 12.0f) * 2.0f / 3.0f, lin.h - 12.0f };
-    GLuint t2 = po[0] ? tex_get_larg(po, pr.w) : 0;
-    char sub[120];
-    if (sel) gfx_color(lin, 0.15f, 1, 1, 1, 0.95f * a);
-    if (t2) {
-      gfx_tex_aspect_current = tex_aspect(po);
-      gfx_rect(pr, t2, GFX_SNAP, 0, 0, 0, 0.0f, 0, 0, 0, a);
-      gfx_tex_aspect_current = 0.0f;
-    } else {
-      gfx_color(pr, 8.0f / pr.w, 0.2f, 0.21f, 0.24f, a);
-      gfx_icon((GfxRect){ pr.x + (pr.w - 26.0f) * 0.5f, pr.y + (pr.h - 26.0f) * 0.5f, 26.0f, 26.0f },
-                "plr_list-video", 0.8f, 0.8f, 0.84f, a);
-    }
-    { const char *year = person_credit_year(i), *pap = person_credit_role(i);
-      const char *kind = !strcmp(person_credit_kind(i), "tv") ? i18n("TV Show") : i18n("Filme");
-      snprintf(sub, sizeof sub, "%s%s%s%s%s", year, year[0] ? "  \xc2\xb7  " : "", kind,
-               pap[0] ? "  \xc2\xb7  " : "", pap); }
-    { TxtLine nm = txt_line_cut(TXT_BODY, person_credit_title(i), ink, ink, ink, 255,
-                                    lin.w - pr.w - 48.0f);
-      TxtLine sb = txt_line_cut(TXT_CAPTION, sub, sel ? ink : 190, sel ? ink : 192,
-                                    sel ? ink : 198, 255, lin.w - pr.w - 48.0f);
-      float ty = lin.y + (lin.h - nm.h - 4.0f - sb.h) * 0.5f;
-      txt_draw_alpha(nm, pr.x + pr.w + 20.0f, ty, a);
-      txt_draw_alpha(sb, pr.x + pr.w + 20.0f, ty + nm.h + 4.0f, a * (sel ? 1.0f : 0.85f)); }
+    drawPanelRow(drawPersonRow, i, y, a);
   }
   { TxtLine d = txt_line(TXT_CAPTION2, "Back   Cast", 190, 192, 198, 255);
     txt_draw_alpha(d, PES_PX + 28.0f, pY + pH - 40.0f, a); }
 }
 
-static void drawPanelSide(float a) {
+static void drawSideRow(int i, int sel, float y, float a) {
   const CatItem *ci = cat_item(idx);
+  int ink = sel ? (int)(PLR_INK * 255.0f) : 240;
+  GfxRect lin = { PNL_X + 14.0f, y, PNL_W - 28.0f, PNL_LINE - 8.0f };
+  if (sel) gfx_color(lin, 0.15f, 1, 1, 1, 0.95f * a);
+  if (panelSide == PNL_CAST && i == castHeader()) {
+    TxtLine h = txt_line(TXT_CAPTION, i18n("Guest stars"), 190, 192, 198, 255);
+    txt_draw_alpha(h, lin.x + 12.0f, lin.y + lin.h - h.h - 6.0f, a);
+  } else if (panelSide == PNL_CAST && ci) {
+    int g = i > ci->nCast ? i - ci->nCast - 1 : -1;
+    const char *nameP = g >= 0 ? guests[g].name_str : ci->cast[i].name_str;
+    const char *roleP = g >= 0 ? guests[g].role : ci->cast[i].role;
+    const char *photo = g >= 0 ? (guests[g].photo[0] ? guests[g].photo : NULL)
+                              : ci->cast[i].photo[0] ? ci->cast[i].photo : NULL;
+    GfxRect av = { lin.x + 12.0f, lin.y + (lin.h - 52.0f) * 0.5f, 52.0f, 52.0f };
+    GLuint t2 = photo ? tex_get_larg(photo, 52.0f) : 0;
+    if (t2) {
+      gfx_tex_aspect_current = tex_aspect(photo);
+      gfx_rect(av, t2, GFX_AVATAR, 0, 0, 0, 0.0f, 0, 0, 0, a);
+      gfx_tex_aspect_current = 0.0f;
+    } else {
+      gfx_color(av, 0.5f, 0.2f, 0.21f, 0.24f, a);
+      gfx_icon((GfxRect){ av.x + 13.0f, av.y + 13.0f, 26.0f, 26.0f }, "plr_users",
+                0.8f, 0.8f, 0.84f, a);
+    }
+    { TxtLine nm = txt_line_cut(TXT_BODY, nameP, ink, ink, ink, 255,
+                                    lin.w - 100.0f);
+      TxtLine pp = txt_line_cut(TXT_CAPTION, roleP,
+                                    sel ? ink : 190, sel ? ink : 192, sel ? ink : 198, 255,
+                                    lin.w - 100.0f);
+      float block = nm.h + 4.0f + (roleP[0] ? pp.h : 0.0f);
+      float ty = lin.y + (lin.h - block) * 0.5f;
+      txt_draw_alpha(nm, av.x + av.w + 20.0f, ty, a);
+      if (roleP[0])
+        txt_draw_alpha(pp, av.x + av.w + 20.0f, ty + nm.h + 4.0f, a * (sel ? 1.0f : 0.85f)); }
+  } else if (panelSide == PNL_QUEUE) {
+    int o[QUEUE_MAX], m = queueOthers(o), k = i < m ? cat_index_by_imdb(queue_item(o[i])->imdb) : -1;
+    const QueueItem *f = i < m ? queue_item(o[i]) : NULL;
+    const CatItem *fc = k >= 0 ? cat_item(k) : NULL;
+    const char *art_img = fc ? (fc->poster[0] ? fc->poster : fc->backdrop[0] ? fc->backdrop : NULL) : NULL;
+    GfxRect pr = { lin.x + 12.0f, lin.y + 6.0f, 40.0f, lin.h - 12.0f };
+    GLuint t2 = art_img ? tex_get_larg(art_img, pr.w) : 0;
+    if (!f) return;
+    if (t2) {
+      gfx_tex_aspect_current = tex_aspect(art_img);
+      gfx_rect(pr, t2, GFX_SNAP, 0, 0, 0, 0.0f, 0, 0, 0, a);
+      gfx_tex_aspect_current = 0.0f;
+    } else {
+      gfx_color(pr, 8.0f / pr.w, 0.2f, 0.21f, 0.24f, a);
+      gfx_icon((GfxRect){ pr.x + 14.0f, pr.y + (pr.h - 28.0f) * 0.5f, 28.0f, 28.0f }, "plr_list-video",
+                0.8f, 0.8f, 0.84f, a);
+    }
+    { TxtLine nm = txt_line_cut(TXT_BODY, f->title_text[0] ? f->title_text : f->imdb, ink, ink, ink, 255,
+                                    lin.w - 100.0f);
+      TxtLine tp = txt_line(TXT_CAPTION, !strcmp(f->kind, "series") ? i18n("TV Show") : i18n("Filme"),
+                              sel ? ink : 190, sel ? ink : 192, sel ? ink : 198, 255);
+      float ty = lin.y + (lin.h - nm.h - 4.0f - tp.h) * 0.5f;
+      txt_draw_alpha(nm, pr.x + pr.w + 20.0f, ty, a);
+      txt_draw_alpha(tp, pr.x + pr.w + 20.0f, ty + nm.h + 4.0f, a * (sel ? 1.0f : 0.85f)); }
+  } else if (panelSide == PNL_ASPECT) {
+    int o[PLR_ASP_N], m = aspectList(o);
+    if (i >= m) return;
+    { TxtLine l = txt_line(TXT_BODY, i18n(player_aspect_label(o[i])), ink, ink, ink, 255);
+      txt_draw_alpha(l, lin.x + 24.0f, lin.y + (lin.h - l.h) * 0.5f, a); }
+    if (o[i] == aspect) {
+      float c = ink / 255.0f;
+      gfx_icon((GfxRect){ lin.x + lin.w - 50.0f, lin.y + (lin.h - 26.0f) * 0.5f, 26.0f, 26.0f },
+                "check", c, c, c, a);
+    }
+  } else if (panelSide == PNL_PLAYBACK) {
+    char rot[64];
+    int marked;
+    if (i < VEL_N) {
+      snprintf(rot, sizeof rot, i18n("Speed %.3gx"), VEL_OPTIONS[i]);
+      marked = fabs(video_speed_current() - VEL_OPTIONS[i]) < 0.01;
+    } else if (i == VEL_N) {
+      snprintf(rot, sizeof rot, "%s", sleep_label(SDL_GetTicks()));
+      marked = sleep_on();
+    } else {
+      snprintf(rot, sizeof rot, "%s", i18n("Technical info"));
+      marked = statsVisible;
+    }
+    { TxtLine l = txt_line(TXT_BODY, rot, ink, ink, ink, 255);
+      txt_draw_alpha(l, lin.x + 24.0f, lin.y + (lin.h - l.h) * 0.5f, a); }
+    if (marked) {
+      float c = ink / 255.0f;
+      gfx_icon((GfxRect){ lin.x + lin.w - 50.0f, lin.y + (lin.h - 26.0f) * 0.5f, 26.0f, 26.0f },
+                "check", c, c, c, a);
+    }
+  }
+}
+static void drawPanelContent(float a) {
   int n = (updateGuests(), panelSideN()), vis = (int)((PNL_HMAX - PNL_CAB - PNL_FOOTER) / PNL_LINE);
-  float ar, ag, ab, y;
+  float y;
   float pH = PNL_CAB + PNL_FOOTER + (float)(n < vis ? n : vis) * PNL_LINE + 8.0f;
   float pY = PNL_BASE - pH;
   GfxRect r = { PNL_X, pY, PNL_W, pH };
   if (panelSide == PNL_PERSON) { drawPanelPerson(a); return; }
   if (!panelSide || n <= 0) return;
-  ar = ag = ab = 1.0f;   // white focus, as in the row
   if (panelFocus < panelTop) panelTop = panelFocus;
   if (panelFocus >= panelTop + vis) panelTop = panelFocus - vis + 1;
   gfx_color(r, 24.0f / r.w, 0.06f, 0.065f, 0.075f, 0.72f * a);
@@ -3227,94 +3354,7 @@ static void drawPanelSide(float a) {
     txt_draw_alpha(t, PNL_X + 28.0f, pY + 26.0f, a); }
   y = pY + PNL_CAB;
   for (int i = panelTop; i < n && i < panelTop + vis; i++, y += PNL_LINE) {
-    int sel = i == panelFocus, ink = sel ? (int)(PLR_INK * 255.0f) : 240;
-    GfxRect lin = { PNL_X + 14.0f, y, PNL_W - 28.0f, PNL_LINE - 8.0f };
-    if (sel) gfx_color(lin, 0.5f * (lin.h / lin.h) * 0.3f, ar, ag, ab, 0.95f * a);
-    if (panelSide == PNL_CAST && i == castHeader()) {
-      TxtLine h = txt_line(TXT_CAPTION, i18n("Guest stars"), 190, 192, 198, 255);
-      txt_draw_alpha(h, lin.x + 12.0f, lin.y + lin.h - h.h - 6.0f, a);
-    } else if (panelSide == PNL_CAST && ci) {
-      int g = i > ci->nCast ? i - ci->nCast - 1 : -1;
-      const char *nameP = g >= 0 ? guests[g].name_str : ci->cast[i].name_str;
-      const char *roleP = g >= 0 ? guests[g].role : ci->cast[i].role;
-      const char *photo = g >= 0 ? (guests[g].photo[0] ? guests[g].photo : NULL)
-                                : ci->cast[i].photo[0] ? ci->cast[i].photo : NULL;
-      GfxRect av = { lin.x + 12.0f, lin.y + (lin.h - 52.0f) * 0.5f, 52.0f, 52.0f };
-      GLuint t2 = photo ? tex_get_larg(photo, 52.0f) : 0;
-      if (t2) {
-        gfx_tex_aspect_current = tex_aspect(photo);
-        gfx_rect(av, t2, GFX_AVATAR, 0, 0, 0, 0.0f, 0, 0, 0, a);
-        gfx_tex_aspect_current = 0.0f;
-      } else {
-        gfx_color(av, 0.5f, 0.2f, 0.21f, 0.24f, a);
-        gfx_icon((GfxRect){ av.x + 13.0f, av.y + 13.0f, 26.0f, 26.0f }, "plr_users",
-                  0.8f, 0.8f, 0.84f, a);
-      }
-      { TxtLine nm = txt_line_cut(TXT_BODY, nameP, ink, ink, ink, 255,
-                                      lin.w - 100.0f);
-        TxtLine pp = txt_line_cut(TXT_CAPTION, roleP,
-                                      sel ? ink : 190, sel ? ink : 192, sel ? ink : 198, 255,
-                                      lin.w - 100.0f);
-        float block = nm.h + 4.0f + (roleP[0] ? pp.h : 0.0f);
-        float ty = lin.y + (lin.h - block) * 0.5f;
-        txt_draw_alpha(nm, av.x + av.w + 20.0f, ty, a);
-        if (roleP[0])
-          txt_draw_alpha(pp, av.x + av.w + 20.0f, ty + nm.h + 4.0f, a * (sel ? 1.0f : 0.85f)); }
-    } else if (panelSide == PNL_QUEUE) {
-      int o[QUEUE_MAX], m = queueOthers(o), k = i < m ? cat_index_by_imdb(queue_item(o[i])->imdb) : -1;
-      const QueueItem *f = i < m ? queue_item(o[i]) : NULL;
-      const CatItem *fc = k >= 0 ? cat_item(k) : NULL;
-      const char *art_img = fc ? (fc->poster[0] ? fc->poster : fc->backdrop[0] ? fc->backdrop : NULL) : NULL;
-      GfxRect pr = { lin.x + 12.0f, lin.y + 6.0f, 40.0f, lin.h - 12.0f };
-      GLuint t2 = art_img ? tex_get_larg(art_img, pr.w) : 0;
-      if (!f) continue;
-      if (t2) {
-        gfx_tex_aspect_current = tex_aspect(art_img);
-        gfx_rect(pr, t2, GFX_SNAP, 0, 0, 0, 0.0f, 0, 0, 0, a);
-        gfx_tex_aspect_current = 0.0f;
-      } else {
-        gfx_color(pr, 8.0f / pr.w, 0.2f, 0.21f, 0.24f, a);
-        gfx_icon((GfxRect){ pr.x + 14.0f, pr.y + (pr.h - 28.0f) * 0.5f, 28.0f, 28.0f }, "plr_list-video",
-                  0.8f, 0.8f, 0.84f, a);
-      }
-      { TxtLine nm = txt_line_cut(TXT_BODY, f->title_text[0] ? f->title_text : f->imdb, ink, ink, ink, 255,
-                                      lin.w - 100.0f);
-        TxtLine tp = txt_line(TXT_CAPTION, !strcmp(f->kind, "series") ? i18n("TV Show") : i18n("Filme"),
-                                sel ? ink : 190, sel ? ink : 192, sel ? ink : 198, 255);
-        float ty = lin.y + (lin.h - nm.h - 4.0f - tp.h) * 0.5f;
-        txt_draw_alpha(nm, pr.x + pr.w + 20.0f, ty, a);
-        txt_draw_alpha(tp, pr.x + pr.w + 20.0f, ty + nm.h + 4.0f, a * (sel ? 1.0f : 0.85f)); }
-    } else if (panelSide == PNL_ASPECT) {
-      int o[PLR_ASP_N], m = aspectList(o);
-      if (i >= m) continue;
-      { TxtLine l = txt_line(TXT_BODY, i18n(player_aspect_label(o[i])), ink, ink, ink, 255);
-        txt_draw_alpha(l, lin.x + 24.0f, lin.y + (lin.h - l.h) * 0.5f, a); }
-      if (o[i] == aspect) {
-        float c = ink / 255.0f;
-        gfx_icon((GfxRect){ lin.x + lin.w - 50.0f, lin.y + (lin.h - 26.0f) * 0.5f, 26.0f, 26.0f },
-                  "check", c, c, c, a);
-      }
-    } else if (panelSide == PNL_PLAYBACK) {
-      char rot[64];
-      int marked;
-      if (i < VEL_N) {
-        snprintf(rot, sizeof rot, i18n("Speed %.3gx"), VEL_OPTIONS[i]);
-        marked = fabs(video_speed_current() - VEL_OPTIONS[i]) < 0.01;
-      } else if (i == VEL_N) {
-        snprintf(rot, sizeof rot, "%s", sleep_label(SDL_GetTicks()));
-        marked = sleep_on();
-      } else {
-        snprintf(rot, sizeof rot, "%s", i18n("Technical info"));
-        marked = statsVisible;
-      }
-      { TxtLine l = txt_line(TXT_BODY, rot, ink, ink, ink, 255);
-        txt_draw_alpha(l, lin.x + 24.0f, lin.y + (lin.h - l.h) * 0.5f, a); }
-      if (marked) {
-        float c = ink / 255.0f;
-        gfx_icon((GfxRect){ lin.x + lin.w - 50.0f, lin.y + (lin.h - 26.0f) * 0.5f, 26.0f, 26.0f },
-                  "check", c, c, c, a);
-      }
-    }
+    drawPanelRow(drawSideRow, i, y, a);
   }
   { TxtLine d = txt_line(TXT_CAPTION2, panelSide == PNL_QUEUE
                              ? i18n("OK   Watch now · Back   Close")
@@ -3324,6 +3364,34 @@ static void drawPanelSide(float a) {
                              ? i18n("OK   Filmography · Back   Close")
                              : i18n("Back   Close"), 190, 192, 198, 255);
     txt_draw_alpha(d, PNL_X + 28.0f, pY + pH - 40.0f, a); }
+}
+
+// The panel fades in and out, and one that takes the place of another waits for it
+// to leave: the one leaving keeps its rows.
+static void drawPanelSide(float a) {
+  static int shown, focus, top;
+  static float k;
+  static Uint32 last;
+  Uint32 now = SDL_GetTicks();
+  float ms = (float)(now - last);
+  int side = panelSide, f = panelFocus, t = panelTop;
+  if (anim_policy_reduced || !last || ms > 400.0f) { shown = side; k = 1.0f; }
+  if (ms > 33.0f) ms = 33.0f;
+  last = now;
+  if (shown != side) {
+    k -= ms / 100.0f;
+    if (!shown || k <= 0.0f) { shown = side; k = 0.0f; }
+  }
+  if (!shown) return;
+  if (shown == side) {
+    k = anim_clamp(k + ms / 140.0f, 0.0f, 1.0f);
+    drawPanelContent(a * anim_smooth(k));
+    focus = panelFocus; top = panelTop;
+    return;
+  }
+  panelSide = shown; panelFocus = focus; panelTop = top;
+  drawPanelContent(a * anim_smooth(k));
+  panelSide = side; panelFocus = f; panelTop = t;
 }
 
 // A circular transport button: translucent when idle, in the theme color when
@@ -3339,11 +3407,13 @@ static float widthPill(const char *label2) {
   return (float)l.w + PLR_BTN_D + 22.0f;
 }
 
-static void buttonPill(float x, float cy, float w, float f, float a, int sel) {
+static void buttonPill(float x, float cy, float w, float f, float a) {
   GfxRect r = { x, cy - PLR_BTN_D * 0.5f, w, PLR_BTN_D };
-  if (sel) surfaceFocusPlayer(r, 0.5f, f, 0.96f * a);
-  else gfx_color(r, 0.5f, 1.0f, 1.0f, 1.0f, 0.17f * a);
+  if (f < 1.0f) gfx_color(r, 0.5f, 1.0f, 1.0f, 1.0f, 0.17f * a * (1.0f - f));
+  if (f > 0.0f) surfaceFocusPlayer(r, 0.5f, f, 0.96f * a * f);
 }
+// How much each button is THE one: the pill closes as the next one opens.
+static RevealFocus btnFocus[PLR_NBTNS];
 
 static void colorSubtitle(int i,int *r,int *g,int *b){
   static const unsigned char c[VIDEO_SUB_NCORES][3]={
@@ -3836,16 +3906,26 @@ static void drawCover(const CatItem *c, float a, Uint32 now) {
   if (errorSource) return;               // its own texts go in the middle
   brand = hero_art_logo_session(c);
   logo = brand ? tex_get_larg_any(brand, NV_ONE_LOGO_W) : 0;
+  // One that arrives while the name is on the screen takes its place in a fade.
+  static RevealArt revLogo;
+  static char logoOfId[64];
+  float aLogo;
+  if (strcmp(logoOfId, c->imdb)) {
+    snprintf(logoOfId, sizeof logoOfId, "%s", c->imdb);
+    reveal_settled(&revLogo);
+  }
+  aLogo = app_snap_held() && logo ? reveal_settled(&revLogo) : reveal_art(&revLogo, logo != 0, now);
   if (logo) {
     float ap = tex_aspect(brand), h, w;
     if (ap <= 0.0f) ap = 4.0f;
     h = NV_ONE_LOGO_H; w = h * ap;
     if (w > NV_ONE_LOGO_W) { w = NV_ONE_LOGO_W; h = w / ap; }
     gfx_rect((GfxRect){ x, NV_ONE_LOGO_BASE - h, w, h }, logo, tex_brand_dark(brand) ? GFX_BRAND : GFX_TEXT,
-             0, 0, 0, 0.0f, 1, 1, 1, at);
-  } else {
+             0, 0, 0, 0.0f, 1, 1, 1, at * aLogo);
+  }
+  if (aLogo < 1.0f) {
     TxtLine t = txt_line_cut(TXT_COND_TITLE1, c->title_text, 255, 255, 255, 255, 1000.0f);
-    txt_draw_alpha(t, x, NV_ONE_LOGO_BASE - (float)t.h, at);
+    txt_draw_alpha(t, x, NV_ONE_LOGO_BASE - (float)t.h, at * (1.0f - aLogo));
   }
   if (lineEp[0]) {
     TxtLine l;
@@ -4452,17 +4532,23 @@ void player_draw(Uint32 now) {
     for (int j = 0; j < n; j++) {
       int id = vis[j], sel = button == id && !barFocus && !panelSide;
       float wp = widthPill(labelButton(id));
-      larg[j] = PLR_BTN_D + (wp - PLR_BTN_D) * (sel ? anim_smooth(focusB[id]) : 0.0f);
+      // Pause becomes Play while it is open: the pill grows or shrinks to the new word.
+      { static float wide[PLR_NBTNS]; static Uint32 at[PLR_NBTNS];
+        float ms = (float)(now - at[id]);
+        wide[id] = ms > 400.0f || btnFocus[id].f < 0.05f ? wp
+                 : anim_spring(wide[id], wp, (ms > 33.0f ? 33.0f : ms) / 1000.0f, NV_SPRING_FOCUS);
+        at[id] = now;
+        larg[j] = PLR_BTN_D + (wide[id] - PLR_BTN_D) * reveal_focus(&btnFocus[id], sel, now); }
       if (j >= startDir) totalDir += larg[j] + (j > startDir ? PLR_BTN_GAP : 0.0f);
     }
     float px = cx;
     for (int j = 0; j < n; j++) {
-      int id = vis[j], sel = button == id && !barFocus && !panelSide;
-      float w = larg[j], lum = sel ? PLR_INK : 1.0f;
+      int id = vis[j];
+      float w = larg[j], f = btnFocus[id].f, lum = 1.0f + (PLR_INK - 1.0f) * f;
       float opens = w > PLR_BTN_D + 4.0f ? (w - PLR_BTN_D) / (widthPill(labelButton(id)) - PLR_BTN_D) : 0.0f;
       float mid;
       if (j == startDir) px = cx + cw - totalDir;
-      buttonPill(px, cyButtons, w, focusB[id], ac, sel);
+      buttonPill(px, cyButtons, w, f, ac);
       if (pointerNoPlayer() && ac > 0.3f)
         pointer_target(px, cyButtons - PLR_BTN_D * 0.5f, w, PLR_BTN_D,
                       pointerButton, pointerClickButton, id, 0);
@@ -4470,11 +4556,12 @@ void player_draw(Uint32 now) {
       if (id == PLR_PLAY) iconPlayPause(mid, cyButtons, ac, is_playing, lum);
       else iconFile(mid, cyButtons, ac, lum, iconButton(id), 30.0f);
       if (opens > 0.02f) {
-        int ink = (int)(lum * 255.0f);
+        int ink = (int)(PLR_INK * 255.0f);
         float xt = px + PLR_BTN_D - 8.0f;
         TxtLine l = txt_line(TXT_PG_CLOCK, labelButton(id), ink, ink, ink, 255);
         gfx_crop(xt, cyButtons - PLR_BTN_D * 0.5f, px + w - xt - 18.0f, PLR_BTN_D);
-        txt_draw_alpha(l, xt, cyButtons - (float)l.h * 0.5f, ac * opens);
+        // Gone before the white is: the dark words need it behind them.
+        txt_draw_alpha(l, xt, cyButtons - (float)l.h * 0.5f, ac * anim_clamp(opens * 2.0f - 1.0f, 0.0f, 1.0f));
         gfx_no_crop();
       }
       px += w + PLR_BTN_GAP;

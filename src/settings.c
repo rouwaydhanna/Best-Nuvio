@@ -2699,6 +2699,8 @@ static void focusSection(int s) {
 }
 static void openGroup(int g) {
   int s = secOfItem[g];
+  if (s == secCurrent && drawnEm && SDL_GetTicks() - drawnEm < 100u)
+    app_snap_area(AJ_LIST_X - 14.0f, 0.0f, NV_SCREEN_W - AJ_LIST_X + 14.0f, NV_SCREEN_H);
   groupIsOpen[s] = (groupIsOpen[s] == g) ? -1 : g;
 }
 // Direct focus on an option, from outside the navigation (settings_open_in_color): opens
@@ -5355,6 +5357,9 @@ static const char *groupContents(int g) {
   return out;
 }
 
+static char infoNow[420], infoWas[420], infoNameNow[160], infoNameWas[160];   // the column on the right
+static int infoSecNow, infoSecWas;
+
 void settings_draw(Uint32 now) {
   drawnEm = now ? now : 1u;
   // Own opaque background: the screen covers everything and cannot depend on whoever drew
@@ -5405,8 +5410,27 @@ void settings_draw(Uint32 now) {
   unsigned long recInfo = txt_refused;
   { int key2 = focusIndex ? -1 - sec : focusItem * 1000 + focusOp + 1;
     if (key2 != infoKey) {
+      snprintf(infoWas, sizeof infoWas, "%s", infoNow);
+      snprintf(infoNameWas, sizeof infoNameWas, "%s", infoNameNow);
+      infoSecWas = infoSecNow;
       infoKey = key2; infoReady = 0; infoFirst = 1; infoSince = now;
     } }
+  snprintf(infoNow, sizeof infoNow, "%s", help ? help : "");
+  snprintf(infoNameNow, sizeof infoNameNow, "%s", focusIndex ? "" : noGroup ? itFocus->title_text
+                                                  : focusOp >= 0 ? OPTIONS[focusOp].label2 : "");
+  infoSecNow = sec;
+  // The words of the row before leave while the new ones come in.
+  if (infoWas[0] && infoSecWas == sec && !settings_animations_reduced() && now - infoSince < 120u) {
+    float k = 1.0f - (float)(now - infoSince) / 120.0f;
+    if (sec == 1) {
+      TxtLine l = txt_line_cut(TXT_CAPTION, infoWas, 214, 214, 218, 255, 750.0f);
+      txt_draw_alpha(l, 1816.0f - l.w, AJ_TOP + 20.0f, k);
+    } else {
+      float w = NV_SCREEN_W - AJ_INFO_X - 56.0f, y = AJ_TOP + AJ_SEC_HEADER - 4.0f;
+      y += txt_block(TXT_HEADLINE, infoNameWas, 246, 246, 248, AJ_INFO_X, y, w, 43.0f, k, 2) + 14.0f;
+      txt_block(TXT_CAPTION, infoWas, 218, 218, 222, AJ_INFO_X, y, w, 31.0f, k, 7);
+    }
+  }
   if (!infoReady) { gfx_opacity_group = 0.0f; txt_boost(8); }
   else if (!settings_animations_reduced() && now - infoReadyEm < 140u)
     gfx_opacity_group = groupAnt * (float)(now - infoReadyEm) / 140.0f;
@@ -5449,7 +5473,7 @@ void settings_draw(Uint32 now) {
   if (!infoReady && (txt_refused == recInfo || now - infoSince > AJ_WARMS_MAX_MS)) {
     infoReady = 1;
     // Complete on its first frame (cached text): show it at once, no fade.
-    infoReadyEm = infoFirst ? now - 1000u : now;
+    infoReadyEm = infoFirst && !infoWas[0] ? now - 1000u : now;
   }
   infoFirst = 0;
 
