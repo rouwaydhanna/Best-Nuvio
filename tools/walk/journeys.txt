@@ -28,7 +28,8 @@
 #          drawn over them can be judged here, the picture is the TV's),
 #          trakt-mute (linked to a Trakt that never answers),
 #          net:flaky, net:strange (see addon.py), tmdb (TMDB and Trakt answer
-#          too, from mock_addon.py: Find has all of its rows), hitch:MS (with --film: one
+#          too, from mock_addon.py: Find has all of its rows), seekr (thumbnails, an
+#          intro and credits for every title, from the same place), hitch:MS (with --film: one
 #          frame in 45 takes that long, as when the TV is busy)
 #
 # The lived-in profile comes from tools/preview/seed.py, the titles from
@@ -42,12 +43,23 @@ play     | | Down OK expect:open=player expect:pos>1 wait:1500 shot:play OK shot
 seek     | | Down OK expect:open=player expect:pos>1 Right*6 OK wait:1500 Left*3 OK wait:1000 shot:seeked Down shot:tracks Down*2 OK Back shot:after home
 # The season picked with OK stays picked after Back and Down.
 season   | | Down*3 OK expect:open=detail wait:1500 Down Right OK wait:800 shot:s2 Back wait:800 Down wait:800 shot:again Down OK expect:log=guests.*S2E home
+# The player's words: a row stays open and holds back the pause screen, then Subtitles,
+# Source and Picture; a source picked from its card plays.
+words    | only:2.0 seekr | Down OK expect:open=player expect:pos>1 until:Back:controls=0 Down shot:controls Down expect:open=deck_row wait:400 shot:episodes Right wait:7000 expect:open=deck_row expect:!open=pause_screen shot:cast Right wait:400 Down Right OK Right*3 shot:timing OK Up Right wait:400 shot:audio Right*2 wait:400 shot:picture Left Down Right OK expect:open=player wait:2500 expect:!open=deck_row expect:pos>1 shot:other home
+# Another episode from its card, the last one of the season, and into the next season.
+nextep   | only:2.0 | Down OK expect:open=player expect:pos>1 until:Down:open=deck_row Down Right OK expect:log=guests.*S1E5 expect:pos>1 until:Down:open=deck_row Down Right*3 OK expect:log=guests.*S1E8 expect:pos>1 until:Down:open=deck_row Down Right OK wait:500 shot:season OK expect:log=guests.*S2E1 expect:pos>1 shot:s2 home
+# From the beginning: skip the intro, Back in the middle of a seek, the pause screen, and
+# the next episode when the credits begin.
+scenes   | only:2.0 seekr | Down OK expect:open=player expect:pos>1 until:Down:open=deck_row wait:600 Right*5 Down Right*3 wait:300 shot:start OK wait:1500 expect:!pos>60 until:Back:controls=0 fast:Right*15 wait:2500 expect:pos>150 wait:800 shot:skip OK wait:900 expect:pos>205 until:Back:controls=0 fast:Right*2,Back wait:900 shot:undone until:Back:controls=0 wait:300 Up expect:open=pause_screen wait:600 shot:paused OK wait:600 expect:!open=pause_screen fast:Right*46 wait:2500 shot:next Right shot:credits OK wait:900 home
+# A film: no episodes, and no colors of its own without thumbnails.
+film     | only:2.0 | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Back:controls=0 Down shot:controls Down wait:500 shot:row Up Right*3 shot:seek wait:1800 until:Back:controls=0 wait:300 Up expect:open=pause_screen wait:600 shot:paused Back*2 home
+# The rest of the player's journeys are of the round buttons.
 # Up next starts the next episode, also when it is in the next season.
-upnext   | | Down OK expect:open=player expect:pos>1 controls Right*5 OK expect:open=episodes shot:list OK expect:log=guests.*S1E5 expect:pos>1 controls Right*4 OK expect:open=episodes Down*3 OK expect:log=guests.*S1E8 expect:pos>1 controls Right*5 OK expect:open=episodes shot:season OK expect:log=guests.*S2E1 expect:pos>1 shot:s2 home
+upnext   | set:playerLookLocal=1 | Down OK expect:open=player expect:pos>1 controls Right*5 OK expect:open=episodes shot:list OK expect:log=guests.*S1E5 expect:pos>1 controls Right*4 OK expect:open=episodes Down*3 OK expect:log=guests.*S1E8 expect:pos>1 controls Right*5 OK expect:open=episodes shot:season OK expect:log=guests.*S2E1 expect:pos>1 shot:s2 home
 # A list opened from the paused film's buttons stays: the pause screen waits for it to close.
-cast     | | Down OK expect:open=player expect:pos>1 OK Right*6 OK expect:open=player_panel wait:7000 expect:open=player_panel expect:!open=pause_screen shot:cast Back wait:7000 expect:open=pause_screen shot:paused home
+cast     | set:playerLookLocal=1 | Down OK expect:open=player expect:pos>1 OK Right*6 OK expect:open=player_panel wait:7000 expect:open=player_panel expect:!open=pause_screen shot:cast Back wait:7000 expect:open=pause_screen shot:paused home
 sources  | | Down*3 OK expect:open=detail wait:1500 Down*2 Right hold:OK shot:menu Down*3 OK expect:open=stream_sheet shot:sheet Down OK expect:open=player expect:pos>1 shot:play home
-sources2 | | Down OK expect:open=player expect:pos>1 Down Right*3 OK shot:in-player Down OK expect:open=player wait:2500 shot:other home
+sources2 | set:playerLookLocal=1 | Down OK expect:open=player expect:pos>1 Down Right*3 OK shot:in-player Down OK expect:open=player wait:2500 shot:other home
 # A film with nothing but a cinema recording: Play and the Sources sheet say so.
 nosource | only:2.0 | Up Right OK expect:screen=find Right OK expect:open=field wait:600 type:invite OK expect:!open=field wait:1500 OK expect:open=detail expect:log=1.cinema.recordings wait:1500 shot:title OK wait:2500 shot:play OK expect:open=stream_sheet wait:800 shot:sheet Back*2 home
 cancel   | net:slow | Down OK Back shot:out Down OK Back OK Back OK expect:pos>1 shot:play home
@@ -64,14 +76,14 @@ opening  | trailers | expect:log=sound.played.to.its.end expect:log=in.the.backg
 trailer  | only:2.0 trailers | expect:log=in.the.background wait:2500 shot:behind ChUp expect:log=hero:.fullscreen wait:900 shot:full Right Down Up OK OK wait:300 shot:keys Back wait:900 expect:screen=home expect:open=trailer shot:back ChDown wait:1500 burst:ChUp,Back wait:900 shot:quick ChUp wait:800 Back wait:800 expect:screen=home
 # An episode played again and left after a few seconds: its show stays in the row.
 seconds  | | Down Right*2 shot:before OK expect:open=player expect:title=tt9900015 expect:pos>1 home wait:2500 shot:after OK expect:open=player expect:title=tt9900015 home
-settings | | Up Right*8 OK expect:screen=settings Down shot:home Right Down OK shot:limit Up*3 Down OK*2 Back Left Down shot:title Right Down OK shot:ready OK Left Down shot:playback Right Down*4 OK shot:hdr Down OK shot:hdr2 Back Left Down shot:ratings Right Down*3 OK*2 Left Down shot:accounts Right Down*3 shot:signout Left Down*2 shot:tv Right Down*3 shot:memory Back*2
+settings | | Up Right*8 OK expect:screen=settings Down shot:home Right Down OK shot:limit Up*3 Down OK*2 Back Left Down shot:title Right Down OK shot:ready OK Left Down shot:playback Right Down*6 OK shot:hdr Down OK shot:hdr2 Back Left Down shot:ratings Right Down*3 OK*2 Left Down shot:accounts Right Down*3 shot:signout Left Down*2 shot:tv Right Down*3 shot:memory Back*2
 # One row at a time off brings the rows of the older layout to the end of Look, and
 # on again takes them away; the list and its focus stay whole through both.
 setolder | only:2.0 | Up Right*8 OK expect:screen=settings Right Down OK shot:older Down*28 shot:end OK shot:off OK Left Down Up Right Down OK shot:one Down*28 shot:end2 Back*2 home
 # The Seekr key: from the phone; typed and cut short, which brings the QR code back; removed.
-seekrkey | | Up Right*8 OK expect:screen=settings Down*3 Right Down*3 shot:row OK expect:open=phone_card wait:600 shot:card phone:cut wait:600 shot:refused phone:whole wait:700 shot:saved expect:!open=phone_card wait:600 shot:after OK expect:open=phone_card wait:600 Right OK expect:open=field wait:600 keyboard-cut shot:typed OK expect:open=phone_card wait:700 shot:notice Right*2 shot:remove OK expect:!open=phone_card wait:600 shot:removed OK expect:open=phone_card wait:600 OK expect:!open=phone_card Back*2 home
+seekrkey | | Up Right*8 OK expect:screen=settings Down*3 Right Down*5 shot:row OK expect:open=phone_card wait:600 shot:card phone:cut wait:600 shot:refused phone:whole wait:700 shot:saved expect:!open=phone_card wait:600 shot:after OK expect:open=phone_card wait:600 Right OK expect:open=field wait:600 keyboard-cut shot:typed OK expect:open=phone_card wait:700 shot:notice Right*2 shot:remove OK expect:!open=phone_card wait:600 shot:removed OK expect:open=phone_card wait:600 OK expect:!open=phone_card Back*2 home
 # Subtitle style, from Settings: every line changes the sample beside it.
-substyle | | Up Right*8 OK expect:screen=settings Down*3 Right Down*12 OK shot:sheet Right*3 Down Right Down Left Down*2 OK Down Right*2 shot:changed Down*3 OK shot:default Back shot:back Back*2 home
+substyle | | Up Right*8 OK expect:screen=settings Down*3 Right Down*14 OK shot:sheet Right*3 Down Right Down Left Down*2 OK Down Right*2 shot:changed Down*3 OK shot:default Back shot:back Back*2 home
 # Home with the spotlight off (older looks): rows from the top bar down, no step above the first one.
 nospot   | set:oneRowLocal=1 set:heroSectionEnabled=1 | shot:start Right*2 Down*2 Right shot:rows Back wait:600 shot:top Up shot:bar Down*2 OK expect:open=detail Back wait:900 shot:back home
 # The settings search, typed with the TV's keyboard.
@@ -87,7 +99,7 @@ strange  | net:strange | shot:start Down*2 Right*6 OK shot:title Down*3 OK Back 
 # An impatient thumb, and turning back before the last movement has ended.
 quick    | | fast:Right*6 fast:Down*4 fast:Right*5 fast:Left*3 fast:Up*4 fast:Down*2 fast:OK wait:300 fast:Down*3 fast:Right*4 fast:Up*3 home
 turn     | | fast:OK fast:Back fast:Right fast:OK wait:200 fast:Back fast:Down fast:Up fast:Down*3 fast:Up*2 fast:OK wait:400 fast:Down fast:Up fast:Back home
-otherep  | | Down OK expect:open=player expect:pos>1 controls Right*4 OK expect:open=episodes Down burst:OK,Back,OK wait:2500 home OK expect:open=player expect:pos>1 controls Right*4 OK expect:open=episodes Down burst:OK,OK,Down expect:open=player wait:4000 shot:other until:Back:!open=episodes controls Right*4 OK Up burst:OK,Down,Back,Back wait:2500 home
+otherep  | set:playerLookLocal=1 | Down OK expect:open=player expect:pos>1 controls Right*4 OK expect:open=episodes Down burst:OK,Back,OK wait:2500 home OK expect:open=player expect:pos>1 controls Right*4 OK expect:open=episodes Down burst:OK,OK,Down expect:open=player wait:4000 shot:other until:Back:!open=episodes controls Right*4 OK Up burst:OK,Down,Back,Back wait:2500 home
 minifade | only:2.0 | Down OK expect:open=player expect:pos>1 until:Back:corner=1 home burst:Back,Back wait:600 expect:corner=0 Down OK expect:open=player expect:pos>1 until:Back:corner=1 home burst:Back,OK wait:2500 home until:Back:corner=0 Down OK expect:open=player expect:pos>1 until:Back:corner=1 home Up Right*7 burst:Back,OK wait:2500 home until:Back:corner=0
 quick2   | | Up fast:Right*2 OK Down fast:Down*3 fast:Right*3 Back Up fast:Right*3 OK Down fast:Down*3 fast:Up*3 home
 late     | net:late | shot:start fast:Down*3 fast:Right*3 OK wait:800 Down Right*2 Back Down OK wait:500 Back Down*2 home
@@ -110,5 +122,5 @@ browse3  | only:2.0 | Up Right OK expect:screen=find wait:1500 Down*2 Right*3 sh
 # The eyes (eyes.c): sleepy on Home, nothing found, a film that takes its time, and
 # "Still watching?" after an episode, with nobody there until a key wakes them.
 eyes     | only:2.0 net:slow | wait:27000 shot:sleepy Right shot:awake Up OK Up Right OK expect:screen=find Right OK expect:open=field wait:600 type:zzqx OK wait:2500 shot:nothing Left home Down OK wait:500 shot:opening expect:open=player expect:pos>1 home
-still    | only:2.0 env:NV_STILL_ASK=4000 | Down OK expect:open=player expect:pos>1 controls Up fast:Right*32 wait:26000 expect:pos>2874 wait:6000 shot:asked wait:8000 Down shot:woken OK expect:open=player expect:log=guests.*S1E5 expect:pos>1 home
+still    | only:2.0 env:NV_STILL_ASK=4000 | Down OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*32 wait:26000 expect:pos>2874 wait:6000 shot:asked wait:8000 Down shot:woken OK expect:open=player expect:log=guests.*S1E5 expect:pos>1 home
 nightclk | only:2.0 set:protetorAtrasoLocal=1 set:protetorFonteLocal=5 | wait:25000 wait:25000 wait:14000 shot:clock Down shot:back Right home

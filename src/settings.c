@@ -228,6 +228,9 @@ typedef enum {
   AJ_HIDE_BAD,
   // The eyes in daily use (eyes.c).
   AJ_EYES,
+  // The player's controls: the film's light and six words (deck.c), or the row of
+  // round buttons; and where the light takes its color from (film_light.c).
+  AJ_PLAYER_LOOK, AJ_PLAYER_COLOR,
   // ONE ROW FOR ONE QUESTION (Roro's settings review, 2026-12-23). Each of these
   // shows, as one choice, options that are saved apart (see mergedRead), so the
   // files and the account keep the keys they always had.
@@ -304,6 +307,8 @@ static const char *V_PROT_SOURCE[]  = { "Mix", "Continue Watching", "My list",
 static const char *V_PROT_SWAP[]  = { "10 s", "20 s", "30 s", "1 min" };
 static const int   PROT_SWAP_OF[] = { 10, 20, 30, 60 };
 static const char *V_OPENING[]    = { "With sound", "Silent", "Off" };   // OPENING_*
+static const char *V_PLAYER_LOOK[]  = { "Film light", "Round buttons" };
+static const char *V_PLAYER_COLOR[] = { "The film", "The title's picture", "White" };   // PLAYER_COLOR_*
 static const char *V_EYES[]       = { "Everything", "With the menu", "Quiet moments", "Off" };   // EYES_*
 static const char *V_PROT_CLOCK[] = { "Time and date", "Time only", "Off" };
 // THE ORDER MATTERS: index 0 is the default (see the defaults list, which is
@@ -725,6 +730,8 @@ static const Option OPTIONS[AJ_N] = {
   [AJ_SUB_STYLE] = ACTION("Subtitle style"),
   [AJ_HIDE_BAD] = ESC("Hide bad sources", V_ON, 2),
   [AJ_EYES] = ESC("Roroflix eyes", V_EYES, 4),
+  [AJ_PLAYER_LOOK] = ESC("Player controls", V_PLAYER_LOOK, 2),
+  [AJ_PLAYER_COLOR] = ESC("Player color from", V_PLAYER_COLOR, 3),
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -863,6 +870,7 @@ static const char *KEY[AJ_N] = {
   [AJ_OPENING] = "openingLocal",
   [AJ_CARD_SIZE] = "cardSizeLocal", [AJ_HIDE_BAD] = "hideBadSourcesLocal",
   [AJ_EYES] = "eyesLocal",
+  [AJ_PLAYER_LOOK] = "playerLookLocal", [AJ_PLAYER_COLOR] = "playerColorLocal",
   // "-": nothing of their own to save, only the options they show together.
   [AJ_M_SIZE] = "-size", [AJ_M_CW_SHAPE] = "-cwShape", [AJ_M_BADGES] = "-badges",
   [AJ_M_ON_PLAY] = "-onPlay", [AJ_M_HDR] = "-hdr", [AJ_M_TRAILERS] = "-trailers",
@@ -945,6 +953,7 @@ static const Item SCREEN[] = {
 
   SEC("Playback", "Player, sources, subtitles and trailers", "aj_circle-play"),
     ROT("Player"),
+      OPC(AJ_PLAYER_LOOK), OPC(AJ_PLAYER_COLOR),
       OPC(AJ_NEXT_AUTO), OPC(AJ_CORNER), OPC(AJ_PAUSE_OVERLAY),
       OPC(AJ_SEEKR_KEY), OPC(AJ_M_HDR),
     ROT("Sources"),
@@ -1217,6 +1226,8 @@ int settings_three_places(void) { return value[AJ_THREE_PLACES] == 0; }
 int settings_corner(void)       { return value[AJ_CORNER] == 0; }
 int settings_opening(void)          { return value[AJ_OPENING]; }
 int settings_eyes(void)             { return value[AJ_EYES]; }
+int settings_player_light(void)     { return value[AJ_PLAYER_LOOK] == 0; }
+int settings_player_color(void)     { return value[AJ_PLAYER_COLOR]; }
 
 // THE PRESET behind "Estilo da interface". It writes the rows that make the
 // 1.6 look (or bring back the old one) in one go; every row stays editable
@@ -1250,6 +1261,7 @@ static void applyPreset20(int style) {
   value[AJ_TONIGHT]      = on ? 0 : 1;
   value[AJ_THREE_PLACES] = on ? 0 : 1;
   value[AJ_EYES]         = on ? EYES_ALL : EYES_OFF;
+  value[AJ_PLAYER_LOOK]  = on ? 0 : 1;
   if (on && value[AJ_THEME] == 0) value[AJ_THEME] = AJ_THEME_IMMERSIVE;
 }
 
@@ -1599,7 +1611,7 @@ void settings_dir(const char *dir) {
   // FIRST START ON 1.6: a fresh install, or an ajustes.txt written before 1.6
   // (no "estilo16Local"), gets the 1.6 preset once. After that the file rules.
   if (!f) { applyPreset20(0); return; }
-  int sawStyle16 = 0, saw161 = 0, sawTabs = 0, saw20 = 0, sawEyes = 0;
+  int sawStyle16 = 0, saw161 = 0, sawTabs = 0, saw20 = 0, sawEyes = 0, sawPlayer = 0;
   while (fgets(line, sizeof line, f)) {
     char key2[64]; int v, i;
     if (sscanf(line, "%63s %d", key2, &v) != 2) continue;
@@ -1608,6 +1620,7 @@ void settings_dir(const char *dir) {
     if (!strcmp(key2, "paginaAbasLocal")) sawTabs = 1;
     if (!strcmp(key2, "style20Local")) saw20 = 1;
     if (!strcmp(key2, "eyesLocal")) sawEyes = 1;
+    if (!strcmp(key2, "playerLookLocal")) sawPlayer = 1;
     if (!strcmp(key2, "legendaFavoritos")) {
       lang_favorites_set(v);
       continue;
@@ -1663,6 +1676,7 @@ void settings_dir(const char *dir) {
   // The eyes came with 2.1: they are part of the 2.0 look, and someone who chose an
   // older one is not given them.
   if (!sawEyes && value[AJ_STYLE20] != 0) value[AJ_EYES] = EYES_OFF;
+  if (!sawPlayer && value[AJ_STYLE20] != 0) value[AJ_PLAYER_LOOK] = 1;   // so did the player's light
 #if defined(__EMSCRIPTEN__) && !defined(NV_TRAILER_AUTO_TIZEN)
   // ONE-TIME MIGRATION (1.3.10): the 1.3.9 .wgt came out of a build with
   // NV_TRAILER_AUTO_TIZEN (the one with the rating photos), so on Samsung the
@@ -1907,6 +1921,7 @@ static int onlyOfThisDevice(int op) {
     case AJ_EP_SPOTLIGHT:
     case AJ_STYLE20: case AJ_COLOR: case AJ_COLOR_FROM: case AJ_ONE_ROW:
     case AJ_TONIGHT: case AJ_THREE_PLACES: case AJ_CORNER: case AJ_OPENING: case AJ_EYES:
+    case AJ_PLAYER_LOOK: case AJ_PLAYER_COLOR:
     case AJ_CARD_SIZE:
     case AJ_HIDE_BAD:
     case AJ_SOURCE_MANUAL:
@@ -2398,6 +2413,7 @@ static int hiddenNow(int op) {
     case AJ_ONE_ROW:      return !settings_style16();
     // With the accent itself on "The picture" there is no other color to take.
     case AJ_COLOR_FROM:   return value[AJ_COLOR] == 0 || themeDynamic();
+    case AJ_PLAYER_COLOR: return !settings_player_light();
     // Three places have no profile picture, and Find already has Discover.
     case AJ_BAR_RIGHT: case AJ_MENU_DISCOVER: return settings_three_places();
     case AJ_HERO: case AJ_EXPAND: case AJ_EP_THIN: case AJ_PAGE_TABS: return !older;
@@ -2652,6 +2668,8 @@ static const char *helpOption(int op) {
     case AJ_SUB_CATCH: return "With subtitles off, going back a few seconds turns them on until you reach the point you left, then they turn off again.";
     case AJ_ART_DRIFT: return "The background picture on Home and on title pages moves and zooms very slowly instead of standing still. Off when Animations is set to Reduced.";
     case AJ_READY_LINE: return "Once your add-ons have answered, shows beside Play what will start: resolution, HDR format, Atmos and size.";
+    case AJ_PLAYER_LOOK: return "Film light: large words with a row of pictures under each, a bar made of the film's own colors, and time left you can read from the sofa. Round buttons: the small row of icons under the bar. Live channels always use the buttons.";
+    case AJ_PLAYER_COLOR: return "The film: each moment of the bar has the color it has on screen, and the scene lights the rest. It needs the Seekr key (Previews on the seek bar, further down); without one, or for a film Seekr doesn't know, the bar takes the title's picture.";
     case AJ_EYES: return "Everything: the eyes sit beside the menu and watch what you select, and the selected card gets their edge of light. Quiet moments: only while a film opens, on empty pages and on Still watching. Never over a film that is playing.";
     case AJ_OPENING: return "The three seconds of Roroflix when the app starts. Any button skips it. Off when Animations is set to Reduced.";
     case AJ_EP_SPOTLIGHT: return "While you move along the episodes, the focused one is shown big above the row: name, runtime, date, rating and synopsis, over the show's art.";

@@ -1038,6 +1038,14 @@ static void buildVisible(void) {
   }
   altVis = y;
 }
+int stream_order(int *out2, int max) {
+  int best = stream_auto(), k = 0;
+  if (best >= 0 && max > 0) out2[k++] = best;
+  for (int g = 1; g <= 4; g++)
+    for (int i = 0; i < n && k < max; i++)
+      if (i != best && groupQuality(&list[i]) == g) out2[k++] = i;
+  return k;
+}
 static int filtered(int line) {
   return line >= 0 && line < nVis ? vis[line] : -1;
 }

@@ -14,6 +14,8 @@
 #include "discovery.h"
 #include "video.h"
 #include "player.h"
+#include "film_light.h"
+#include "reveal.h"
 #include "sleep.h"
 #include <math.h>
 #include <stdio.h>
@@ -267,7 +269,7 @@ void posplay_update(float dt, Uint32 now, double posSec, double durSec,
   // The button turns into the countdown and back in a fade. A full one already looks
   // like the plain button.
   if (closeEm) sweepA = anim_ramp(sweepA, 1.0f, dt, 240.0f);
-  else sweepA = sweepAt > 0.98f ? 0.0f : anim_ramp(sweepA, 0.0f, dt, 240.0f);
+  else sweepA = sweepAt > 0.98f && !player_light() ? 0.0f : anim_ramp(sweepA, 0.0f, dt, 240.0f);
   focusBtn[0] = anim_spring(focusBtn[0], focus == 0 ? 1.0f : 0.0f, dt, NV_SPRING_FOCUS);
   focusBtn[1] = anim_spring(focusBtn[1], focus == 1 ? 1.0f : 0.0f, dt, NV_SPRING_FOCUS);
   if (durSec - durView > 2.0 || durView - durSec > 2.0) {
@@ -479,9 +481,95 @@ int posplay_event(const SDL_Event *e) {
   return 0;
 }
 
+// THE NEXT EPISODE IN "FILM LIGHT" (Settings > Playback > Player controls): its picture
+// large on the right with a frame in the film's color, and the countdown running through
+// the button. The same keys and the same tired eyes as the card below.
+static void drawNextInLight(Uint32 now, float a) {
+  static RevealArt art;
+  static char artOf[512];
+  const float *lit = film_light(FILM_LIT);
+  const CatItem *ci = cat_item(idx);
+  const CatEp *px = NULL;
+  float x = NV_SCREEN_W - 96.0f - 860.0f + (1.0f - a) * 120.0f, radius = 32.0f / 560.0f, in;
+  float eyes = eyes_quiet() ? anim_smooth(askedA) : 0.0f;
+  GfxRect card = { x, 176, 860, 560 };
+  const char *pic;
+  char em[96], name[160];
+  GLuint t;
+  TxtLine l;
+  a = anim_clamp(a, 0, 1);
+  if (a < .99f) txt_boost(10);
+  for (int i = 0; i < cat_n_episodes(idx); i++) {
+    const CatEp *e = cat_episode(idx, i);
+    if (e && e->season == nextT && e->episode2 == nextE) { px = e; break; }
+  }
+  gfx_rect((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0, GFX_FILM_VEIL, 1, 1, 0, 0, 0, 0, 0, .55f * a);
+  film_glow(card, 32, 110, .65f * a);
+  gfx_color((GfxRect){ card.x - 6, card.y - 6, card.w + 12, card.h + 12 }, 38.0f / 572, lit[0], lit[1], lit[2], a);
+  pic = px && px->thumb[0] && !tex_failed(px->thumb) ? px->thumb : ci ? ci->backdrop : "";
+  if (strcmp(pic, artOf)) { snprintf(artOf, sizeof artOf, "%s", pic); memset(&art, 0, sizeof art); }
+  t = pic[0] ? tex_get_larg(pic, card.w) : 0;
+  in = reveal_art(&art, t != 0, now);
+  gfx_color(card, radius, .08f, .08f, .09f, a);
+  if (t) {
+    gfx_tex_aspect_current = tex_aspect(pic); gfx_card_force_cover_current = 1;
+    gfx_rect(card, t, GFX_CARD, 0, 0, 0, radius, 1.25f, 1.25f, 1.25f, a * in);
+    gfx_tex_aspect_current = 0; gfx_card_force_cover_current = 0;
+  }
+  if (eyes > 0) gfx_color(card, radius, 0, 0, 0, a * eyes);
+  { const float *deep = film_light(FILM_DEEP);
+    gfx_rect(card, 0, GFX_VEIL_CARD, 1, 0, 0, radius, deep[0], deep[1], deep[2], a * (1 - eyes)); }
+
+  if (px && px->name_str[0]) {
+    snprintf(em, sizeof em, i18n("Next, episode %d"), nextE);
+    snprintf(name, sizeof name, "%s", px->name_str);
+  } else {
+    snprintf(em, sizeof em, "%s", i18n("Up next"));
+    snprintf(name, sizeof name, i18n("Episode %d"), nextE);
+  }
+  film_ink_on(film_line(TXT_DK_TEXT, em, 772), x + 44, 568, 48, lit, a * (1 - askedA));
+  if (askedA > 0) film_ink_on(film_line(TXT_DK_TEXT, i18n("Still watching?"), 772), x + 44, 568, 48, lit, a * askedA);
+  film_ink_on(film_line(TXT_DK_NAME, name, 772), x + 44, 658, 90, FILM_WHITE, a);
+  if (px) film_ink_on(film_line(TXT_DK_LABEL, px->duration[0] ? px->duration : px->data, 772), x + 44, 702, 44, FILM_WHITE, a * .92f);
+
+  { const char *label[2] = { "Next episode", "Watch credits" };
+    float bx = x;
+    for (int b = 0; b < 2; b++) {
+      float f = anim_clamp(focusBtn[b], 0, 1), ink[3];
+      GfxRect r = { bx, 772, 0, 100 };
+      l = film_line(TXT_DK_WORD, i18n(label[b]), 420);
+      r.w = l.w + 96.0f;
+      if (f > .01f) film_glow(r, 50, 60, .7f * f * a);
+      gfx_color(r, .5f, .04f, .04f, .047f, .80f * (1 - f) * a);
+      gfx_color(r, .5f, lit[0], lit[1], lit[2], f * a);
+      if (b == 0 && closeEm && countMs) {
+        sweepAt = anim_clamp(1.0f - (float)(closeEm > now ? closeEm - now : 0) / (float)countMs, 0, 1);
+      }
+      if (b == 0 && sweepA > 0 && sweepAt > 0) {
+        gfx_crop(r.x, r.y, r.w * sweepAt, r.h);
+        gfx_color(r, .5f, 0, 0, 0, .22f * sweepA * f * a);
+        gfx_no_crop();
+      }
+      for (int i = 0; i < 3; i++) ink[i] = anim_mix(FILM_WHITE[i], FILM_INK[i], f);
+      film_ink(l, r.x + 48, r.y + (100 - l.h) * .5f, ink, a);
+      bx += r.w + 20;
+    } }
+
+  // As on the other card: the dark comes over everything and the eyes drift in it.
+  if (eyes > 0) {
+    float s = anim_smooth(asleepA), sec = (float)((now - driftAt) % 600000u) / 1000.0f;
+    float mx = NV_SCREEN_W * .5f + 160.0f * sinf(sec * .0209f), my = NV_SCREEN_H * .5f + 90.0f * sinf(sec * .0314f);
+    float ex = card.x + card.w * .5f, ey = card.y + 210.0f;
+    if (asleepA > 0) gfx_color((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0, 0, 0, 0, s * a);
+    eyes_tired(ex + (mx - ex) * s, ey + (my - ey) * s, 104.0f - 42.0f * s, a * eyes * (1.0f - .45f * s),
+               asleep ? 1.0f : 0.0f, saidYes && !visible, now);
+  }
+}
+
 void posplay_draw(Uint32 now, float baseY) {
   float a = anim, x = NV_DETP_X;
   if (a < 0.01f) return;
+  if (series2 && player_light()) { drawNextInLight(now, a); return; }
 
   if (series2) {
     // UP NEXT CARD, bottom-right, over the full-screen video (Roro,

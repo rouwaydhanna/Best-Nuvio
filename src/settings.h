@@ -121,6 +121,9 @@ int settings_opening(void);
 // How much of the two eyes there is in daily use (eyes.h).
 enum { EYES_ALL = 0, EYES_MENU = 1, EYES_QUIET = 2, EYES_OFF = 3 };
 int settings_eyes(void);
+int settings_player_light(void);     // 1 = the player's controls are deck.c's, not the round buttons
+enum { PLAYER_COLOR_FILM = 0, PLAYER_COLOR_ART = 1, PLAYER_COLOR_WHITE = 2 };
+int settings_player_color(void);
 int settings_ep_spotlight(void);     // 1 = focused episode big above the row (title page)
 // 2.0
 int settings_one_row(void);          // 1 = Home and title pages: full picture, one row at a time

@@ -37,6 +37,12 @@ static char keyAccountCache[48], useAccountCache[48];
 static int keyConfiguredCache=-1, keyPersonalCache, useCache;
 static long useDayCache=-1;
 static int stateLast=SEEKR_EST_NOTHING;   // what the last sprite request said
+// The film's colors, one entry per cue: 0 = not looked at yet, 1 = known, 2 = no luck.
+static unsigned char (*tint)[9], *tinted;
+static unsigned tintVersion=1;
+// Or all of it, read back from an earlier evening: SEEKR_MOMENTS over the whole film.
+static unsigned char kept[SEEKR_MOMENTS][9];
+static int keptReady;
 int seekr_state(void) { int e; pthread_mutex_lock(&lock); e=stateLast; pthread_mutex_unlock(&lock); return e; }
 
 static void nameAccount(void) {
@@ -148,7 +154,140 @@ static int useCurrent(int add) {
 }
 int seekr_used_today(void) { return useCurrent(0); }
 
-typedef struct { unsigned gen; char key[80], url[320]; } Query;
+// --- the film's colors ----------------------------------------------------------
+
+static unsigned filmHash(const char *id, int t, int e) {
+  unsigned h=2166136261u; char k[96];
+  snprintf(k,sizeof k,"%s:%d:%d",id,t,e);
+  for (const char *p=k;*p;p++) { h^=(unsigned char)*p; h*=16777619u; }
+  return h ? h : 1u;
+}
+// Sixteen films or episodes, each in the slot of its number; a newer one takes it over.
+static void filmFile(char *dst, size_t size, unsigned h) { snprintf(dst,size,"film-colors-%u.txt",h%16u); }
+static int filmRead(unsigned h, unsigned char out[][9]) {
+  char name_str[48],*v; unsigned was=0; int skip=0,ok=0;
+  filmFile(name_str,sizeof name_str,h);
+  v=data_read(name_str);
+  if (v && sscanf(v,"%u %n",&was,&skip)==1 && was==h && strlen(v+skip)>=SEEKR_MOMENTS*18u) {
+    const char *p=v+skip; ok=1;
+    for (int i=0;i<SEEKR_MOMENTS*9 && ok;i++,p+=2) {
+      unsigned b; char two[3]={p[0],p[1],0};
+      if (sscanf(two,"%2x",&b)!=1) ok=0; else out[i/9][i%9]=(unsigned char)b;
+    }
+  }
+  free(v); return ok;
+}
+static void filmWrite(unsigned h, unsigned char rgb[][9]) {
+  char name_str[48],*v=malloc(SEEKR_MOMENTS*18+16); int n;
+  if (!v) return;
+  n=snprintf(v,16,"%u ",h);
+  for (int i=0;i<SEEKR_MOMENTS*9;i++) n+=snprintf(v+n,3,"%02x",rgb[i/9][i%9]);
+  filmFile(name_str,sizeof name_str,h);
+  data_write(name_str,v); free(v);
+}
+// Three bands of one thumbnail, without the black bars a wide film has. Of each band
+// the most colorful third counts: the average of a whole picture is mud.
+static void tintOf(const SDL_Surface *s, const SeekrCue *c, unsigned char out[9]) {
+  for (int b=0;b<3;b++) {
+    int y0=c->y+c->h*(14+b*24)/100, y1=c->y+c->h*(14+(b+1)*24)/100, most=-1;
+    for (int part=0;part<3;part++) {
+      unsigned long sum[3]={0,0,0}, n=0;
+      int x0=c->w*part/3, x1=c->w*(part+1)/3, v[3], hi=0, lo=255;
+      for (int y=y0;y<y1;y+=2) {
+        const unsigned char *p=(const unsigned char *)s->pixels+y*s->pitch+(c->x+x0)*4;
+        for (int x=x0;x<x1;x+=2,p+=8) { sum[0]+=p[0]; sum[1]+=p[1]; sum[2]+=p[2]; n++; }
+      }
+      for (int k=0;k<3;k++) { v[k]=(int)(n?sum[k]/n:0); if (v[k]>hi) hi=v[k]; if (v[k]<lo) lo=v[k]; }
+      if (hi-lo<=most) continue;
+      most=hi-lo;
+      for (int k=0;k<3;k++) out[b*3+k]=(unsigned char)v[k];
+    }
+  }
+}
+unsigned seekr_colors_version(void) { unsigned v; pthread_mutex_lock(&lock); v=tintVersion; pthread_mutex_unlock(&lock); return v; }
+static int colorsNoLock(double dur, int n, unsigned char (*rgb)[9], unsigned char *known) {
+  int got=0;
+  for (int i=0;i<n;i++) {
+    known[i]=0;
+    if (keptReady) { memcpy(rgb[i],kept[(i*2+1)*SEEKR_MOMENTS/(2*n)],9); known[i]=1; got++; continue; }
+    int c=tint?seekr_choose_cue(cues,nCues,(i+.5)/n*dur/scale):-1;
+    if (c>=0 && tinted[c]==1) { memcpy(rgb[i],tint[c],9); known[i]=1; got++; }
+  }
+  return got;
+}
+int seekr_colors(double dur, int n, unsigned char (*rgb)[9], unsigned char *known) {
+  int got; pthread_mutex_lock(&lock); got=colorsNoLock(dur,n,rgb,known); pthread_mutex_unlock(&lock); return got;
+}
+// Waits without outliving its film: 1 = go on.
+static int stillThis(unsigned g, int ms) {
+  for (;;) {
+    int same; pthread_mutex_lock(&lock); same=g==gen; pthread_mutex_unlock(&lock);
+    if (!same || ms<=0) return same;
+    SDL_Delay(ms>200?200:(Uint32)ms); ms-=200;
+  }
+}
+// One sheet at a time, in the order of the film, with a rest between them: the film
+// itself is coming down the same line.
+static void walkFilm(unsigned g, double dur, unsigned h) {
+  int sheets=0, good=0;
+  if (!stillThis(g,2500)) return;
+  for (;;) {
+    char url[768]; SeekrCue *mine; int total, first=-1; long n=0; char *jpeg=NULL;
+    pthread_mutex_lock(&lock);
+    if (g!=gen || !cues || !tint) { pthread_mutex_unlock(&lock); return; }
+    total=nCues;
+    for (int i=0;i<total && first<0;i++) if (!tinted[i]) first=i;
+    if (first<0) { pthread_mutex_unlock(&lock); break; }
+    snprintf(url,sizeof url,"%s",cues[first].url);
+    mine=malloc((size_t)total*sizeof *mine);
+    if (mine) memcpy(mine,cues,(size_t)total*sizeof *mine);
+    if (sheetCache && !strcmp(sheetUrl,url) && (jpeg=malloc((size_t)sheetBytes))) { n=sheetBytes; memcpy(jpeg,sheetCache,(size_t)n); }
+    pthread_mutex_unlock(&lock);
+    if (!mine) { free(jpeg); return; }
+    if (!jpeg) {
+      NetControl cap={.max_bytes=6500000}; NetMeasure med={0};
+      jpeg=net_download_bin_measured_control(url,15,NULL,&cap,&n,&med);
+      if (jpeg && (med.status!=200 || n<=0 || n>6500000)) { free(jpeg); jpeg=NULL; }
+    }
+    SDL_Surface *s=NULL;
+    if (jpeg) {
+      SDL_RWops *rw=SDL_RWFromConstMem(jpeg,(int)n);
+      SDL_Surface *raw=rw?IMG_Load_RW(rw,1):NULL;
+      if (raw) { s=SDL_ConvertSurfaceFormat(raw,SDL_PIXELFORMAT_ABGR8888,0); SDL_FreeSurface(raw); }
+      free(jpeg);
+    }
+    unsigned char (*got)[9]=calloc((size_t)total,9);
+    for (int i=0;s && got && i<total;i++)
+      if (!strcmp(mine[i].url,url) && mine[i].x>=0 && mine[i].y>=0 && mine[i].x+mine[i].w<=s->w && mine[i].y+mine[i].h<=s->h)
+        tintOf(s,&mine[i],got[i]);
+    pthread_mutex_lock(&lock);
+    if (g==gen && tint && nCues==total) {
+      for (int i=0;i<total;i++) if (!strcmp(mine[i].url,url)) {
+        tinted[i]=s && got ? 1 : 2;
+        if (tinted[i]==1) memcpy(tint[i],got[i],9);
+      }
+      tintVersion++;
+    }
+    pthread_mutex_unlock(&lock);
+    sheets++; good+=s!=NULL;
+    if (s) SDL_FreeSurface(s);
+    free(got); free(mine);
+    if (!stillThis(g,700)) return;
+  }
+  printf("[seekr] film colors: %d of %d sheets\n",good,sheets); fflush(stdout);
+  if (sheets>0 && good==sheets) {
+    unsigned char (*all)[9]=calloc(SEEKR_MOMENTS,9), *known=calloc(SEEKR_MOMENTS,1); int got=0;
+    if (all && known) {
+      pthread_mutex_lock(&lock);
+      if (g==gen) got=colorsNoLock(dur,SEEKR_MOMENTS,all,known);
+      pthread_mutex_unlock(&lock);
+      if (got==SEEKR_MOMENTS) filmWrite(h,all);
+    }
+    free(all); free(known);
+  }
+}
+
+typedef struct { unsigned gen, film; double dur; char key[80], url[320]; } Query;
 static void *run_query(void *arg) {
   Query *q=arg; NetControl ctl={.max_bytes=32768}; NetMeasure med={0};
   char hdr[100]; snprintf(hdr,sizeof hdr,"X-API-Key: %s",q->key);
@@ -181,16 +320,26 @@ static void *run_query(void *arg) {
     pthread_mutex_lock(&lock);
     stateLast=est;
   }
+  int walk=0;
   if (q->gen==gen) {
     free(cues); cues=new_ones; new_ones=NULL; nCues=n; scale=sc;
+    free(tint); free(tinted); tint=NULL; tinted=NULL;
+    if (n>0 && !keptReady) {
+      tint=calloc((size_t)n,9); tinted=calloc((size_t)n,1);
+      if (!tint || !tinted) { free(tint); free(tinted); tint=NULL; tinted=NULL; }
+      walk=tint!=NULL;
+    }
   }
   pthread_mutex_unlock(&lock);
-  free(new_ones); free(q); return NULL;
+  free(new_ones);
+  if (walk) walkFilm(q->gen,q->dur,q->film);
+  free(q); return NULL;
 }
 void seekr_prepare(const char *imdb, long tmdb, int t, int e) {
   pthread_mutex_lock(&lock);
   gen++; free(cues); cues=NULL; nCues=0; queryDone=prefetchDone=0;
   cueReady=cueEmProgress=-1; scale=1.0;
+  free(tint); free(tinted); tint=NULL; tinted=NULL; keptReady=0; tintVersion++;
   for (int i=0;i<SEEKR_PREVIEWS;i++)window[i]=-1;
   if (surfaceReady) { SDL_FreeSurface(surfaceReady); surfaceReady=NULL; }
   free(sheetCache); sheetCache=NULL; sheetBytes=0; sheetUrl[0]=0;
@@ -198,6 +347,7 @@ void seekr_prepare(const char *imdb, long tmdb, int t, int e) {
   tmdbCurrent=tmdb; seasonCurrent=t; episodeCurrent=e;
   memset(keyCurrent,0,sizeof keyCurrent);
   readKeyPersonal(keyCurrent,sizeof keyCurrent);
+  if (imdb && *imdb) keptReady=filmRead(filmHash(imdb,t,e),kept);
   limitAccountCurrent=0;
   pthread_mutex_unlock(&lock);
   for(int i=0;i<SEEKR_CACHE;i++) {
@@ -218,7 +368,7 @@ void seekr_duration(double seconds) {
   queryDone=1;
   int limit=limitAccountCurrent;
   Query *q=calloc(1,sizeof *q);
-  if (q) { q->gen=gen; snprintf(q->key,sizeof q->key,"%s",keyCurrent); }
+  if (q) { q->gen=gen; q->dur=seconds; q->film=filmHash(imdbCurrent,seasonCurrent,episodeCurrent); snprintf(q->key,sizeof q->key,"%s",keyCurrent); }
   pthread_mutex_unlock(&lock);
   if (!q) return;
   if (limit && useCurrent(0)>=SEEKR_LIMIT) { free(q); return; }

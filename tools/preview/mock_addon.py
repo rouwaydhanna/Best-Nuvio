@@ -140,6 +140,10 @@ def png(rgb):    # stored, not compressed: the app takes under 512 bytes for an 
         chunk(b"IDAT", zlib.compress(raw, 0)) + chunk(b"IEND", b"")
 
 
+STILL = (480, 270)   # size of deploy/app/art/ep/*.jpg
+def clock(s): return "%02d:%02d:%02d" % (s // 3600, s // 60 % 60, s % 60)
+
+
 def tmdb(path, q):
     """The answer to /3/<path>, or None."""
     at = path.strip("/").split("/")
@@ -202,6 +206,7 @@ class H(BaseHTTPRequestHandler):
             r = tmdb(p[3:], parse_qs(urlsplit(self.path).query))
             return self.out(json.dumps(r).encode(), "application/json") if r else self.send_error(404)
         if p.startswith("/trakt/"): return self.out(json.dumps(history() if p == "/trakt/sync/history" else []).encode(), "application/json")
+        if p.startswith("/seekr/") or p.startswith("/introdb/"): return self.scenes(p, parse_qs(urlsplit(self.path).query))
         m = re.match(r"/t/p/\w+/(poster|bg|logo)-(\w+)\.\w+$|/metahub/(poster|background|logo)/\w+/tt99(\d{5})/img$", p)
         if m and m[1] == "logo": return self.out(png(m[2]), "image/png")
         if m:
@@ -227,6 +232,26 @@ class H(BaseHTTPRequestHandler):
         elif parts[0] == "meta": r = {"meta": item(int(parts[2][4:9]), True)}
         elif parts[0] == "stream": r = {"streams": streams(parts[1], parts[2])}
         else: return self.send_error(404)
+        self.out(json.dumps(r).encode(), "application/json")
+
+    def scenes(self, p, q):
+        """Seekr's thumbnails, cut out of the bundled episode stills, and one intro and credits."""
+        n = int(q.get("episode", ["1"])[0])
+        if p.startswith("/introdb/"):
+            r = {"intro": [{"start_ms": 150000, "end_ms": 210000}], "credits": [{"start_ms": 2760000, "end_ms": None}]}
+        elif p == "/seekr/sprites": r = {"vtt_url": "https://sprites.seekr.tv/%d.vtt" % n, "scale": 1.0}
+        elif p.endswith(".vtt"):
+            import random
+            some, vtt, t = random.Random(int(p.split("/")[-1][:-4])), "WEBVTT\n\n", 0
+            while t < 2880:
+                still, z = some.randint(1, 8), some.choice((1.0, 1.4, 1.9))
+                for _ in range(some.randint(3, 8)):
+                    w, h = int(STILL[0] / z / 1.4), int(STILL[1] / z / 1.4)
+                    vtt += "%s.000 --> %s.000\nhttps://sprites.seekr.tv/%d.jpg#xywh=%d,%d,%d,%d\n\n" % (
+                        clock(t), clock(t + 10), still, some.randint(0, STILL[0] - w), some.randint(0, STILL[1] - h), w, h)
+                    t += 10
+            return self.out(vtt.encode(), "text/vtt")
+        else: return self.out(open(ART + "/ep/00_1_%02d.jpg" % int(p.split("/")[-1][:-4]), "rb").read(), "image/jpeg")
         self.out(json.dumps(r).encode(), "application/json")
 
     def film(self):

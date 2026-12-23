@@ -138,7 +138,11 @@ class App:
         if "trailers" in o: env["NV_TRAILERS"] = "1"
         if "trakt-mute" in o and not os.path.lexists(art + "/trakt.txt"): open(art + "/trakt.txt", "w").write("none\tnone\n")
         env.pop("NV_FAKE_NET", None)
-        if "tmdb" in o: env["NV_FAKE_NET"] = "http://127.0.0.1:%d" % port
+        if "tmdb" in o or "seekr" in o: env["NV_FAKE_NET"] = "http://127.0.0.1:%d" % port
+        if "seekr" in o:    # the key lives in a file named after the account (src/seekr.c nameAccount)
+            h = 1469598103934665603
+            for b in b"demo": h = (h ^ b) * 1099511628211 & (1 << 64) - 1
+            open("%s/seekr-%016x-key.txt" % (self.data, h), "w").write("sk_live_" + "0" * 64)
         if a.film: env["NV_PROBE_FILM"] = self.tmp + "/film"
         for x in o:
             if x.startswith("hitch:"): env["NV_PROBE_HITCH"] = x[6:]

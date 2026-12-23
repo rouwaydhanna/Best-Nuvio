@@ -1,0 +1,39 @@
+// THE LIGHT OF THE FILM: what the new player's screens are painted with.
+//
+// Every moment of a film has a color (seekr_colors: the average of its thumbnail, top,
+// middle and bottom). Side by side they are the player's bar, and the color of the
+// moment on screen lights the rest: `lit` is what is read (light, a hint of the
+// color), `acc` what glows, `deep` the shadow under the text. Without thumbnails the
+// bar takes the colors of the title's picture; Settings can ask for that, or for white.
+//
+// Used by deck.c (the controls), pause_screen.c and posplay.c.
+#ifndef NV_FILM_LIGHT_H
+#define NV_FILM_LIGHT_H
+#include "catalog.h"
+#include "gfx.h"
+#include "text.h"
+
+void film_light_reset(void);                    // another title, or the player closed
+// Once per frame with the player open: `sec` is the moment on screen, the one being
+// chosen while seeking. `art` is the title's picture (hero_art_url).
+void film_light_step(float dt, const char *art, double sec, double dur);
+enum { FILM_LIT, FILM_ACC, FILM_DEEP };
+const float *film_light(int which);             // sRGB 0..1; also sets gfx_light_current
+// The bar, played up to 0..1; `round_` in pixels.
+void film_bar(GfxRect r, float played, float round_, float a);
+// Light around a piece, `reach` pixels far; `strength` as at its edge in a CSS shadow.
+void film_glow(GfxRect r, float round_, float reach, float strength);
+
+// TEXT IN THE LIGHT'S COLOR. The letters are kept in white and take the color when they
+// are drawn: a color that changes every frame would fill the text cache.
+TxtLine film_line(TxtStyle style, const char *s, float maxW);       // maxW 0 = no limit
+void film_ink(TxtLine l, float x, float y, const float rgb[3], float a);
+// The same line, placed by the bottom of its box of `box` pixels (as the design page does).
+void film_ink_on(TxtLine l, float x, float bottom, float box, const float rgb[3], float a);
+// The large figures, digit by digit: they change every second. Returns the width;
+// a = 0 only measures. `steady` gives every digit the same width.
+float film_figures(const char *s, float x, float y, float scale, int steady, const float rgb[3], float a);
+float film_figures_h(float scale);
+void film_initials(const char *name, float cx, float cy, float scale, float a);   // nobody's photo
+extern const float FILM_WHITE[3], FILM_SOFT[3], FILM_INK[3];
+#endif

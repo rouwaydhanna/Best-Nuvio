@@ -242,6 +242,9 @@ int  stream_sheet_is_open(void);
 // ("[source] sheet: N of M in the list"), so the next report says where it
 // dropped.
 int  stream_sheet_n(void);
+// The whole list in the sheet's order, best for this TV first, whatever the sheet is
+// filtered by. Returns how many indexes were written.
+int  stream_order(int *out2, int max);
 void stream_sheet_event(const SDL_Event *e);
 void stream_sheet_update(float dt, Uint32 now);
 void stream_sheet_draw(Uint32 now);

@@ -93,6 +93,11 @@ int intro_active(double pos,double*end_pos,int*kind){
   pthread_mutex_unlock(&lock);return ok;
 }
 
+int intro_spans(IntroSpan *out,int max){
+  int n;pthread_mutex_lock(&lock);
+  n=nSpans<max?nSpans:max;memcpy(out,spans,(size_t)n*sizeof *out);
+  pthread_mutex_unlock(&lock);return n;
+}
 // The credits segment that starts LAST, and not the first in the list (#115):
 // the API returns a list per type, and a movie with opening and end credits
 // marked put the related panel at the beginning.

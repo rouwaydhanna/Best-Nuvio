@@ -1205,7 +1205,7 @@ int app_start(const char *dirArt) {
   return 1;
 }
 
-static struct { int on, t, e, point; } other;   // see otherEpisodeStep
+static struct { int on, t, e, point, source; } other;   // see otherEpisodeStep
 
 void app_event(const SDL_Event *e) {
   if (e->type == SDL_QUIT) { quit = 1; return; }
@@ -1620,7 +1620,14 @@ static void unsavedReconcile(void) {
 // the cover of the new one comes up from there: the page the play came from is
 // not on the screen, and used to show for a moment.
 static void otherEpisode(int t, int e, int point) {
-  other.on = 1; other.t = t; other.e = e; other.point = point;
+  other.on = 1; other.t = t; other.e = e; other.point = point; other.source = 0;
+}
+// The same for another source from its card (deck.c). The list stays, and the choice goes
+// down the path of the Sources sheet; sourceInPlace says that the black is already there.
+static int sourceInPlace;
+static void otherSource(int i) {
+  memset(&other, 0, sizeof other);
+  other.on = 1; other.source = i + 1;
 }
 static void otherEpisodeStep(float dt) {
   int title_text;
@@ -1628,6 +1635,13 @@ static void otherEpisodeStep(float dt) {
   if (!player_is_open() || waitingSource == 2) { other.on = 0; return; }
   if (!player_go_dark(dt)) return;
   other.on = 0;
+  if (other.source) {
+    app_snap_black();
+    sourceInPlace = 1;
+    stream_sheet_force(other.source - 1);
+    other.source = 0;
+    return;
+  }
   title_text = player_index();
   if (player_went_dark() || !app_snap_of(player_draw)) app_snap_black();
   overKeep = 1;
@@ -2765,6 +2779,7 @@ void app_update(float dt, Uint32 now) {
       waitingSource=0;
       clearSourceVOD();
       int title_text=player_is_open()?player_index():detail_index(), t=0,e=0;
+      overKeep = sourceInPlace;
       if (player_is_open()) { player_episode_current(&t,&e); player_end(); }
       else detail_ep_focus(&t,&e);
       { unsigned gen = stream_list_gen();
@@ -2779,6 +2794,7 @@ void app_update(float dt, Uint32 now) {
           stream_set_list(&chosen, 1);
           source2 = 0;
         } }
+      overKeep = sourceInPlace = 0;
       stream_set_current(source2);
       // Qualquer escolha nova invalida a resposta de um torrent anterior.
       torrentSession++;
@@ -2969,6 +2985,8 @@ void app_update(float dt, Uint32 now) {
       // (which already cuts at ':' — what the shortcut reimplemented by hand).
       otherEpisode(t, e, 1);
     } }
+  { int i = player_chose_source();
+    if (i >= 0) otherSource(i); }
   otherEpisodeStep(dt);
   { int i = posplay_asked_title();
     if (i >= 0) {

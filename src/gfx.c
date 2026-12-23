@@ -14,7 +14,7 @@
 typedef struct {
   GLuint prog;
   GLint rect, screen, tex, focus, pair, radius, color, asp, texAsp, forceCover, border, sweep, drift, bg,
-        grad0, grad1, grad2, time_, reg0, reg1, reg2, reg3, leaks;
+        grad0, grad1, grad2, time_, reg0, reg1, reg2, reg3, leaks, lit, acc, deep;
   GLint alt;     // uAlt: height of the rect in target pixels (the 1 px ramp of the SDF)
   GLint margin;  // VS's uMargem: 1 px of slack on the quad of the SDF modes
   float altCurrent, marginCurrent;  // the last value sent: only calls GL if it changes
@@ -35,6 +35,7 @@ float gfx_border_focus_current = 1.0f;
 float gfx_sweep_current = 0.0f;
 float gfx_drift_current[3] = { 0.0f, 0.0f, 0.0f };
 float gfx_opacity_group = 1.0f;
+float gfx_light_current[3][3] = { { 1, 1, 1 }, { 0.6f, 0.6f, 0.6f }, { 0, 0, 0 } };
 // Real size of the screen target (on retina, larger than 1920x1080). Stored here
 // because every return from an FBO needs to restore the viewport with it.
 static int screenW = (int)NV_SCREEN_W, screenH = (int)NV_SCREEN_H;
@@ -224,6 +225,10 @@ static const char *FS_COVER =
 #define ECL_BEAD_GL  "4.0"
 #define ECL_EDGE     48.0f   // px of light around a card, at most
 #define ECL_EDGE_GL  "48.0"
+#define FILM_EYE     3.2f    // half of the player's eye's quad, in radii
+#define FILM_EYE_GL  "3.2"
+#define FILM_RING    1.62f   // the same for the pause screen's ring
+#define FILM_RING_GL "1.62"
 static const char *FS_BODY[GFX_NMODES] = {
   // GFX_CARD — art with corners and specular on focus
   "void main(){\n"
@@ -723,6 +728,8 @@ static const char *FS_BODY[GFX_NMODES] = {
   "  g = mix(g,   0.86, smoothstep(0.52, 0.82, t));\n"
   "  g = mix(g,   0.95, smoothstep(0.82, 1.00, t));\n"
   "#endif\n"
+  // foco 1: the player's next episode, a large picture that stays clear above its name.
+  "  if (uFoco > 0.5) g = 0.6 * smoothstep(0.30, 0.66, vUv.y) + 0.4 * smoothstep(0.62, 1.0, vUv.y);\n"
   "  gl_FragColor = nv_dither(uCor.rgb, uCor.a * g * m);\n"
   "}\n",
 
@@ -1020,6 +1027,76 @@ static const char *FS_BODY[GFX_NMODES] = {
   "  vec3 c = mix(uCor.rgb, vec3(1.0, 0.965, 0.886), 0.92 * smoothstep(0.50, 1.0, s) * line);\n"
   "  gl_FragColor = nv_dither(c, uCor.a * m * max(line, g));\n"
   "}\n",
+
+  // GFX_FILM_VEIL: the shade under the player's controls, in the scene's own shadow.
+  // Piecewise ramps measured on the design page, from the bottom of the screen up.
+  "uniform vec3 uDeep;\n"
+  "float seg(float x, float a, float b){ return clamp((x - a) / (b - a), 0.0, 1.0); }\n"
+  "void main(){\n"
+  "  float a;\n"
+  "  if (uPar.y > 0.5) a = 0.94 - 0.28 * smoothstep(0.20, 0.62, vUv.x) + 0.12 * smoothstep(0.62, 1.0, vUv.x);\n"
+  "  else {\n"
+  "    float t = (1.0 - vUv.y) * uFoco;\n"
+  "    float c = 1.0 - 0.12 * seg(t, 0.0, 0.22) - 0.30 * seg(t, 0.22, 0.38) - 0.58 * smoothstep(0.36, 0.64, t);\n"
+  "    float r = 1.0 - 0.03 * seg(t, 0.0, 0.44) - 0.19 * seg(t, 0.44, 0.56) - 0.78 * smoothstep(0.54, 0.86, t);\n"
+  "    a = mix(c, r, uPar.x);\n"
+  "  }\n"
+  "  gl_FragColor = nv_dither(uDeep, clamp(a, 0.0, 1.0) * uCor.a);\n"
+  "}\n",
+
+  // GFX_FILM_BAR: the texture's three rows are the top, the middle and the bottom of
+  // the bar. What has not been played yet is dimmer.
+  "void main(){\n"
+  "  float m = borda(sdf(vUv, uRaio, uAspect));\n"
+  "  if (m <= 0.001) discard;\n"
+  "  vec3 c = texture2D(uTex, vec2(clamp(vUv.x, 0.0, 1.0), (clamp(vUv.y, 0.0, 1.0) * 2.0 + 0.5) / 3.0)).rgb;\n"
+  "  NV_HP float s = clamp((vUv.x - uFoco) * uAspect * uAlt + 0.5, 0.0, 1.0);\n"
+  "  c = mix(c, mix(vec3(dot(c, vec3(0.30, 0.59, 0.11))), c, 0.8) * 0.5, s);\n"
+  "  gl_FragColor = vec4(c, m * uCor.a);\n"
+  "}\n",
+
+  // GFX_FILM_EYE: a black disc in front of the scene's light. q is in radii.
+  "\n#ifdef GL_ES\n#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#endif\n#endif\n"
+  "uniform vec3 uLit;\nuniform vec3 uAcc;\nuniform vec3 uDeep;\n"
+  "vec4 over(vec4 t, vec4 b){ float a = t.a + b.a * (1.0 - t.a); return vec4((t.rgb * t.a + b.rgb * b.a * (1.0 - t.a)) / max(a, 0.004), a); }\n"
+  "void main(){\n"
+  "  vec2 q = (vUv - 0.5) * 2.0 * " FILM_EYE_GL ";\n"
+  "  float px = 2.0 * " FILM_EYE_GL " / uAlt, l = length(q);\n"
+  "  float g1 = clamp(1.0 - (l - 1.0) / 2.1, 0.0, 1.0), g2 = clamp(1.0 - (l - 1.0) / 0.6, 0.0, 1.0);\n"
+  "  vec4 o = over(vec4(uLit, 0.42 * g2 * g2), vec4(uAcc, 0.46 * g1 * g1 * g1));\n"
+  "  float t = clamp((q.x * 0.5 + q.y * 0.866 + 1.366) / 2.732, 0.0, 1.0);\n"
+  "  vec3 c = t < 0.26 ? mix(vec3(1.0), uLit, clamp((t - 0.04) / 0.22, 0.0, 1.0))\n"
+  "         : t < 0.62 ? mix(uLit, uAcc, (t - 0.26) / 0.36) : mix(uAcc, uDeep, (t - 0.62) / 0.38);\n"
+  "  float in_ = clamp(0.5 - (length(q - vec2(uPar.x * 0.10, 0.0)) - 0.87) / px, 0.0, 1.0);\n"
+  "  c = mix(c, mix(vec3(1.0), vec3(0.0), uFoco), in_);\n"
+  "  o = over(vec4(c, clamp(0.5 - (l - 1.0) / px, 0.0, 1.0)), o);\n"
+  "  if (o.a <= 0.002) discard;\n"
+  "  gl_FragColor = nv_dither(o.rgb, o.a * uCor.a);\n"
+  "}\n",
+
+  // GFX_FILM_RING: an eclipse. The bright part of the ring is what has been watched.
+  "\n#ifdef GL_ES\n#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#endif\n#endif\n"
+  "uniform vec3 uLit;\nuniform vec3 uAcc;\n"
+  "vec4 over(vec4 t, vec4 b){ float a = t.a + b.a * (1.0 - t.a); return vec4((t.rgb * t.a + b.rgb * b.a * (1.0 - t.a)) / max(a, 0.004), a); }\n"
+  "void main(){\n"
+  "  vec2 q = (vUv - 0.5) * 2.0 * " FILM_RING_GL ";\n"
+  "  float px = 2.0 * " FILM_RING_GL " / uAlt, l = length(q);\n"
+  "  float h = clamp((l - 0.95) / 0.65, 0.0, 1.0);\n"
+  "  vec4 o = vec4(uAcc, (h < 0.3 ? mix(0.55, 0.20, h / 0.3) : 0.20 * (1.0 - (h - 0.3) / 0.7)));\n"
+  "  o = over(vec4(0.0, 0.0, 0.0, clamp(0.5 - (l - 1.0) / px, 0.0, 1.0)), o);\n"
+  "  o = over(vec4(uAcc * 0.55, 0.60 * clamp(0.5 - (abs(l - 1.0) - 0.017) / px, 0.0, 1.0)), o);\n"
+  // Distance to the arc: along it, the ring; past its two ends, the ends.
+  "  float w = atan(q.x, -q.y); if (w < 0.0) w += 6.2831853;\n"
+  "  float e = uFoco * 6.2831853; vec2 tip = vec2(sin(e), -cos(e));\n"
+  "  float d = w <= e ? abs(l - 1.0) : min(length(q - vec2(0.0, -1.0)), length(q - tip));\n"
+  "  float g = clamp(1.0 - d / 0.20, 0.0, 1.0);\n"
+  "  o = over(vec4(mix(uAcc, uLit, 0.5), 0.55 * g * g), o);\n"
+  "  o = over(vec4(mix(uLit, vec3(1.0), 0.25), clamp(0.5 - (d - 0.034) / px, 0.0, 1.0)), o);\n"
+  "  float s = clamp(1.0 - length(q - tip) / 0.26, 0.0, 1.0);\n"
+  "  o = over(vec4(mix(uLit, vec3(1.0), smoothstep(0.55, 0.85, s)), smoothstep(0.0, 0.85, s)), o);\n"
+  "  if (o.a <= 0.002) discard;\n"
+  "  gl_FragColor = nv_dither(o.rgb, o.a * uCor.a);\n"
+  "}\n",
 };
 
 // Each body declares what it uses; assembling only what is needed keeps the shader lean.
@@ -1050,7 +1127,11 @@ static const struct { int sdf, cover; } NEEDS[GFX_NMODES] = {
   {1,0},   /* GFX_GLASS_TOP — mascara arredondada */
   {0,0},   /* GFX_ECLIPSE — its own circles */
   {0,0},   /* GFX_ECLIPSE_BEAD — idem */
-  {0,0}    /* GFX_ECLIPSE_EDGE — two rounded rectangles of its own */
+  {0,0},   /* GFX_ECLIPSE_EDGE — two rounded rectangles of its own */
+  {0,0},   /* GFX_FILM_VEIL — ramps */
+  {1,0},   /* GFX_FILM_BAR — SDF for its round ends */
+  {0,0},   /* GFX_FILM_EYE — its own circles */
+  {0,0}    /* GFX_FILM_RING — idem */
 };
 
 static GLuint compiles(GLenum kind, const char *src) {
@@ -1101,6 +1182,9 @@ int gfx_start(void) {
     progs[m].reg2   = glGetUniformLocation(p, "uReg2");
     progs[m].reg3   = glGetUniformLocation(p, "uReg3");
     progs[m].leaks   = glGetUniformLocation(p, "uVaza");
+    progs[m].lit    = glGetUniformLocation(p, "uLit");
+    progs[m].acc    = glGetUniformLocation(p, "uAcc");
+    progs[m].deep   = glGetUniformLocation(p, "uDeep");
     progs[m].alt    = glGetUniformLocation(p, "uAlt");
     progs[m].margin = glGetUniformLocation(p, "uMargem");
     progs[m].altCurrent = -1.0f;
@@ -1261,6 +1345,9 @@ void gfx_rect(GfxRect r, GLuint tex, GfxMode mode, float focus,
     glUniform3fv(P->reg2, 1, nv_ambient_live[2]);
     glUniform3fv(P->reg3, 1, nv_ambient_live[3]);
   }
+  if (P->lit >= 0)    glUniform3fv(P->lit, 1, gfx_light_current[0]);
+  if (P->acc >= 0)    glUniform3fv(P->acc, 1, gfx_light_current[1]);
+  if (P->deep >= 0)   glUniform3fv(P->deep, 1, gfx_light_current[2]);
   if (P->leaks >= 0)   glUniform1f(P->leaks, nv_ambient_force > 0.001f ? 1.0f : 0.0f);
   // Height in pixels of the TARGET (the layout is 1920x1080; on retina or in a
   // snapshot the target has another size): the SDF edge ramp measures 1 px of it.
@@ -1441,6 +1528,16 @@ void gfx_eclipse_bead(float cx, float cy, float r, float dirX, float dirY, float
   float s = r * ECL_BEAD;
   if (a <= 0.003f || r <= 0.0f) return;
   gfx_rect((GfxRect){ cx - s * 0.5f, cy - s * 0.5f, s, s }, 0, GFX_ECLIPSE_BEAD, open, dirX, dirY, 0, 1, 1, 1, a);
+}
+void gfx_film_eye(float cx, float cy, float r, float look, float eye, float a) {
+  float s = r * FILM_EYE;
+  if (a <= 0.003f || r <= 0.0f) return;
+  gfx_rect((GfxRect){ cx - s, cy - s, s * 2.0f, s * 2.0f }, 0, GFX_FILM_EYE, eye, look, 0, 0, 1, 1, 1, a);
+}
+void gfx_film_ring(float cx, float cy, float r, float progress, float a) {
+  float s = r * FILM_RING;
+  if (a <= 0.003f || r <= 0.0f) return;
+  gfx_rect((GfxRect){ cx - s, cy - s, s * 2.0f, s * 2.0f }, 0, GFX_FILM_RING, progress, 0, 0, 0, 1, 1, 1, a);
 }
 void gfx_eclipse_edge(GfxRect card, float radius, float lx, float ly, float cr, float cg, float cb, float a) {
   GfxRect q = { card.x - ECL_EDGE, card.y - ECL_EDGE, card.w + 2.0f * ECL_EDGE, card.h + 2.0f * ECL_EDGE };

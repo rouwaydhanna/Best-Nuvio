@@ -32,6 +32,8 @@ enum { INTRO_INTRO=1, INTRO_SUMMARY=2, INTRO_CREDITS=3 };
 void intro_request(const char *imdb,int season,int episode2);
 void intro_disable(void);
 int  intro_active(double posSec,double *end_pos,int *kind);
+// All the marked spans, in seconds. Returns how many (the player's bar shows them).
+int  intro_spans(IntroSpan *out2, int max);
 // Second at which the credits start, or 0 when there is no marker. Serves
 // posplay.c, which needs the INSTANT and not "am I inside".
 double intro_credits_sec(void);

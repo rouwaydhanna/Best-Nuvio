@@ -40,4 +40,13 @@ int tracks_subtitle_embedded_in_tv(void);
 int  tracks_time_event(const SDL_Event *e);
 int  tracks_time_is_open(void);
 void tracks_time_draw(Uint32 now);
+
+// SUBTITLES AS A SHORT ROW (deck.c): Off, the tracks inside the file and the best
+// add-on subtitle of each language, the wanted languages first. `id` goes to
+// tracks_pick; choosing the one already on goes to the next in its language.
+typedef struct { int id, on, more; char name_str[96]; char from[64]; } TracksPick;
+int  tracks_picks(TracksPick *out, int max);
+void tracks_pick(int id);
+void tracks_sub_name(char *dst, size_t size);        // the one on now, or "Off"
+void tracks_delay(int ms);                           // subtitle timing, and it is remembered
 #endif

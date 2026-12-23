@@ -24,6 +24,7 @@
 #include "saved.h"
 #include "social.h"
 #include "pause_screen.h"
+#include "deck.h"
 #include <SDL2/SDL_image.h>
 #include <assert.h>
 #include <stdio.h>
@@ -56,7 +57,38 @@ static void advanceControls(int n) {
 static void keyMenu(SDL_Keycode k) {
   SDL_Event e={0};e.type=SDL_KEYDOWN;e.key.keysym.sym=k;menu_event(&e);
 }
+// Settings > Playback > Player controls: 1 = the round buttons, 0 = the film's light (2.1).
+static void playerControls(int round_) {
+  char dir[]="/tmp/nuvio-player-look-XXXXXX",file[256];assert(mkdtemp(dir));
+  snprintf(file,sizeof file,"%s/ajustes.txt",dir);
+  FILE *f=fopen(file,"w");assert(f);
+  fprintf(f,"estilo16Local 0\nbarraDireitaLocal 0\npaginaAbasLocal 0\nstyle20Local 0\neyesLocal 0\noneRowLocal %d\nplayerLookLocal %d\n",!round_,round_);   // one row off: no picture over a film that never comes
+  fclose(f);settings_dir(dir);unlink(file);
+  assert(settings_player_light()==!round_);
+}
+// THE FILM'S LIGHT: Left and Right seek in every state, Down opens the rows and Up goes
+// back out of them. (Back needs a film that plays: the walks "scenes" and "words".)
+static void testDeck(void) {
+  player_open(0,NULL);player_set_episode(2,4);
+  player_hide_controls();assert(!player_controls_visible());
+  { float p0=player_pos_sec();
+    keyPlayer(SDLK_RIGHT);assert(player_controls_visible()&&player_pos_sec()>p0+5.0f);
+    keyPlayer(SDLK_RIGHT);assert(player_pos_sec()>p0+15.0f);
+    keyPlayer(SDLK_LEFT);keyPlayer(SDLK_LEFT);assert(player_pos_sec()<p0+5.0f);
+    keyPlayer(SDLK_RETURN);assert(!deck_row_is_open()); }
+  player_hide_controls();
+  keyPlayer(SDLK_DOWN);assert(player_controls_visible()&&!deck_row_is_open());
+  keyPlayer(SDLK_DOWN);assert(deck_row_is_open()&&!strcmp(deck_word(),"Episodes"));
+  { float p0=player_pos_sec();                     // on the words, sideways changes the row
+    keyPlayer(SDLK_RIGHT);assert(player_pos_sec()==p0&&strcmp(deck_word(),"Episodes"));
+    keyPlayer(SDLK_LEFT);assert(!strcmp(deck_word(),"Episodes")); }
+  keyPlayer(SDLK_DOWN);keyPlayer(SDLK_UP);assert(deck_row_is_open());
+  keyPlayer(SDLK_UP);assert(!deck_row_is_open()&&player_controls_visible());
+  assert(!player_asked_tracks()&&!player_asked_sources()&&!episodes_is_open());
+  player_end();assert(!deck_row_is_open());
+}
 static void test(void) {
+  playerControls(1);
   profile_start();profile_open();
   assert(profile_is_open());
   { ProfileData pd={0};
@@ -255,6 +287,7 @@ static void test(void) {
   keyPlayer(SDLK_LEFT);assert(player_so_bar());
   keyPlayer(SDLK_RETURN);assert(player_controls_visible()&&!player_so_bar());
   player_end();
+  playerControls(0);testDeck();playerControls(1);
   strcpy(c.kind,"movie");cat_set(&c,1);player_open(0,NULL);
   player_set_episode(2,4);assert(!player_line_episode()[0]);
   advanceControls(20);keyPlayer(SDLK_LEFT);

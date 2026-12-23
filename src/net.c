@@ -1069,7 +1069,9 @@ static int worthRepeat(int r, const Watchdog *v, size_t bytes) {
 static const char *fakeNet(const char *url, char *there, size_t size) {
   static const struct { const char *real, *fake; } TO[] = {
     { "https://api.themoviedb.org/3/", "/3/" }, { "https://image.tmdb.org/t/p/", "/t/p/" },
-    { "https://images.metahub.space/", "/metahub/" }, { "https://api.trakt.tv/", "/trakt/" } };
+    { "https://images.metahub.space/", "/metahub/" }, { "https://api.trakt.tv/", "/trakt/" },
+    { "https://api.seekr.tv/", "/seekr/" }, { "https://sprites.seekr.tv/", "/seekr/sheet/" },
+    { "https://api.theintrodb.org/", "/introdb/" } };
   const char *base = getenv("NV_FAKE_NET");
   for (size_t i = 0; base && base[0] && i < sizeof TO / sizeof TO[0]; i++) {
     size_t n = strlen(TO[i].real);

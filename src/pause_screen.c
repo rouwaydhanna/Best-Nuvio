@@ -10,6 +10,11 @@
 #include "badges.h"
 #include "imdb_ep.h"
 #include "player.h"
+#include "film_light.h"
+#include "lang.h"
+#include "reveal.h"
+#include "video.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -119,6 +124,94 @@ int pause_screen_event(const SDL_Event *e) {
   return PAUSE_SCREEN_CONSUMED;
 }
 
+// THE PAUSE SCREEN OF "FILM LIGHT" (Settings > Playback > Player controls). The same facts
+// in letters that read from the sofa, over the film darkened in its own color, and on the
+// right a ring of light that is as long as what has been watched.
+static void drawInLight(const CatItem *c, float a, Uint32 now) {
+  static RevealArt face[4];
+  const char *art = hero_art_logo_session(c), *name = strstr(epLine, " \xc2\xb7 "), *story = c->synopsis;
+  GLuint logo = art ? tex_get_larg_any(art, 700) : 0;
+  double dur = video_duration(), pos = player_pos_sec(), speed = fmax(.25, video_speed_current());
+  int season = 0, episode2 = 0, rating = 0, left = dur > 1 ? (int)fmax(1, (dur - pos) / 60.0 / speed + .5) : 0;
+  char facts[200] = "", s[64], at[8];
+  size_t used = 0;
+  float up = 0;
+  TxtLine l;
+  time_t t = time(NULL);
+  struct tm lt;
+
+  player_episode_current(&season, &episode2);
+  if (epLine[0] && season > 0)
+    for (int i = 0; i < cat_n_episodes(idxItem); i++) {
+      const CatEp *e = cat_episode(idxItem, i);
+      if (e && e->season == season && e->episode2 == episode2) { if (e->synopsis[0]) story = e->synopsis; break; }
+    }
+  if (a < .99f) txt_boost(10);      // every line arrives in the same frame
+  film_light(FILM_DEEP);
+  gfx_rect((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0, GFX_FILM_VEIL, 1, 0, 1, 0, 0, 0, 0, a);
+
+  localtime_r(&t, &lt); strftime(at, sizeof at, "%H:%M", &lt);
+  l = film_line(TXT_DK_TITLE, at, 0);
+  film_ink(l, NV_SCREEN_W - 96.0f - l.w, 54.0f + (56 - l.h) * .5f, FILM_WHITE, a);
+  if (logo) {
+    float ar = tex_aspect(art), w = 700.0f, h = ar > 0 ? w / ar : 175.0f;
+    if (h > 230.0f) { h = 230.0f; w = h * ar; }
+    gfx_rect((GfxRect){ 96, 96, w, h }, logo, tex_brand_dark(art) ? GFX_BRAND : GFX_TEXT, 0, 0, 0, 0, 1, 1, 1, a);
+  } else film_ink_on(film_line(TXT_DK_NAME, c->title_text, 1100), 96, 326, 94, FILM_WHITE, a);
+  if (name && name[4]) film_ink_on(film_line(TXT_DK_NAME, name + 4, 1100), 96, 460, 94, FILM_WHITE, a);
+  else up = 94.0f;
+
+  // One line of facts: which episode or year, the rating, when it ends.
+  if (season > 0) used += snprintf(facts, sizeof facts, i18n("Season %d, episode %d"), season, episode2);
+  else if (c->meta[0] >= '0' && c->meta[0] <= '9') used += snprintf(facts, sizeof facts, "%.4s", c->meta);
+  if (badge_imdb_visible()) rating = season > 0 ? imdb_ep_rating(c->imdb, season, episode2) : imdb_ep_rating_item(c);
+  if (rating > 0) {
+    snprintf(s, sizeof s, i18n("%d.%d on IMDb"), rating / 10, rating % 10);
+    used += snprintf(facts + used, sizeof facts - used, "%s%s", used ? "   " : "", s);
+  }
+  if (left) {
+    t += (time_t)fmax(0, (dur - pos) / speed);
+    localtime_r(&t, &lt); strftime(at, sizeof at, "%H:%M", &lt);
+    snprintf(s, sizeof s, i18n("Ends at %s"), at);
+    snprintf(facts + used, sizeof facts - used, "%s%s", used ? "   " : "", s);
+  }
+  if (facts[0]) film_ink_on(film_line(TXT_DK_TEXT, facts, 1100), 96, 520 - up, 50, film_light(FILM_LIT), a);
+  if (story[0]) txt_block(TXT_DK_TEXT, story, 241, 240, 238, 96, 540 - up, 940, 54, a, up > 0 ? 6 : 4);
+
+  for (int i = 0, n = 0; i < c->nCast && n < 4; i++, n++) {
+    const float *lit = film_light(FILM_LIT);
+    float x = 96.0f + n * 244.0f, cx = x + 100.0f;
+    const char *photo = c->cast[i].photo, *who = c->cast[i].name_str, *rest = strchr(who, ' ');
+    GLuint tex = photo[0] ? tex_get_larg(photo, 124) : 0;
+    float in = reveal_art(&face[n], tex != 0, now);
+    GfxRect disc = { cx - 62, 800, 124, 124 };
+    char first[64];
+    gfx_color((GfxRect){ disc.x - 4, disc.y - 4, 132, 132 }, .5f, lit[0], lit[1], lit[2], a);
+    gfx_color(disc, .5f, .10f, .10f, .11f, a);
+    if (tex) {
+      gfx_tex_aspect_current = tex_aspect(photo);
+      gfx_rect(disc, tex, GFX_AVATAR, 0, 0, 0, 0, 0, 0, 0, a * in);
+      gfx_tex_aspect_current = 0;
+    } else if (!photo[0] || tex_failed(photo)) film_initials(who, cx, 862, .32f, a);
+    snprintf(first, sizeof first, "%.*s", rest ? (int)(rest - who) : 63, who);
+    l = film_line(TXT_DK_LABEL, first, 236);
+    film_ink(l, cx - l.w * .5f, 938 + (38 - l.h) * .5f, FILM_WHITE, a);
+    if (!rest) continue;
+    l = film_line(TXT_DK_LABEL, rest + 1, 236);
+    film_ink(l, cx - l.w * .5f, 976 + (38 - l.h) * .5f, FILM_WHITE, a);
+  }
+
+  if (left) {
+    float w;
+    gfx_film_ring(1480, 520, 236, (float)fmin(1, pos / dur), a);
+    snprintf(s, sizeof s, "%d", left);
+    w = film_figures(s, 0, 0, 1.09f, 0, FILM_WHITE, 0);
+    film_figures(s, 1480 - w * .5f, 495 - film_figures_h(1.09f) * .5f, 1.09f, 0, FILM_WHITE, a);
+    l = film_line(TXT_DK_TITLE, i18n("min left"), 0);
+    film_ink(l, 1480 - l.w * .5f, 570 + (60 - l.h) * .5f, film_light(FILM_LIT), a);
+  }
+}
+
 void pause_screen_draw(Uint32 now, float baseY) {
   const CatItem *c;
   float a = anim, y, alt = 0.0f, hSin = 0.0f, larg;
@@ -136,6 +229,7 @@ void pause_screen_draw(Uint32 now, float baseY) {
   if (a <= 0.004f) return;
   c = cat_item(idxItem);
   if (!c) return;
+  if (player_light()) { drawInLight(c, a, now); return; }
 
   larg = PAUSE_SCREEN_LARG;
   brand = hero_art_logo_session(c);

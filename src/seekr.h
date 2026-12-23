@@ -30,6 +30,14 @@ typedef struct {
 // invalid, without repeating the first/last frame to fill the queue.
 int seekr_track(double seconds, SeekrPreview frames[SEEKR_PREVIEWS]);
 void seekr_close(void);
+// THE FILM'S OWN COLORS (deck.c draws its bar with them). Each thumbnail gives the
+// average of its top, middle and bottom; a worker walks the sheets one by one while
+// the film plays, and what it found is kept on this TV for the next time.
+// Fills `n` moments spread over `dur` seconds; known[i] = 1 where the color is there.
+// Returns how many are known. The version changes whenever there are new ones.
+#define SEEKR_MOMENTS 288
+unsigned seekr_colors_version(void);
+int seekr_colors(double dur, int n, unsigned char (*rgb)[9], unsigned char *known);
 
 // Pure WebVTT reader, used by the test and by the worker. Returns the number of cues.
 typedef struct {

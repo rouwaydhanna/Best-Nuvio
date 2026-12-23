@@ -208,7 +208,18 @@ typedef enum {
   GFX_ECLIPSE = 35,
   GFX_ECLIPSE_BEAD = 36,
   GFX_ECLIPSE_EDGE = 37,
-  GFX_NMODES = 38
+  // THE PLAYER'S CONTROLS (deck.h), drawn with gfx_light_current:
+  // the shade over the film (uFoco = its share of the screen's height, parx 0..1 from
+  // the controls to an open row, pary 1 = the pause screen's, from the left),
+  GFX_FILM_VEIL = 38,
+  // the bar made of the film's colors (a texture 3 pixels high: top, middle and
+  // bottom of each moment; uFoco = how much has been played),
+  GFX_FILM_BAR = 39,
+  // the eye on the bar (parx = where it looks, -1..1; uFoco 1 = an eye, 0 = a dot)
+  GFX_FILM_EYE = 40,
+  // and the ring of light of the pause screen (uFoco = how far round it goes).
+  GFX_FILM_RING = 41,
+  GFX_NMODES = 42
 } GfxMode;
 
 typedef struct {
@@ -233,6 +244,9 @@ extern float gfx_sweep_current;
 // calls gfx_drift(settings_art_drift()) before and gfx_drift(0) right after.
 extern float gfx_drift_current[3];
 void gfx_drift(int on);
+// The light of the scene, for the GFX_FILM_* modes: what is read, what glows and the
+// shadow it falls on (deck.c).
+extern float gfx_light_current[3][3];
 // Group opacity: must return to 1 when the group ends.
 extern float gfx_opacity_group;
 
@@ -416,6 +430,9 @@ void gfx_texture(GfxRect r, GLuint tex);
 void gfx_eclipse_eye(float cx, float cy, float r, float lookX, float lookY, float open, float lid, float a);
 // A thin ring with one bright bead at (dirX, dirY), a unit vector.
 void gfx_eclipse_bead(float cx, float cy, float r, float dirX, float dirY, float open, float a);
+// The player's eye and its ring of light (deck.c). r is the radius of the disc.
+void gfx_film_eye(float cx, float cy, float r, float look, float eye, float a);
+void gfx_film_ring(float cx, float cy, float r, float progress, float a);
 // Light behind a card, seen only outside it. (lx, ly) is how far the light stands
 // from the middle, in pixels: the frame is thickest on that side. radius as in gfx_color.
 void gfx_eclipse_edge(GfxRect card, float radius, float lx, float ly, float cr, float cg, float cb, float a);

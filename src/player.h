@@ -21,6 +21,8 @@ void player_episode_current(int *season, int *episode2);
 int player_index(void);
 const char *player_line_episode(void);
 int player_asked_sources(void);
+// The source picked from its card in the player (deck.c), -1 = none. Consumed on read.
+int player_chose_source(void);
 // OK on the error card: try the next source (1.6.22). Consumed on read.
 int player_asked_next_source(void);
 int player_asked_next(int *season, int *episode2);
@@ -90,6 +92,9 @@ int   player_so_bar(void);
 void  player_clear_subtitle_native(char *s);
 int   player_text_subtitle_native(char *dst, int size);
 float player_pos_sec(void);
+// The controls are the ones in the film's own colors (deck.h): the pause screen and the
+// card of the next episode match them.
+int player_light(void);
 // Same interpolated clock used to draw the subtitles in this frame.
 double player_pos_subtitle_sec(void);
 

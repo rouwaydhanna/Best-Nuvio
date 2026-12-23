@@ -48,6 +48,10 @@ typedef enum {
   TXT_SUB_130, TXT_SUB_140, TXT_SUB_150, TXT_SUB_160,
   TXT_SUB_170, TXT_SUB_180, TXT_SUB_190, TXT_SUB_200,
   TXT_PLR_PERSON,   // names in the player's Cast and Filmography, read from the sofa
+  // The player's controls (deck.c), made to be read from the sofa: nothing under 28.
+  TXT_DK_HUGE,      // the minutes left and the time while seeking: digit by digit
+  TXT_DK_NAME, TXT_DK_VALUE, TXT_DK_TITLE, TXT_DK_WORD, TXT_DK_TIME, TXT_DK_CARD,
+  TXT_DK_TEXT, TXT_DK_END, TXT_DK_LABEL, TXT_DK_SUB,
   // Roboto Condensed on the content surfaces: Home, details, collections,
   // Explore, Library and Schedule. Own IDs prevent the menus' font from
   // altering these texts or reusing cache textures with another face.

@@ -1186,6 +1186,53 @@ static void swapSubtitleNeighbor(int dir) {
   rememberChoice(new2);
 }
 
+static void pickFill(TracksPick *p, int i, int active, int more) {
+  const char *brand = "";
+  p->id = i; p->on = i == active; p->more = more;
+  snprintf(p->name_str, sizeof p->name_str, "%s", labelSubtitle(i, &brand));
+  snprintf(p->from, sizeof p->from, "%s", i < video_n_subtitle() ? i18n("In the file") : brand);
+}
+int tracks_picks(TracksPick *out, int max) {
+  int active = subtitleActive(), n = 0, own = video_n_subtitle(), left;
+  buildGroups();
+  memset(out, 0, (size_t)max * sizeof *out);
+  out[n].id = -1; out[n].on = active < 0;
+  snprintf(out[n++].name_str, sizeof out->name_str, "%s", i18n("Off"));
+  // The file's own: the wanted languages first, then the rest up to three, and always
+  // the one that is on. The order never depends on which one that is.
+  for (int pass = 0; pass < 2; pass++) {
+    left = 3;
+    for (int i = 0; i < own && i < NV_TRACK_MAX; i++) {
+      const char *l = langEmbedded(i);
+      int wanted = l[0] && ((lang_subtitle() && lang_match(l, lang_subtitle())) ||
+                            (lang_subtitle2() && lang_match(l, lang_subtitle2())));
+      if (wanted != !pass) continue;
+      if ((left-- > 0 || i == active) && n < max) pickFill(&out[n++], i, active, 0);
+    }
+  }
+  // One card per language from the add-ons.
+  left = 3;
+  for (int g = own > 0 ? 2 : 1; g < nGroups && n < max; g++) {
+    int mine = active >= own && groupDaTrack(active) == g, i = mine ? active : bestSubtitleGroup(g);
+    if (left-- <= 0 && !mine) continue;
+    if (i < 0) i = trackDaOption(g, 0);
+    if (i >= 0) pickFill(&out[n++], i, active, groups[g].total > 1);
+  }
+  return n;
+}
+void tracks_pick(int id) {
+  if (id >= 0 && id == subtitleActive()) { swapSubtitleNeighbor(1); return; }
+  subAuto = 0; subChoiceAuto = 0;
+  chooseSubtitle(id);
+  rememberChoice(id);
+}
+void tracks_sub_name(char *dst, size_t size) {
+  const char *brand;
+  int i = subtitleActive();
+  snprintf(dst, size, "%s", i < 0 ? i18n("Off") : labelSubtitle(i, &brand));
+}
+void tracks_delay(int ms) { changeDelay(ms); }
+
 int tracks_time_event(const SDL_Event *ev) {
   SDL_Keycode k;
   int sc, ch;

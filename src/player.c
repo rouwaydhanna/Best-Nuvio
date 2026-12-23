@@ -100,6 +100,8 @@ static void notifyShellIsOpen(int v) { (void)v; }
 #include <math.h>
 #include "pointer.h"
 #include "buttons.h"
+#include "deck.h"
+#include "film_light.h"
 
 // How long the controls stay up without receiving a key. Measured by eye on the
 // device: close to 4s. Less than that and the user loses the bar mid-read; much
@@ -229,6 +231,7 @@ static int queueOthers(int out[QUEUE_MAX]);   // Audio and subtitles sheet state
 static int    scrubbing, scrubSteps, scrubWasPlaying;
 static Uint32 scrubLast;
 static Uint32 previewUntil;
+static Uint32 deckStays;          // deck.c: until when the seek view stays after landing
 static float  deltaTarget, seekGrows;   // summed seek in s for the "+0:50" pill (markDelta)
 static Uint32 deltaUntil;
 static float  previewSec;
@@ -333,6 +336,7 @@ static float posSec = 0.0f;
 static double posSubtitle(void) { return withVideo && !scrubbing ? video_pos() : posSec; }
 // Credits are skippable too — it's the web's "Skip Outro".
 static int pillNext(void);
+static int buildBadges(const char *badges[4], char res[16], char audio[64], int *audioIdx);
 // The skip slot. While the Up Next card is up it owns the corner, so there is
 // no Skip pill. Once it is dismissed ("Watch credits", Back or Down), the
 // slot becomes "Next episode" for the rest of the credits: the way back to
@@ -422,7 +426,7 @@ void player_mark_channel(const CatItem *it) {
   channelSession = 1;
   itemChannel = *it;
 }
-static int epT, epE, pedSources, errorSource, pedNextT, pedNextE, pedNextSource;
+static int epT, epE, pedSource, pedSources, errorSource, pedNextT, pedNextE, pedNextSource;
 // Inside player_open: the episode is still the progress one, not the one that
 // will play. See the note there — holds off invalidating the source list
 // (#101).
@@ -492,6 +496,7 @@ static int castHeader(void) {
   return nGuests > 0 ? (ci ? ci->nCast : 0) : -1;
 }
 int player_asked_sources(void) { int p = pedSources; pedSources = 0; return p; }
+int player_chose_source(void) { int p = pedSource; pedSource = 0; return p - 1; }
 int player_asked_next_source(void) { int p = pedNextSource; pedNextSource = 0; return p; }
 int player_asked_next(int *t,int *e) {
   if(!pedNextT||!pedNextE)return 0;
@@ -1332,13 +1337,14 @@ void player_open(int indexCatalog, const char *url) {
     if (channelSession) { epg_start(); guide_load(); } }
   is_playing = 1; visible = 1; anim = 0.0f; entry = coverOn() || fromPage ? 1.0f : 0.0f; soBar = 0; full = 1.0f;
   coverShot = 0; coverA = 1.0f; coverLine = 0.0f; coverSince = 0;
-  pedSources = errorSource = pedTracks = pedNextT = pedNextE = pedNextSource = 0; startImage = 0;
+  pedSource = pedSources = errorSource = pedTracks = pedNextT = pedNextE = pedNextSource = 0; startImage = 0;
   errorTitle[0] = errorHint[0] = 0;
   pedGuide = pedZap = 0;
   resumedApplied=0; noResumed=0;
   button = buttonTransport = PLR_PLAY;
   moreActions = statsVisible = 0;
   panelSide = PNL_NONE; sheetIsOpen = sheetPaused = 0; endSince = 0; endHandled = 0;
+  deck_reset(); film_light_reset(); deckStays = 0;
   memset(focusB, 0, sizeof focusB);
   posSec = 0.0f;
   lastInput = SDL_GetTicks();
@@ -1608,6 +1614,7 @@ void player_end(void) {
     tracks_close();
     pause_screen_close();
     episodes_close();
+    deck_reset(); deckStays = 0;
     intro_disable(); introIdx=introT=introE=-1;
     // Invalidates requests from the closed selection before opening another
     // session.
@@ -2516,6 +2523,100 @@ static void finishJump(void) {
   }
 }
 
+// --- THE NEW CONTROLS (deck.c) ------------------------------------------------
+// What is playing and what the keys do to it stays here; deck.c draws and keeps the
+// rows. Live channels stay with the row of buttons.
+#define PLR_DECK_REST_MS  900u    // the seek lands this long after the last press
+#define PLR_DECK_STAYS_MS 700u    // and its view stays a moment on the place it chose
+static float  deckHush;           // the subtitles step aside for the seek and the pause screen
+static int deckOn(void) { return settings_player_light() && !ehChannel(); }
+int player_light(void) { return deckOn(); }
+static int deckSeeking(void) { return deckOn() && visible && (scrubbing || (deckStays && (Sint32)(deckStays - SDL_GetTicks()) > 0)); }
+static DeckNow deckNow(void) {
+  DeckNow n;
+  double end_pos = 0; int kind = 0;
+  memset(&n, 0, sizeof n);
+  n.c = item(); n.idx = idxCurrent(); n.season = epT; n.episode2 = epE; n.line = lineEpShown();
+  n.pos = posSec; n.dur = durationSec; n.from = scrubFrom;
+  n.playing = is_playing || (scrubbing && scrubWasPlaying);   // a seek holds the film by itself
+  n.seeking = deckSeeking();
+  n.up = visible && !sheetIsOpen;
+  if (!posplay_visible() && !pause_screen_visible()) {
+    if (pillNext()) {
+      double cred = video_credits() > 1.0 ? video_credits() : intro_credits_sec();
+      n.skip = i18n("Next episode");
+      n.skipFill = cred > 1.0 && posSec > cred ? (float)((posSec - cred) / fmax(1.0, durationSec - cred)) : 0.0f;
+    } else if (intro_active(posSec, &end_pos, &kind)) {
+      IntroSpan v[8];
+      int m = intro_spans(v, 8);
+      n.skip = i18n(kind == INTRO_SUMMARY ? "Skip recap" : kind == INTRO_CREDITS ? "Skip credits" : "Skip intro");
+      for (int i = 0; i < m; i++)
+        if (v[i].kind == kind && posSec >= v[i].start && v[i].end_pos > v[i].start && posSec < v[i].end_pos)
+          n.skipFill = (float)((posSec - v[i].start) / (v[i].end_pos - v[i].start));
+    }
+  }
+  if (statsVisible) {
+    char res[16], audio[64]; const char *b[4]; int ia;
+    buildBadges(b, res, audio, &ia);
+    snprintf(n.info[0], sizeof n.info[0], "%d \xc3\x97 %d   %s", video_width(), video_height(),
+             video_has_dolby_vision() ? "Dolby Vision" : video_hdr());
+    snprintf(n.info[1], sizeof n.info[1], "%s", audio);
+    snprintf(n.info[2], sizeof n.info[2], i18n("%.0f s buffered"), fmax(0.0, video_buffer_end() - posSec));
+  }
+  return n;
+}
+static void deckDo(DeckAsk a) {
+  switch (a.what) {
+    case DECK_NOTHING: return;
+    case DECK_CLOSE:      deck_row_close(); break;
+    case DECK_EPISODE:    deck_row_close(); pedNextT = a.season; pedNextE = a.episode2; break;
+    case DECK_QUEUE:      deck_row_close(); snprintf(pedQueue, sizeof pedQueue, "%s", a.imdb); break;
+    case DECK_SOURCE:     deck_row_close(); pedSource = a.source + 1; break;
+    case DECK_SOURCES:    deck_row_close(); pedSources = 1; break;
+    case DECK_TRACKS:     deck_row_close(); pedTracks = 2; break;
+    case DECK_START_OVER: deck_row_close(); posSec = 0.0f; if (withVideo) playerSeek(0.0); break;
+    case DECK_INFO:       statsVisible = !statsVisible; break;
+    case DECK_SHAPE: {
+      int o[PLR_ASP_N], m = aspectList(o), at = 0;
+      for (int j = 0; j < m; j++) if (o[j] == aspect) at = j;
+      player_aspect_set(o[(at + 1) % m]); toastUntil = 0;
+      break; }
+    case DECK_PLAY:       togglePlaying(); break;
+    case DECK_SKIP:       { double end_pos; if (spanSkippable(&end_pos)) triggerSkip(end_pos); } break;
+    case DECK_SEEK:       posSec = (float)a.sec; if (withVideo) playerSeek(posSec); break;
+  }
+  soBar = 0;
+  wake();
+}
+// Every key with the controls up. OK pauses, Left and Right seek, Down opens the row,
+// Up presses the skip pill.
+static void deckEvent(SDL_Keycode k) {
+  int ok = k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE;
+  int dir = k == SDLK_LEFT ? -1 : k == SDLK_RIGHT ? 1 : 0;
+  if (deck_row_is_open()) { DeckNow n = deckNow(); deckDo(deck_key(k, &n)); return; }
+  if (dir) {
+    wake();
+    // Turning back starts again with small steps.
+    if (scrubbing && (posSec - scrubFrom) * dir < 0) scrubSteps = 0;
+    jump(dir);
+    return;
+  }
+  if (scrubbing || deckSeeking()) {
+    int was = scrubbing;
+    finishJump();
+    deckStays = 0;
+    if (ok) { if (!was) togglePlaying(); if (soBar && is_playing) visible = 0; else wake(); return; }
+    soBar = 0; wake();
+    return;
+  }
+  if (ok) togglePlaying();
+  else if (k == SDLK_UP) { double end_pos; if (spanSkippable(&end_pos)) triggerSkip(end_pos); }
+  else if (k == SDLK_DOWN && !(coverOn() && coverSeen() > .5f)) {   // not under the picture of a film that is opening
+    DeckNow n = deckNow(); deck_row_open(&n);
+  }
+  wake();
+}
+
 void player_event(const SDL_Event *e) {
   // The post-playback panel eats the key when it's on air; it's the most recent
   // thing on screen and the owner is looking at it. 2 is DOWN: it dismisses the
@@ -2527,6 +2628,18 @@ void player_event(const SDL_Event *e) {
   SDL_Keycode k = e->key.keysym.sym;
 
   if (panelSide) { eventPanelSide(k); wake(); return; }
+  if (deckOn() && visible && !errorSource && !player_loading() &&
+      (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE || k == SDLK_DELETE)) {
+    if (deck_row_is_open()) { deckEvent(k); return; }
+    // Back in the middle of a seek: to where it began. The video never moved.
+    if (scrubbing) {
+      scrubbing = 0; deckStays = 0; previewUntil = 0; deltaUntil = 0;
+      posSec = scrubFrom;
+      if (withVideo && scrubWasPlaying) { video_pause(0); is_playing = 1; }
+      if (soBar) visible = 0; else wake();
+      return;
+    }
+  }
   // 1.6: BACK with the controls up only hides them (DOWN now opens Audio and
   // subtitles, so it can no longer be the hide key). A second BACK leaves.
   if ((k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
@@ -2565,6 +2678,13 @@ void player_event(const SDL_Event *e) {
   if (k == SDLK_PAUSE || k == SDLK_AUDIOPLAY) {
     togglePlaying(); button = buttonTransport = PLR_PLAY; barFocus = 0; skipFocus = 0;
     wake(); return;
+  }
+  // Playing again from the pause screen, the film is alone at once.
+  if (deckOn() && pause_screen_visible() &&
+      (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) && pause_screen_event(e) == PAUSE_SCREEN_RESUME) {
+    if (!is_playing) togglePlaying();
+    visible = 0; soBar = 0; pause_screen_defer();
+    return;
   }
   if (pause_screen_visible()) {
     int r = pause_screen_event(e);
@@ -2642,6 +2762,7 @@ void player_event(const SDL_Event *e) {
       jump(k == SDLK_RIGHT ? 1 : -1);
       return;
     }
+    if (deckOn()) { if (k == SDLK_UP || k == SDLK_DOWN) wake(); return; }
     if (k == SDLK_UP || k == SDLK_DOWN || k == SDLK_LEFT || k == SDLK_RIGHT) {
       wake();
       if (spanSkippable(NULL)) { skipFocus = 1; barFocus = 1; }
@@ -2649,6 +2770,8 @@ void player_event(const SDL_Event *e) {
     }
     return;
   }
+
+  if (deckOn()) { deckEvent(k); return; }
 
   // In the bar-only seek (#128), LEFT/RIGHT keep seeking without bringing the
   // rest; any other key brings the whole controls and keeps working the usual
@@ -2796,7 +2919,9 @@ void player_update(float dt, Uint32 now) {
     for (int i = 0; i < 2; i++)
       errorBtnA[i] = settings_animations_reduced() ? (float)(errorButton == i)
                    : anim_spring(errorBtnA[i], errorButton == i ? 1.0f : 0.0f, dt, NV_SPRING_FOCUS);
-  if (panelSide) lastInput = now;   // a side panel keeps the controls up
+  if (panelSide || deck_row_is_open()) lastInput = now;   // what was opened keeps the controls up
+  if (deck_row_is_open() && (!deckOn() || !visible || errorSource)) deck_row_close();
+  if (is_open && deckOn()) deckDo(deck_clicked());
   // 1.6: the Audio and subtitles sheet pauses the film while it is open and
   // resumes it on close, if it was playing. The controls step aside under it
   // and come back where they were.
@@ -2904,7 +3029,15 @@ void player_update(float dt, Uint32 now) {
 
   // End of scrub by inactivity: the remote doesn't send a reliable KEYUP, so
   // silence decides the person let go.
-  if (scrubbing && now - scrubLast > PLR_SCRUB_END_MS) finishJump();
+  if (scrubbing && now - scrubLast > (deckOn() ? PLR_DECK_REST_MS : PLR_SCRUB_END_MS)) {
+    finishJump();
+    if (deckOn()) { deckStays = now + PLR_DECK_STAYS_MS; if (!deckStays) deckStays = 1; }
+  }
+  // The seek began with only the film on screen: that is what it goes back to.
+  if (deckStays && (Sint32)(now - deckStays) >= 0) {
+    deckStays = 0;
+    if (soBar && deckOn() && !scrubbing) { if (is_playing) visible = 0; else { soBar = 0; wake(); } }
+  }
   // The bar swells while seeking and for a moment after, then settles back.
   seekGrows = anim_spring(seekGrows,
                          (scrubbing || (deltaUntil && (Sint32)(deltaUntil - now) > 0)) ? 1.0f : 0.0f,
@@ -2942,7 +3075,8 @@ void player_update(float dt, Uint32 now) {
     // A live channel has no "end": without the guard, the fallback clock would
     // cross 90% at ~1h42 of viewing and open the related panel in the middle of
     // programming.
-    if (!ehChannel())
+    // Nor over a row the person is looking at: it comes up when they close it.
+    if (!ehChannel() && (posplay_visible() || !deck_row_is_open()))
       posplay_update(dt, now, posSec, durationSec, eSeries, idx,
                         eSeries ? offerNext() : 0); }
   // END OF STREAM, whatever the end panel did (Roro, 1.5.35: "when an episode
@@ -3009,7 +3143,7 @@ void player_update(float dt, Uint32 now) {
                    !is_playing && !scrubbing && !leaving && !errorSource &&
                    !player_loading() &&
                    !episodes_is_open() && !stream_sheet_is_open() &&
-                   !tracks_is_open() && !tracks_time_is_open() && !panelSide &&
+                   !tracks_is_open() && !tracks_time_is_open() && !panelSide && !deck_row_is_open() &&
                    !offerNext() && !posplay_visible(),
                    idx, lineEp);
   // With the panel up the controls LEAVE the scene. This point has been both
@@ -3029,6 +3163,16 @@ void player_update(float dt, Uint32 now) {
   if (visible || soBar)
     full = anim_spring(full, soBar ? 0.0f : 1.0f, dt,
                       soBar ? NV_SPRING_BLUR : NV_SPRING_FOCUS);
+  if (deckOn()) {
+    DeckNow n = deckNow();
+    const CatItem *c = item();
+    int hush = n.seeking || pause_screen_visible() || (posplay_visible() && epT > 0);
+    film_light_step(dt, c ? hero_art_url(c) : "", posSec, durationSec);
+    deck_update(dt, now, &n);
+    deckHush = anim_spring(deckHush, hush ? 1.0f : 0.0f, dt, NV_SPRING_FOCUS);
+    { float missing = NV_SCREEN_H * .92f - (subStyle.pos2 - 5) * 4.32f - (deck_subtitle_top() - 24.0f);
+      subUpTarget = missing > 0.0f ? missing : 0.0f; }
+  } else deckHush = 0.0f;
   for (int i = 0; i < PLR_NBTNS; i++) {
     float target = (visible && button == i) ? 1.0f : 0.0f;
     focusB[i] = anim_spring(focusB[i], target, dt,
@@ -4205,17 +4349,21 @@ void player_draw(Uint32 now) {
   // BEFORE the cut by `a`: the aspect key works with the controls hidden, and a
   // notice that only appeared with the bar up would leave the change without
   // any confirmation in the most common case.
+  static Uint32 toastFrom;               // it fades in as well
+  if (toastUntil <= now) toastFrom = 0;
   if (toastUntil > now) {
     // Fades out in the last 200ms, which is the TV block's `transition: opacity
     // 200ms`. Appearing and disappearing abruptly reads as a drawing glitch.
     float left2 = (float)(toastUntil - now);
-    float at = (left2 < 200.0f ? left2 / 200.0f : 1.0f) * entry;
+    if (!toastFrom) toastFrom = now;
+    float at = (left2 < 200.0f ? left2 / 200.0f : anim_clamp((now - toastFrom) / 160.0f, 0, 1)) * entry;
     // ONE COMPACT DARK PILL near the top for every notice. Since 2026-12-06
     // (Roro: "the toasts are too big") the aspect-mode toast uses it too: it
     // was a 128 px accent pill with 56 px bold text, the web's TV CSS, which
     // shouted from across the room. The picker list is now the main way to
     // change the mode; this toast only confirms the 0-key shortcut.
     const char *text = toastText[0] ? toastText : player_aspect_label(aspect);
+    if (deckOn()) deck_toast(text, at); else {
     TxtLine l = txt_line_cut(TXT_BODY, text, 238, 238, 240, 242,
                                  NV_SCREEN_W - 400.0f);
     float pw = (float)l.w + 56.0f, ph = 56.0f;
@@ -4224,7 +4372,7 @@ void player_draw(Uint32 now) {
     gfx_color(pil, 0.5f, .07f, .075f, .085f, 0.90f * at);
     gfx_ring(pil, 0.5f, 1, 1, 1, 1, .12f * at);
     txt_draw_alpha(l, pil.x + (pw - l.w) * 0.5f,
-                       pil.y + (ph - (float)l.h) * 0.5f, at);
+                       pil.y + (ph - (float)l.h) * 0.5f, at); }
   }
 
   // BEFORE the cut by `a`: drawing it after the "playing clean" `return` would
@@ -4375,6 +4523,21 @@ void player_draw(Uint32 now) {
   float ac = a * full;
   if (pointerNoPlayer())
     pointer_target(0, 0, NV_SCREEN_W, NV_SCREEN_H, pointerWake, pointerPlayPause, 0, 0);
+  if (deckOn()) {
+    DeckNow n = deckNow();
+    int dim = withVideo && controlsHdr();
+    float calm = 1.0f - deckHush;
+    deck_veil(a);
+    gfx_opacity_group = calm;
+    if (!dim && calm > .01f) drawSubtitleExternal();
+    gfx_opacity_group = 1.0f;
+    deck_draw(now, &n, a, entry * (coverOn() ? 1.0f - coverSeen() : 1.0f));
+    if (dim) gfx_multiply(screen, 1.0f - (1.0f - PLR_HDR_UI) * a);
+    gfx_opacity_group = calm;
+    if (dim && calm > .01f) drawSubtitleExternal();
+    gfx_opacity_group = 1.0f;
+    return;
+  }
   drawStatsPlayer();
   // The skip button sits ON TOP of the gradients and controls: drawn before
   // them, the footer's 400px veil drowned it as soon as the bar rose — it was

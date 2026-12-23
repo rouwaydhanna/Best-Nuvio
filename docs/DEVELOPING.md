@@ -217,6 +217,7 @@ Classic still work: check them when you touch Home, the title page or the player
 | Two keyboards in Find | `find.c` (letters on the page), `field.c` (`field_open_on_page`: LG's own, with the microphone) | none |
 | The picture stays until the video moves | `player.c` (`coverStep`, `drawCover`), `streams.c` | with one row at a time |
 | Keep playing in a corner | `player.c` (`player_film_minimizable` on), `app.c` (`cornerStep`) | Playback |
+| The player's controls (2.1) | see "The player" below | Playback > Player controls |
 
 LG's keyboard covers the bottom third of the screen and keeps the arrows while it
 is up, so an arrow that reaches the app means it is gone. Its microphone hides it
@@ -229,6 +230,28 @@ OK on "TV keyboard and voice" takes what the real keyboard types.
 
 The corner is the same media element shrunk with the exported window, so nothing
 else may open one meanwhile: `trailer_set_guard` keeps automatic trailers shut.
+
+## The player
+
+`player.c` keeps what plays and what each key does to it. What is on screen comes in two
+kinds, and `deckOn()` says which: the film's light (2.1, the default of the 2.0 look) or
+the round buttons, which `player.c` draws itself. Live channels always have the buttons.
+
+- `film_light.c`: the colors. `film_light(FILM_LIT / FILM_ACC / FILM_DEEP)` is the scene's
+  light, glow and shadow; `film_bar()` is the bar. Letters in the light's color go
+  through `film_line()` and `film_ink()`: a color that changes every frame would fill
+  the text cache.
+- `seekr.c`: `seekr_colors()` gives a color for each of 288 moments. A worker reads the
+  thumbnails of the whole film once, slowly, and keeps the result (`film-colors-N.txt`).
+  Without a key or thumbnails the bar takes the title's picture.
+- `deck.c`: the bar, the eye on it, the six words and their rows of cards. It gets a
+  `DeckNow` and answers with a `DeckAsk`, which `deckDo()` in `player.c` carries out. A new
+  card is a key in `build()`, its words in `drawCard()` and its OK in `act()`.
+- `pause_screen.c` and `posplay.c` have a second drawing each, chosen by `player_light()`.
+- Nothing hides by itself while a row is open, and the pause screen waits.
+- The letters are never under 28 px: styles `TXT_DK_*` in `text.h`.
+- Walks: `words`, `nextep`, `scenes`, `film`, `still`; the option `seekr` gives every title
+  thumbnails, an intro and credits. The round buttons have `upnext`, `cast`, `sources2`.
 
 ## Translations
 
