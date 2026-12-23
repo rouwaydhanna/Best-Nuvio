@@ -1,6 +1,6 @@
 {
   "id": "com.bestnuvio.app",
-  "version": "2.0.13",
+  "version": "2.0.14",
   "vendor": "Roroflix",
   "type": "native",
   "main": "nuvio-proto",
