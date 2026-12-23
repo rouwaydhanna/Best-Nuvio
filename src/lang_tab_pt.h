@@ -1214,6 +1214,7 @@
   { "Next to play, the paper plane button sends that movie or show to a friend.", "Ao lado de assistir, o botão do aviãozinho manda aquele filme ou série para um amigo." },
   { "Next up from furthest episode", "Próximo do episódio mais alto" },
   { "Next: E%d", "Próximo: E%d" },
+  { "Next: S%dE%d", "Próximo: T%dE%d" },
   { "Next: season %d", "Próxima: temporada %d" },
   { "No HDR", "Sem HDR" },
   { "No TMDB key: dates and posters come from Cinemeta and may be missing for some shows", "Sem chave do TMDB: datas e cartazes vêm do Cinemeta e podem faltar em algumas séries" },

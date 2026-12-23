@@ -119,7 +119,7 @@ static void testRow(void) {
   CHECK(v[0].idx == show && v[0].why == TN_LEFT && !strcmp(v[0].text, "30min left"));
   CHECK(v[1].idx == news && v[1].why == TN_NEW && !strcmp(v[1].text, "New today"));
   CHECK(v[2].idx == arrived && v[2].why == TN_STREAM && !strcmp(v[2].text, "Now on Netflix"));
-  CHECK(v[3].idx == done && v[3].why == TN_NEXT && !strcmp(v[3].text, "Next: E5"));
+  CHECK(v[3].idx == done && v[3].why == TN_NEXT && !strcmp(v[3].text, "Next: S2E5"));
   CHECK(v[4].idx == plain && v[4].why == TN_SAVED);
 }
 // What was playing last leads, once, with the copy that knows the time left.

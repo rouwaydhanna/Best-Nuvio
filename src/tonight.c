@@ -80,6 +80,8 @@ static int whyCw(int idx, TonightPick *p) {
   p->why = TN_NEXT;
   if (c->season > 0 && c->episode2 == 1 && c->season > 1)
     snprintf(p->text, sizeof p->text, i18n("Next: season %d"), c->season);
+  else if (c->season > 0 && c->episode2 > 0)
+    snprintf(p->text, sizeof p->text, i18n("Next: S%dE%d"), c->season, c->episode2);
   else if (c->episode2 > 0)
     snprintf(p->text, sizeof p->text, i18n("Next: E%d"), c->episode2);
   else snprintf(p->text, sizeof p->text, "%s", i18n("Up next"));
