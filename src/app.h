@@ -55,6 +55,8 @@ int  app_snap_active(void);
 void app_snap_hold(void);
 // The photograph is still whole: whatever settles now settles out of sight.
 int  app_snap_held(void);
+// The same, and the photograph covers the whole screen (not an app_snap_area).
+int  app_snap_held_whole(void);
 // How much of what is under the photograph shows, 0..1 before the easing (1: none is on).
 float app_snap_progress(void);
 

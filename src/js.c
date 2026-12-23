@@ -253,6 +253,7 @@ int js_text_root_em(const char *ini, const char *end_pos, const char *key2,
       const char *ini2 = p + 1;
       const char *q = ini2;
       while (*q && *q != '"') q += (*q == '\\' && q[1]) ? 2 : 1;
+      if (!*q) return 0;   // a reply cut in the middle of a text
       if (prof == 1 && (size_t)(q - ini2) == nKey &&
           !strncmp(ini2, key2, nKey)) {
         const char *v = q + 1;

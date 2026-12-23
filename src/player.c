@@ -4536,11 +4536,22 @@ void player_draw(Uint32 now) {
   // left and the rest on the right. The focused one opens into a pill with
   // its name, like 1.6 ("Back 10 s", "Up next", "Sources"...).
   {
-    int vis[PLR_NBTNS], n = controlsVisible(vis), startDir = n;
-    float larg[PLR_NBTNS], totalDir = 0.0f;
-    for (int j = 0; j < n; j++) if (vis[j] >= PLR_GROUP_DIR) { startDir = j; break; }
-    for (int j = 0; j < n; j++) {
-      int id = vis[j], sel = button == id && !barFocus && !panelSide;
+    // here: how much of its place each button has. The cast and the next episode can
+    // arrive with the row on the screen: the others make room and the new one fades in.
+    static float here[PLR_NBTNS];
+    static Uint32 rowEm;
+    int vis[PLR_NBTNS], n = controlsVisible(vis), on[PLR_NBTNS] = { 0 }, right = 0;
+    float larg[PLR_NBTNS], totalDir = -PLR_BTN_GAP, msRow = (float)(now - rowEm);
+    int settled = !rowEm || msRow > 400.0f || settings_animations_reduced();
+    rowEm = now ? now : 1u;
+    for (int j = 0; j < n; j++) on[vis[j]] = 1;
+    for (int id = 0; id < PLR_NBTNS; id++) {
+      int sel = button == id && !barFocus && !panelSide;
+      float to = on[id] ? 1.0f : 0.0f;
+      here[id] = settled ? to
+               : anim_spring(here[id], to, (msRow > 33.0f ? 33.0f : msRow) / 1000.0f, NV_SPRING_FOCUS);
+      if (here[id] < 0.01f && !on[id]) here[id] = 0.0f;
+      if (here[id] <= 0.0f) continue;
       float wp = widthPill(labelButton(id));
       // Pause becomes Play while it is open: the pill grows or shrinks to the new word.
       { static float wide[PLR_NBTNS]; static Uint32 at[PLR_NBTNS];
@@ -4548,18 +4559,19 @@ void player_draw(Uint32 now) {
         wide[id] = ms > 400.0f || btnFocus[id].f < 0.05f ? wp
                  : anim_spring(wide[id], wp, (ms > 33.0f ? 33.0f : ms) / 1000.0f, NV_SPRING_FOCUS);
         at[id] = now;
-        larg[j] = PLR_BTN_D + (wide[id] - PLR_BTN_D) * reveal_focus(&btnFocus[id], sel, now); }
-      if (j >= startDir) totalDir += larg[j] + (j > startDir ? PLR_BTN_GAP : 0.0f);
+        larg[id] = PLR_BTN_D + (wide[id] - PLR_BTN_D) * reveal_focus(&btnFocus[id], sel, now); }
+      if (id >= PLR_GROUP_DIR) totalDir += (larg[id] + PLR_BTN_GAP) * here[id];
     }
-    float px = cx;
-    for (int j = 0; j < n; j++) {
-      int id = vis[j];
-      float w = larg[j], f = btnFocus[id].f, lum = 1.0f + (PLR_INK - 1.0f) * f;
+    float px = cx, acRow = ac;
+    for (int id = 0; id < PLR_NBTNS; id++) {
+      if (id >= PLR_GROUP_DIR && !right) { right = 1; px = cx + cw - totalDir; }
+      if (here[id] <= 0.0f) continue;
+      float w = larg[id], f = btnFocus[id].f, lum = 1.0f + (PLR_INK - 1.0f) * f;
+      float ac = acRow * anim_clamp(here[id] * 2.0f - 1.0f, 0.0f, 1.0f);
       float opens = w > PLR_BTN_D + 4.0f ? (w - PLR_BTN_D) / (widthPill(labelButton(id)) - PLR_BTN_D) : 0.0f;
       float mid;
-      if (j == startDir) px = cx + cw - totalDir;
       buttonPill(px, cyButtons, w, f, ac);
-      if (pointerNoPlayer() && ac > 0.3f)
+      if (on[id] && pointerNoPlayer() && ac > 0.3f)
         pointer_target(px, cyButtons - PLR_BTN_D * 0.5f, w, PLR_BTN_D,
                       pointerButton, pointerClickButton, id, 0);
       mid = px + PLR_BTN_D * 0.5f;
@@ -4574,7 +4586,7 @@ void player_draw(Uint32 now) {
         txt_draw_alpha(l, xt, cyButtons - (float)l.h * 0.5f, ac * anim_clamp(opens * 2.0f - 1.0f, 0.0f, 1.0f));
         gfx_no_crop();
       }
-      px += w + PLR_BTN_GAP;
+      px += (w + PLR_BTN_GAP) * here[id];
     }
     // The way to the audio and subtitle sheet, under the row, as on 1.6.
     { TxtLine l = txt_line(TXT_CAPTION2, i18n("Audio and subtitles"), 236, 238, 242, 255);

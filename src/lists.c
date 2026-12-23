@@ -326,6 +326,7 @@ static int rawRoot(const char *ini, const char *end_pos, const char *key2,
       const char *i2 = p + 1, *q = i2, *v, *f;
       size_t n;
       while (*q && *q != '"') q += (*q == '\\' && q[1]) ? 2 : 1;
+      if (!*q) return 0;   // a reply cut in the middle of a text
       if (prof != 1 || (size_t)(q - i2) != nKey || strncmp(i2, key2, nKey)) {
         p = *q ? q : q - 1;
         continue;

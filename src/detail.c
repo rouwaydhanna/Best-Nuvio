@@ -266,7 +266,7 @@ static float glide(int slot, float target, float *alpha) {
   ms = (float)(now - glides[slot].seen);
   absent = !glides[slot].seen || pageFrame - glideFrame[slot] > 1u;
   glideFrame[slot] = pageFrame;
-  if (glideSettle > 0 || app_snap_held() || anim_policy_reduced) {
+  if (glideSettle > 0 || app_snap_held_whole() || anim_policy_reduced) {
     glides[slot].x = target; glides[slot].vel = 0.0f; glides[slot].a = 1.0f;
   } else if (absent) {
     glides[slot].x = target; glides[slot].vel = 0.0f; glides[slot].a = 0.0f;
@@ -738,7 +738,9 @@ static void snapEpisodes(void) {
   app_snap_area(0, y, NV_SCREEN_W, NV_SCREEN_H - y);
 }
 static void goToSeason(int c, int moveFocus) {
-  (void)c;
+  // The tabs remember it too: Back and then Down used to land on the old tab, and
+  // that alone changed the season back.
+  focus.columnRemembered[SEC_SEASONS] = c;
   epAnchor = 0;
   focus.columnRemembered[SEC_EPISODES] = 0;
   if (moveFocus && epVisible() > 0) { focus.row = SEC_EPISODES; focus.column = 0; }
@@ -3445,7 +3447,7 @@ void detail_update(float dt, Uint32 now) {
   }
   scrollY = anim_spring2(&velY, scrollY, targetY, dt, NV_SPRING2_SCROLL);
   { float ms = dt * 1000.0f > 33.0f ? 33.0f : dt * 1000.0f;
-    if (glideSettle > 0 || app_snap_held() || anim_policy_reduced) ms = SWITCH_MS;
+    if (glideSettle > 0 || app_snap_held_whole() || anim_policy_reduced) ms = SWITCH_MS;
     restK = towards(restK, restWants, ms);
     spotK = towards(spotK, epSpot, ms);
     logoK = towards(logoK, logoWants, ms); }
@@ -4138,7 +4140,7 @@ static void heroWeb(float a, float offset) {
   } else logoWatched[0] = 0;
   int showsName = !texLogo && (!fileLogo || tex_failed(fileLogo));
   static RevealArt revName;
-  float aName = app_snap_held() ? reveal_settled(&revName) : reveal_art(&revName, showsName, SDL_GetTicks());
+  float aName = app_snap_held_whole() ? reveal_settled(&revName) : reveal_art(&revName, showsName, SDL_GetTicks());
   if (texLogo) {
     float asp = tex_aspect(fileLogo);
     if (asp <= 0.0f) asp = 2.5f;
@@ -6976,7 +6978,7 @@ static void drawDetail(Uint32 now) {
   // contained composition, with no cover crop.
   // Art that was still decoding fades in when it lands instead of popping.
   if (!tex && art_img) app_snap_wait();
-  float rv = app_snap_held() && tex ? reveal_settled(&revHero) : reveal_art(&revHero, tex != 0, now);
+  float rv = app_snap_held_whole() && tex ? reveal_settled(&revHero) : reveal_art(&revHero, tex != 0, now);
   if (tex && rv < 1.0f)
     gfx_color(target, 0.0f, NV_COLOR_BG_R, NV_COLOR_BG_G, NV_COLOR_BG_B, aEntry);
   drawArtDetail(target, tex, art_img, artPoster,
