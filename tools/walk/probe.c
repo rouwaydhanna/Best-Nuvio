@@ -43,6 +43,8 @@
 #include <unistd.h>
 #include "app.h"
 #include "layout.h"
+#include "tracks.h"
+#include "video.h"
 
 extern Screen_ nv_app_screen;   // app.c's static `screen`, renamed by objcopy
 void tex_stats(int *items, int *pending, long *bytes, int *hot, long *bytesHot);
@@ -261,18 +263,21 @@ static void say(const char *s) {
   }
 }
 static void sayState(void) {
-  static char b[65536]; int n, items, pend, hot, first = 1; long bytes, bytesHot, pages = 0, res = 0;
+  static char b[65536], sub[72] = ""; int n, items, pend, hot, first = 1; long bytes, bytesHot, pages = 0, res = 0;
   FILE *f = fopen("/proc/self/statm", "r");
   if (f) { if (fscanf(f, "%ld %ld", &pages, &res) != 2) res = 0; fclose(f); }
+  const VideoTrack *au = video_active() ? video_audio(video_audio_current()) : NULL;
+  if (video_active()) tracks_sub_name(sub, sizeof sub); else sub[0] = 0;
+  for (char *c = sub; *c; c++) if (*c == '"' || *c == '\\') *c = ' ';
   tex_stats(&items, &pend, &bytes, &hot, &bytesHot);
   n = snprintf(b, sizeof b, "{\"screen\":\"%s\",\"open\":[",
                (size_t)nv_app_screen < sizeof SCREENS / sizeof *SCREENS ? SCREENS[nv_app_screen] : "?");
   for (int i = 0; OPEN[i].name; i++)
     if (OPEN[i].fn()) { n += snprintf(b + n, sizeof b - (size_t)n, "%s\"%s\"", first ? "" : ",", OPEN[i].name); first = 0; }
   n += snprintf(b + n, sizeof b - (size_t)n,
-    "],\"title\":\"%s\",\"corner\":%d,\"controls\":%d,\"video\":%d,\"pos\":%.1f,\"pending\":%d,\"texMB\":%.1f,\"rssMB\":%.0f,"
+    "],\"title\":\"%s\",\"audio\":\"%s\",\"sub\":\"%s\",\"corner\":%d,\"controls\":%d,\"video\":%d,\"pos\":%.1f,\"pending\":%d,\"texMB\":%.1f,\"rssMB\":%.0f,"
     "\"frames\":%ld,\"draws\":%d,\"cpu\":%.1f,\"cpuWall\":%.1f,\"wall\":%.1f,\"ms\":%u,\"stacks\":[",
-    detail_imdb ? detail_imdb() : "", player_mini_active(), player_is_open() && player_controls_visible(), video_active(), player_pos_sec(), pend,
+    detail_imdb ? detail_imdb() : "", au ? au->lang : "", sub, player_mini_active(), player_is_open() && player_controls_visible(), video_active(), player_pos_sec(), pend,
     bytes / 1048576.0, res * 4096.0 / 1048576.0, nFramesSince, lastDraws, worstCpu, worstCpuWall, worstWall,
     SDL_GetTicks());
   if (worstCpu > 4)

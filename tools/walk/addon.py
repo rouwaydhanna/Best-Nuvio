@@ -9,6 +9,8 @@ MODE  late     an ordinary evening: lists after 0.1 to 0.8 s, pictures after 0.2
       strange  valid JSON with surprising values: nulls, numbers as text, very long
                names, empty lists, missing fields, emoji
       channels an ordinary day, with a row of live channels
+      subs     an ordinary day, with an addon that has subtitles, but only for who
+               asks with the name of the file that plays
 The same SEED gives the same faults for the same request number.
 """
 import json, random, sys, threading, time
@@ -74,6 +76,28 @@ def do_GET(self):
     get(self)
 
 
+def subtitles(self):
+    """The mock's answers plus the subtitles of the file that plays, English and Czech."""
+    p = self.path.split("?")[0]
+    if p == "/manifest.json" or p.startswith("/stream/"):
+        keep = self.out
+        def more(data, kind):
+            m = json.loads(data)
+            if "streams" in m:
+                for s in m["streams"]: s["behaviorHints"] = {"filename": s["title"].split("\n")[0] + ".mkv"}
+            else: m["resources"].append("subtitles")
+            keep(json.dumps(m).encode(), kind)
+        self.out = more
+    elif p.startswith("/subtitles/"):
+        if "filename=" not in p: return out(self, b'{"subtitles":[]}', "application/json")
+        time.sleep(1.5)
+        return out(self, json.dumps({"subtitles": [{"id": "%s-1" % l, "lang": l, "url": "%s/%s.srt" % (g["BASE"], l)} for l in ("cze", "eng")]}).encode(), "application/json")
+    elif p.endswith(".srt"):
+        return out(self, "".join("%d\n00:%02d:%02d,000 --> 00:%02d:%02d,500\nLine %d\n\n" % (i + 1, i // 12, i % 12 * 5, i // 12, i % 12 * 5 + 3, i + 1) for i in range(500)).encode(), "text/plain")
+    get(self)
+
+
 H.out = out
 if mode == "channels": H.do_GET = do_GET
+if mode == "subs": H.do_GET = subtitles
 g["SERVER"].serve_forever()

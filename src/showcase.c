@@ -1358,7 +1358,7 @@ static float rowAvailAlpha(VRow *f, Uint32 now) {
       howItem(&f->it[c], &ci);
       all = avail_answered(&ci);
     }
-    if (all) f->availReady = now | 1u;
+    if (all) f->availReady = now ? now : 1u;
   }
   if (!f->availReady) return 0.0f;
   float t = (float)(now - f->availReady) / 320.0f;

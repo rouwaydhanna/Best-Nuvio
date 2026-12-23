@@ -62,7 +62,7 @@ void lang_local_audio(const char *v);
 // Fixed list offered in Settings. Index 0 is "follow the account" and 1 is "no
 // filter"; from 2 on they are ISO codes.
 // ORIGINAL LANGUAGE OF THE OPEN TITLE. Whoever opens a title says what it is (it comes from
-// extras_lang_original, which reads TMDB's `original_language`); the "Original"
+// orig_lang.c, which reads TMDB's `original_language`); the "Original"
 // option of the Settings screen resolves to it.
 //
 // With no notice, or with an empty notice, "Original" behaves as "do not switch
@@ -70,6 +70,13 @@ void lang_local_audio(const char *v);
 // would hear a dub without knowing the app chose it.
 void        lang_set_original(const char *cod);
 const char *lang_original(void);
+// The title just opened and its language is still being looked up: "Original" has no
+// answer YET, which is not the same as having none. lang_set_original ends the wait.
+void        lang_original_wait(void);
+int         lang_original_awaited(void);
+// Does this preference hang on that answer right now?
+int         lang_audio_waits(void);
+int         lang_subtitle_waits(void);
 
 // Index of "Original do titulo" within the options list. It is the LAST item on
 // purpose: ajustes.txt stores an index, not a code, so inserting in the middle
@@ -96,5 +103,10 @@ const char *lang_option_code(int i);   // "" for account, "*" for no filter
 int lang_subtitle_auto(const char *pref,
                       const char *const *emb, int nEmb, int embClosed,
                       const char *const *add, int nAdd, int addClosed);
+
+// THE AUDIO TRACK TO SWITCH TO, by the languages of the file's tracks ("" = not
+// tagged). LANG_AUTO_NOTHING when the one playing is already right, when none
+// matches or when there is no preference: then the file's own choice stays.
+int lang_audio_auto(const char *pref, const char *const *track, int n, int current);
 
 #endif

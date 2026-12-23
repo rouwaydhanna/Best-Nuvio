@@ -5,6 +5,7 @@
 #include "net.h"
 #include "js.h"
 #include "discovery.h"
+#include "orig_lang.h"
 #include "settings.h"
 #include "schedule.h"
 #include <pthread.h>
@@ -153,16 +154,6 @@ static int  nTemps;
 static char colName[80];
 // Tech sheet and trailers: the same /movie/<id> trip as the collection.
 static char sheetStatus[32], sheetCountries[160], sheetCert[12], sheetLanc[16];
-// ORIGINAL LANGUAGE of the title, from TMDB's `original_language`. It comes in
-// the SAME body of /movie/<id> and /tv/<id> that this file already downloads —
-// no extra trip. Empty when TMDB doesn't answer, and empty is a state to
-// handle, not an error: whoever reads falls back to the earlier behavior.
-//
-// Cinemeta does NOT have this field. Checked on 17/09 on tt0118799 (La vita e
-// bella): it returns `country` = "Italy", which is the PRODUCTION country.
-// Deducing language from country is wrong for every co-production and every
-// multilingual country, so the deduction doesn't exist here.
-static char sheetLangOrig[8];
 static int  sheetDur;
 // THE SERIES' SCHEDULE — next episode and status, from the SAME /tv/<id> body.
 // See schedule.h for why it isn't Trakt. The fields were always in this body; the
@@ -779,10 +770,11 @@ static void *fetch(void *arg) {
           return NULL;
         }
         const char *endC = body_text + strlen(body_text);
-        // One line, in the body that is already at hand. See the note on
-        // sheetLangOrig.
-        js_text(body_text, endC, "original_language",
-                 sheetLangOrig, sizeof sheetLangOrig);
+        // One line, in the body that is already at hand: saves the player
+        // the trip (orig_lang.h).
+        { char lang[8] = "";
+          js_text(body_text, endC, "original_language", lang, sizeof lang);
+          orig_lang_learn(id, lang); }
         // --- SERIES SCHEDULE (no extra trips) -----------------------------
         //
         // `status`, `next_episode_to_air` and `last_episode_to_air` were already
@@ -1279,7 +1271,6 @@ static void resetPublished(void) {
   colName[0] = 0;
   nTrailer = sheetDur = nStudio = 0;
   sheetStatus[0] = sheetCountries[0] = sheetCert[0] = sheetLanc[0] = 0;
-  sheetLangOrig[0] = 0;
   agStatus[0] = agDataNext[0] = agDataUlt[0] = agNameEp[0] = 0;
   agTemp = agEp = 0;
   memset(watched2, 0, sizeof watched2);
@@ -1312,7 +1303,7 @@ static void forgetRequest(void) {
 #define EX_KEPT_LIST(X) X(ratingTrakt) X(votesTrakt) X(nComment) X(comment) \
   X(nRel) X(rel) X(nTemps) X(temps) X(nCol) X(col) X(colName) \
   X(nTrailer) X(trailer) X(nStudio) X(studio) X(ratings) \
-  X(sheetStatus) X(sheetCountries) X(sheetCert) X(sheetLanc) X(sheetLangOrig) X(sheetDur) \
+  X(sheetStatus) X(sheetCountries) X(sheetCert) X(sheetLanc) X(sheetDur) \
   X(agStatus) X(agDataNext) X(agDataUlt) X(agNameEp) X(agTemp) X(agEp)
 #define EX_KEPT_FIELD(v) char v##_[sizeof v];
 #define EX_KEPT_SAVE(v)  memcpy(k->v##_, &v, sizeof v);
@@ -1774,8 +1765,6 @@ long extras_collection_tmdb(int i) { return (i >= 0 && i < nCol) ? col[i].tmdb :
 
 // PRODUCERS/NETWORKS — see the declaration of `estudio` up above.
 int extras_n_studios(void) { return nStudio; }
-// The original language of the title that is in the sheet, or "" when unknown.
-const char *extras_lang_original(void) { return sheetLangOrig; }
 
 const char *extras_studio_name(int i) {
   return (i >= 0 && i < nStudio) ? studio[i].name_str : "";

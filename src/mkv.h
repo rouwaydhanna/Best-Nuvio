@@ -24,7 +24,9 @@
 typedef struct {
   int  number;        // TrackNumber (NOT the LG's `trackNum`: see mkv_match_subtitles)
   int  kind;          // 1 video, 2 audio, 17 subtitle (Matroska TrackType)
-  char lang[8];     // "por", "eng"... empty when the file does not label it
+  char lang[8];     // "por", "eng"...; "eng" too when the file says nothing, which
+                    // is what Matroska means by leaving the element out; "und" as written
+  int  forced;      // FlagForced: only the signs and the lines in another language
   char name_str[48];      // Name, when present ("Forced", "SDH", "Full")
   char codec[24];     // CodecID ("S_TEXT/UTF8", "S_HDMV/PGS")
 } MkvTrack;

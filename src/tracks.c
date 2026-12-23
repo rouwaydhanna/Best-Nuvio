@@ -106,8 +106,10 @@ static int subExternal = -1;
 static char subExternalUrl[4096],subExternalProvider[64];
 
 static double catchUntil;   // film second where borrowed subtitles go off (tracks_catch_up); 0 = none
-static int subAuto;
+static int subAuto;            // 1 = to be decided; 2 = nothing so far, still listening
 static Uint32 subAutoSince;
+static unsigned subAutoSeen;   // the add-ons' list that had nothing (2)
+static int audioAuto;          // the app may still switch the audio by itself
 static int ehPgs(const VideoTrack *f) { return f && !strcmp(f->codec,"S_HDMV/PGS"); }
 static int ehAss(const VideoTrack *f) { return f && (!strcmp(f->codec,"S_TEXT/ASS") || !strcmp(f->codec,"S_TEXT/SSA")); }
 int tracks_subtitle_embedded_in_tv(void) {
@@ -122,9 +124,15 @@ void tracks_restart(void) {
   autosync_cancel();
   syncKey[0]=0;subChoiceAuto=syncDirty=timeIsOpen=embeddedChecked=0;
   catchUntil=0;
-  subExternal=-1;subExternalUrl[0]=0;autoPending=autoRequestManual=0;check=0;is_open_f=syncSpeech=0;subAuto=1;subAutoSince=0;
+  subExternal=-1;subExternalUrl[0]=0;autoPending=autoRequestManual=0;check=0;is_open_f=syncSpeech=0;subAuto=audioAuto=1;subAutoSince=0;
   subtitle_engine_reset();
 }
+void tracks_new_source(void) {
+  // An add-on subtitle the viewer picked is drawn by the app, over any file.
+  if (subExternalUrl[0] && !subChoiceAuto) { audioAuto = 1; return; }
+  tracks_restart();
+}
+void tracks_pick_audio(int i) { audioAuto = 0; video_choose_audio(i); }
 static int subtitleActive(void) {
   if(subExternalUrl[0]) {
     for(int i=0;i<addons_n_subtitles();i++) {
@@ -502,12 +510,14 @@ static void changeSpeed(int step, int circular) {
   if (i >= FX_N_SPEEDS) i = FX_N_SPEEDS - 1;
   video_speed(FX_SPEEDS[i]);
 }
-// Remembers the language the viewer picked on this title (sub_pref.c).
-static void rememberChoice(int i) {
+// Remembers the language the viewer picked on this title (sub_pref.c). OK on "Off"
+// with nothing on turns nothing off: it must not keep this title without subtitles
+// from then on. `wasOff` is how it was before the choice.
+static void rememberChoice(int i, int wasOff) {
   const CatItem *ci = cat_item(player_index());
   const char *lang = NULL;
   if (!ci || !ci->imdb[0] || player_id_channel()[0]) return;
-  if (i < 0) lang = "none";
+  if (i < 0) lang = wasOff ? NULL : "none";
   else if (i < video_n_subtitle()) { const VideoTrack *f = video_subtitle(i); lang = f ? f->lang : NULL; }
   else { const Subtitle *l = addons_subtitle(i - video_n_subtitle()); lang = l ? l->lang : NULL; }
   if (lang && lang[0]) sub_pref_store(ci->imdb, lang);
@@ -516,14 +526,15 @@ static void rememberChoice(int i) {
 static void apply(void) {
   if (column == 0) {
     if (focus[0] == video_n_audio()) { changeSpeed(1, 1); return; }
-    if (video_n_audio() > 0) video_choose_audio(focus[0]);
+    if (video_n_audio() > 0) tracks_pick_audio(focus[0]);
   } else {
     // The person chose: automatic doesn't touch it anymore this session, even
     // if the choice was "Off".
+    int wasOff = subtitleActive() < 0;
     subAuto = 0;
     subChoiceAuto = 0;
     chooseSubtitle(focus[1] - 1);
-    rememberChoice(focus[1] - 1);
+    rememberChoice(focus[1] - 1, wasOff);
   }
 }
 
@@ -535,6 +546,7 @@ static void apply(void) {
 // with what there is.
 #define FX_AUTO_EMB_MS  30000u   // wait for the embedded ones' languages
 #define FX_AUTO_END_MS  60000u   // give up for good: a subtitle turned on at minute 5 startles
+#define FX_AUTO_PROBE_MS 10000u  // a source that never gets 20 s ahead: read the languages anyway
 // Language of embedded track i for the automatic pick. Many files leave the
 // tag empty ("und"); the track name often says it ("English", "English SDH").
 static const char *langEmbedded(int i) {
@@ -544,6 +556,19 @@ static const char *langEmbedded(int i) {
   if (f->lang[0] && strcasecmp(f->lang, "und") && strcmp(f->lang, "(null)")) return f->lang;
   subtitle_language(f->label2, NULL, cod[i], sizeof cod[i]);
   return strcmp(cod[i], "und") ? cod[i] : "";
+}
+
+// ONLY PART OF WHAT IS SAID: forced subtitles (signs, lines in another language) and
+// the commentary's. Files list them before the whole one of the same language, and
+// turned on by itself such a track looks like no subtitle at all.
+static int partial(const VideoTrack *f) {
+  static const char *const words[] = { "forced", "signs", "songs", "commentary" };
+  if (!f) return 0;
+  if (f->forced) return 1;
+  for (const char *p = f->label2; *p; p++)
+    for (size_t k = 0; k < sizeof words / sizeof *words; k++)
+      if (!strncasecmp(p, words[k], strlen(words[k]))) return 1;
+  return 0;
 }
 
 // EMBEDDED WINS (Roro prefers them): when the app turned on an addon subtitle
@@ -561,7 +586,7 @@ static void preferEmbedded(void) {
   if (!pref || !*pref || !strcasecmp(pref, "none")) return;
   for (int i = 0; i < video_n_subtitle() && i < NV_TRACK_MAX; i++) {
     const char *l = langEmbedded(i);
-    if (l[0] && lang_subtitle_visible(l) && lang_match(l, pref)) {
+    if (l[0] && !partial(video_subtitle(i)) && lang_subtitle_visible(l) && lang_match(l, pref)) {
       printf("[subtitle] auto: swapping the addon one for embedded %d (%s)\n", i, l);
       fflush(stdout);
       subChoiceAuto = 0;
@@ -587,7 +612,7 @@ static int catchPick(void) {
   if (!want || !*want || !strcasecmp(want, "und") || !strcmp(want, "(null)")) want = "en";
   for (i = 0; i < video_n_subtitle() && i < NV_TRACK_MAX; i++) {
     const char *l = langEmbedded(i);
-    if (!l[0] || !lang_match(l, want)) continue;
+    if (!l[0] || partial(video_subtitle(i)) || !lang_match(l, want)) continue;
     if (!ehPgs(video_subtitle(i))) return i;
     if (pgs < 0) pgs = i;
   }
@@ -607,7 +632,7 @@ void tracks_catch_up(double from, double to) {
     if (from > catchUntil && from - to <= FX_CATCH_MAX) catchUntil = from;
     return;
   }
-  if (!settings_subtitle_catch_up() || is_open_f || subAuto) return;
+  if (!settings_subtitle_catch_up() || is_open_f || subAuto == 1) return;
   if (from - to < FX_CATCH_MIN || from - to > FX_CATCH_MAX) return;
   if (subtitleActive() >= 0 || subExternalUrl[0]) return;
   i = catchPick();
@@ -626,24 +651,52 @@ static void catchUpStep(void) {
   chooseSubtitle(-1);
 }
 
+// AUDIO IN THE WANTED LANGUAGE, for when that language is known only after the file
+// opened: video.c has picked from the tracks by then, with nothing to go by. That
+// is "Original" on a title played for the first time (orig_lang.c).
+static void audioAutoStep(void) {
+  const char *lang[NV_TRACK_MAX];
+  int n = video_n_audio(), i;
+  if (!audioAuto || !player_with_video() || n < 1) return;
+  if (player_id_channel()[0]) { audioAuto = 0; return; }
+  if (lang_audio_waits()) return;
+  audioAuto = 0;
+  if (n > NV_TRACK_MAX) n = NV_TRACK_MAX;
+  for (i = 0; i < n; i++) { const VideoTrack *f = video_audio(i); lang[i] = f ? f->lang : ""; }
+  i = lang_audio_auto(lang_audio(), lang, n, video_audio_current());
+  if (i == LANG_AUTO_NOTHING) return;
+  printf("[audio] auto: '%s' -> track %d of %d (%s)\n", lang_audio(), i + 1, n, lang[i]);
+  fflush(stdout);
+  video_choose_audio(i);
+}
+
 static void subtitleAuto(Uint32 now) {
   const char *emb[NV_TRACK_MAX], *add[SUB_MAX];
   const CatItem *ci;
-  int nEmb, nAdd = 0, embClosed, addClosed = 1, i, r;
+  int nEmb, nAdd = 0, embClosed, addClosed = 1, i, r, wants;
   Uint32 passed;
   if (!subAuto || is_open_f || !player_is_open() || !player_with_video()) return;
+  if (catchUntil > 0) return;   // the borrowed ones go off by themselves first
   // A live channel has no addon subtitle nor a file language worth anything.
   if (player_id_channel()[0]) { subAuto = 0; return; }
   // The track list only exists after sourceInfo (LG) / readTracks (Tizen).
   // Before it the probe "already came back" for lack of a pending one (see
   // video_mkv_probed) and the embedded ones would look closed and empty.
-  if (!subAutoSince) subAutoSince = now | 1u;
+  //
+  // NOT "now | 1u", which it was: on an even tick that is the NEXT one, so
+  // `passed` wrapped around to 4294967295 ms, every deadline was over on the first
+  // frame, and the decision was taken with nothing known yet. One film in two
+  // opened without its subtitle (Ray Gunn, 2026-12-23).
+  if (!subAutoSince) subAutoSince = now ? now : 1u;
   passed = now - subAutoSince;
+  if (subAuto == 2 && addons_subtitles_version() == subAutoSeen && passed < FX_AUTO_END_MS) return;
   if (!video_n_audio() && !video_n_subtitle() && passed < 8000u) return;
   nEmb = video_n_subtitle();
   if (nEmb > NV_TRACK_MAX) nEmb = NV_TRACK_MAX;
-  for (i = 0; i < nEmb; i++) emb[i] = langEmbedded(i);
+  for (i = 0; i < nEmb; i++) emb[i] = partial(video_subtitle(i)) ? "" : langEmbedded(i);
   embClosed = video_mkv_probed() != 0 || passed >= FX_AUTO_EMB_MS;
+  if (!embClosed && nEmb && passed >= FX_AUTO_PROBE_MS && video_buffer_end() - video_pos() >= 6.0)
+    video_probe_mkv_now();
   // Only trusts the addons' list when it's THIS title's: without imdb the app
   // asks for no subtitle at all (app.c), and what's in memory is the previous
   // one's.
@@ -652,7 +705,7 @@ static void subtitleAuto(Uint32 now) {
     nAdd = addons_n_subtitles();
     if (nAdd > SUB_MAX) nAdd = SUB_MAX;
     for (i = 0; i < nAdd; i++) { const Subtitle *l = addons_subtitle(i); add[i] = l ? l->lang : ""; }
-    addClosed = addons_subtitles_ready();
+    addClosed = addons_subtitles_ready() && !player_subtitles_pending();
   }
   if (passed >= FX_AUTO_END_MS) embClosed = addClosed = 1;
   // A choice the viewer made on THIS title before (sub_pref.c) wins over the
@@ -663,17 +716,25 @@ static void subtitleAuto(Uint32 now) {
     if (subtitle_engine_selected() >= 0 || subExternal >= 0) chooseSubtitle(-1);
     return;
   }
-  if (!pref) pref = lang_subtitle();
+  if (!pref) { if (lang_subtitle_waits()) return; pref = lang_subtitle(); }
   r = lang_subtitle_auto(pref, emb, nEmb, embClosed, add, nAdd, addClosed);
   if (r == LANG_AUTO_WAIT) return;
-  subAuto = 0;
+  wants = pref[0] && strcasecmp(pref, "none");
   if (r == LANG_AUTO_NOTHING) {
-    if (lang_subtitle()[0] && strcasecmp(lang_subtitle(), "none"))
-      printf("[subtitle] auto: nothing in '%s' (%d embedded, %d from addon)\n",
-             lang_subtitle(), nEmb, nAdd);
-    fflush(stdout);
-    return;
-  }
+    if (wants && subAuto == 1) {
+      printf("[subtitle] auto: nothing in '%s' (%d embedded, %d from addon)\n", pref, nEmb, nAdd);
+      fflush(stdout);
+    }
+    // Still listening until the deadline: an add-on asked again (the account's
+    // list arrived, the network came back) may bring one yet.
+    subAuto = wants && passed < FX_AUTO_END_MS ? 2 : 0;
+    subAutoSeen = addons_subtitles_version();
+    if (!wants) return;
+    // Nothing whole anywhere: the partial one of that language beats none.
+    for (i = 0; i < nEmb; i++) emb[i] = langEmbedded(i);
+    r = lang_subtitle_auto(pref, emb, nEmb, 1, NULL, 0, 1);
+    if (r < 0) return;
+  } else subAuto = 0;
   // SAME LANGUAGE, BEST MATCH: the language rule takes the first addon line of
   // that language; a subtitle named after this exact release is timed for it,
   // so it goes first.
@@ -692,7 +753,7 @@ static void subtitleAuto(Uint32 now) {
     r = best;
   }
   if (r == subtitle_engine_selected() || (r>=nEmb && r==subExternal)) return;
-  printf("[subtitle] auto: '%s' -> %s %d (%s) at %u ms\n", lang_subtitle(),
+  printf("[subtitle] auto: '%s' -> %s %d (%s) at %u ms\n", pref,
          r < nEmb ? "embedded" : "addon", r < nEmb ? r : r - nEmb,
          r < nEmb ? emb[r] : add[r - nEmb], (unsigned)passed);
   fflush(stdout);
@@ -1183,7 +1244,7 @@ static void swapSubtitleNeighbor(int dir) {
   // The viewer chose: no automatic swap afterwards, only a timing check.
   subAuto = 0; subChoiceAuto = 0;
   chooseSubtitle(new2);
-  rememberChoice(new2);
+  rememberChoice(new2, 0);
 }
 
 static void pickFill(TracksPick *p, int i, int active, int more) {
@@ -1221,10 +1282,11 @@ int tracks_picks(TracksPick *out, int max) {
   return n;
 }
 void tracks_pick(int id) {
-  if (id >= 0 && id == subtitleActive()) { swapSubtitleNeighbor(1); return; }
+  int active = subtitleActive();
+  if (id >= 0 && id == active) { swapSubtitleNeighbor(1); return; }
   subAuto = 0; subChoiceAuto = 0;
   chooseSubtitle(id);
-  rememberChoice(id);
+  rememberChoice(id, active < 0);
 }
 void tracks_sub_name(char *dst, size_t size) {
   const char *brand;
@@ -1324,6 +1386,7 @@ void tracks_time_draw(Uint32 now) {
 
 void tracks_update(float dt,Uint32 now) {
   anim=anim_spring(anim,is_open_f?1.0f:0.0f,dt,NV_SPRING_SCREEN);
+  audioAutoStep();
   subtitleAuto(now);
   catchUpStep();
   preferEmbedded();

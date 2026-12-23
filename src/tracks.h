@@ -10,6 +10,11 @@
 // Resets what belongs to the SESSION and not to the device — today, which external
 // subtitle is in effect. Called by the player when a new playback starts.
 void tracks_restart(void);
+// ANOTHER FILE under the same film (the automatic source gave up on the first one):
+// what was decided from the old file's tracks is decided again from the new one's.
+void tracks_new_source(void);
+// The viewer picks an audio track: from here on the app leaves the audio alone.
+void tracks_pick_audio(int i);
 // CATCH A MISSED LINE (1.8.0): the person went back from `from` to `to` seconds
 // with subtitles off. They come on until the film passes `from` again, then go
 // off by themselves. A long jump back is not a missed line and does nothing.

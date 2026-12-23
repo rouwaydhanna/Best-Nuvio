@@ -34,6 +34,7 @@
 #include "profiles.h"
 #include "trailer.h"
 #include "langs.h"
+#include "orig_lang.h"
 #include "lang.h"
 #include "posplay.h"
 #include "extras.h"
@@ -1276,19 +1277,19 @@ static int aspectList(int *out) {
   return n;
 }
 
+// The answer about the original language, as soon as there is one.
+static void originalStep(void) {
+  char lang[8];
+  int r;
+  if (!lang_original_awaited()) return;
+  r = hasFixed ? orig_lang_of(itemFixed.imdb, lang, sizeof lang) : -1;
+  if (r) lang_set_original(r > 0 ? lang : "");
+}
+
 void player_open(int indexCatalog, const char *url) {
   // The trailer uses the same video plane (LG) — release it before the player
   // loads the source, otherwise the new load steps on the trailer's mediaId.
   trailer_close();
-  // WHAT IS THIS TITLE'S ORIGINAL LANGUAGE. The "Original" choice in Settings
-  // resolves to this; with no answer it behaves as "don't change track".
-  //
-  // The record is of the title the detail screen opened, which is the path
-  // playback goes through. Whoever plays straight from Home without opening the
-  // detail page arrives here with an empty record — and then the right thing is
-  // indeed to change nothing.
-  lang_set_original(extras_lang_original());
-
   // A film in the corner ends here, with its position saved, before anything of
   // the new session takes its place.
   if (mini && !channelSession) {
@@ -1323,6 +1324,15 @@ void player_open(int indexCatalog, const char *url) {
     hero_art_logo_session_start(hasFixed ? &itemFixed : NULL);
     channelSession = ci && (!strcmp(ci->kind, "channel") || !strcmp(ci->kind, "tv"));
     if (channelSession) itemChannel = *ci;
+    // WHAT IS THIS TITLE'S ORIGINAL LANGUAGE. The "Original" choice in Settings
+    // resolves to this. Asked for here, by title, and not read from the page:
+    // Resume opens page and player in the same frame, when the page knows
+    // nothing yet. Until the answer comes the choice waits (originalStep).
+    lang_set_original("");
+    if (ci && !channelSession) {
+      orig_lang_request(ci->imdb, !strcmp(ci->kind, "series"), ci->tmdb);
+      lang_original_wait(); originalStep();
+    }
     // Only CH+/- made inside the PiP (player_keep_mini) keeps the thumbnail on
     // change — the old stream stays on air until the new source arrives through
     // the usual flow. Any other open (OK in the guide, movie, series) returns
@@ -1422,6 +1432,10 @@ static void subtitlesPending(void) {
   else if (r < 0 || (Sint32)(SDL_GetTicks() - subPedUntil) >= 0) requestSubtitles(subPedHash, subPedSize);
 }
 
+// The add-ons are about to be asked again, with the file's own hash: what their
+// first list holds is not the last word.
+int player_subtitles_pending(void) { return subPedPending; }
+
 static void playSource(const char *url) {
   const Stream *s=stream_item(stream_current());
   const CatItem *c=hasFixed?&itemFixed:cat_item(idxCurrent());
@@ -1455,6 +1469,7 @@ void player_set_source(const char *url) {
   if ((!is_open && !mini) || !url || !*url) return;
   waitingSource = 0;
   errorSource = 0;
+  if (withVideo && !channelSession) tracks_new_source();   // not the first one
   playSource(url);
 }
 
@@ -2916,6 +2931,7 @@ void player_update(float dt, Uint32 now) {
   if (!darkAsked && darkK > 0.0f) darkK = is_open ? anim_clamp(darkK - dt / 0.18f, 0.0f, 1.0f) : 0.0f;
   darkAsked = 0;
   subtitlesPending();
+  originalStep();
   if (errorSource)
     for (int i = 0; i < 2; i++)
       errorBtnA[i] = settings_animations_reduced() ? (float)(errorButton == i)

@@ -42,6 +42,10 @@ static int imageTrack;
 static unsigned documentOwner;
 static double windowStart, windowEnd, loadingStart;
 static Uint32 failedAt;
+// Never 0 (= no failure) and never ahead of the clock: with "|1u" an even tick
+// gave the next one, "now - failedAt" wrapped around and the wait of 5 s was over
+// before it began.
+static Uint32 stamp(void) { Uint32 t = SDL_GetTicks(); return t ? t : 1u; }
 static char sourceUrl[4096];
 /* Why the app could not draw the embedded track itself (shown in the sheet). */
 static char reason[48];
@@ -199,12 +203,12 @@ static void requestWindow(double time,int ordinal) {
   snprintf(q->url,sizeof q->url,"%s",sourceUrl);
   snprintf(q->headers,sizeof q->headers,"%s",video_headers_current());
   pthread_t thread;
-  if(pthread_create(&thread,NULL,loadWindow,q)){free(q);failedAt=SDL_GetTicks()|1u;return;}
+  if(pthread_create(&thread,NULL,loadWindow,q)){free(q);failedAt=stamp();return;}
   pthread_detach(thread);loading=1;started=1;
 }
 void subtitle_engine_tick(double media,int delay) {
   if(selected==-2) {
-    if(subtitle_state()==SUB_ERROR && !failedAt){failedAt=SDL_GetTicks()|1u;errorNotice=1;}
+    if(subtitle_state()==SUB_ERROR && !failedAt){failedAt=stamp();errorNotice=1;}
     subtitle_pump();return;
   }
   if(!extracting)return;
@@ -227,7 +231,7 @@ void subtitle_engine_tick(double media,int delay) {
       /* No notice for an embedded track: until a window installs, and after a
        * permanent failure, the TV's own renderer keeps showing it, so "could
        * not load" would be false (Roro saw it on tracks that played fine). */
-      failedAt=SDL_GetTicks()|1u;
+      failedAt=stamp();
       snprintf(reason,sizeof reason,"%s",r->code);
       printf("[subtitles] embedded window failed: %s%s\n",r->code,r->permanent?" (TV renders it)":"");
       /* An image track has no TV fallback: it stays off and the sheet says why. */

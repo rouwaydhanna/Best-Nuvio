@@ -68,8 +68,10 @@ static void listSubtitles(const AVFormatContext *fmt) {
     lang = av_dict_get(s->metadata, "language", NULL, 0);
     snprintf(tracks[n].lang, sizeof tracks[n].lang, "%s",
              lang && lang->value ? lang->value : "und");
-    snprintf(tracks[n].label2, sizeof tracks[n].label2,
-             "Subtitle %d · %.8s", n + 1, tracks[n].lang);
+    { AVDictionaryEntry *title = av_dict_get(s->metadata, "title", NULL, 0);
+      snprintf(tracks[n].label2, sizeof tracks[n].label2, "Subtitle %d · %.8s%s%.12s", n + 1, tracks[n].lang,
+               title ? " · " : "", title ? title->value : ""); }
+    tracks[n].forced = (s->disposition & AV_DISPOSITION_FORCED) != 0;
     tracks[n].number = (int)i;
     tracks[n].ordinalMkv = fmt->iformat && strstr(fmt->iformat->name,"matroska") ? n : -1;
     snprintf(tracks[n].codec,sizeof tracks[n].codec,"%s",

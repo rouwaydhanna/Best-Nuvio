@@ -14,7 +14,8 @@
 #   keyboard-cut  that key pasted into the TV's keyboard, which delivers 31 characters
 #   wait:MS       wait (app time)
 #   expect:COND   wait up to 20 s for it, or fail. COND: screen=home, open=player,
-#                 !open=detail, corner=1, pos>5, title=tt9900000, log=REGEX
+#                 !open=detail, corner=1, pos>5, title=tt9900000, log=REGEX,
+#                 audio=eng (the track that plays), sub~REGEX (the subtitle that is on)
 #   until:KEY:COND  press KEY until COND, four times at most, not at all if it already is
 #   controls      after a film starts: the player's buttons, with Play in focus
 #                 (without them on screen, Right skips 10 seconds)
@@ -29,6 +30,9 @@
 #          drawn over them can be judged here, the picture is the TV's),
 #          trakt-mute (linked to a Trakt that never answers),
 #          tv-shot:film, tv-shot:no (the TV gives a picture of the paused film, or refuses),
+#          dub (every film starts with a Czech dub, English second, and has the signs
+#          alone in English before the whole subtitle), dub-signs (without that whole one),
+#          net:subs (an add-on with subtitles, for who asks with the file's name),
 #          net:flaky, net:strange (see addon.py), tmdb (TMDB and Trakt answer
 #          too, from mock_addon.py: Find has all of its rows), seekr (thumbnails, an
 #          intro and credits for every title, from the same place), hitch:MS (with --film: one
@@ -63,6 +67,13 @@ film     | only:2.0 | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:o
 # And what one of them has been in, with its posters, from the player's Cast.
 newfilm  | only:2.0 tmdb set:tmdb_enabled=1 | Down*2 Right*3 OK expect:open=detail expect:log=5.actors.*0.seasons expect:log=description.from.TMDB wait:1500 Down wait:800 shot:cast Up OK expect:open=player expect:pos>1 until:Down:open=deck_row Right*2 wait:800 shot:people Down OK wait:2500 shot:titles Right*2 wait:600 shot:third Back wait:400 shot:again home
 newfilm2 | only:2.0 tmdb | Down*2 Right*3 OK expect:open=detail expect:log=5.actors.*0.seasons wait:1500 Down wait:800 shot:cast home
+# Audio language "Original" (30) and subtitles in English (3) on a file with a dub first.
+# Resumed from Home, where page and player open at once; the viewer's own pick stays.
+dub      | only:2.0 dub tmdb set:audioIdioma=30 set:legendaIdioma=3 | Down OK expect:open=player expect:pos>1 expect:audio=eng expect:sub~Subtitle.3 until:Back:controls=0 until:Down:open=deck_row Right wait:400 shot:audio Down Left OK expect:audio=cze wait:3000 expect:audio=cze home
+# A film with the TMDB setting off, subtitles "Original" too.
+dub2     | only:2.0 dub tmdb set:tmdb_enabled=1 set:audioIdioma=30 set:legendaIdioma=30 | Down*2 Right*2 OK expect:open=detail OK expect:open=player expect:pos>1 expect:audio=eng expect:sub~Subtitle.3 home
+# The whole English subtitle comes from an add-on that has it only on the second question.
+dubsubs  | only:2.0 dub-signs net:subs tmdb set:audioIdioma=3 set:legendaIdioma=3 | Down OK expect:open=player expect:pos>1 expect:sub~^English expect:audio=eng shot:play home
 # The rest of the player's journeys are of the round buttons.
 # Up next starts the next episode, also when it is in the next season.
 upnext   | set:playerLookLocal=1 | Down OK expect:open=player expect:pos>1 controls Right*5 OK expect:open=episodes shot:list OK expect:log=guests.*S1E5 expect:pos>1 controls Right*4 OK expect:open=episodes Down*3 OK expect:log=guests.*S1E8 expect:pos>1 controls Right*5 OK expect:open=episodes shot:season OK expect:log=guests.*S2E1 expect:pos>1 shot:s2 home

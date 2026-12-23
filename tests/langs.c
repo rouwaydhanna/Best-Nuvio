@@ -84,6 +84,30 @@ int main(void) {
     ok("auto: none doesn't turn on",
        lang_subtitle_auto("none", emb, 2, 1, add, 2, 1) == LANG_AUTO_NOTHING); }
 
+  // Audio: the track in the wanted language, whichever the file starts on.
+  { const char *cz[] = { "cze", "eng" }, *none[] = { "", "" };
+    ok("audio: English after a Czech dub", lang_audio_auto("en", cz, 2, 0) == 1);
+    ok("audio: the right one stays", lang_audio_auto("cs", cz, 2, 0) == LANG_AUTO_NOTHING);
+    ok("audio: no track of that language, no switch", lang_audio_auto("ja", cz, 2, 0) == LANG_AUTO_NOTHING);
+    ok("audio: untagged tracks are left alone", lang_audio_auto("en", none, 2, 0) == LANG_AUTO_NOTHING);
+    ok("audio: no preference, no switch", lang_audio_auto("", cz, 2, 0) == LANG_AUTO_NOTHING); }
+
+  // "Original" waits for its answer; any other choice does not.
+  lang_local_audio("~"); lang_local_subtitle("en");
+  lang_original_wait();
+  ok("original: awaited", lang_audio_waits() && !lang_subtitle_waits() && !lang_audio()[0]);
+  lang_set_original("ja");
+  ok("original: answered", !lang_audio_waits() && !strcmp(lang_audio(), "ja"));
+  lang_original_wait();
+  ok("original: a new title forgets the last one's", !lang_audio()[0]);
+  lang_set_original("");
+  ok("original: nobody knows, nobody waits", !lang_audio_waits() && !lang_audio()[0]);
+  lang_local_audio(""); lang_local_subtitle("");
+  // What TMDB writes against what files write.
+  ok("both Czech codes", lang_match("ces", "cs") && lang_match("cze", "cs"));
+  ok("Cantonese", lang_match("chi", "cn"));
+  ok("Persian and Slovak", lang_match("per", "fa") && lang_match("slo", "sk") && !lang_match("slo", "sl"));
+
   // Favorites filter explicit variants without hiding generic Portuguese tracks
   // whose region the addon did not report.
   lang_favorites_set(1 << 0); // Brasil

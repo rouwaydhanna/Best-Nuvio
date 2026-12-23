@@ -24,6 +24,7 @@
 #include "data.h"
 #include "restriction.h"
 #include "langs.h"
+#include "orig_lang.h"
 #include "tonight.h"
 
 #define W __attribute__((weak))
@@ -45,6 +46,11 @@ W int trakt_map_to_trakt(const char *imdb, int s, int e, int *os, int *oe) {
 /* rows.c: no Trakt rows, no local switches. */
 W int row_eh_trakt(const char *key2) { (void)key2; return 0; }
 W int row_on_local(const char *key2) { (void)key2; return 0; }
+
+/* orig_lang.c: nobody knows. */
+W void orig_lang_request(const char *imdb, int series, long tmdbId) { (void)imdb; (void)series; (void)tmdbId; }
+W void orig_lang_learn(const char *imdb, const char *lang) { (void)imdb; (void)lang; }
+W int orig_lang_of(const char *imdb, char *dst, unsigned size) { (void)imdb; if (size) dst[0] = 0; return -1; }
 
 /* addons.c: no addons installed. */
 W int addons_n(void) { return 0; }

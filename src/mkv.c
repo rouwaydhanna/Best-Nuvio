@@ -94,6 +94,7 @@ static void readText(const unsigned char *p, long n, char *dst, size_t size) {
 #define ID_LANG_BCP47  0x22B59DUL     // LanguageBCP47 ("pt-BR"), newer
 #define ID_NAME        0x536EUL
 #define ID_CODECID     0x86UL
+#define ID_FORCED      0x55AAUL       // FlagForced
 
 // Reads the TrackEntry elements inside an already-located Tracks.
 static int readTracks(const unsigned char *p, long n, MkvTrack *out2, int max) {
@@ -111,6 +112,7 @@ static int readTracks(const unsigned char *p, long n, MkvTrack *out2, int max) {
     if (id == ID_TRACKENTRY) {
       MkvTrack f;
       long q = 0;
+      int saysLang = 0;
       memset(&f, 0, sizeof f);
       while (q < size) {
         int vi = 0, vt = 0;
@@ -127,13 +129,18 @@ static int readTracks(const unsigned char *p, long n, MkvTrack *out2, int max) {
           else if (fid == ID_LANGUAGE || fid == ID_LANG_BCP47) {
             // BCP47 beats ISO 639-2 when both exist: "pt-BR" says
             // more than "por", and it is what the owner wants to see in the list.
+            saysLang = 1;
             if (fid == ID_LANG_BCP47 || !f.lang[0])
               readText(v, ftam, f.lang, sizeof f.lang);
           }
           else if (fid == ID_NAME)    readText(v, ftam, f.name_str,  sizeof f.name_str);
+          else if (fid == ID_FORCED)  f.forced = readUint(v, ftam) != 0;
           else if (fid == ID_CODECID) readText(v, ftam, f.codec, sizeof f.codec); }
         q += ftam;
       }
+      // Writers may leave out an element that holds its default, and the default
+      // of Language is English: players and ffmpeg read it so.
+      if (!saysLang && f.kind != 1) snprintf(f.lang, sizeof f.lang, "eng");
       if (f.number > 0) out2[found++] = f;
     }
     o += size;

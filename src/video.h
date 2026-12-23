@@ -181,6 +181,7 @@ typedef struct {
   // MKV header; empty outside MKV. The tracks sheet marks the ASS subtitle with
   // this (#92): it's the track the TV's pipeline draws badly.
   char codec[24];
+  int  forced;       // the file marks it as forced: signs and foreign lines only
 } VideoTrack;
 
 int  video_n_audio(void);

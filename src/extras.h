@@ -127,11 +127,6 @@ long extras_collection_tmdb(int i);
 // logo is an absolute URL (image.tmdb.org w185) and stays "" when the logo is .svg —
 // the package does not decode svg; whoever draws falls back to the name.
 int         extras_n_studios(void);
-// ORIGINAL LANGUAGE of the title ("it", "ja", "en"...), or "" when unknown.
-// Comes from TMDB's `original_language`, in the same body the sheet already downloads.
-// Serves the "Áudio: Original" setting — see langs.h.
-const char *extras_lang_original(void);
-
 const char *extras_studio_name(int i);
 const char *extras_studio_logo(int i);
 long        extras_studio_tmdb(int i);

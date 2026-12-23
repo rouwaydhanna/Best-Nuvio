@@ -1470,7 +1470,7 @@ static int toLoad(LSHandle *h, LSMessage *m, void *u) {
   snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"type\":\"video\",\"index\":0}", media);
   call("selectTrack", b, soLog);
   // With a start position, play waits for loadCompleted (seek first).
-  if (startLoad > 0.5) { startRetainedEm = SDL_GetTicks() | 1u; return 1; }
+  if (startLoad > 0.5) { startRetainedEm = SDL_GetTicks(); if (!startRetainedEm) startRetainedEm = 1u; return 1; }
   snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", media);
   call("play", b, soLog);
   return 1;
@@ -1798,6 +1798,7 @@ static void *readMkv(void *arg) {
       snprintf(f->codec, sizeof f->codec, "%s", m->codec);
       f->ordinalMkv = ordinal;
       f->numberMkv = m->number;
+      f->forced = m->forced;
       if (alreadyHasLang) continue;
       if (m->lang[0] && strcmp(m->lang, "und")) {
         snprintf(f->lang, sizeof f->lang, "%s", m->lang);
@@ -1832,6 +1833,7 @@ static void *readMkv(void *arg) {
       f->number = -1 - fresh_ones;
       f->ordinalMkv = ord;
       f->numberMkv = fx[j].number;
+      f->forced = fx[j].forced;
       snprintf(f->codec, sizeof f->codec, "%s", fx[j].codec);
       if (fx[j].lang[0] && strcmp(fx[j].lang, "und"))
         snprintf(f->lang, sizeof f->lang, "%s", fx[j].lang);

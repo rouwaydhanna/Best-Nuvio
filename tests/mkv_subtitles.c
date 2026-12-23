@@ -33,6 +33,22 @@ int main(int argc, char **argv) {
   ok(n == 5 && !strcmp(fx[2].codec, "S_TEXT/ASS") && !strcmp(fx[3].codec, "S_TEXT/UTF8") &&
      !strcmp(fx[4].codec, "S_TEXT/ASS"), "codecs ASS, SRT, ASS");
 
+  // Three subtitle tracks by hand: forced, without the Language element (which in
+  // Matroska means English) and with "und" written in it.
+  { static const unsigned char seg[] = {
+      0x1A,0x45,0xDF,0xA3, 0x80,
+      0x18,0x53,0x80,0x67, 0xBF,
+      0x16,0x54,0xAE,0x6B, 0xBA,
+      0xAE,0x91, 0xD7,0x81,1, 0x83,0x81,17, 0x55,0xAA,0x81,1, 0x22,0xB5,0x9C,0x83,'c','z','e',
+      0xAE,0x86, 0xD7,0x81,2, 0x83,0x81,17,
+      0xAE,0x9D, 0xD7,0x81,3, 0x83,0x81,17, 0x55,0xAA,0x81,0, 0x22,0xB5,0x9C,0x83,'u','n','d',
+                 0x53,0x6E,0x89,'S','u','b','t','i','t','l','e','s' };
+    MkvTrack t[4]; int nc = 0;
+    int k = mkv_tracks_of_span(seg, (long)sizeof seg, t, 4, NULL, 0, &nc);
+    ok(k == 3 && t[0].forced && !t[1].forced && !t[2].forced, "FlagForced of each track");
+    ok(k == 3 && !strcmp(t[0].lang, "cze") && !strcmp(t[1].lang, "eng") && !strcmp(t[2].lang, "und"),
+       "no Language element is English, \"und\" stays unknown"); }
+
   printf("\n[2] LG trackNum (ordinal) -> TrackEntry\n");
   { int tv[3] = { 0, 1, 2 };
     mode = mkv_match_subtitles(fx, n, tv, 3, idx);

@@ -70,6 +70,7 @@ int  player_has_video(void);   // this session opened a video (not the trailer)
 // 1 when there is a real video behind this session. The drawing uses this so
 // as not to paint the key art over the video plane.
 int  player_with_video(void);
+int  player_subtitles_pending(void);   // the add-ons will be asked again, with the file's hash
 int  player_asked_tracks(void);
 // The queued title picked in the player's Up next panel (IMDb id), once.
 int  player_asked_queue(char *imdb, size_t n);   // CIMA no player abre audio/legendas

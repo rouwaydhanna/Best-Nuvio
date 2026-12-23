@@ -322,7 +322,7 @@ static DeckAsk act(const DeckNow *n) {
       r = change(W_CAST, 1, n); r->person = 1; fill(r, n); settle(r);
       break; }
     case W_SUBS:  if (k >= K_PICK && k - K_PICK < nPicks) tracks_pick(picks[k - K_PICK].id); break;
-    case W_AUDIO: if (k - 1 != video_audio_current()) video_choose_audio(k - 1); break;
+    case W_AUDIO: if (k - 1 != video_audio_current()) tracks_pick_audio(k - 1); break;
     case W_SOURCE: if (k - 1 != stream_current()) { a.what = DECK_SOURCE; a.source = k - 1; } break;
   }
   return a;

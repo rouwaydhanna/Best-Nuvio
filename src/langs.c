@@ -33,10 +33,10 @@ static const struct { const char *cod, *name_str; } NAMES[] = {
   { "tr", "Turkish" },      { "tur", "Turkish" },
   { "he", "Hebrew" },   { "heb", "Hebrew" },
   { "th", "Thai" },  { "tha", "Thai" },
-  { "cs", "Czech" },     { "cze", "Czech" },
-  { "el", "Greek" },      { "gre", "Greek" },
+  { "cs", "Czech" },     { "cze", "Czech" },   { "ces", "Czech" },
+  { "el", "Greek" },      { "gre", "Greek" },   { "ell", "Greek" },
   { "hu", "Hungarian" },    { "hun", "Hungarian" },
-  { "ro", "Romanian" },     { "rum", "Romanian" },
+  { "ro", "Romanian" },     { "rum", "Romanian" },   { "ron", "Romanian" },
   { "uk", "Ukrainian" },  { "ukr", "Ukrainian" },
   { "vi", "Vietnamese" }, { "vie", "Vietnamese" },
   { "id", "Indonesian" },  { "ind", "Indonesian" },
@@ -79,6 +79,17 @@ static const char *family(const char *c) {
     { "swe","sv" },{ "nor","no" },{ "dan","da" },{ "fin","fi" },{ "pol","pl" },
     { "tur","tr" },{ "heb","he" },{ "tha","th" },{ "cze","cs" },{ "gre","el" },
     { "hun","hu" },{ "rum","ro" },{ "ukr","uk" },{ "vie","vi" },{ "ind","id" },
+    // The other three-letter code of the same language (ISO 639-2 has two for
+    // some), and what TMDB calls Cantonese and Norwegian films.
+    { "ces","cs" },{ "ell","el" },{ "ron","ro" },{ "cn","zh" },{ "yue","zh" },
+    { "nb","no" },{ "nob","no" },{ "nn","no" },{ "nno","no" },
+    // No name in Settings, but "Original" reaches them: TMDB says "fa", the file "per".
+    { "per","fa" },{ "fas","fa" },{ "slo","sk" },{ "slk","sk" },{ "ice","is" },{ "isl","is" },
+    { "est","et" },{ "lav","lv" },{ "lit","lt" },{ "srp","sr" },{ "hrv","hr" },{ "bos","bs" },
+    { "slv","sl" },{ "bul","bg" },{ "cat","ca" },{ "baq","eu" },{ "eus","eu" },{ "glg","gl" },
+    { "geo","ka" },{ "kat","ka" },{ "alb","sq" },{ "sqi","sq" },{ "mac","mk" },{ "mkd","mk" },
+    { "tam","ta" },{ "tel","te" },{ "mal","ml" },{ "kan","kn" },{ "ben","bn" },{ "mar","mr" },
+    { "pan","pa" },{ "urd","ur" },{ "may","ms" },{ "msa","ms" },{ "tgl","tl" },{ "fil","tl" },
   };
   size_t i;
   for (i = 0; i < sizeof F / sizeof *F; i++)
@@ -152,12 +163,18 @@ void lang_local_audio(const char *v)    { storeLocal(localAud, sizeof localAud, 
 // person stop trusting the setting.
 // THE ORIGINAL LANGUAGE OF THE TITLE THAT IS OPEN RIGHT NOW.
 //
-// Who knows this is the TMDB record (extras_lang_original), and whoever opens the
+// Who knows this is the TMDB record (orig_lang.c), and whoever opens the
 // title is who notifies. This file does not query anyone on purpose: it is the
 // language policy and not the data source — making langs.c include extras.h
 // would tie the language table to the title screen's network request.
 static char origCurrent[8];
+static int  origAwaited;
+void lang_original_wait(void) { origCurrent[0] = 0; origAwaited = 1; }
+int  lang_original_awaited(void) { return origAwaited; }
+int  lang_audio_waits(void)    { return origAwaited && localAud[0] == '~'; }
+int  lang_subtitle_waits(void) { return origAwaited && localSub[0] == '~'; }
 void lang_set_original(const char *cod) {
+  origAwaited = 0;
   if (!cod || !*cod) { origCurrent[0] = 0; return; }
   snprintf(origCurrent, sizeof origCurrent, "%s", cod);
 }
@@ -283,4 +300,15 @@ int lang_subtitle_auto(const char *pref,
   for (i = 0; i < nAdd; i++)
     if (add[i] && add[i][0] && lang_subtitle_visible(add[i]) && lang_match(add[i], pref)) return nEmb + i;
   return addClosed ? LANG_AUTO_NOTHING : LANG_AUTO_WAIT;
+}
+
+// ------------------------------------------------------------ automatic audio
+
+int lang_audio_auto(const char *pref, const char *const *track, int n, int current) {
+  if (!pref || !*pref) return LANG_AUTO_NOTHING;
+  if (current >= 0 && current < n && track[current] && track[current][0] &&
+      lang_match(track[current], pref)) return LANG_AUTO_NOTHING;
+  for (int i = 0; i < n; i++)
+    if (track[i] && track[i][0] && lang_match(track[i], pref)) return i;
+  return LANG_AUTO_NOTHING;
 }

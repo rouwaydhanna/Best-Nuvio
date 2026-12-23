@@ -131,7 +131,7 @@ def t_item(j):
     return {"id": 1000 + j, "media_type": "tv" if tv else "movie", "name" if tv else "title": name, "overview": SYN % name,
             "poster_path": "/poster-%02d.jpg" % n, "backdrop_path": "/bg-%02d.jpg" % n,
             "first_air_date" if tv else "release_date": "%s-0%d-1%d" % (year, j % 9 + 1, j % 9), "genre_ids": [GENRES[genre][tv]],
-            "vote_average": 6.1 + j * 7 % 30 / 10}
+            "original_language": "en", "vote_average": 6.1 + j * 7 % 30 / 10}
 
 
 def people(j): return [{"id": 500 + (j + k) % 6, "name": CAST[(j + k) % 6], "character": "Someone"} for k in range(5)]

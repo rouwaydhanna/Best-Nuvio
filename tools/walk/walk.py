@@ -107,7 +107,7 @@ class App:
             open(art + "/addons.txt", "w").write("Mock\thttp://127.0.0.1:%d/manifest.json\t1\t1\t0\n" % port) \
                 if not os.path.lexists(art + "/addons.txt") else self.relink(art + "/addons.txt", port)
             cmd = [sys.executable, prev + "/mock_addon.py", str(port), real + "/art"]
-            if "no-film" not in o: cmd.append(film(a, still=a.film))
+            if "no-film" not in o: cmd.append(dubbed(a, self.tmp, "dub" in o) if {"dub", "dub-signs"} & set(o) else film(a, still=a.film))
             net = [x[4:] for x in o if x.startswith("net:")]
             if net: cmd[1:1] = [HERE + "/addon.py", net[0], str(len(self.name) * 7 + self.opts_seed)]
             self.procs.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=with_me))
@@ -259,6 +259,17 @@ def film(a, still=False):
     os.replace(d + "/f.mkv", p); shutil.rmtree(d); return p
 
 
+def dubbed(a, folder, whole=True):
+    """The same film with a Czech dub before the English audio. Its subtitles: Czech, English
+    with only the signs ("Forced") and, when whole, all of the English."""
+    p = folder + "/dub.mkv"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", film(a, still=a.film), "-map", "0:v", "-map", "0:a", "-map", "0:s:1", "-map", "0:s:0",
+                    *(["-map", "0:s:0"] if whole else []), "-c", "copy", "-metadata:s:a:0", "language=cze", "-metadata:s:a:1", "language=eng",
+                    "-metadata:s:s:0", "language=cze", "-metadata:s:s:1", "language=eng", "-metadata:s:s:1", "title=Forced", "-disposition:s:1", "forced",
+                    *(["-metadata:s:s:2", "language=eng"] if whole else []), p], check=True)
+    return p
+
+
 def stamp(s): return "%02d:%02d:%02d,000" % (s // 3600, s // 60 % 60, s % 60)
 
 
@@ -278,11 +289,12 @@ def go_home(app, tries=14):
 
 
 def check(app, cond, s=None):
-    """screen=home  open=player  !open=detail  corner=1  log=REGEX  title  pos>5"""
+    """screen=home  open=player  !open=detail  corner=1  log=REGEX  title  pos>5  audio=eng  sub~REGEX"""
     s = s or app.state()
     neg = cond.startswith("!"); c = cond[1:] if neg else cond
     if c.startswith("log="): ok = re.search(c[4:], open(app.dir + "/app.log", errors="replace").read()) is not None
     elif c.startswith("open="): ok = c[5:] in s["open"]
+    elif c.startswith("sub~"): ok = re.search(c[4:], s["sub"]) is not None
     elif ">" in c: k, v = c.split(">"); ok = float(s[k]) > float(v)
     elif "<" in c: k, v = c.split("<"); ok = float(s[k]) < float(v)
     elif "=" in c: k, v = c.split("=", 1); ok = str(s[k]) == v
@@ -296,8 +308,8 @@ def until(app, cond, ms=20000):
         ok, s = check(app, cond)
         if ok: return
         if time.time() > t:
-            raise Broken("expected %s, but: screen=%s open=%s title=%s video=%s pos=%s corner=%s" % (
-                cond, s["screen"], s["open"], s["title"], s["video"], s["pos"], s["corner"]))
+            raise Broken("expected %s, but: screen=%s open=%s title=%s video=%s pos=%s corner=%s audio=%s sub=%s" % (
+                cond, s["screen"], s["open"], s["title"], s["video"], s["pos"], s["corner"], s["audio"], s["sub"]))
         app.ask("wait 150")
 
 

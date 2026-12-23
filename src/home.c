@@ -4045,7 +4045,7 @@ static float lineAvailAlpha(int r, Uint32 now) {
     checked[r] = now | 1u;
     for (int c = 0; c < n && all; c++)
       all = avail_answered(cat_item_exact(rowItemIndex(&rows[r], c)));
-    if (all) ready[r] = now | 1u;
+    if (all) ready[r] = now ? now : 1u;
   }
   if (!ready[r]) return 0.0f;
   { float t = (float)(now - ready[r]) / 320.0f;
