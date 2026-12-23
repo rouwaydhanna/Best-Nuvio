@@ -230,6 +230,7 @@ static const struct { int body_text, weight; } STYLES[TXT_NSOURCES] = {
   { 67, WEIGHT_REGULAR }, { 72, WEIGHT_REGULAR }, { 77, WEIGHT_REGULAR },
   { 82, WEIGHT_REGULAR }, { 86, WEIGHT_REGULAR }, { 91, WEIGHT_REGULAR },
   { 96, WEIGHT_REGULAR },
+  { 31, WEIGHT_MEDIUM },              // names in the player's Cast and Filmography
   { NV_FT_TITLE1, WEIGHT_BOLD }, { NV_FT_TITLE2, WEIGHT_SEMIBOLD },
   { NV_FT_TITLE3, WEIGHT_BOLD }, { NV_FT_HEADLINE, WEIGHT_SEMIBOLD },
   { NV_FT_CALLOUT, WEIGHT_MEDIUM }, { NV_FT_CAPTION, WEIGHT_REGULAR },

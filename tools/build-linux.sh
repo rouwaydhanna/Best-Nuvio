@@ -61,10 +61,11 @@ cat "$obj"/*.txt > "$warnings"
 if [ -e "$obj/failed" ]; then grep -E -A4 'error' "$warnings" >&2 || cat "$warnings" >&2; exit 1; fi
 wraps=()
 if [ -n "${NV_PROBE:-}" ]; then
-  # Every `int X_is_open(void)` the headers declare becomes a line of the state.
-  { grep -hoE '\b([a-z0-9_]+_is_open|opening_active)\(void\)' src/*.h | sort -u | sed -E 's/^(.*)\(void\)$/int \1(void);/'
+  # Every `int X_is_open(void)` the headers declare becomes a line of the state,
+  # and so do the opening and the pause screen, which are named differently.
+  { grep -hoE '\b([a-z0-9_]+_is_open|opening_active|pause_screen_visible)\(void\)' src/*.h | sort -u | sed -E 's/^(.*)\(void\)$/int \1(void);/'
     echo 'static const struct { const char *name; int (*fn)(void); } OPEN[] = {'
-    grep -hoE '\b([a-z0-9_]+_is_open|opening_active)\(void\)' src/*.h | sort -u | sed -E 's/^(.*)(_is_open|_active)\(void\)$/  {"\1", \1\2},/'
+    grep -hoE '\b([a-z0-9_]+_is_open|opening_active|pause_screen_visible)\(void\)' src/*.h | sort -u | sed -E 's/^(.*)(_is_open|_active|_visible)\(void\)$/  {"\1", \1\2},/'
     echo '  {0, 0} };'; } > "$obj/probe_open.inc"
   cc -c "$probe" -o "$obj/zz_probe.o" "${flags[@]}" -Wno-use-after-free -Isrc -I"$obj"
   objcopy --redefine-sym screen=nv_app_screen --globalize-symbol=nv_app_screen "$obj/app.o"

@@ -40,6 +40,8 @@ seek     | | Down OK expect:open=player expect:pos>1 Right*6 OK wait:1500 Left*3
 season   | | Down*3 OK expect:open=detail wait:1500 Down Right OK wait:800 shot:s2 Back wait:800 Down wait:800 shot:again Down OK expect:log=guests.*S2E home
 # Up next starts the next episode, also when it is in the next season.
 upnext   | | Down OK expect:open=player expect:pos>1 controls Right*5 OK expect:open=episodes shot:list OK expect:log=guests.*S1E5 expect:pos>1 controls Right*4 OK expect:open=episodes Down*3 OK expect:log=guests.*S1E8 expect:pos>1 controls Right*5 OK expect:open=episodes shot:season OK expect:log=guests.*S2E1 expect:pos>1 shot:s2 home
+# A list opened from the paused film's buttons stays: the pause screen waits for it to close.
+cast     | | Down OK expect:open=player expect:pos>1 OK Right*6 OK expect:open=player_panel wait:7000 expect:open=player_panel expect:!open=pause_screen shot:cast Back wait:7000 expect:open=pause_screen shot:paused home
 sources  | | Down*3 OK expect:open=detail wait:1500 Down*2 Right hold:OK shot:menu Down*3 OK expect:open=stream_sheet shot:sheet Down OK expect:open=player expect:pos>1 shot:play home
 sources2 | | Down OK expect:open=player expect:pos>1 Down Right*3 OK shot:in-player Down OK expect:open=player wait:2500 shot:other home
 cancel   | net:slow | Down OK Back shot:out Down OK Back OK Back OK expect:pos>1 shot:play home

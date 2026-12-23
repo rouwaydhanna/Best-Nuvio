@@ -1456,6 +1456,7 @@ int  player_with_video(void) { return withVideo && video_ready(); }
 // The stream is opening: there's video requested, but no image yet.
 int  player_loading(void) { return waitingSource || (withVideo && !video_ready()); }
 int  player_controls_visible(void) { return visible; }
+int  player_panel_is_open(void) { return panelSide != PNL_NONE; }
 // What BACK does with the controls up. While the source is still loading BACK
 // leaves at once instead, so tests that sit in that state call this directly.
 static void finishJump(void);
@@ -2980,6 +2981,10 @@ void player_update(float dt, Uint32 now) {
   // (further down this function) and would cover the info card. Pausing at the
   // end of an episode is common precisely because the countdown is running —
   // without this line the panel would rise invisible, behind it.
+  //
+  // `!panelSide` and the subtitle timing card: whatever was opened from the
+  // controls stays until it is closed (Roro, 2026-12-23: the pause screen took
+  // the Cast list away five seconds after pausing).
   pause_screen_update(dt, now,
                    // `!scrubbing`: during a scrub the video is paused by the
                    // player, not because the owner stopped to look. Without
@@ -2989,7 +2994,8 @@ void player_update(float dt, Uint32 now) {
                    !is_playing && !scrubbing && !leaving && !errorSource &&
                    !player_loading() &&
                    !episodes_is_open() && !stream_sheet_is_open() &&
-                   !tracks_is_open() && !offerNext() && !posplay_visible(),
+                   !tracks_is_open() && !tracks_time_is_open() && !panelSide &&
+                   !offerNext() && !posplay_visible(),
                    idx, lineEp);
   // With the panel up the controls LEAVE the scene. This point has been both
   // ways: with the controls visible the owner found it worse and asked for the
@@ -3150,13 +3156,18 @@ static void drawBadges(float x, float yBase, float ac) {
 // 460 wide instead of 574, 76 px rows instead of 104, and the panel is only
 // as tall as its list, anchored to the same bottom edge, so a short list no
 // longer covers the clock.
-#define PNL_W  460.0f
-#define PNL_X (NV_SCREEN_W - 56.0f - PNL_W)
 #define PNL_BASE 856.0f   // bottom edge, above the control row
 #define PNL_HMAX 740.0f
 #define PNL_CAB   84.0f   // header band
 #define PNL_FOOTER 56.0f  // key hint band
-#define PNL_LINE 76.0f
+// Cast is the exception (Roro, 2026-12-23: "difficult to see"): it is read, not
+// just picked from, so its faces and texts are a quarter larger.
+typedef struct { float w, row, photo; TxtStyle title, name, sub, hint; } PanelSize;
+static const PanelSize *panelSize(void) {
+  static const PanelSize list = { 460.0f, 76.0f, 52.0f, TXT_CALLOUT, TXT_BODY, TXT_CAPTION, TXT_CAPTION2 };
+  static const PanelSize cast = { 580.0f, 92.0f, 68.0f, TXT_PANEL_TITLE, TXT_PLR_PERSON, TXT_DET_SIN, TXT_DET_META2 };
+  return panelSide == PNL_CAST ? &cast : &list;
+}
 // FILMOGRAPHY over the video (Roro, 2026-12-08): OK on a face in Cast opens
 // this wider sheet in the same place: the person's photo, name and field,
 // then their best-known titles as poster rows ("2009 · Claire Dunphy").
@@ -3194,9 +3205,9 @@ static void drawPersonRow(int i, int sel, float y, float a) {
     const char *kind = !strcmp(person_credit_kind(i), "tv") ? i18n("TV Show") : i18n("Filme");
     snprintf(sub, sizeof sub, "%s%s%s%s%s", year, year[0] ? "  \xc2\xb7  " : "", kind,
              pap[0] ? "  \xc2\xb7  " : "", pap); }
-  { TxtLine nm = txt_line_cut(TXT_BODY, person_credit_title(i), ink, ink, ink, 255,
+  { TxtLine nm = txt_line_cut(TXT_PLR_PERSON, person_credit_title(i), ink, ink, ink, 255,
                                   lin.w - pr.w - 48.0f);
-    TxtLine sb = txt_line_cut(TXT_CAPTION, sub, sel ? ink : 190, sel ? ink : 192,
+    TxtLine sb = txt_line_cut(TXT_DET_SIN, sub, sel ? ink : 190, sel ? ink : 192,
                                   sel ? ink : 198, 255, lin.w - pr.w - 48.0f);
     float ty = lin.y + (lin.h - nm.h - 4.0f - sb.h) * 0.5f;
     txt_draw_alpha(nm, pr.x + pr.w + 20.0f, ty, a);
@@ -3229,9 +3240,9 @@ static void drawPanelPerson(float a) {
     }
     snprintf(sub, sizeof sub, "%s%s%s", i18n("Filmography"),
              person_area()[0] ? "  \xc2\xb7  " : "", person_area()[0] ? i18n(person_area()) : "");
-    { TxtLine nm = txt_line_cut(TXT_CALLOUT, person_name(), 246, 246, 248, 255,
+    { TxtLine nm = txt_line_cut(TXT_PANEL_TITLE, person_name(), 246, 246, 248, 255,
                                     PES_PW - av.w - 84.0f);
-      TxtLine sb = txt_line(TXT_CAPTION, sub, 190, 192, 198, 255);
+      TxtLine sb = txt_line(TXT_DET_SIN, sub, 190, 192, 198, 255);
       float ty = av.y + (av.h - nm.h - 6.0f - sb.h) * 0.5f;
       txt_draw_alpha(nm, av.x + av.w + 22.0f, ty, a);
       txt_draw_alpha(sb, av.x + av.w + 22.0f, ty + nm.h + 6.0f, a); } }
@@ -3239,7 +3250,7 @@ static void drawPanelPerson(float a) {
   y = pY + PES_PCAB;
   if (n == 0) {
     int st = person_state();
-    TxtLine l = txt_line(TXT_BODY, st == 0 ? "Loading filmography…"
+    TxtLine l = txt_line(TXT_DET_SIN, st == 0 ? "Loading filmography…"
                                      : st < 0 ? "Could not load the filmography."
                                               : "No titles found.",
                            190, 192, 198, 255);
@@ -3248,17 +3259,18 @@ static void drawPanelPerson(float a) {
   for (int i = panelTop; i < n && i < panelTop + vis; i++, y += PES_PLIN) {
     drawPanelRow(drawPersonRow, i, y, a);
   }
-  { TxtLine d = txt_line(TXT_CAPTION2, "Back   Cast", 190, 192, 198, 255);
+  { TxtLine d = txt_line(TXT_DET_META2, "Back   Cast", 190, 192, 198, 255);
     txt_draw_alpha(d, PES_PX + 28.0f, pY + pH - 40.0f, a); }
 }
 
 static void drawSideRow(int i, int sel, float y, float a) {
   const CatItem *ci = cat_item(idx);
   int ink = sel ? (int)(PLR_INK * 255.0f) : 240;
-  GfxRect lin = { PNL_X + 14.0f, y, PNL_W - 28.0f, PNL_LINE - 8.0f };
+  const PanelSize *z = panelSize();
+  GfxRect lin = { NV_SCREEN_W - 56.0f - z->w + 14.0f, y, z->w - 28.0f, z->row - 8.0f };
   if (sel) gfx_color(lin, 0.15f, 1, 1, 1, 0.95f * a);
   if (panelSide == PNL_CAST && i == castHeader()) {
-    TxtLine h = txt_line(TXT_CAPTION, i18n("Guest stars"), 190, 192, 198, 255);
+    TxtLine h = txt_line(z->sub, i18n("Guest stars"), 190, 192, 198, 255);
     txt_draw_alpha(h, lin.x + 12.0f, lin.y + lin.h - h.h - 6.0f, a);
   } else if (panelSide == PNL_CAST && ci) {
     int g = i > ci->nCast ? i - ci->nCast - 1 : -1;
@@ -3266,22 +3278,21 @@ static void drawSideRow(int i, int sel, float y, float a) {
     const char *roleP = g >= 0 ? guests[g].role : ci->cast[i].role;
     const char *photo = g >= 0 ? (guests[g].photo[0] ? guests[g].photo : NULL)
                               : ci->cast[i].photo[0] ? ci->cast[i].photo : NULL;
-    GfxRect av = { lin.x + 12.0f, lin.y + (lin.h - 52.0f) * 0.5f, 52.0f, 52.0f };
-    GLuint t2 = photo ? tex_get_larg(photo, 52.0f) : 0;
+    GfxRect av = { lin.x + 12.0f, lin.y + (lin.h - z->photo) * 0.5f, z->photo, z->photo };
+    float larg = lin.w - av.w - 48.0f;
+    GLuint t2 = photo ? tex_get_larg(photo, av.w) : 0;
     if (t2) {
       gfx_tex_aspect_current = tex_aspect(photo);
       gfx_rect(av, t2, GFX_AVATAR, 0, 0, 0, 0.0f, 0, 0, 0, a);
       gfx_tex_aspect_current = 0.0f;
     } else {
       gfx_color(av, 0.5f, 0.2f, 0.21f, 0.24f, a);
-      gfx_icon((GfxRect){ av.x + 13.0f, av.y + 13.0f, 26.0f, 26.0f }, "plr_users",
+      gfx_icon((GfxRect){ av.x + av.w * 0.25f, av.y + av.w * 0.25f, av.w * 0.5f, av.w * 0.5f }, "plr_users",
                 0.8f, 0.8f, 0.84f, a);
     }
-    { TxtLine nm = txt_line_cut(TXT_BODY, nameP, ink, ink, ink, 255,
-                                    lin.w - 100.0f);
-      TxtLine pp = txt_line_cut(TXT_CAPTION, roleP,
-                                    sel ? ink : 190, sel ? ink : 192, sel ? ink : 198, 255,
-                                    lin.w - 100.0f);
+    { TxtLine nm = txt_line_cut(z->name, nameP, ink, ink, ink, 255, larg);
+      TxtLine pp = txt_line_cut(z->sub, roleP,
+                                    sel ? ink : 190, sel ? ink : 192, sel ? ink : 198, 255, larg);
       float block = nm.h + 4.0f + (roleP[0] ? pp.h : 0.0f);
       float ty = lin.y + (lin.h - block) * 0.5f;
       txt_draw_alpha(nm, av.x + av.w + 20.0f, ty, a);
@@ -3344,11 +3355,12 @@ static void drawSideRow(int i, int sel, float y, float a) {
   }
 }
 static void drawPanelContent(float a) {
-  int n = (updateGuests(), panelSideN()), vis = (int)((PNL_HMAX - PNL_CAB - PNL_FOOTER) / PNL_LINE);
-  float y;
-  float pH = PNL_CAB + PNL_FOOTER + (float)(n < vis ? n : vis) * PNL_LINE + 8.0f;
+  const PanelSize *z = panelSize();
+  int n = (updateGuests(), panelSideN()), vis = (int)((PNL_HMAX - PNL_CAB - PNL_FOOTER) / z->row);
+  float x = NV_SCREEN_W - 56.0f - z->w, y;
+  float pH = PNL_CAB + PNL_FOOTER + (float)(n < vis ? n : vis) * z->row + 8.0f;
   float pY = PNL_BASE - pH;
-  GfxRect r = { PNL_X, pY, PNL_W, pH };
+  GfxRect r = { x, pY, z->w, pH };
   if (panelSide == PNL_PERSON) { drawPanelPerson(a); return; }
   if (!panelSide || n <= 0) return;
   if (panelFocus < panelTop) panelTop = panelFocus;
@@ -3356,24 +3368,24 @@ static void drawPanelContent(float a) {
   gfx_color(r, 24.0f / r.w, 0.06f, 0.065f, 0.075f, 0.72f * a);
   gfx_color(r, 24.0f / r.w, 0.80f, 0.82f, 0.88f, 0.10f * a);
   gfx_ring(r, 24.0f / r.w, 1.5f, 1, 1, 1, 0.20f * a);
-  { TxtLine t = txt_line(TXT_CALLOUT, panelSide == PNL_CAST ? i18n("Cast")
+  { TxtLine t = txt_line(z->title, panelSide == PNL_CAST ? i18n("Cast")
                                          : panelSide == PNL_QUEUE ? i18n("Up next")
                                          : panelSide == PNL_ASPECT ? i18n("Aspect ratio")
                                                                  : i18n("Playback"),
                            246, 246, 248, 255);
-    txt_draw_alpha(t, PNL_X + 28.0f, pY + 26.0f, a); }
+    txt_draw_alpha(t, x + 28.0f, pY + (PNL_CAB - t.h) * 0.5f, a); }
   y = pY + PNL_CAB;
-  for (int i = panelTop; i < n && i < panelTop + vis; i++, y += PNL_LINE) {
+  for (int i = panelTop; i < n && i < panelTop + vis; i++, y += z->row) {
     drawPanelRow(drawSideRow, i, y, a);
   }
-  { TxtLine d = txt_line(TXT_CAPTION2, panelSide == PNL_QUEUE
+  { TxtLine d = txt_line(z->hint, panelSide == PNL_QUEUE
                              ? i18n("OK   Watch now · Back   Close")
                              : panelSide == PNL_PLAYBACK || panelSide == PNL_ASPECT
                              ? i18n("OK   Choose · Back   Close")
                              : panelSide == PNL_CAST
                              ? i18n("OK   Filmography · Back   Close")
                              : i18n("Back   Close"), 190, 192, 198, 255);
-    txt_draw_alpha(d, PNL_X + 28.0f, pY + pH - 40.0f, a); }
+    txt_draw_alpha(d, x + 28.0f, pY + pH - 40.0f, a); }
 }
 
 // The panel fades in and out, and one that takes the place of another waits for it

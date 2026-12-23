@@ -71,10 +71,14 @@ int main(int argc, char **argv) {
   snprintf(item.title_text, sizeof item.title_text, "Modern Family");
   snprintf(item.meta, sizeof item.meta, "2009 · 11 seasons");
   item.rating = 85;
-  item.nCast = 3;
+  item.nCast = 7;
   snprintf(item.cast[0].name_str, 64, "Ed O'Neill"); snprintf(item.cast[0].role, 64, "Jay Pritchett");
-  snprintf(item.cast[1].name_str, 64, "Sofía Vergara"); snprintf(item.cast[1].role, 64, "Gloria");
+  snprintf(item.cast[1].name_str, 64, "Sofía Vergara"); snprintf(item.cast[1].role, 64, "Gloria Delgado-Pritchett");
   snprintf(item.cast[2].name_str, 64, "Julie Bowen"); snprintf(item.cast[2].role, 64, "Claire");
+  snprintf(item.cast[3].name_str, 64, "Ty Burrell"); snprintf(item.cast[3].role, 64, "Phil Dunphy");
+  snprintf(item.cast[4].name_str, 64, "Jesse Tyler Ferguson"); snprintf(item.cast[4].role, 64, "Mitchell Pritchett");
+  snprintf(item.cast[5].name_str, 64, "Eric Stonestreet"); snprintf(item.cast[5].role, 64, "Cameron Tucker");
+  snprintf(item.cast[6].name_str, 64, "Sarah Hyland"); snprintf(item.cast[6].role, 64, "Haley Dunphy");
   item.cast[2].tmdb = 55;   // PLR_PESSOA: her filmography
   // PLR_FILME=1: a movie with two other titles queued, for the Up next panel.
   if (getenv("PLR_FILME")) {

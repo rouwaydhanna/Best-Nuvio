@@ -47,6 +47,7 @@ typedef enum {
   TXT_SUB_90, TXT_SUB_100, TXT_SUB_110, TXT_SUB_120,
   TXT_SUB_130, TXT_SUB_140, TXT_SUB_150, TXT_SUB_160,
   TXT_SUB_170, TXT_SUB_180, TXT_SUB_190, TXT_SUB_200,
+  TXT_PLR_PERSON,   // names in the player's Cast and Filmography, read from the sofa
   // Roboto Condensed on the content surfaces: Home, details, collections,
   // Explore, Library and Schedule. Own IDs prevent the menus' font from
   // altering these texts or reusing cache textures with another face.

@@ -78,6 +78,7 @@ int  player_asked_queue(char *imdb, size_t n);   // CIMA no player abre audio/le
 int  player_loading(void);
 // Exposed for D-pad regression: DOWN on the row must close the bar.
 int  player_controls_visible(void);
+int  player_panel_is_open(void);     // Cast, Filmography, Up next, Playback or Aspect ratio
 void player_hide_controls(void);
 // Same, for #121: focus on the time bar and the position it shows.
 int   player_focus_in_bar(void);
