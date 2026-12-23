@@ -165,6 +165,13 @@ def tmdb(path, q):
         j = int(at[1][4:]) if re.match(r"tt99\d{5}$", at[1]) else 240
         if j >= 240: return None
         return {"movie_results": [], "tv_results": [], ("tv" if title(j)[1] == "series" else "movie") + "_results": [t_item(j)]}
+    if at[0] == "person":
+        n = int(at[1]) - 500
+        if not 0 <= n < 6: return None
+        # Fifteen of the films and shows, the best known first; the third has no poster.
+        cr = [dict(t_item((n * 5 + k * 3) % 40), character="Somebody Else", vote_count=9000 - k * 100) for k in range(15)]
+        cr[2]["poster_path"] = None
+        return {"id": 500 + n, "name": CAST[n], "known_for_department": "Acting", "biography": "", "combined_credits": {"cast": cr}}
     if at[0] == "watch":
         return {"results": [{"provider_id": i, "provider_name": n, "logo_path": "/logo-%s.png" % c, "display_priority": k}
                             for k, (i, n, c) in enumerate(SERVICES)]}

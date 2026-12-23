@@ -161,7 +161,7 @@ static void wordValue(int w, const DeckNow *n, char *d, size_t size) {
 
 static float cardW(const Row *r, int i) {
   if (r->key[i] > 100000 && r->key[i] < K_GUEST) return 348.0f;
-  return r->word == W_EPISODES ? 400.0f : r->word == W_CAST && !r->person ? 284.0f : 348.0f;
+  return r->word == W_EPISODES ? 400.0f : r->word == W_CAST ? (r->person ? 516.0f : 284.0f) : 348.0f;
 }
 // Only the first card and the last can be of another width.
 static float cardX(const Row *r, int i) {
@@ -604,6 +604,23 @@ static void under(GfxRect r, float scale, const char *name, const char *sub, int
   film_ink(l, r.x + 2, y + (42 - l.h) * .5f, FILM_WHITE, a * dim);
   film_ink(s, r.x + 2, y + 42 + (36 - s.h) * .5f, on ? film_light(FILM_LIT) : FILM_SOFT, a * dim);
 }
+// What somebody has been in: the poster, whole, and next to it the year, the title and
+// who they play. Without a poster the title's initials stand in its place.
+static void cardCredit(GfxRect r, float s, int i, RevealArt *art, Uint32 now, float dim, float a) {
+  const char *url = person_credit_poster(i), *title = person_credit_title(i);
+  GfxRect p = { r.x + 14 * s, r.y + 14 * s, 160 * s, 240 * s };
+  float x = p.x + p.w + 24 * s, w = r.x + r.w - 22 * s - x;
+  TxtLine l;
+  cardPlain(r, dim, a);
+  gfx_color(p, 20 / p.h, 1, 1, 1, .06f * a);
+  if (url[0] && !tex_failed(url)) cardPicture(p, url, art, now, dim, a, 0);
+  else film_initials(title, p.x + p.w * .5f, p.y + p.h * .5f, .5f * s, a * dim);
+  l = film_line(TXT_DK_LABEL, person_credit_year(i), w);
+  film_ink(l, x, r.y + 22 * s + (38 - l.h) * .5f, film_light(FILM_LIT), a * dim);
+  txt_block(TXT_DK_CARD, title, 255, 255, 255, x, r.y + 66 * s, w, 40, a * dim, 3);
+  l = film_line(TXT_DK_SUB, person_credit_role(i), w);
+  film_ink(l, x, r.y + r.h - 20 * s - (36 + l.h) * .5f, FILM_SOFT, a * dim);
+}
 static void drawCard(const Row *r, int slot, int i, float x, float y, Uint32 now, const DeckNow *n, float a) {
   int k = r->key[i], current = slot == live, on = 0;
   float f = reveal_focus(&focC[slot][i % 32], current && inRow && r->at == i, now);
@@ -658,6 +675,12 @@ static void drawCard(const Row *r, int slot, int i, float x, float y, Uint32 now
     under(c, s, name, role[0] ? role : guest ? i18n("Guest star") : "", 0, dim, a, w);
     return;
   }
+  if (r->person && k < 100000) {
+    if (k > person_n_credits()) return;
+    cardCredit(c, s, k - 1, art, now, dim, a);
+    cardFrame(c, f, a);
+    return;
+  }
 
   cardPlain(c, dim, a);
   if (k >= K_PICK) {
@@ -686,10 +709,6 @@ static void drawCard(const Row *r, int slot, int i, float x, float y, Uint32 now
     if (!q) return;
     snprintf(em, sizeof em, "%s", i == 0 ? i18n("Up next") : i18n("In your queue"));
     snprintf(big, sizeof big, "%s", q->title_text);
-  } else if (r->person && k < 100000) {
-    snprintf(em, sizeof em, "%s", person_credit_year(k - 1));
-    snprintf(big, sizeof big, "%s", person_credit_title(k - 1));
-    snprintf(sub, sizeof sub, "%s", person_credit_role(k - 1));
   } else switch (k) {
     case K_BEFORE: case K_AFTER: {
       int to = 0, eps = 0;
