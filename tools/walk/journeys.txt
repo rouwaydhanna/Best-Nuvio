@@ -23,7 +23,8 @@
 #          trailers (every title has one and it plays; only the holes and what is
 #          drawn over them can be judged here, the picture is the TV's),
 #          trakt-mute (linked to a Trakt that never answers),
-#          net:flaky, net:strange (see addon.py), hitch:MS (with --film: one
+#          net:flaky, net:strange (see addon.py), tmdb (TMDB and Trakt answer
+#          too, from mock_addon.py: Find has all of its rows), hitch:MS (with --film: one
 #          frame in 45 takes that long, as when the TV is busy)
 #
 # The lived-in profile comes from tools/preview/seed.py, the titles from
@@ -45,8 +46,8 @@ cancel   | net:slow | Down OK Back shot:out Down OK Back OK Back OK expect:pos>1
 corner   | only:2.0 | Down OK expect:open=player expect:pos>1 until:Back:corner=1 shot:corner Down Right*3 shot:title until:Back:!open=detail Up*3 Right OK expect:screen=find Down*2 Right*3 shot:find Blue expect:open=player shot:full until:Back:corner=1 home until:Back:corner=0
 # Find: letters on the page, into the wall and back to the same letter; then the
 # TV's own keyboard, whose Enter goes to the results.
-find     | only:2.0 | Up Right OK expect:screen=find Down*2 Right*3 OK Right*2 OK shot:letters Right shot:wall Left Up*3 OK expect:open=field shot:tv type:martian shot:typed OK expect:!open=field OK expect:open=detail shot:title Back shot:back Left Down*7 shot:lists Up*8 Back*2 home
-find2    | only:2.0 net:slow | Up Right OK expect:screen=find Up OK expect:open=field wait:600 type:prestige OK wait:3000 shot:enter Left OK expect:open=field wait:600 Down expect:!open=field Left*2 Down*6 Right*2 OK shot:cleared home
+find     | only:2.0 | Up Right OK expect:screen=find OK wait:600 Down*2 Right*3 OK Right*2 OK shot:letters Right shot:wall Left Up*3 OK expect:open=field shot:tv type:martian shot:typed OK expect:!open=field OK expect:open=detail shot:title Back shot:back Left Down*7 shot:lists Up*8 Back*3 shot:browsing home
+find2    | only:2.0 net:slow | Up Right OK expect:screen=find Right OK expect:open=field wait:600 type:prestige OK wait:3000 shot:enter Left OK expect:open=field wait:600 Down expect:!open=field Left*2 Down*6 Right*2 OK shot:cleared home
 # Playing the third card of Tonight and going back keeps the highlight on it.
 remember | only:2.0 | Right*2 OK expect:title=tt9900002 wait:1500 home wait:1500 shot:still OK expect:title=tt9900002 home
 # CH+ takes the trailer behind Home to full screen, Back brings Home back over it.
@@ -81,3 +82,7 @@ week     | only:2.0 trakt-mute | Up Right*2 OK expect:screen=yours wait:800 shot
 library  | only:2.0 | Up Right*2 OK expect:screen=yours Down*4 OK wait:900 expect:screen=library shot:all Down OK wait:700 shot:movies OK wait:700 shot:shows OK Right OK wait:700 shot:order Right OK wait:700 shot:list OK Up Right wait:900 shot:mode Left Down*3 fast:Up*3 home
 # The tabs of a title page: everything under them changes at once, under a fade.
 tabs     | | Down*3 OK expect:open=detail wait:1500 Down*3 shot:t1 Right wait:600 shot:t2 Right wait:600 shot:t3 Right wait:600 shot:t4 Left wait:600 fast:Right,Left,Left,Right wait:600 Down shot:in home
+# Find: down the rows, into a title and back to the same card, a genre, a service, all of it off again.
+browse   | only:2.0 tmdb | Up Right OK expect:screen=find wait:2500 Down*2 shot:first Right*4 shot:card Down*3 shot:deep OK expect:open=detail wait:800 Back expect:!open=detail wait:600 shot:same Up*5 Right*5 OK shot:genres Right*3 OK wait:2500 shot:genre Right OK wait:1200 Right*2 hold:OK shot:mine OK wait:2500 Down*2 Right shot:both Back*2 wait:2500 shot:all hold:OK Back*2 home
+browse2  | only:2.0 tmdb net:slow | Up Right OK Down*2 fast:Right*8 fast:Down*4 fast:Up*2 fast:Right*3 wait:3000 shot:rows OK Back Back Up fast:Right*5 OK fast:Down*2 OK fast:Down*2 fast:Right*5 wait:3000 shot:genre home
+browse3  | only:2.0 | Up Right OK expect:screen=find wait:1500 Down*2 Right*3 shot:addons Down shot:row2 OK expect:open=detail Back expect:!open=detail Back Up Right*3 OK wait:1000 shot:movies home

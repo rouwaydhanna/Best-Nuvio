@@ -1,3 +1,4 @@
 # What motion.py finds and is meant to be: "kind function | why". A finding is
 # left out when the function is one of those that drew it (* = any kind).
 * opening_draw | the opening is a cartoon: its letters bounce and its eyes blink
+* drawRank | the outline of a rank is the same number nine times, two pixels apart

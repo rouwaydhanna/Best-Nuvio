@@ -112,6 +112,10 @@ class App:
             if net: cmd[1:1] = [HERE + "/addon.py", net[0], str(len(self.name) * 7 + self.opts_seed)]
             self.procs.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=with_me))
             wait_port(port)
+            if "tmdb" in o:
+                for f, t in (("tmdb.txt", "0123456789abcdef0123456789abcdef\n"), ("trakt.txt", "mock\tmock\n")):
+                    if os.path.lexists(art + "/" + f): os.remove(art + "/" + f)
+                    open(art + "/" + f, "w").write(t)
         # A display number of our own (the addon's port): letting several Xvfb pick
         # one at the same moment (-displayfd) sometimes left a walk without a screen.
         disp, x11 = str(port), "/tmp/.X11-unix/X%d" % port
@@ -133,6 +137,8 @@ class App:
                    TSAN_OPTIONS="halt_on_error=0:handle_segv=2:log_path=%s/san" % self.dir)
         if "trailers" in o: env["NV_TRAILERS"] = "1"
         if "trakt-mute" in o and not os.path.lexists(art + "/trakt.txt"): open(art + "/trakt.txt", "w").write("none\tnone\n")
+        env.pop("NV_FAKE_NET", None)
+        if "tmdb" in o: env["NV_FAKE_NET"] = "http://127.0.0.1:%d" % port
         if a.film: env["NV_PROBE_FILM"] = self.tmp + "/film"
         for x in o:
             if x.startswith("hitch:"): env["NV_PROBE_HITCH"] = x[6:]
@@ -349,7 +355,7 @@ MASH = ["Up"] * 9 + ["Down"] * 14 + ["Left"] * 9 + ["Right"] * 14 + ["OK"] * 13 
 # The rounds take turns: the default app, then each way it can be set up or let down.
 MASH_KINDS = [[], ["net:strange"], ["look:1.6"], ["net:flaky"], ["set:cornerLocal=1", "no-film"], ["look:classic"],
               ["net:slow"], ["set:colorLocal=2"], ["fresh"], ["net:strange", "set:threePlacesLocal=1"],
-              ["set:oneRowLocal=1"], ["look:1.6", "net:slow"], ["set:animacoes=1"]]
+              ["set:oneRowLocal=1"], ["look:1.6", "net:slow"], ["set:animacoes=1"], ["tmdb"], ["tmdb", "net:strange"]]
 
 
 # Where a round starts, and where it is put back when it gets stuck in one place.

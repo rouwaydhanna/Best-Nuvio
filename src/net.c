@@ -1063,6 +1063,24 @@ static int worthRepeat(int r, const Watchdog *v, size_t bytes) {
   return r == 7 || r == 28 || r == 35 || r == 52 || r == 55 || r == 56;
 }
 
+#ifdef NV_MAC_VIDEO
+// THE PREVIEW ONLY (never in the TV's build): NV_FAKE_NET=http://127.0.0.1:PORT asks
+// tools/preview/mock_addon.py what TMDB, metahub and Trakt would be asked.
+static const char *fakeNet(const char *url, char *there, size_t size) {
+  static const struct { const char *real, *fake; } TO[] = {
+    { "https://api.themoviedb.org/3/", "/3/" }, { "https://image.tmdb.org/t/p/", "/t/p/" },
+    { "https://images.metahub.space/", "/metahub/" }, { "https://api.trakt.tv/", "/trakt/" } };
+  const char *base = getenv("NV_FAKE_NET");
+  for (size_t i = 0; base && base[0] && i < sizeof TO / sizeof TO[0]; i++) {
+    size_t n = strlen(TO[i].real);
+    if (strncmp(url, TO[i].real, n)) continue;
+    snprintf(there, size, "%s%s%s", base, TO[i].fake, url + n);
+    return there;
+  }
+  return url;
+}
+#endif
+
 static char *net_download_inner2(const char *url, int seconds, long *size,
                                   const char *const *cab, int *status,
                                   char *etag, unsigned sizeEtag) {
@@ -1077,6 +1095,10 @@ static char *net_download_inner2(const char *url, int seconds, long *size,
   if (etag && sizeEtag) etag[0] = 0;
   if (status) *status = 0;
   if (!url || !*url || !open_()) return NULL;
+#ifdef NV_MAC_VIDEO
+  char there[2000];
+  url = fakeNet(url, there, sizeof there);
+#endif
   start = netNowMs();
   deadlineMs = (unsigned long)(seconds > 0 ? seconds : 30) * 1000UL;
   for (attempt = 0; ; attempt++) {

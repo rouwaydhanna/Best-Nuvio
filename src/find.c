@@ -1,11 +1,13 @@
 // "Find": see find.h.
 //
 // Who does what: the drawing thread owns everything on screen. One worker thread
-// runs the blocking requests of showcase.h (a page of the wall, the list of
-// services) and leaves the answer in `job`; find_update takes it from there. What
-// is typed goes through desc_fetch, which has its own threads.
+// runs the blocking requests of showcase.h (a page of the wall) and leaves the
+// answer in `job`; find_update takes it from there. What is typed goes through
+// desc_fetch, which has its own threads. Browsing is browse.c: the find_ functions
+// at the end hand everything over to it while nobody is searching.
 #include "find.h"
 #include "app.h"
+#include "browse.h"
 #include "showcase.h"
 #include "search.h"
 #include "discovery.h"
@@ -71,8 +73,8 @@ static float focusA[FI_MAX];
 static Uint32 arrivedAt;                 // for the wall's entrance
 
 // --- What was chosen ---------------------------------------------------------
-static int  order, kindOnly, genre_name = -1, regionList;
-static long service;
+static int  searching;                   // 0 = browsing (browse.c) is what is on
+static int  kindOnly;
 static char query[FI_QUERY], term[FI_QUERY * 2];   // as typed, and as it is searched
 static int  nQuery;
 static Uint32 termEm;                    // when the search last changed
@@ -101,12 +103,8 @@ static struct {
   unsigned gen;                          // of the choice the page belongs to
   ShowcaseAsk ask;
   ShowcaseItem *v;
-  int wantServ, readyServ, nServ;        // the services of the region
-  ShowcaseItem *serv;
 } job;
 static unsigned gen;
-static ShowcaseItem *serv;
-static int nServ, servAsked;
 
 static void *worker(void *u) {
   (void)u;
@@ -123,14 +121,6 @@ static void *worker(void *u) {
       pthread_mutex_lock(&lock);
       if (g == job.gen && !job.want) { free(job.v); job.v = v; job.n = n; job.ready = 1; }
       else free(v);
-    } else if (job.wantServ) {
-      ShowcaseItem *v = NULL;
-      int n;
-      job.wantServ = 0;
-      pthread_mutex_unlock(&lock);
-      n = showcase_services(&v);
-      pthread_mutex_lock(&lock);
-      free(job.serv); job.serv = v; job.nServ = n; job.readyServ = 1;
     } else pthread_cond_wait(&signal_, &lock);
   }
   return NULL;
@@ -146,9 +136,9 @@ static void wake(void) {                 // with the lock held
 // ---------------------------------------------------------------------------
 // The column: a flat list of choices, rebuilt when something changes it.
 // ---------------------------------------------------------------------------
-enum { E_HEAD, E_RECENT, E_ORDER, E_KIND, E_GENRE, E_MY, E_SERVICE, E_REGION, E_COUNTRY };
-typedef struct { int type, value; long id; char label2[64]; } Entry;
-#define FI_ENTRIES 64
+enum { E_HEAD, E_RECENT, E_KIND };
+typedef struct { int type, value; char label2[64]; } Entry;
+#define FI_ENTRIES 12
 static Entry entry[FI_ENTRIES];
 static int nEntry;
 
@@ -161,60 +151,25 @@ static void setTerm(void) {
 }
 static int typed(void) { return term[0] && term[1]; }
 
-static void add(int type, int value, long id, const char *label2) {
+static void add(int type, int value, const char *label2) {
   Entry *e;
   if (nEntry >= FI_ENTRIES) return;
   e = &entry[nEntry++];
-  e->type = type; e->value = value; e->id = id;
+  e->type = type; e->value = value;
   snprintf(e->label2, sizeof e->label2, "%s", label2);
 }
-static const char *orderName(int o) {
-  static const char *const N[WALL_ORDERS] = {
-    "Popular", "For you", "New", "Top rated", "Hidden gems", "Coming soon" };
-  return o >= 0 && o < WALL_ORDERS ? N[o] : "";
-}
 static void buildColumn(void) {
-  int i, key2 = showcase_has_key();
-  const char *s;
+  int i;
   nEntry = 0;
-  if (regionList) {
-    add(E_HEAD, 0, 0, i18n("Country"));
-    for (i = 0; (s = showcase_region_name(i)) != NULL; i++) add(E_COUNTRY, i, 0, i18n(s));
-    return;
+  if (!typed() && recent_searches_n() > 0) {
+    add(E_HEAD, 0, i18n("Recent searches"));
+    for (i = 0; i < recent_searches_n() && i < 4; i++) add(E_RECENT, i, recent_searches_term(i));
   }
-  if (!typed() && key2) {
-    add(E_HEAD, 0, 0, i18n("Show"));
-    for (i = 0; i < WALL_ORDERS; i++) add(E_ORDER, i, 0, i18n(orderName(i)));
-  }
-  add(E_HEAD, 0, 0, i18n("Kind"));
-  add(E_KIND, 1, 0, i18n("Movies"));
-  add(E_KIND, 2, 0, i18n("TV Shows"));
-  if (typed()) return;
-  if (recent_searches_n() > 0) {
-    add(E_HEAD, 0, 0, i18n("Recent searches"));
-    for (i = 0; i < recent_searches_n() && i < 4; i++) add(E_RECENT, i, 0, recent_searches_term(i));
-  }
-  add(E_HEAD, 0, 0, i18n("Genre"));
-  for (i = 0; (s = showcase_genre(i)) != NULL; i++) add(E_GENRE, i, 0, i18n(s));
-  if (!key2) return;
-  add(E_HEAD, 0, 0, i18n("Streaming on"));
-  if (showcase_my_n() > 0) add(E_MY, 0, WALL_MY_SERVICES, i18n("My services"));
-  for (i = 0; i < nServ; i++) add(E_SERVICE, i, serv[i].tmdb, serv[i].title_text);
-  i = showcase_region_index();
-  { char t[64];
-    snprintf(t, sizeof t, i18n("Country: %s"), i >= 0 ? i18n(showcase_region_name(i)) : "?");
-    add(E_REGION, 0, 0, t); }
+  add(E_HEAD, 0, i18n("Kind"));
+  add(E_KIND, 1, i18n("Movies"));
+  add(E_KIND, 2, i18n("TV Shows"));
 }
-static int chosen(const Entry *e) {
-  switch (e->type) {
-    case E_ORDER:   return order == e->value;
-    case E_KIND:    return kindOnly == e->value;
-    case E_GENRE:   return genre_name == e->value;
-    case E_MY: case E_SERVICE: return service == e->id;
-    case E_COUNTRY: return showcase_region_index() == e->value;
-    default:        return 0;
-  }
-}
+static int chosen(const Entry *e) { return e->type == E_KIND && kindOnly == e->value; }
 static float entryH(int i) { return entry[i].type == E_HEAD ? FI_HEAD : FI_LINE; }
 static float entryY(int i) {
   float y = 0.0f;
@@ -245,8 +200,8 @@ static void askPage(void) {
   pthread_mutex_lock(&lock);
   job.want = 1; job.ready = 0;
   job.gen = gen;
-  job.ask.order = order; job.ask.kind = kindOnly;
-  job.ask.genre_name = genre_name; job.ask.service = service;
+  job.ask.order = WALL_POPULAR; job.ask.kind = kindOnly;
+  job.ask.genre_name = -1; job.ask.service = 0;
   job.ask.page = pageNext;
   wake();
   pthread_mutex_unlock(&lock);
@@ -405,9 +360,9 @@ static void setQuery(const char *s) {
   queryChanged();
 }
 
-void find_start(void) {
+// Both pages start from the beginning: nothing typed, the focus on the first key.
+static void searchStart(void) {
   quit = asked = 0;
-  regionList = 0;
   zone = leftZone = Z_KEYS; keyAt = keyCol = 0; colAt = 0; goWall = 0;
   scrollCol = velCol = 0.0f; zoneWall = tvA = 0.0f; emptyA = 1.0f; noneNow = 0;
   okSince = 0; okDone = 0;
@@ -421,8 +376,10 @@ void find_start(void) {
   changed();
 }
 
-int find_wants_quit(void) { int v = quit; quit = 0; return v; }
+void find_start(void) { searching = 0; quit = asked = 0; browse_start(); }
+int find_wants_quit(void) { int v = searching ? quit : browse_wants_quit(); quit = 0; return v; }
 int find_asked_open(HomeItem *out) {
+  if (!searching) return browse_asked_open(out);
   if (!asked) return 0;
   asked = 0;
   if (out) *out = askedItem;
@@ -494,6 +451,7 @@ static void openTv(void) {
                      query, FI_QUERY - 1);
 }
 void find_search_open(int tvKeyboard) {
+  if (!searching) { app_snap_screen(); searching = 1; searchStart(); }
   zone = leftZone = Z_KEYS; keyAt = keyCol = 0;
   if (tvKeyboard) openTv();
 }
@@ -547,64 +505,34 @@ static void moveKey(SDL_Keycode k) {
 }
 
 static void choose(int i) {
-  Entry e;
+  int z = zone, c = colAt;
   if (i < 0 || i >= nEntry) return;
-  e = entry[i];
-  switch (e.type) {
-    case E_RECENT: setQuery(recent_searches_term(e.value)); return;
-    case E_ORDER:
-      order = e.value;
-      if (order == WALL_FOR_YOU) { genre_name = -1; service = 0; }   // it has nothing to narrow by
-      break;
-    case E_KIND:  kindOnly = kindOnly == e.value ? 0 : e.value; break;
-    case E_GENRE:
-      genre_name = genre_name == e.value ? -1 : e.value;
-      if (genre_name >= 0 && order == WALL_FOR_YOU) order = WALL_POPULAR;
-      break;
-    case E_MY: case E_SERVICE:
-      service = service == e.id ? 0 : e.id;
-      if (service && order == WALL_FOR_YOU) order = WALL_POPULAR;
-      break;
-    case E_REGION:
-      regionList = 1;
-      buildColumn();
-      colAt = showcase_region_index() + 1;
-      columnFix();
-      memset(colA, 0, sizeof colA);
-      return;
-    case E_COUNTRY:
-      showcase_region_choose(e.value);
-      regionList = 0;
-      service = 0; nServ = 0; servAsked = 0;
-      changed();
-      colAt = nEntry - 1;                // back on "Country"
-      columnFix();
-      memset(colA, 0, sizeof colA);
-      return;
-    default: return;
-  }
-  { int z = zone, c = colAt;
-    changed();
-    zone = z; colAt = c;
-    columnFix(); }
+  if (entry[i].type == E_RECENT) { setQuery(recent_searches_term(entry[i].value)); return; }
+  if (entry[i].type != E_KIND) return;
+  kindOnly = kindOnly == entry[i].value ? 0 : entry[i].value;
+  changed();
+  zone = z; colAt = c;
+  columnFix();
 }
 
-static void leaveRegion(void) {
-  regionList = 0;
-  buildColumn();
-  colAt = nEntry - 1;
-  columnFix();
-  memset(colA, 0, sizeof colA);
+// A letter or a digit of a real keyboard.
+static int typing(const SDL_Event *e) {
+  SDL_Keycode k = e->key.keysym.sym;
+  return e->type == SDL_KEYDOWN && !(e->key.keysym.mod & (KMOD_CTRL | KMOD_ALT | KMOD_GUI)) &&
+         ((k >= SDLK_a && k <= SDLK_z) || (k >= SDLK_0 && k <= SDLK_9) || k == SDLK_SPACE);
 }
 
 void find_event(const SDL_Event *e) {
   SDL_Keycode k = e->key.keysym.sym;
   int back, ok = k == SDLK_RETURN || k == SDLK_KP_ENTER;
   if (e->type == SDL_QUIT) { quit = 1; return; }
+  if (!searching) {
+    if (!typing(e) || k == SDLK_SPACE) { browse_event(e); return; }
+    find_search_open(0);
+  }
   if (e->type == SDL_KEYDOWN || e->type == SDL_TEXTINPUT) goWall = 0;
   if (field_is_open() && !tvEvent(e)) return;
-  // The column acts on the way up: held, OK marks a service as the person's own
-  // or forgets a recent search.
+  // The column acts on the way up: held, OK forgets a recent search.
   if (ok && zone == Z_COL) {
     if (e->type == SDL_KEYDOWN && !okSince && !e->key.repeat) {
       okSince = SDL_GetTicks(); if (!okSince) okSince = 1;
@@ -619,8 +547,7 @@ void find_event(const SDL_Event *e) {
   if (e->type != SDL_KEYDOWN) return;
   okSince = 0; okDone = 0;
   // A real keyboard types from anywhere.
-  if (!(e->key.keysym.mod & (KMOD_CTRL | KMOD_ALT | KMOD_GUI)) &&
-      ((k >= SDLK_a && k <= SDLK_z) || (k >= SDLK_0 && k <= SDLK_9) || k == SDLK_SPACE)) {
+  if (typing(e)) {
     zone = leftZone = Z_KEYS;
     type((char)k);
     return;
@@ -629,12 +556,11 @@ void find_event(const SDL_Event *e) {
   back = k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
          e->key.keysym.scancode == NV_SCANCODE_BACK;
   if (back) {
-    // One step at a time: out of the countries, to the top of the wall, out of
-    // what was typed, and only then out of the page.
-    if (regionList) leaveRegion();
-    else if (zone == Z_WALL && wallAt >= FI_COLS) wallAt = 0;
+    // One step at a time: to the top of the wall, out of what was typed, and only
+    // then back to browsing.
+    if (zone == Z_WALL && wallAt >= FI_COLS) wallAt = 0;
     else if (nQuery) { zone = leftZone = Z_KEYS; clearAll(); }
-    else quit = 1;
+    else { app_snap_screen(); searching = 0; }
     return;
   }
   switch (zone) {
@@ -670,25 +596,20 @@ void find_event(const SDL_Event *e) {
 }
 
 static void okHeld(void) {
-  const Entry *e = &entry[colAt];
-  if (e->type == E_SERVICE) {
-    showcase_my_toggle(e->id);
-    if (service == WALL_MY_SERVICES || !showcase_my_n()) {
-      if (!showcase_my_n() && service == WALL_MY_SERVICES) service = 0;
-    }
-    { long id = e->id;                   // "My services" may come or go above it
-      buildColumn();
-      for (int i = 0; i < nEntry; i++) if (entry[i].type == E_SERVICE && entry[i].id == id) colAt = i; }
-  } else if (e->type == E_RECENT) {
-    recent_searches_remove(e->value);
-    buildColumn();
-    columnFix();
-  } else okDone = 0;                     // nothing to hold for: the release chooses
+  if (entry[colAt].type != E_RECENT) { okDone = 0; return; }   // the release chooses
+  recent_searches_remove(entry[colAt].value);
+  buildColumn();
+  columnFix();
 }
 
 void find_update(float dt, Uint32 now) {
   static int seenRemote, seenGen, seenCatalogs;
   int i;
+  if (!searching) {
+    browse_update(dt, now);
+    if ((i = browse_asked_search()) != 0) find_search_open(i == 2);
+    return;
+  }
   if (okSince && !okDone && now - okSince >= NV_HOLD_MS && zone == Z_COL && colAt < nEntry) {
     okDone = 1;
     okHeld();
@@ -709,24 +630,13 @@ void find_update(float dt, Uint32 now) {
       if (job.gen == gen) { v = job.v; n = job.n; job.v = NULL; got = 1; }
       else { free(job.v); job.v = NULL; }
     }
-    if (job.readyServ) {
-      job.readyServ = 0;
-      free(serv); serv = job.serv; nServ = job.nServ; job.serv = NULL;
-      if (!regionList) {
-        Entry was = colAt < nEntry ? entry[colAt] : (Entry){ 0 };
-        buildColumn();
-        for (i = 0; i < nEntry; i++)
-          if (entry[i].type == was.type && entry[i].value == was.value) { colAt = i; break; }
-        columnFix();
-      }
-    }
     pthread_mutex_unlock(&lock);
     if (got && !typed()) {
       int key2 = showcase_has_key();
       waitingPage = 0;
       if (!nItems) snapWall();
       for (i = 0; i < n; i++)
-        if (key2 || genre_name < 0 || showcase_genre_of(genre_name, v[i].genre_name)) addItem(&v[i]);
+        addItem(&v[i]);
       if (!n || nItems >= FI_MAX || (key2 && pageNext >= 30)) endReached = 1; else pageNext++;
       if (nItems && !arrivedAt) arrivedAt = entersAt(now);
       // The addons' catalogs may still be arriving when the page opens.
@@ -740,11 +650,6 @@ void find_update(float dt, Uint32 now) {
   }
   if (!typed() && !endReached &&
       (nItems < FI_COLS * 4 || (wallAt / FI_COLS + 3) * FI_COLS >= nItems)) askPage();
-  if (!servAsked && showcase_has_key()) {
-    servAsked = 1;
-    pthread_mutex_lock(&lock); job.wantServ = 1; wake(); pthread_mutex_unlock(&lock);
-  }
-
   { int none = !nItems && !waiting(now);
     if (none && !noneNow) snapWall();    // the waiting tiles fade into the sentence
     noneNow = none; }
@@ -839,19 +744,8 @@ static void drawQuery(Uint32 now) {
     }
     txt_draw(l, x, FI_QUERY_Y);
   } else {
-    // Nothing typed: the line says what the wall is showing.
-    size_t k = 0;
-    t[0] = 0;
-#define FI_ADD(s) do { const char *s_ = (s); if (s_ && s_[0] && k < sizeof t) \
-      k += (size_t)snprintf(t + k, sizeof t - k, "%s%s", k ? "  \xc2\xb7  " : "", s_); } while (0)
-    if (order != WALL_POPULAR && showcase_has_key()) FI_ADD(i18n(orderName(order)));
-    if (kindOnly) FI_ADD(i18n(kindOnly == 2 ? "TV Shows" : "Movies"));
-    if (genre_name >= 0) FI_ADD(i18n(showcase_genre(genre_name)));
-    if (service == WALL_MY_SERVICES) FI_ADD(i18n("My services"));
-    else if (service)
-      for (int i = 0; i < nServ; i++) if (serv[i].tmdb == service) { FI_ADD(serv[i].title_text); break; }
-#undef FI_ADD
-    if (!t[0]) snprintf(t, sizeof t, "%s", i18n("Type, or just narrow it down"));
+    // Nothing typed: the line says what to do.
+    snprintf(t, sizeof t, "%s", i18n("Type a title, or part of one"));
     l = txt_line_cut(TXT_COND_TITLE2, t, 150, 153, 162, 255, right - x - 20.0f);
     if (tvA < 0.99f) txt_draw_alpha(l, x, FI_QUERY_Y, emptyA * (1.0f - tvA));
     w = l.w;
@@ -925,18 +819,16 @@ static void drawColumn(void) {
     } else {
       float w;
       TxtLine l = txt_line_cut(TXT_COND_CALLOUT, e->label2, 255, 255, 255, 255, FI_COL_W - 76.0f);
-      int mine = e->type == E_SERVICE && showcase_my(e->id);
       GfxRect r;
-      w = l.w + 36.0f + (on || mine ? 32.0f : 0.0f);
+      w = l.w + 36.0f + (on ? 32.0f : 0.0f);
       r = (GfxRect){ x - 18.0f, y + 4.0f, w, h - 8.0f };
       if (on) gfx_color(r, NV_RADIUS_PILL, 1, 1, 1, 0.13f * a * (1.0f - f));
       if (f > 0.01f) gfx_color(r, NV_RADIUS_PILL, ar, ag, ab, f * a);
       txt_draw_ink(TXT_COND_CALLOUT, e->label2, FI_COL_W - 76.0f, on ? 255 : 196, ink, f,
                    x, y + (h - l.h) * 0.5f, a);
-      if (on || mine) {
-        float c = f > 0.5f ? ink / 255.0f : on ? 1.0f : 0.6f;
-        gfx_icon((GfxRect){ x + l.w + 12.0f, y + (h - 20.0f) * 0.5f, 20.0f, 20.0f },
-                 on ? "check" : "aj_star", c, c, c, a);
+      if (on) {
+        float c = f > 0.5f ? ink / 255.0f : 1.0f;
+        gfx_icon((GfxRect){ x + l.w + 12.0f, y + (h - 20.0f) * 0.5f, 20.0f, 20.0f }, "check", c, c, c, a);
       }
       if (y >= FI_TOP - 4.0f) target(r, pointerCol, i, Z_COL);
     }
@@ -944,11 +836,8 @@ static void drawColumn(void) {
   }
   gfx_no_crop();
   // What holding OK does here, where it does something.
-  if (zone == Z_COL && colAt < nEntry && (entry[colAt].type == E_SERVICE || entry[colAt].type == E_RECENT)) {
-    const char *s = entry[colAt].type == E_RECENT ? "Hold OK to remove"
-                  : showcase_my(entry[colAt].id) ? "Hold OK to remove from your services"
-                                                 : "Hold OK to mark as your service";
-    TxtLine l = txt_line(TXT_COND_CAPTION2, i18n(s), 200, 203, 210, 255);
+  if (zone == Z_COL && colAt < nEntry && entry[colAt].type == E_RECENT) {
+    TxtLine l = txt_line(TXT_COND_CAPTION2, i18n("Hold OK to remove"), 200, 203, 210, 255);
     GfxRect r = { FI_WALL_X, NV_SCREEN_H - 78.0f, l.w + 40.0f, 46.0f };
     gfx_color(r, NV_RADIUS_PILL, 0.07f, 0.075f, 0.09f, 0.92f * colA[colAt]);
     txt_draw_alpha(l, r.x + 20.0f, r.y + (r.h - l.h) * 0.5f, colA[colAt]);
@@ -1034,6 +923,7 @@ static void drawWall(Uint32 now) {
 }
 
 void find_draw(Uint32 now) {
+  if (!searching) { browse_draw(now); return; }
   drawnEm = now ? now : 1u;
   if (restAt >= 0 && restAt < nItems && settings_color_live() != LIVE_COLOR_OFF &&
       items[restAt].bg[0] && now - restSince > 420u) {

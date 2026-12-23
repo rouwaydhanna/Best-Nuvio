@@ -1,9 +1,10 @@
 // "FIND" — Search and Discover as one page (2.0, Settings > Appearance > Three
 // places in the top bar).
 //
-// One wall of posters. Typing narrows it to what was typed; the lists under the
-// keyboard narrow it by what to show, movies or shows, genre and service. There
-// is no second screen to go to: every choice changes the same wall.
+// BROWSING is what opens (browse.c): a big picture with the title in focus and
+// its details, rows of titles under it, and one line of choices on top. SEARCHING
+// is one press away: a wall of posters that typing narrows. Back from it, with
+// nothing typed, is browsing again, where it was left.
 //
 // TWO KEYBOARDS. The letters on the page, on the left of the wall, and the TV's
 // own (field.h), one press above them: it brings the microphone. Both write on

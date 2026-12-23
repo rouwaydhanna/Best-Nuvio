@@ -274,6 +274,17 @@ static int ehMy(long id) {
 }
 
 // ---- parsing -----------------------------------------------------------------
+// What the first `"key": {` or `"key": [` opens; `f` is its end.
+static const char *insideOf(const char *p, const char *end_pos, const char *key2, const char **f) {
+  char needle[48];
+  size_t n = (size_t)snprintf(needle, sizeof needle, "\"%s\"", key2);
+  while (p && (p = strstr(p, needle)) != NULL && (!end_pos || p < end_pos)) {
+    p += n;
+    p += strspn(p, " :\n");
+    if (*p == '{' || *p == '[') { *f = js_end(p); return p; }
+  }
+  return NULL;
+}
 static int ofTmdb(const char *p, const char *f, const char *kindDefault, VItem *d) {
   char v[400], mt[12] = "";
   memset(d, 0, sizeof *d);
@@ -295,8 +306,18 @@ static int ofTmdb(const char *p, const char *f, const char *kindDefault, VItem *
   if (!js_text(p, f, "release_date", dt, sizeof dt))
     js_text(p, f, "first_air_date", dt, sizeof dt);
   snprintf(d->year, sizeof d->year, "%.4s", dt);
+  snprintf(d->date, sizeof d->date, "%.10s", dt);
   d->rating = (int)(js_num(p, f, "vote_average", 0.0) * 10.0 + 0.5);
   js_text(p, f, "overview", d->synopsis, sizeof d->synopsis);
+  { const char *end_ids, *g = insideOf(p, f, "genre_ids", &end_ids);      // [18,9648]
+    int shows = !strcmp(d->kind, "series");
+    if (g)
+      while (g < end_ids && *g != ']') {
+        int k = (int)strtol(++g, (char **)&g, 10);
+        for (int i = 0; k > 0 && i < N_GENRES; i++)
+          if ((shows ? GENRES[i].series2 : GENRES[i].movie) == k) d->genres |= 1u << i;
+        if (*g != ',') break;
+      } }
   return 1;
 }
 
@@ -512,10 +533,11 @@ static void resolveImdb(VItem *v, int n) {
 #define VT_SEEDS 8
 typedef struct { long tmdb; int series2; char title_text[96]; } Seed;
 static Seed seeds[VT_SEEDS];
-static int nSeeds = -1;          // -1 = not read yet (worker thread only)
+static int nSeeds = -1;          // -1 = not read yet
 static time_t seedsWhen;
+static pthread_mutex_t seedsLock = PTHREAD_MUTEX_INITIALIZER;   // several workers ask at once
 
-static void readSeeds(void) {
+static void readSeeds(void) {    // with seedsLock held
   if (nSeeds >= 0 && time(NULL) - seedsWhen < 30 * 60) return;
   const char *cab[4];
   char aut[600], key2[160];
@@ -545,6 +567,16 @@ static void readSeeds(void) {
   free(body_text);
 }
 
+static int seedsCopy(Seed out[VT_SEEDS]) {
+  int n;
+  pthread_mutex_lock(&seedsLock);
+  readSeeds();
+  n = nSeeds > 0 ? nSeeds : 0;
+  memcpy(out, seeds, sizeof seeds);
+  pthread_mutex_unlock(&seedsLock);
+  return n;
+}
+
 static int recommendations(const Seed *s, VItem *v, int max) {
   char url[400];
   snprintf(url, sizeof url, VT_TMDB "/%s/%ld/recommendations?api_key=%s&language=%s",
@@ -558,10 +590,11 @@ static int recommendations(const Seed *s, VItem *v, int max) {
 // "Because you watched": the latest movie (semente 0) or show (1).
 static int because(int which, VItem **out, char *title_text, size_t nt) {
   *out = NULL;
-  readSeeds();
+  Seed latest[VT_SEEDS];
+  int nLatest = seedsCopy(latest);
   const Seed *s = NULL;
-  for (int i = 0; i < nSeeds && !s; i++)
-    if (seeds[i].series2 == which) s = &seeds[i];
+  for (int i = 0; i < nLatest && !s; i++)
+    if (latest[i].series2 == which) s = &latest[i];
   if (!s) return 0;
   VItem *v = calloc(VT_ITEMS, sizeof *v);
   if (!v) return 0;
@@ -574,25 +607,34 @@ static int because(int which, VItem **out, char *title_text, size_t nt) {
 
 // "Top picks for you": recommendations of up to 6 recent seeds, merged. A
 // title scores (21 - its rank) per seed that recommends it, so one that comes
-// up for several of the things you watched lately wins.
-static int choices(VItem **out) {
+// up for several of the things you watched lately wins. `kind` (0 both, 1 movies,
+// 2 shows) and `genre` (a bit, 0 = any) leave the others out before the cut.
+static int choicesOf(int kind, unsigned genre, VItem **out) {
+  Seed latest[VT_SEEDS];
+  int nLatest = seedsCopy(latest);
   *out = NULL;
-  readSeeds();
-  if (nSeeds <= 0) return 0;
+  if (nLatest <= 0) return 0;
   int cap = 6 * 20;
   VItem *all = calloc((size_t)cap, sizeof *all), *one = calloc(20, sizeof *one);
   int *pts = calloc((size_t)cap, sizeof *pts), n = 0;
   if (!all || !one || !pts) { free(all); free(one); free(pts); return 0; }
-  for (int s = 0; s < nSeeds && s < 6; s++) {
-    int k = recommendations(&seeds[s], one, 20);
+  for (int s = 0; s < nLatest && s < 6; s++) {
+    int k = recommendations(&latest[s], one, 20);
     for (int i = 0; i < k; i++) {
       int j = 0;
       while (j < n && !(all[j].tmdb == one[i].tmdb && !strcmp(all[j].kind, one[i].kind))) j++;
       int seed = 0;   // never recommend a seed back
-      for (int q = 0; q < nSeeds; q++)
-        if (seeds[q].tmdb == one[i].tmdb && seeds[q].series2 == !strcmp(one[i].kind, "series")) seed = 1;
+      for (int q = 0; q < nLatest; q++)
+        if (latest[q].tmdb == one[i].tmdb && latest[q].series2 == !strcmp(one[i].kind, "series")) seed = 1;
       if (seed) continue;
-      if (j == n) { if (n >= cap) continue; all[n] = one[i]; pts[n] = 0; n++; }
+      if (kind && kind != (strcmp(one[i].kind, "series") ? 1 : 2)) continue;
+      if (genre && !(one[i].genres & genre)) continue;
+      if (j == n) {
+        if (n >= cap) continue;
+        all[n] = one[i]; pts[n] = 0;
+        snprintf(all[n].because, sizeof all[n].because, "%s", latest[s].title_text);
+        n++;
+      }
       pts[j] += 21 - i;
     }
   }
@@ -613,6 +655,7 @@ static int choices(VItem **out) {
   *out = out2;
   return m;
 }
+static int choices(VItem **out) { return choicesOf(0, 0, out); }
 
 // ---- worker ------------------------------------------------------------------
 static void *thread(void *u) {
@@ -1553,6 +1596,10 @@ void showcase_draw(Uint32 now) {
 // ---------------------------------------------------------------------------
 int showcase_has_key(void) { return hasKey(); }
 const char *showcase_genre(int i) { return i >= 0 && i < N_GENRES ? GENRES[i].name_str : NULL; }
+void showcase_genre_color(int i, float *r, float *g, float *b) {
+  if (i < 0 || i >= N_GENRES) return;
+  *r = GENRES[i].r; *g = GENRES[i].g; *b = GENRES[i].b;
+}
 int showcase_genre_shows(int i) { return i >= 0 && i < N_GENRES && GENRES[i].series2; }
 int showcase_genre_of(int i, const char *text) {
   const char *name_str = showcase_genre(i), *other = NULL;
@@ -1634,44 +1681,66 @@ static int wallAddon(const char *kind, int page, VItem *v, int max) {
   return n;
 }
 
-static int wallTmdb(const ShowcaseAsk *q, int shows, VItem *v, int max) {
-  char url[1200], ids[VT_MY_MAX * 12 + 4] = "", d[16], reg[3];
-  const char *date = shows ? "first_air_date" : "primary_release_date";
+// One page of TMDB's /discover for one kind, narrowed by genre and service; `extra`
+// is the rest of the question (order, dates, votes).
+static int discoverPage(int shows, int genre, long service, int page, const char *extra,
+                        VItem *v, int max) {
+  char url[1400], ids[VT_MY_MAX * 12 + 4] = "", reg[3];
   size_t k;
-  int g = q->genre_name >= 0 && q->genre_name < N_GENRES
-          ? (shows ? GENRES[q->genre_name].series2 : GENRES[q->genre_name].movie) : 0;
-  if (q->genre_name >= 0 && !g) return 0;            // this genre has no shows
+  int g = genre >= 0 && genre < N_GENRES ? (shows ? GENRES[genre].series2 : GENRES[genre].movie) : 0;
+  if (genre >= 0 && !g) return 0;                    // this genre has no shows
   pthread_mutex_lock(&wallLock);
   snprintf(reg, sizeof reg, "%s", region);
-  if (q->service == WALL_MY_SERVICES)
+  if (service == WALL_MY_SERVICES)
     for (int i = 0; i < nMy; i++)
       snprintf(ids + strlen(ids), sizeof ids - strlen(ids), "%s%ld", i ? "%7C" : "", my[i]);
-  else if (q->service > 0) snprintf(ids, sizeof ids, "%ld", q->service);
+  else if (service > 0) snprintf(ids, sizeof ids, "%ld", service);
   pthread_mutex_unlock(&wallLock);
-  today(d, sizeof d);
+  if (service == WALL_MY_SERVICES && !ids[0]) return 0;
   k = (size_t)snprintf(url, sizeof url, VT_TMDB "/discover/%s?api_key=%s&language=%s&page=%d",
-                       shows ? "tv" : "movie", desc_key_tmdb(), desc_tmdb_lang(), q->page);
+                       shows ? "tv" : "movie", desc_key_tmdb(), desc_tmdb_lang(), page);
 #define WALL_ADD(...) do { if (k < sizeof url) k += (size_t)snprintf(url + k, sizeof url - k, __VA_ARGS__); } while (0)
   if (g) WALL_ADD("&with_genres=%d", g);
   if (ids[0]) WALL_ADD("&watch_region=%s&with_watch_providers=%s&with_watch_monetization_types=flatrate", reg, ids);
-  switch (q->order) {
-    case WALL_NEW:
-      WALL_ADD("&sort_by=%s.desc&vote_count.gte=%d&%s.lte=%s", date, shows ? 10 : 30, date, d); break;
-    case WALL_TOP:
-      WALL_ADD("&sort_by=vote_average.desc&vote_count.gte=%d", g || ids[0] ? 300 : 1500); break;
-    case WALL_GEMS:
-      WALL_ADD("&sort_by=vote_average.desc&vote_count.gte=150&vote_count.lte=1500&%s.gte=2010-01-01&%s.lte=%s",
-               date, date, d); break;
-    case WALL_SOON:
-      WALL_ADD("&sort_by=popularity.desc&%s.gte=%s", date, d); break;
-    default:
-      WALL_ADD("&sort_by=popularity.desc"); break;
-  }
+  WALL_ADD("%s", extra);
 #undef WALL_ADD
   { char *body_text = net_download(url, 12);
     int n = parseEm(MODE_TMDB, shows ? "series" : "movie", body_text, v, 0, max);
     free(body_text);
     return n; }
+}
+
+static int wallTmdb(const ShowcaseAsk *q, int shows, VItem *v, int max) {
+  char extra[400], d[16];
+  const char *date = shows ? "first_air_date" : "primary_release_date";
+  int narrow = q->genre_name >= 0 || q->service;
+  today(d, sizeof d);
+#define WALL_IS(...) snprintf(extra, sizeof extra, __VA_ARGS__)
+  switch (q->order) {
+    case WALL_NEW:
+      WALL_IS("&sort_by=%s.desc&vote_count.gte=%d&%s.lte=%s", date, shows ? 10 : 30, date, d); break;
+    case WALL_TOP:
+      WALL_IS("&sort_by=vote_average.desc&vote_count.gte=%d", narrow ? 300 : 1500); break;
+    case WALL_GEMS:
+      WALL_IS("&sort_by=vote_average.desc&vote_count.gte=150&vote_count.lte=1500&%s.gte=2010-01-01&%s.lte=%s",
+               date, date, d); break;
+    case WALL_SOON:
+      WALL_IS("&sort_by=popularity.desc&%s.gte=%s", date, d); break;
+    default:
+      WALL_IS("&sort_by=popularity.desc"); break;
+  }
+#undef WALL_IS
+  return discoverPage(shows, q->genre_name, q->service, q->page, extra, v, max);
+}
+
+// Movies and shows take turns: each list is ranked on its own. Frees the halves.
+static VItem *takeTurns(VItem *half[2], const int n[2], int *m) {
+  VItem *v = calloc((size_t)(n[0] + n[1] ? n[0] + n[1] : 1), sizeof *v);
+  *m = 0;
+  for (int i = 0; v && (i < n[0] || i < n[1]); i++)
+    for (int s = 0; s < 2; s++) if (i < n[s]) v[(*m)++] = half[s][i];
+  free(half[0]); free(half[1]);
+  return v;
 }
 
 int showcase_wall(const ShowcaseAsk *q, ShowcaseItem **out) {
@@ -1698,14 +1767,229 @@ int showcase_wall(const ShowcaseAsk *q, ShowcaseItem **out) {
       n[s] = hasKey() ? wallTmdb(q, s, half[s], VT_ITEMS)
                       : wallAddon(s ? "series" : "movie", q->page, half[s], VT_ITEMS);
     }
-    v = calloc((size_t)(n[0] + n[1] ? n[0] + n[1] : 1), sizeof *v);
-    // Movies and shows take turns: each list is ranked on its own.
-    for (int i = 0; v && (i < n[0] || i < n[1]); i++)
-      for (int s = 0; s < 2; s++) if (i < n[s]) v[m++] = half[s][i];
-    free(half[0]); free(half[1]);
+    v = takeTurns(half, n, &m);
   }
   if (!v || !m) { free(v); return 0; }
   resolveImdb(v, m);
   *out = v;
   return m;
+}
+
+// ---------------------------------------------------------------------------
+// THE ROWS OF THE BROWSING PAGE (see showcase.h)
+// ---------------------------------------------------------------------------
+// Angles that a genre does not give. The keyword ids are TMDB's own
+// (themoviedb.org/keyword/<id>). NULL = it has nothing of that kind.
+#define THEME_USUAL "&sort_by=popularity.desc"
+#define THEME_KNOWN "&sort_by=vote_count.desc&vote_average.gte=7"
+static const struct { const char *name_str, *movie, *series2; } THEMES[] = {
+  {"Based on a true story",      THEME_USUAL "&with_keywords=9672",  THEME_USUAL "&with_keywords=9672"},
+  {"Psychological thrillers",    THEME_USUAL "&with_keywords=12565", THEME_USUAL "&with_keywords=12565"},
+  {"Best of the 90s", THEME_KNOWN "&primary_release_date.gte=1990-01-01&primary_release_date.lte=1999-12-31",
+                      THEME_KNOWN "&first_air_date.gte=1990-01-01&first_air_date.lte=1999-12-31"},
+  {"Time travel",                THEME_USUAL "&with_keywords=4379",  THEME_USUAL "&with_keywords=4379"},
+  {"One season and done",        NULL,                               THEME_USUAL "&with_keywords=11162"},
+  {"Whodunits",                  THEME_USUAL "&with_keywords=12570", THEME_USUAL "&with_keywords=12570"},
+  {"From Korea",       THEME_USUAL "&with_original_language=ko", THEME_USUAL "&with_original_language=ko"},
+  {"Survival against the odds",  THEME_USUAL "&with_keywords=10349", THEME_USUAL "&with_keywords=10349"},
+  {"Under 95 minutes", THEME_USUAL "&with_runtime.gte=60&with_runtime.lte=95", NULL},
+  {"After the end of the world", THEME_USUAL "&with_keywords=4458",  THEME_USUAL "&with_keywords=4458"},
+  {"Best of the 80s", THEME_KNOWN "&primary_release_date.gte=1980-01-01&primary_release_date.lte=1989-12-31",
+                      THEME_KNOWN "&first_air_date.gte=1980-01-01&first_air_date.lte=1989-12-31"},
+  {"Coming of age",              THEME_USUAL "&with_keywords=10683", THEME_USUAL "&with_keywords=10683"},
+  {"From France",      THEME_USUAL "&with_original_language=fr", THEME_USUAL "&with_original_language=fr"},
+  {"Machines that think",        THEME_USUAL "&with_keywords=310",   THEME_USUAL "&with_keywords=310"},
+  {"Best of the 2000s", THEME_KNOWN "&primary_release_date.gte=2000-01-01&primary_release_date.lte=2009-12-31",
+                        THEME_KNOWN "&first_air_date.gte=2000-01-01&first_air_date.lte=2009-12-31"},
+  {"On the trail of a killer",   THEME_USUAL "&with_keywords=10714", THEME_USUAL "&with_keywords=10714"},
+  {"From Japan",       THEME_USUAL "&with_original_language=ja", THEME_USUAL "&with_original_language=ja"},
+  {"A future gone wrong",        THEME_USUAL "&with_keywords=4565",  THEME_USUAL "&with_keywords=4565"},
+};
+#define N_THEMES ((int)(sizeof THEMES / sizeof THEMES[0]))
+const char *showcase_theme(int i) { return i >= 0 && i < N_THEMES ? THEMES[i].name_str : NULL; }
+int showcase_theme_fits(int i, int kind) {
+  return i >= 0 && i < N_THEMES && ((kind != 2 && THEMES[i].movie) || (kind != 1 && THEMES[i].series2));
+}
+
+static void daysFromNow(int days, char *dst, size_t n) {
+  time_t t = time(NULL) + (time_t)days * 86400;
+  struct tm tmv;
+  if (localtime_r(&t, &tmv))
+    snprintf(dst, n, "%04d-%02d-%02d", tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday);
+  else snprintf(dst, n, "2099-12-31");
+}
+
+// One page of one kind of a /discover row. Fewer votes are enough once a genre or a
+// service has narrowed it.
+static int feedHalf(const ShowcaseFeed *q, int shows, VItem *v, int max) {
+  const char *date = shows ? "first_air_date" : "primary_release_date";
+  int narrow = q->genre_name >= 0 || q->service;
+  long service = q->service;
+  char extra[400] = "", from[16], to[16];
+  daysFromNow(0, to, sizeof to);
+  switch (q->feed) {
+    case FEED_MINE:
+      // Movies: out for streaming in the last 90 days AND on one of the services
+      // now. Shows: an episode in the last week.
+      daysFromNow(shows ? -7 : -90, from, sizeof from);
+      snprintf(extra, sizeof extra, "&sort_by=popularity.desc%s&%s.gte=%s&%s.lte=%s",
+               shows ? "" : "&with_release_type=4", shows ? "air_date" : "release_date", from,
+               shows ? "air_date" : "release_date", to);
+      service = WALL_MY_SERVICES;
+      break;
+    case FEED_NEW:
+      daysFromNow(-150, from, sizeof from);
+      snprintf(extra, sizeof extra, "&sort_by=popularity.desc&vote_count.gte=%d&%s.gte=%s&%s.lte=%s",
+               narrow ? 5 : 20, date, from, date, to);
+      break;
+    case FEED_GEMS:
+      snprintf(extra, sizeof extra, "&sort_by=vote_average.desc&vote_count.gte=%d&vote_count.lte=1500"
+               "&%s.gte=2005-01-01&%s.lte=%s", shows ? 80 : 150, date, date, to);
+      break;
+    case FEED_TOP:
+      snprintf(extra, sizeof extra, "&sort_by=vote_average.desc&vote_count.gte=%d",
+               narrow ? 300 : shows ? 1000 : 3000);
+      break;
+    case FEED_SOON:
+      daysFromNow(1, from, sizeof from);
+      snprintf(extra, sizeof extra, "&sort_by=popularity.desc&%s.gte=%s", date, from);
+      break;
+    case FEED_THEME: {
+      const char *t = q->arg >= 0 && q->arg < N_THEMES ? (shows ? THEMES[q->arg].series2 : THEMES[q->arg].movie) : NULL;
+      if (!t) return 0;
+      snprintf(extra, sizeof extra, "%s&vote_count.gte=%d%s", t, narrow ? 30 : shows ? 80 : 250,
+               strstr(t, "vote_average") ? "" : "&vote_average.gte=6.2");
+      break; }
+    default:
+      snprintf(extra, sizeof extra, "&sort_by=popularity.desc&vote_count.gte=%d", narrow ? 20 : 60);
+      break;
+  }
+  return discoverPage(shows, q->genre_name, service, q->page, extra, v, max);
+}
+
+int showcase_feed(const ShowcaseFeed *q, ShowcaseItem **out) {
+  VItem *half[2] = { NULL, NULL }, *v = NULL;
+  int n[2] = { 0, 0 }, m = 0;
+  unsigned genre;
+  *out = NULL;
+  if (!q || q->page < 1) return 0;
+  genre = q->genre_name >= 0 ? 1u << q->genre_name : 0u;
+  if (q->feed == FEED_ADDON) {
+    // Page 1 is the whole catalog the addon gives.
+    if (q->page > 1 || !(v = calloc(VT_ITEMS, sizeof *v))) return 0;
+    m = wallAddon(q->kind == 2 ? "series" : "movie", q->arg + 1, v, VT_ITEMS);
+    if (genre) {
+      int w = 0;
+      for (int i = 0; i < m; i++)
+        if (showcase_genre_of(q->genre_name, v[i].genre_name)) { if (w != i) v[w] = v[i]; w++; }
+      m = w;
+    }
+  } else if (!hasKey()) return 0;
+  else if (q->feed == FEED_PICKS) {
+    // Nobody says on which service a recommendation is.
+    if (q->page > 1 || q->service) return 0;
+    m = choicesOf(q->kind, genre, &v);
+  } else if (q->feed == FEED_BECAUSE) {
+    Seed latest[VT_SEEDS];
+    int k = 0, i, c = seedsCopy(latest);
+    if (q->page > 1 || q->service) return 0;
+    for (i = 0; i < c; i++)
+      if ((!q->kind || q->kind == latest[i].series2 + 1) && k++ == q->arg) break;
+    if (i >= c || !(v = calloc(VT_ITEMS, sizeof *v))) return 0;
+    m = recommendations(&latest[i], v, VT_ITEMS);
+    { int w = 0;
+      for (int j = 0; j < m; j++) {
+        if (genre && !(v[j].genres & genre)) continue;
+        if (w != j) v[w] = v[j];
+        snprintf(v[w++].because, sizeof v[0].because, "%s", latest[i].title_text);
+      }
+      m = w; }
+  } else if (q->feed == FEED_TODAY) {
+    char url[400], *body_text;
+    if (q->page > 1 || q->service || genre || !(v = calloc(VT_ITEMS, sizeof *v))) return 0;
+    snprintf(url, sizeof url, VT_TMDB "/trending/%s/day?api_key=%s&language=%s",
+             q->kind == 1 ? "movie" : q->kind == 2 ? "tv" : "all", desc_key_tmdb(), desc_tmdb_lang());
+    body_text = net_download(url, 12);
+    m = parseEm(MODE_TMDB, q->kind == 2 ? "series" : "movie", body_text, v, 0, VT_TOP);
+    free(body_text);
+  } else {
+    for (int s = 0; s < 2; s++) {
+      if (q->kind && q->kind != s + 1) continue;
+      if ((half[s] = calloc(VT_ITEMS, sizeof *half[s])) != NULL) n[s] = feedHalf(q, s, half[s], VT_ITEMS);
+    }
+    v = takeTurns(half, n, &m);
+  }
+  if (!v || !m) { free(v); return 0; }
+  resolveImdb(v, m);
+  *out = v;
+  return m;
+}
+
+// ---- the title in focus --------------------------------------------------------
+static void join(char *dst, size_t size, const char *s) {
+  size_t k = strlen(dst);
+  if (s[0] && k + strlen(s) + 3 < size) snprintf(dst + k, size - k, "%s%s", k ? ", " : "", s);
+}
+
+int showcase_details_read(const char *body_text, int shows, const char *country, ShowcaseDetails *d) {
+  const char *p, *f = NULL, *o, *of = NULL;
+  char s[200];
+  int k;
+  memset(d, 0, sizeof *d);
+  if (!body_text || *body_text != '{') return 0;
+  for (k = 0, p = js_array(body_text, NULL, "genres"); p && k < 3; p = js_next(js_end(p)), k++)
+    if (js_text(p, js_end(p), "name", s, sizeof s)) join(d->genres, sizeof d->genres, s);
+  js_text(body_text, NULL, "tagline", d->tagline, sizeof d->tagline);
+  if (shows) d->seasons = (int)js_num(body_text, NULL, "number_of_seasons", 0);
+  else d->minutes = (int)js_num(body_text, NULL, "runtime", 0);
+  if ((o = insideOf(body_text, NULL, "credits", &of)) != NULL)
+    for (k = 0, p = js_array(o, of, "cast"); p && p < of && k < 4; p = js_next(js_end(p)), k++)
+      if (js_text(p, js_end(p), "name", s, sizeof s)) join(d->cast, sizeof d->cast, s);
+  // Age rating: the country's own, or the American one.
+  if ((o = insideOf(body_text, NULL, shows ? "content_ratings" : "release_dates", &of)) != NULL)
+    for (int pass = 0; pass < 2 && !d->age[0]; pass++)
+      for (p = js_array(o, of, "results"); p && p < of && !d->age[0]; p = js_next(js_end(p))) {
+        char c[8] = "";
+        const char *e = js_end(p), *r;
+        js_text(p, e, "iso_3166_1", c, sizeof c);
+        if (strcmp(c, pass ? "US" : country)) continue;
+        if (shows) js_text(p, e, "rating", d->age, sizeof d->age);
+        else for (r = js_array(p, e, "release_dates"); r && r < e && !d->age[0]; r = js_next(js_end(r)))
+          js_text(r, js_end(r), "certification", d->age, sizeof d->age);
+      }
+  if ((o = insideOf(body_text, NULL, "watch/providers", &of)) != NULL &&
+      (o = insideOf(o, of, country, &f)) != NULL && f <= of)
+    for (int mine = 1; mine >= 0; mine--)            // the person's own first
+      for (p = js_array(o, f, "flatrate"); p && p < f && d->nServices < SHOWCASE_SERVICES; p = js_next(js_end(p))) {
+        const char *e = js_end(p);
+        char name[48] = "", logo[100] = "";
+        long id = (long)js_num(p, e, "provider_id", 0.0);
+        if (!js_text(p, e, "provider_name", name, sizeof name) || ehMy(id) != mine) continue;
+        // The same service again, sold inside another store or with adverts.
+        if (strstr(name, "Channel") || strstr(name, "with Ads")) continue;
+        for (k = 0; k < d->nServices && strcmp(d->service[k], name); k++) {}
+        if (k < d->nServices) continue;
+        snprintf(d->service[k], sizeof d->service[k], "%s", name);
+        if (js_text(p, e, "logo_path", logo, sizeof logo) && logo[0] == '/')
+          snprintf(d->logo[k], sizeof d->logo[k], VT_TMDB_IMG "w92%s", logo);
+        d->nServices++;
+      }
+  return 1;
+}
+
+int showcase_details(const ShowcaseItem *v, ShowcaseDetails *d) {
+  char url[400], reg[3], *body_text;
+  int shows = !strcmp(v->kind, "series"), ok;
+  memset(d, 0, sizeof *d);
+  if (v->tmdb <= 0 || !hasKey()) return 0;
+  pthread_mutex_lock(&wallLock);
+  snprintf(reg, sizeof reg, "%s", region);
+  pthread_mutex_unlock(&wallLock);
+  snprintf(url, sizeof url, VT_TMDB "/%s/%ld?api_key=%s&language=%s&append_to_response=credits,watch/providers,%s",
+           shows ? "tv" : "movie", v->tmdb, desc_key_tmdb(), desc_tmdb_lang(),
+           shows ? "content_ratings" : "release_dates");
+  body_text = net_download(url, 10);
+  ok = showcase_details_read(body_text, shows, reg, d);
+  free(body_text);
+  return ok;
 }

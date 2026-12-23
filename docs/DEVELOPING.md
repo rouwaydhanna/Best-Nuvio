@@ -144,6 +144,9 @@ commas, numbers are ms waits) and saves `00.png` (start) then one shot per step.
 - `--mock` serves the bundled art through a local Stremio addon
   (`tools/preview/mock_addon.py`), so Home rows and title pages have names,
   synopses, episodes and sources. Use it for anything on Home or a title page.
+- `--tmdb` (with `--mock`) also plays TMDB, metahub and Trakt from the same local
+  server, for Find: rows, details, services, "Because you watched". PC builds
+  only: `NV_FAKE_NET=http://127.0.0.1:PORT` in `net.c`.
 - `python3 tools/preview/seed.py DIR` writes a lived-in profile (half-watched
   titles, saved titles, a schedule, watch history); pass it with `--dados DIR`.
   Tonight, Yours and Continue Watching are empty without it.
@@ -167,7 +170,8 @@ Classic still work: check them when you touch Home, the title page or the player
 | Color taken from the picture | `live_color.c`, `gfx.c` (backdrop), `settings_color*` | Appearance > Color |
 | One picture, one row | `home.c` and `detail.c` (`oneRow()`, `onePg()`), positions `NV_ONE_*` in `layout.h` | Appearance > One row at a time |
 | Tonight row | `tonight.c` picks and explains, `home.c` draws | Home > Rows |
-| Home, Find, Yours | `menu.c`, `find.c` (Search + Discover), `yours.c` (Library + Schedule) | Appearance > Three places in the top bar |
+| Home, Find, Yours | `menu.c`, `find.c` (Search) and `browse.c` (Discover), `yours.c` (Library + Schedule) | Appearance > Three places in the top bar |
+| Find's rows | `browse.c` draws and decides the order (`build()`), `showcase_feed()` in `showcase.c` fetches; themes are the `THEMES` table there | none |
 | Two keyboards in Find | `find.c` (letters on the page), `field.c` (`field_open_on_page`: LG's own, with the microphone) | none |
 | The picture stays until the video moves | `player.c` (`coverStep`, `drawCover`), `streams.c` | with one row at a time |
 | Keep playing in a corner | `player.c` (`player_film_minimizable` on), `app.c` (`cornerStep`) | Playback |

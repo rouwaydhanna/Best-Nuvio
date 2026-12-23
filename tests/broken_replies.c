@@ -28,6 +28,7 @@
 #include "net.h"
 #include "person.h"
 #include "settings.h"
+#include "showcase.h"
 #include "simkl.h"
 #include "streams.h"
 #include "subtitle.h"
@@ -72,6 +73,7 @@ static void rSeason(const char *b) {
   for (int i = 0; i < N(eps); i++) { eps[i].season = 1; eps[i].episode2 = i + 1; }
   desc_tmdb_enrich_season(b, eps, N(eps), 1, 1, 1); desc_addon_enrich_episodes(b, eps, N(eps)); desc_meta_has_seasons(b);
 }
+static void rDetails(const char *b) { static ShowcaseDetails d; showcase_details_read(b, 0, "US", &d); showcase_details_read(b, 1, "BR", &d); }
 static void rStills(const char *b) { art_fallback_episodes("tt0903747", b); }
 static void rPhotos(const char *b) {
   memset(items, 0, sizeof *items); items->nCast = 1; snprintf(items->cast[0].name_str, sizeof items->cast[0].name_str, "Matthew McConaughey");
@@ -103,7 +105,7 @@ static const struct { const char *name_str; void (*read)(const char *); const ch
   R(rProgress, "trakt_progress"), R(rLists, "trakt_lists"), R(rSimkl, "simkl_playback simkl_lists"), R(rMap, "tmdb_title tmdb_person"),
   R(rGuests, "tmdb_season tmdb_title"), R(rIntro, "skip_times"), R(rArrival, "tmdb_title"), R(rArt, "tmdb_title anime_art"),
   R(rSeason, "tmdb_season meta"), R(rStills, "meta tmdb_season"), R(rPhotos, "tmdb_title"),
-  R(rPerson, "tmdb_person"), R(rSettings, "settings"), R(rSubtitles, "sample.srt sample.ass sample.vtt"),
+  R(rDetails, "tmdb_title"), R(rPerson, "tmdb_person"), R(rSettings, "settings"), R(rSubtitles, "sample.srt sample.ass sample.vtt"),
 };
 
 static long calls;

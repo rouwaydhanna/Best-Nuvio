@@ -8,11 +8,15 @@ show what they show on the TV. The synopses and ratings are placeholders.
 
     python3 tools/preview/mock_addon.py PORT ART_DIR [FILM]
 
+It is also a small TMDB, metahub and Trakt (preview.sh --tmdb: the app is told to
+ask here instead of the real ones): the same 40 titles, six times over, as lists,
+recommendations, details, services and a watch history.
+
 With FILM (preview.sh --film) every source plays that file, after a short wait
 like the one of a real source. Without it no source opens.
 """
-import json, os, re, sys, time
-from urllib.parse import unquote
+import json, os, random, re, sys, time, zlib
+from urllib.parse import parse_qs, unquote, urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT, ART = int(sys.argv[1]), os.path.abspath(sys.argv[2])
@@ -65,12 +69,18 @@ CATALOGS = [("popular", "movie", "Popular"), ("popular", "series", "Popular"),
             ("new", "movie", "New releases"), ("top", "series", "Top rated")]
 
 
+def title(j):
+    """Title j of the 240: past the first 40 they are the same ones again, as sequels."""
+    name, kind, year, genre = TITLES[j % 40]
+    return (name if j < 40 else "%s: Part %d" % (name, j // 40 + 1)), kind, year, genre
+
+
 def item(i, full=False):
-    name, kind, year, genre = TITLES[i]
+    name, kind, year, genre = title(i)
     m = {"id": "tt99%05d" % i, "type": kind, "name": name,
-         "poster": "%s/art/poster/%02d.jpg" % (BASE, i),
-         "background": "%s/art/%02d.jpg" % (BASE, i),
-         "logo": "%s/art/logo/%02d.png" % (BASE, i),
+         "poster": "%s/art/poster/%02d.jpg" % (BASE, i % 40),
+         "background": "%s/art/%02d.jpg" % (BASE, i % 40),
+         "logo": "%s/art/logo/%02d.png" % (BASE, i % 40),
          "releaseInfo": year, "imdbRating": "%.1f" % (6.2 + (i * 7 % 27) / 10),
          "genres": [genre], "runtime": "%d min" % (48 if kind == "series" else 97 + i),
          "description": SYN % name}
@@ -88,13 +98,88 @@ def item(i, full=False):
 
 def streams(kind, ident):
     i = int(re.search(r"tt99(\d{5})", ident).group(1))
-    n = re.sub(r"\W+", ".", TITLES[i][0])
+    n = re.sub(r"\W+", ".", title(i)[0])
     tags = [["2160p WEB-DL DV HDR Atmos HEVC NF", 18.4], ["2160p BluRay REMUX HDR10 TrueHD", 54.0],
             ["1080p WEB-DL H.264 AAC", 5.2], ["720p WEB H.264", 1.6]][i % 5 % 3:]
     if i % 9 == 8:
         return []
     return [{"name": "Mock\n" + t.split()[0], "title": "%s.%s\n\U0001f4be %.1f GB \U0001f464 %d" % (
              n, t.replace(" ", "."), gb, 40 + i), "url": "%s/%s.mkv" % (BASE, "film" if FILM else "none")} for t, gb in tags]
+
+
+# --- TMDB, metahub, Trakt -----------------------------------------------------
+GENRES = {"Sci-Fi": (878, 10765, "Science Fiction"), "Horror": (27, 9648, "Horror"), "Drama": (18, 18, "Drama"),
+          "Action": (28, 10759, "Action"), "Comedy": (35, 35, "Comedy"), "Thriller": (53, 80, "Thriller"),
+          "Mystery": (9648, 9648, "Mystery"), "Fantasy": (14, 10765, "Fantasy"), "Romance": (10749, 18, "Romance")}
+SERVICES = [(8, "Netflix", "b81d24"), (1899, "Max", "0a2ed8"), (337, "Disney+", "0c2a6b"), (350, "Apple TV+", "101010"),
+            (9, "Prime Video", "00a8e1"), (531, "Paramount+", "0064ff")]
+CAST = ["Ella Purnell", "Aaron Moten", "Walton Goggins", "Kyle MacLachlan", "Moises Arias", "Xelia Mendes-Jones"]
+LINE = ["The end of the world was only the beginning.", "Every secret has a price.", "", "Trust no one. Not even yourself.",
+        "Some doors should stay closed."]
+
+
+def t_item(j):
+    name, kind, year, genre = title(j)
+    tv, n = kind == "series", j % 40
+    return {"id": 1000 + j, "media_type": "tv" if tv else "movie", "name" if tv else "title": name, "overview": SYN % name,
+            "poster_path": "/poster-%02d.jpg" % n, "backdrop_path": "/bg-%02d.jpg" % n,
+            "first_air_date" if tv else "release_date": "%s-0%d-1%d" % (year, j % 9 + 1, j % 9), "genre_ids": [GENRES[genre][tv]],
+            "vote_average": 6.1 + j * 7 % 30 / 10}
+
+
+def png(rgb):    # stored, not compressed: the app takes under 512 bytes for an error page
+    raw = b"".join(b"\0" + bytes.fromhex(rgb) * 32 for _ in range(32))
+    def chunk(t, b): return len(b).to_bytes(4, "big") + t + b + zlib.crc32(t + b).to_bytes(4, "big")
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", bytes([0, 0, 0, 32, 0, 0, 0, 32, 8, 2, 0, 0, 0])) + \
+        chunk(b"IDAT", zlib.compress(raw, 0)) + chunk(b"IEND", b"")
+
+
+def tmdb(path, q):
+    """The answer to /3/<path>, or None."""
+    at = path.strip("/").split("/")
+    tv, page = at[1:2] == ["tv"], int(q.get("page", ["1"])[0])
+    every = [j for j in range(240) if (title(j)[1] == "series") == tv]
+    if at[0] in ("discover", "trending"):
+        if at[1] == "all": every = list(range(40))
+        want = q.get("with_genres", [""])[0]
+        if want: every = [j for j in every if str(t_item(j)["genre_ids"][0]) == want]
+        serv = q.get("with_watch_providers", [""])[0].split("|")
+        if serv != [""]: every = [j for j in every if str(SERVICES[j % 6][0]) in serv]
+        key = json.dumps({k: v for k, v in q.items() if k != "page"}, sort_keys=True)
+        random.Random(zlib.crc32((at[0] + key).encode())).shuffle(every)
+        every.sort(key=lambda j: j // 40)
+        return {"page": page, "results": [t_item(j) for j in every[page * 20 - 20:page * 20]], "total_pages": 9}
+    if at[0] == "watch":
+        return {"results": [{"provider_id": i, "provider_name": n, "logo_path": "/logo-%s.png" % c, "display_priority": k}
+                            for k, (i, n, c) in enumerate(SERVICES)]}
+    if at[0] not in ("movie", "tv") or not at[1:2] or not at[1].isdigit(): return None
+    tv, j = at[0] == "tv", int(at[1]) - 1000
+    if not 0 <= j < 240: return None
+    if at[2:] == ["external_ids"]: return {"imdb_id": "tt99%05d" % j}
+    if at[2:] == ["recommendations"]:
+        r = [i for i in range(80) if (title(i)[1] == "series") == tv and i != j]
+        random.Random(j).shuffle(r)
+        return {"results": [t_item(i) for i in r[:20]]}
+    if at[2:]: return None
+    s, rate = [SERVICES[j % 6], SERVICES[(j * 5 + 2) % 6]], ["PG-13", "R", "TV-MA", "PG"][j % 4]
+    d = dict(t_item(j), tagline=LINE[j % 5], genres=[{"id": 1, "name": GENRES[title(j)[3]][2]}] + [{"id": 2, "name": "Drama"}] * (title(j)[3] != "Drama"),
+             credits={"cast": [{"name": CAST[(j + k) % 6], "character": "Someone"} for k in range(5)]})
+    d["watch/providers"] = {"results": {"US": {"link": "x", "flatrate": [
+        {"provider_id": i, "provider_name": n, "logo_path": "/logo-%s.png" % c} for i, n, c in s]}}}
+    if tv: d.update(number_of_seasons=j % 5 + 1, content_ratings={"results": [{"iso_3166_1": "US", "rating": rate}]})
+    else: d.update(runtime=92 + j % 60, release_dates={"results": [{"iso_3166_1": "US", "release_dates": [{"certification": rate}]}]})
+    return d
+
+
+def history():
+    out = []
+    for j in (0, 13, 21, 2, 9):
+        t = {"title": title(j)[0], "year": int(title(j)[2]), "ids": {"trakt": j, "tmdb": 1000 + j, "imdb": "tt99%05d" % j}}
+        w = {"id": j, "watched_at": "2026-12-%02dT20:00:00.000Z" % (20 - len(out)), "action": "watch"}
+        if title(j)[1] == "series": w.update(type="episode", show=t, episode={"season": 1, "number": 2, "title": "Two", "ids": {}})
+        else: w.update(type="movie", movie=t)
+        out.append(w)
+    return out
 
 
 class H(BaseHTTPRequestHandler):
@@ -107,6 +192,16 @@ class H(BaseHTTPRequestHandler):
             if not os.path.isfile(f): return self.send_error(404)
             data = open(f, "rb").read()
             return self.out(data, "image/png" if f.endswith("png") else "image/jpeg")
+        if p.startswith("/3/"):
+            r = tmdb(p[3:], parse_qs(urlsplit(self.path).query))
+            return self.out(json.dumps(r).encode(), "application/json") if r else self.send_error(404)
+        if p.startswith("/trakt/"): return self.out(json.dumps(history() if p == "/trakt/sync/history" else []).encode(), "application/json")
+        m = re.match(r"/t/p/\w+/(poster|bg|logo)-(\w+)\.\w+$|/metahub/(poster|background|logo)/\w+/tt99(\d{5})/img$", p)
+        if m and m[1] == "logo": return self.out(png(m[2]), "image/png")
+        if m:
+            what, n = m[1] or m[3], int(m[2] or m[4]) % 40
+            f = {"poster": "/poster/%02d.jpg", "logo": "/logo/%02d.png"}.get(what, "/%02d.jpg") % n
+            return self.out(open(ART + f, "rb").read(), "image/png" if what == "logo" else "image/jpeg")
         parts = p.strip("/").removesuffix(".json").split("/")
         n = range(len(TITLES))
         if parts[0] == "manifest":

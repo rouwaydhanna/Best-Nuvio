@@ -87,6 +87,41 @@ int main(void) {
   CHECK(page2[0].row_i[0].n == 2 && page2[0].row_i[0].it[1].tmdb == 202, "watched dropped: n=%d", page2[0].row_i[0].n);
   CHECK(page2[0].row_i[1].n == 3, "top 10 keeps it: n=%d", page2[0].row_i[1].n);
 
+  // 5. What the browsing page says about a title: compact, as TMDB sends it, and spaced.
+  { ShowcaseDetails d;
+    static const char *film =
+      "{\"genres\":[{\"id\":18,\"name\":\"Drama\"},{\"id\":53,\"name\":\"Thriller\"}],\"runtime\":124,\"tagline\":\"Go.\","
+      "\"credits\":{\"cast\":[{\"name\":\"A One\"},{\"name\":\"B Two\"}],\"crew\":[{\"name\":\"No\"}]},"
+      "\"release_dates\":{\"results\":[{\"iso_3166_1\":\"US\",\"release_dates\":[{\"certification\":\"\"},{\"certification\":\"R\"}]},"
+      "{\"iso_3166_1\":\"CA\",\"release_dates\":[{\"certification\":\"14A\"}]}]},"
+      "\"watch/providers\":{\"results\":{\"CA\":{\"flatrate\":[{\"provider_id\":8,\"provider_name\":\"Netflix\",\"logo_path\":\"/n.jpg\"},"
+      "{\"provider_id\":9,\"provider_name\":\"Netflix Standard with Ads\"}],\"rent\":[{\"provider_id\":3,\"provider_name\":\"Shop\"}]},"
+      "\"US\":{\"rent\":[{\"provider_id\":3,\"provider_name\":\"Shop\"}]}}}}";
+    CHECK(showcase_details_read(film, 0, "CA", &d) && d.minutes == 124 && !strcmp(d.age, "14A"), "details: %d %s", d.minutes, d.age);
+    CHECK(!strcmp(d.genres, "Drama, Thriller") && !strcmp(d.cast, "A One, B Two"), "lists: %s / %s", d.genres, d.cast);
+    CHECK(d.nServices == 1 && !strcmp(d.service[0], "Netflix") && strstr(d.logo[0], "/n.jpg"), "services: %d %s", d.nServices, d.service[0]);
+    CHECK(showcase_details_read(film, 0, "US", &d) && !strcmp(d.age, "R") && d.nServices == 0, "only for rent there: %d", d.nServices);
+    CHECK(showcase_details_read(film, 0, "BR", &d) && !strcmp(d.age, "R") && d.nServices == 0, "the American age: %s", d.age);
+    CHECK(showcase_details_read("{\"number_of_seasons\": 3, \"credits\": {\"cast\": [{\"name\": \"C\"}]},"
+                                " \"content_ratings\": {\"results\": [{\"iso_3166_1\": \"US\", \"rating\": \"TV-MA\"}]}}", 1, "US", &d) &&
+          d.seasons == 3 && !strcmp(d.cast, "C") && !strcmp(d.age, "TV-MA"), "a show: %d %s %s", d.seasons, d.cast, d.age);
+    CHECK(!showcase_details_read("", 0, "US", &d) && !showcase_details_read(NULL, 0, "US", &d), "nothing is not details"); }
+
+  // 6. Its rows: the picks and the "because" of one kind only, with their reason.
+  { ShowcaseItem *w = NULL;
+    ShowcaseFeed q = { FEED_BECAUSE, 0, 0, -1, 0, 1 };
+    n = showcase_feed(&q, &w);
+    CHECK(n > 0 && !strcmp(w[0].because, "Seed One"), "because: %d %s", n, n > 0 ? w[0].because : "");
+    free(w); w = NULL;
+    q.kind = 2;                          // the latest SHOW watched
+    n = showcase_feed(&q, &w);
+    CHECK(n > 0 && !strcmp(w[0].because, "Seed Show"), "because, shows: %d %s", n, n > 0 ? w[0].because : "");
+    free(w); w = NULL;
+    q.arg = 1;
+    CHECK(showcase_feed(&q, &w) == 0 && !w, "there is no second show");
+    q = (ShowcaseFeed){ FEED_PICKS, 0, 0, -1, 0, 2 };
+    CHECK(showcase_feed(&q, &w) == 0 && !w, "the picks are one page"); }
+
   printf(failures ? "%d failure(s)\n" : "ok\n", failures);
   fflush(stdout);
   _exit(failures ? 1 : 0);

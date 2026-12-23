@@ -38,6 +38,9 @@ typedef struct {
   int rating;
   long tmdb;
   char imdb[16];               // "tt..." resolved from TMDB, "" = unknown
+  unsigned genres;             // TMDB: bit i = it is of showcase_genre(i)
+  char because[96];            // a recommendation: the watched title it comes from
+  char date[12];               // TMDB: "2026-12-22"
 } ShowcaseItem;
 
 enum { WALL_POPULAR, WALL_FOR_YOU, WALL_NEW, WALL_TOP, WALL_GEMS, WALL_SOON, WALL_ORDERS };
@@ -57,6 +60,45 @@ int showcase_has_key(void);                  // 0 = only the addons' catalogs
 const char *showcase_genre(int i);           // NULL past the end
 int  showcase_genre_of(int i, const char *text);   // does this genre text name genre i?
 int  showcase_genre_shows(int i);            // does TMDB have it for shows?
+void showcase_genre_color(int i, float *r, float *g, float *b);
+
+// ---------------------------------------------------------------------------
+// THE ROWS of Find's browsing page (browse.c). Each row is one angle on the same
+// choice of kind, genre and service, and goes on for as long as there are pages.
+// ---------------------------------------------------------------------------
+enum {
+  FEED_PICKS,                  // recommended by several of the latest things watched
+  FEED_BECAUSE,                // by one of them: `arg` = which, 0 = the latest
+  FEED_TODAY,                  // the ten of the day, in order
+  FEED_MINE,                   // just arrived on the person's own services
+  FEED_POPULAR, FEED_NEW, FEED_GEMS, FEED_TOP, FEED_SOON,
+  FEED_THEME,                  // `arg` = index of showcase_theme()
+  FEED_ADDON                   // without a TMDB key: `arg` = the catalog of that `kind`
+};
+typedef struct {
+  int  feed, arg;
+  int  kind;                   // 0 both, 1 movies, 2 shows
+  int  genre_name;             // index of showcase_genre(), -1 = any
+  long service;                // TMDB provider id, WALL_MY_SERVICES, 0 = any
+  int  page;                   // 1, 2, 3...
+} ShowcaseFeed;
+// BLOCKS, like showcase_wall, but may run on several threads at once.
+int showcase_feed(const ShowcaseFeed *q, ShowcaseItem **out);
+const char *showcase_theme(int i);           // NULL past the end
+int  showcase_theme_fits(int i, int kind);   // 0 = it has nothing of that kind
+
+// What the page says about the title in focus besides what the lists bring.
+#define SHOWCASE_SERVICES 4
+typedef struct {
+  char genres[96], age[12], cast[160], tagline[160];
+  int  minutes, seasons;
+  char service[SHOWCASE_SERVICES][48];       // where it is included, in the region
+  char logo[SHOWCASE_SERVICES][160];
+  int  nServices;
+} ShowcaseDetails;
+int showcase_details(const ShowcaseItem *v, ShowcaseDetails *d);   // BLOCKS; 1 = `d` holds them
+int showcase_details_read(const char *body_text, int shows, const char *country, ShowcaseDetails *d);
+
 // The services marked as the person's own (kept in the same file as Discover's).
 int  showcase_my(long id);
 int  showcase_my_n(void);
