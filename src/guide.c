@@ -1122,6 +1122,7 @@ void guide_load(void) {
 
 // --- screen state ---------------------------------------------------------------
 static int   is_open_f, overlay, wantsQuit;
+static int   gone;   // closed by Back: still drawn, for the photograph Home fades in from
 static int   focusLin, focusCol;
 static float rolY, velY;
 static float rolX[G_MAX_CAT + 1];     // per row (0 = favourites)
@@ -1285,7 +1286,7 @@ static void previewStop(void) {
 void guide_open(void) {
   guide_load();
   if (!previewRead) previewRead2();
-  is_open_f = 1; wantsQuit = 0; entry = 0.0f;
+  is_open_f = 1; wantsQuit = 0; gone = 0; entry = 0.0f;
   focusTop = 0; panel = 0;
   previewStuck = 0; previewId[0] = 0;
   previewUltLin = previewUltCol = -1; previewFocusChanged = SDL_GetTicks();
@@ -1322,7 +1323,7 @@ void guide_preview_rect(float *x, float *y, float *w, float *h) {
 static Uint32 bandUlt;
 void guide_overlay_open(void) {
   guide_load();
-  overlay = 1; entry = 0.0f;
+  overlay = 1; gone = 0; entry = 0.0f;
   overlaySince = bandUlt = SDL_GetTicks();
   focusTop = 0; panel = 0; catIsOpen = 0;
   windowDesl = 0; focusRingOk = 0;
@@ -1688,7 +1689,7 @@ static void quit(void) {
   if (panel) { panelClose(); return; }
   if (catIsOpen) { catClose(); return; }
   if (overlay) overlay = 0;
-  else { is_open_f = 0; wantsQuit = 1; previewStop(); }
+  else { is_open_f = 0; wantsQuit = 1; gone = 1; previewStop(); }
   catIsOpen = 0; dirSec = 0; okSince = 0; focusTop = 0;
 }
 
@@ -1911,7 +1912,7 @@ static float paItemY(int i) {
 #define G_PA_LIST_Y 200.0f
 
 void guide_update(float dt, Uint32 now) {
-  entry = anim_spring(entry, guide_visible() ? 1.0f : 0.0f, dt, NV_SPRING_SCREEN);
+  entry = anim_spring(entry, guide_visible() || gone ? 1.0f : 0.0f, dt, NV_SPRING_SCREEN);
   if (pendReady) {
     publish(); state = G_READY; pendReady = 0; threadLive = 0; focusValid();
     if (panel) panelBuild();   // sabe[] changed: whoever doesn't provide channels leaves
@@ -3373,7 +3374,7 @@ void guide_draw(Uint32 now) {
   time_t tFocus = instantFocus(nowT);
   float a = entry;
   int l, i, hasLines;
-  if (a < 0.01f || !guide_visible()) return;
+  if (a < 0.01f || (!guide_visible() && !gone)) return;
   if (overlay) { drawBand(a, now); return; }
   hasLines = (state == G_READY || state == G_DOWNLOADING) && nLines() > 0;
 
