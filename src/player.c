@@ -1858,7 +1858,8 @@ void player_restore(void) {
     mini = 0; is_open = 1; leaving = 0; entry = 0.0f;
     visible = 1; soBar = 0; lastInput = SDL_GetTicks();
     notifyShellIsOpen(1);
-    if (cnPhase == CN_STILL) { cnAtFull = 0; cnAt = miniDest(); cnK = 1.0f; }
+    // On its way out already, it goes on from there.
+    if (cnPhase == CN_STILL) { cnAtFull = 0; cnAt = miniDest(); cnK = 1.0f - cnCover; cnCover = 0.0f; }
     if (photo) cornerStart(1);
     else { cnPhase = CN_STILL; cnK = 1.0f; cnAtFull = 1; applyAspect(); app_snap_black(); }
     return;

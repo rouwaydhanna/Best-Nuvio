@@ -1586,9 +1586,9 @@ static void unsavedReconcile(void) {
 // ANOTHER EPISODE FROM INSIDE THE PLAYER. The film goes down to black first and
 // the cover of the new one comes up from there: the page the play came from is
 // not on the screen, and used to show for a moment.
-static struct { int on, t, e, point; const char *what; } other;
-static void otherEpisode(int t, int e, int point, const char *what) {
-  other.on = 1; other.t = t; other.e = e; other.point = point; other.what = what;
+static struct { int on, t, e, point; } other;
+static void otherEpisode(int t, int e, int point) {
+  other.on = 1; other.t = t; other.e = e; other.point = point;
 }
 static void otherEpisodeStep(float dt) {
   int title_text;
@@ -1612,7 +1612,7 @@ static void otherEpisodeStep(float dt) {
   // Pointing, though, must happen: it's from ci->temporada/ci->episodio
   // that the next post-playback finds which episode to offer.
   if (other.point) cat_point_episode(title_text, other.t, other.e);
-  milestone(other.what);
+  milestone(other.point ? "next episode: looking for sources" : "another episode: looking for sources");
   fetchToPlayer();
   waitingSource = 1;
 }
@@ -2832,11 +2832,11 @@ void app_update(float dt, Uint32 now) {
   }
   { int t,e;
     if (waitingSource != 2 && episodes_chose(&t,&e) && player_is_open())
-      otherEpisode(t, e, 0, "buscando fontes");
+      otherEpisode(t, e, 0);
   }
   { int t,e;
     if (waitingSource != 2 && player_asked_next(&t,&e) && player_is_open())
-      otherEpisode(t, e, 1, "proximo episodio: buscando fontes");   // same as the Up Next path below
+      otherEpisode(t, e, 1);   // same as the Up Next path below
   }
   episodes_update(dt);
   // The player returns 1 for the audio column and 2 for the subtitle one.
@@ -2932,7 +2932,7 @@ void app_update(float dt, Uint32 now) {
       // - fetchToPlayer asks for SUBTITLES too, and builds the id via
       //   targetPlayer
       // (which already cuts at ':' — what the shortcut reimplemented by hand).
-      otherEpisode(t, e, 1, "posplay: proximo episodio");
+      otherEpisode(t, e, 1);
     } }
   otherEpisodeStep(dt);
   { int i = posplay_asked_title();
