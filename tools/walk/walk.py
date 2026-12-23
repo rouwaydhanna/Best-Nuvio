@@ -110,7 +110,8 @@ class App:
             if "no-film" not in o: cmd.append(dubbed(a, self.tmp, "dub" in o) if {"dub", "dub-signs"} & set(o) else film(a, still=a.film))
             net = [x[4:] for x in o if x.startswith("net:")]
             if net: cmd[1:1] = [HERE + "/addon.py", net[0], str(len(self.name) * 7 + self.opts_seed)]
-            self.procs.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=with_me))
+            self.procs.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=with_me,
+                                               env=dict(os.environ, MOCK_TORRENTS="1" if "torrents" in o else "")))
             wait_port(port)
             if "tmdb" in o:
                 for f, t in (("tmdb.txt", "0123456789abcdef0123456789abcdef\n"), ("trakt.txt", "mock\tmock\n")):

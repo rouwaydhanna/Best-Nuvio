@@ -251,6 +251,10 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   `W_*` is the order on screen, and the first word a title has is where Down lands. Every
   card is `CARD_H` tall with its words inside: under the row there is nothing, so it can
   sit low and leave the picture free.
+- `source_card.c`: the words of a source card, out of the add-on's own text: light, Blu-ray
+  or web, release group, sound, languages (`source_languages()` in `source_pref.c`), seeders.
+  Each line is a list with the most important first; drawing takes parts off its end until
+  it fits. Test: `source_card`; walk: `torrents`.
 - `pause_screen.c` and `posplay.c` have a second drawing each, chosen by `player_light()`.
 - `title_facts.c`: what the pause screen tells under the time left. The player asks TMDB once
   per title for its director (for a series who created it), genres, age rating and composer;

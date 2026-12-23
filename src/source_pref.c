@@ -179,6 +179,64 @@ void source_pref_track(const Stream *s, char *dst, unsigned size) {
     k += (unsigned)snprintf(dst + k, size - k, "%s%s", i ? "+" : "", brands[i]);
 }
 
+// A flag is a country, and a card names languages.
+static const char *langOfCountry(const char *c) {
+  static const char *MAP[][2] = {
+    { "GB", "en" }, { "US", "en" }, { "AU", "en" }, { "CA", "en" }, { "IT", "it" }, { "FR", "fr" }, { "DE", "de" },
+    { "AT", "de" }, { "ES", "es" }, { "MX", "es" }, { "AR", "es" }, { "BR", "pob" }, { "PT", "pt" }, { "RU", "ru" },
+    { "JP", "ja" }, { "KR", "ko" }, { "CN", "zh" }, { "TW", "zh" }, { "HK", "zh" }, { "IN", "hi" }, { "PL", "pl" },
+    { "NL", "nl" }, { "SE", "sv" }, { "NO", "no" }, { "DK", "da" }, { "FI", "fi" }, { "TR", "tr" }, { "UA", "uk" },
+    { "CZ", "cs" }, { "HU", "hu" }, { "GR", "el" }, { "RO", "ro" }, { "TH", "th" }, { "VN", "vi" }, { "IL", "he" },
+    { "SA", "ar" }, { "ID", "id" } };
+  for (size_t i = 0; i < sizeof MAP / sizeof *MAP; i++) if (!strcmp(c, MAP[i][0])) return MAP[i][1];
+  return NULL;
+}
+// Where the title ends in a release name: behind the last year, or behind "s01e02".
+static const char *afterTitle(const char *s) {
+  const char *at = NULL;
+  for (const char *p = s; *p; p++) {
+    if (p > s && isalnum((unsigned char)p[-1])) continue;
+    if (((p[0] == '1' && p[1] == '9') || (p[0] == '2' && p[1] == '0')) && isdigit((unsigned char)p[2]) &&
+        isdigit((unsigned char)p[3]) && !isalnum((unsigned char)p[4])) at = p + 4;
+    if (p[0] == 's' && isdigit((unsigned char)p[1]) && isdigit((unsigned char)p[2])) { at = p + 3; break; }
+  }
+  return at;
+}
+int source_languages(const Stream *s, char cod[][6], int max, int *many) {
+  char raw[6000], text[6000];
+  int n = 0, len;
+  const char *tail;
+  *many = 0;
+  snprintf(raw, sizeof raw, "%s %s %s", s->label2, s->description, s->file);
+  normalize(raw, text, sizeof text);
+  len = (int)strlen(text);
+  for (int i = 0; i + 8 <= len && n < max; i++) {
+    char c[4];
+    const char *l;
+    if ((unsigned char)text[i] != 0xF0 || !flag((const unsigned char *)text + i, c)) continue;
+    if ((l = langOfCountry(c)) != NULL && !alreadyHas(cod, n, l)) snprintf(cod[n++], 6, "%s", l);
+    i += 7;
+  }
+  for (int j = 0; j < N_TERMS; j++) {
+    int dual = !strcmp(TERMS[j].cod, "DUAL");
+    if ((dual || (!strcmp(TERMS[j].cod, "MULTI") && strcmp(TERMS[j].term, "multi-subs"))) && tokenEm(text, TERMS[j].term))
+      if (!*many || !dual) *many = dual ? 2 : 1;
+  }
+  if (n) return n;
+  snprintf(raw, sizeof raw, "%.*s", (int)strcspn(s->file[0] ? s->file : s->description, "\n"), s->file[0] ? s->file : s->description);
+  normalize(raw, text, sizeof text);
+  if ((tail = afterTitle(text)) == NULL) return 0;
+  if (!*many && tokenEm(tail, "multi")) *many = 1;
+  for (int j = 0; j < N_TERMS && n < max; j++) {
+    const char *k = TERMS[j].cod;
+    char abbr[6];
+    normalize(k, abbr, sizeof abbr);                  // "ITA.ENG" says it too
+    if (!strcmp(k, "DUAL") || !strcmp(k, "MULTI") || !strcmp(k, "DUB") || !strcmp(k, "LEG")) continue;
+    if ((tokenEm(tail, TERMS[j].term) || tokenEm(tail, abbr)) && !alreadyHas(cod, n, k)) snprintf(cod[n++], 6, "%s", k);
+  }
+  return n;
+}
+
 // --- tabela -----------------------------------------------------------------
 
 void source_pref_id_base(const char *id, char *dst, unsigned size) {

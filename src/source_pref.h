@@ -192,4 +192,10 @@ int source_pref_has(const char *id);
 // matches — and -1 means "follow the automatic one", never "do not play".
 int source_pref_choose(const char *id);
 
+// The languages a source says it has, as codes lang_name() knows ("en", "ita"), in the
+// order of the text: from its flags, or, without any, from the words of the file name that
+// come after the year or the episode ("The.French.Dispatch.2021.ITALIAN.1080p" is Italian).
+// `*many` = 1 for "Multi Audio", 2 for "Dual Audio". Returns how many.
+#define SOURCE_LANGS_MAX 10
+int source_languages(const Stream *s, char cod[][6], int max, int *many);
 #endif

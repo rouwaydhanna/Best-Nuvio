@@ -97,11 +97,24 @@ def item(i, full=False):
     return m
 
 
+# As Torrentio writes them: what is cached, the file, the people, the languages in flags.
+TORRENTS = [("TB+", "2160p.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-FLUX", 412, 18.4, "\U0001f1ec\U0001f1e7"),
+            ("TB+", "2160p.UHD.BluRay.REMUX.HDR10+.TrueHD.7.1.Atmos.HEVC-FraMeSToR", 88, 54.2, "\U0001f1ec\U0001f1e7 / \U0001f1ee\U0001f1f9"),
+            ("TB+", "ITA.ENG.2160p.WEBRip.HDR10.DD5.1.x265-MeM", 31, 18.4, ""),
+            ("TB+", "MULTi.2160p.WEB-DL.HDR.DDP5.1.x265-R3MiX[TGx]", 9, 8.3, "Multi Audio / \U0001f1ec\U0001f1e7 / \U0001f1eb\U0001f1f7 / \U0001f1e9\U0001f1ea / \U0001f1ea\U0001f1f8"),
+            ("TB download", "2160p.BluRay.DTS-HD.MA.5.1.x265-SWTYBLZ", 640, 27.9, ""),
+            ("TB+", "1080p.WEB.h264", 57, 2.7, ""), ("TB+", "720p.HDTV.x264-LOL", 4, 0.9, "")]
+
+
 def streams(kind, ident):
     i = int(re.search(r"tt99(\d{5})", ident).group(1))
     n = re.sub(r"\W+", ".", title(i)[0])
-    tags = [["2160p WEB-DL DV HDR Atmos HEVC NF", 18.4], ["2160p BluRay REMUX HDR10 TrueHD", 54.0],
-            ["1080p WEB-DL H.264 AAC", 5.2], ["720p WEB H.264", 1.6]][i % 5 % 2:]
+    if os.environ.get("MOCK_TORRENTS"):
+        return [{"name": "[%s] Torrentio\n%s" % (c, "4k" if "2160" in f else f[:5]), "behaviorHints": {"filename": "%s.%s.%s.mkv" % (n, title(i)[2], f)},
+                 "title": "%s.%s.%s\n\U0001f464 %d \U0001f4be %.2f GB \u2699\ufe0f 1337x%s" % (n, title(i)[2], f, s, gb, "\n" + l if l else ""),
+                 "url": "%s/%s.mkv" % (BASE, "film" if FILM else "none")} for c, f, s, gb, l in TORRENTS]
+    tags = [["2160p WEB-DL DV HDR DDP5.1 Atmos HEVC NF-FLUX", 18.4], ["2160p BluRay REMUX HDR10 TrueHD 7.1-FraMeSToR", 54.0],
+            ["1080p WEB-DL DDP5.1 H.264-NTb", 5.2], ["720p WEB H.264", 1.6]][i % 5 % 2:]
     if i % 9 == 8:
         tags = []
     # What "Hide bad sources" keeps out of sight: a cinema recording of every film

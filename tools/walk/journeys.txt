@@ -31,6 +31,7 @@
 #          trakt-mute (linked to a Trakt that never answers),
 #          dub (every film starts with a Czech dub, English second, and has the signs
 #          alone in English before the whole subtitle), dub-signs (without that whole one),
+#          torrents (every title has the same seven sources, written as Torrentio writes),
 #          net:subs (an add-on with subtitles, for who asks with the file's name),
 #          net:flaky, net:strange (see addon.py), tmdb (TMDB and Trakt answer
 #          too, from mock_addon.py: Find has all of its rows), seekr (thumbnails, an
@@ -151,3 +152,5 @@ whois    | only:2.0 seekr tmdb | Down OK expect:open=player expect:pos>1 until:B
 # its director and composer.
 facts    | only:2.0 tmdb | Down OK expect:open=player expect:pos>1 expect:log=facts.*:.ok expect:log=guests.*S1E4:.3 until:Back:controls=0 Up expect:open=pause_screen wait:1200 shot:episode home
 facts2   | only:2.0 tmdb | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 expect:log=facts.*:.ok until:Back:controls=0 Up expect:open=pause_screen wait:1200 shot:film home
+# The player's source cards, as Torrentio describes them, and another one picked there.
+torrents | only:2.0 torrents | Down OK expect:open=player expect:pos>1 until:Down:open=deck_row Right*4 Down wait:500 shot:cards Right*2 wait:400 shot:more Right*3 shot:last Left*4 OK wait:2500 expect:open=player expect:pos>1 until:Down:open=deck_row Right*4 wait:500 shot:other home
