@@ -342,6 +342,9 @@ static void *decode(void *u) {
   atomic_store(&audioRequest,ai);audioConfirm(ai);
   ow = vc->width; oh = vc->height;
   if (ow < 1 || oh < 1) { error("dimensoes", AVERROR_INVALIDDATA); goto end_pos; }
+  // Left halfway through opening: the format is still unknown, and
+  // sws_getContext aborts the whole program on it.
+  if (vc->pix_fmt == AV_PIX_FMT_NONE) { error("pix_fmt", AVERROR_INVALIDDATA); goto end_pos; }
   double scale = fmin(1.0, fmin(1920.0 / ow, 1080.0 / oh));
   int rw = (int)(ow * scale), rh = (int)(oh * scale);
   if (rw < 1) rw = 1;
