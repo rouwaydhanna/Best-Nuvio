@@ -253,12 +253,18 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   sit low and leave the picture free.
 - `pause_screen.c` and `posplay.c` have a second drawing each, chosen by `player_light()`.
 - Nothing hides by itself while a row is open, and the pause screen waits.
-- `scene_shot.c`: a test (2.1.4) of whether the TV gives the app a picture of the paused
-  film, for recognizing who is in it. A second after pausing, the local service
-  (`plugin-service/src/scene-shot.js`) asks for a screenshot, inside the TV first and then
-  through its remote-control port, which asks the owner once. The card shows what came
-  back; every try is in the log as `[scene] ...`. Quiet after eight answers. Walks:
-  `tvshot`, `tvshotno`; the pretend TV is in `tests/scene_shot.cjs`.
+- `scene_cast.c`: who is in the paused scene. The app cannot read the film's picture (LG
+  draws it on its own plane), so it takes Seekr's thumbnails of the last half minute,
+  320 x 180 each, and compares the faces with the TMDB photos of the cast and the guest
+  stars. The photos are learned once, twenty seconds into the film; a pause looks at the
+  thumbnails, and the pause screen shows "In this scene" instead of the usual cast. A
+  drawn film (genre Animation) shows its voices instead. Every step is in the log as
+  `[scene] ...`, with how long it took and how sure it was of each face.
+- `faces.c` finds a face and says how much two of them are alike; `faces_decide()` holds
+  the rules for naming somebody, strict on purpose: nobody is better than the wrong name.
+  Faces under about 35 px (a wide shot) are mostly not recognized. `face_net.c` runs the
+  two models in `deploy/app/art/faces`, which `tools/faces/make-model.py` makes. Tests:
+  `faces`; walk: `whois`.
 - The letters are never under 28 px: styles `TXT_DK_*` in `text.h`.
 - In the corner a film keeps its thumbnails. The catalog may be replaced meanwhile, which
   drops its cast and episodes: `playerDetails()` in `app.c` asks for them again.

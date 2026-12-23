@@ -30,6 +30,13 @@ typedef struct {
 // invalid, without repeating the first/last frame to fill the queue.
 int seekr_track(double seconds, SeekrPreview frames[SEEKR_PREVIEWS]);
 void seekr_close(void);
+// The pictures of the last `back` seconds before a moment, and the next one if it is less
+// than `ahead` away, the nearest first: for finding out who is in the scene
+// (scene_cast.c). Downloads, so from a worker. Free each with SDL_FreeSurface.
+#define SEEKR_PICTURES 6
+typedef struct { struct SDL_Surface *picture; double seconds; } SeekrPicture;   // R, G, B, A
+int seekr_pictures(double seconds, double back, double ahead, SeekrPicture *out, int max);
+int seekr_has_pictures(void);
 // THE FILM'S OWN COLORS (deck.c draws its bar with them), one line for each pixel of the
 // bar. A thumbnail gives as many lines as it has room for, from its left side to its
 // right, each with the color of its top, middle and bottom there; a worker walks the

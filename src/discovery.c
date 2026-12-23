@@ -440,16 +440,18 @@ static void photosOfCast(CatItem *d, const char *imdbSeries, int series2) {
       int k = 0;
       while (p && k < d->nCast) {
         const char *f = js_end(p);
-        char pathPhoto[128] = "";
+        char pathPhoto[128] = "", own[64] = "";
+        // The name comes from the same entry as the photo. Cinemeta's order is not
+        // always TMDB's, and then a name stood under somebody else's face.
+        if (js_text(p, f, "name", own, sizeof own) && own[0])
+          snprintf(d->cast[k].name_str, sizeof d->cast[k].name_str, "%s", own);
+        d->cast[k].photo[0] = 0;
         js_text(p, f, "character", d->cast[k].role, sizeof d->cast[k].role);
         d->cast[k].tmdb = (long)js_num(p, f, "id", 0.0);
         if (js_text(p, f, "profile_path", pathPhoto, sizeof pathPhoto) &&
             pathPhoto[0] == '/')
           snprintf(d->cast[k].photo, sizeof d->cast[k].photo,
                    "https://image.tmdb.org/t/p/w185%s", pathPhoto);
-        // TMDB returns the cast in the same order of importance as Cinemeta, so
-        // matching by position works in practice; matching by name would fail on
-        // accents and names spelled differently between the two databases.
         k++;
         p = js_next(f);
       }

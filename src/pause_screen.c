@@ -13,6 +13,7 @@
 #include "film_light.h"
 #include "lang.h"
 #include "reveal.h"
+#include "scene_cast.h"
 #include "video.h"
 #include <math.h>
 #include <stdio.h>
@@ -44,6 +45,11 @@ static char   epLine[220];
 // QUICK INFO (Roro's pick, 2026-12-07): asked for with a key, so it comes up at
 // once and even with the automatic pause screen switched off.
 static int    alreadyRequest, forced;
+// Who was recognized in the scene (scene_cast.c). `sceneIn` goes from the usual cast (0)
+// to them (1); whoever is on their way out is still drawn from `scene`.
+static SceneFace scene[SCENE_CAST_MAX];
+static int    nScene;
+static float  sceneIn;
 
 void pause_screen_already(void) { alreadyRequest = 1; }
 
@@ -54,6 +60,7 @@ void pause_screen_close(void) {
   alreadyRequest = forced = 0;
   idxItem = -1;
   epLine[0] = 0;
+  nScene = 0; sceneIn = 0.0f;
 }
 
 void pause_screen_update(float dt, Uint32 now, int canRaise, int idx,
@@ -83,6 +90,17 @@ void pause_screen_update(float dt, Uint32 now, int canRaise, int idx,
   anim = anim_spring(anim, visible ? 1.0f : 0.0f, dt,
                    visible ? NV_SPRING_FOCUS : NV_SPRING_BLUR);
   if (!visible && anim < 0.004f) anim = 0.0f;
+
+  // They are usually found before the panel comes up, and then they are simply there.
+  // Found later, they take the place of the cast softly. A panel on its way out keeps
+  // what it shows.
+  if (visible || anim == 0.0f) {
+    SceneFace in[SCENE_CAST_MAX];
+    int n = scene_cast_found(in);
+    if (n) { memcpy(scene, in, (size_t)n * sizeof *in); nScene = n; }
+    sceneIn = anim < 0.05f ? (n ? 1.0f : 0.0f) : anim_spring(sceneIn, n ? 1.0f : 0.0f, dt, NV_SPRING_BLUR);
+    if (!n && sceneIn < 0.004f) nScene = 0;
+  }
 }
 
 // While the panel is still leaving it stays drawn, but is already NOT
@@ -127,8 +145,31 @@ int pause_screen_event(const SDL_Event *e) {
 // THE PAUSE SCREEN OF "FILM LIGHT" (Settings > Playback > Player controls). The same facts
 // in letters that read from the sofa, over the film darkened in its own color, and on the
 // right a ring of light that is as long as what has been watched.
+// A face and the name under it in two lines, or the name and the role in one line each.
+static void drawPerson(const char *who, const char *role, const char *photo, float cx, float wide, RevealArt *seen, float a, Uint32 now) {
+  const float *lit = film_light(FILM_LIT);
+  const char *rest = strchr(who, ' ');
+  GLuint tex = photo[0] ? tex_get_larg(photo, 124) : 0;
+  float in = reveal_art(seen, tex != 0, now);
+  GfxRect disc = { cx - 62, 830, 124, 124 };
+  char first[64];
+  TxtLine l;
+  gfx_color((GfxRect){ disc.x - 4, disc.y - 4, 132, 132 }, .5f, lit[0], lit[1], lit[2], a);
+  gfx_color(disc, .5f, .10f, .10f, .11f, a);
+  if (tex) {
+    gfx_tex_aspect_current = tex_aspect(photo);
+    gfx_rect(disc, tex, GFX_AVATAR, 0, 0, 0, 0, 0, 0, 0, a * in);
+    gfx_tex_aspect_current = 0;
+  } else if (!photo[0] || tex_failed(photo)) film_initials(who, cx, 892, .32f, a);
+  snprintf(first, sizeof first, "%.*s", rest && !role[0] ? (int)(rest - who) : 63, who);
+  l = film_line(TXT_DK_LABEL, first, wide);
+  film_ink(l, cx - l.w * .5f, 963 + (38 - l.h) * .5f, FILM_WHITE, a);
+  if (!rest && !role[0]) return;
+  l = film_line(TXT_DK_LABEL, role[0] ? role : rest + 1, wide);
+  film_ink(l, cx - l.w * .5f, 1000 + (38 - l.h) * .5f, role[0] ? lit : FILM_WHITE, a);
+}
+
 static void drawInLight(const CatItem *c, float a, Uint32 now) {
-  static RevealArt face[4];
   const char *art = hero_art_logo_session(c), *name = strstr(epLine, " \xc2\xb7 "), *story = c->synopsis;
   GLuint logo = art ? tex_get_larg_any(art, 700) : 0;
   double dur = video_duration(), pos = player_pos_sec(), speed = fmax(.25, video_speed_current());
@@ -176,30 +217,23 @@ static void drawInLight(const CatItem *c, float a, Uint32 now) {
     snprintf(facts + used, sizeof facts - used, "%s%s", used ? "   " : "", s);
   }
   if (facts[0]) film_ink_on(film_line(TXT_DK_TEXT, facts, 1100), 96, 520 - up, 50, film_light(FILM_LIT), a);
-  if (story[0]) txt_block(TXT_DK_TEXT, story, 241, 240, 238, 96, 540 - up, 940, 54, a, up > 0 ? 6 : 4);
+  if (story[0]) txt_block(TXT_DK_TEXT, story, 241, 240, 238, 96, 540 - up, 940, 54, a, up > 0 ? 5 : 4);
 
-  for (int i = 0, n = 0; i < c->nCast && n < 4; i++, n++) {
-    const float *lit = film_light(FILM_LIT);
-    float x = 96.0f + n * 244.0f, cx = x + 100.0f;
-    const char *photo = c->cast[i].photo, *who = c->cast[i].name_str, *rest = strchr(who, ' ');
-    GLuint tex = photo[0] ? tex_get_larg(photo, 124) : 0;
-    float in = reveal_art(&face[n], tex != 0, now);
-    GfxRect disc = { cx - 62, 800, 124, 124 };
-    char first[64];
-    gfx_color((GfxRect){ disc.x - 4, disc.y - 4, 132, 132 }, .5f, lit[0], lit[1], lit[2], a);
-    gfx_color(disc, .5f, .10f, .10f, .11f, a);
-    if (tex) {
-      gfx_tex_aspect_current = tex_aspect(photo);
-      gfx_rect(disc, tex, GFX_AVATAR, 0, 0, 0, 0, 0, 0, 0, a * in);
-      gfx_tex_aspect_current = 0;
-    } else if (!photo[0] || tex_failed(photo)) film_initials(who, cx, 862, .32f, a);
-    snprintf(first, sizeof first, "%.*s", rest ? (int)(rest - who) : 63, who);
-    l = film_line(TXT_DK_LABEL, first, 236);
-    film_ink(l, cx - l.w * .5f, 938 + (38 - l.h) * .5f, FILM_WHITE, a);
-    if (!rest) continue;
-    l = film_line(TXT_DK_LABEL, rest + 1, 236);
-    film_ink(l, cx - l.w * .5f, 976 + (38 - l.h) * .5f, FILM_WHITE, a);
-  }
+  // The usual cast, or whoever is in this scene, with the name of the character. A drawn
+  // film has nobody's face in it: there it is the voices, with whom they speak for.
+  { static RevealArt face[4], sceneFace[SCENE_CAST_MAX];
+    int voices = scene_cast_drawn_title(idxItem);
+    float cast = a * (1 - sceneIn), here = a * sceneIn;
+    if (cast > .004f && c->nCast > 0) {
+      film_ink_on(film_line(TXT_DK_LABEL, i18n(voices ? "Voice cast" : "Cast"), 0), 96, 818, 38, film_light(FILM_LIT), cast);
+      for (int i = 0; i < c->nCast && i < 4; i++)
+        drawPerson(c->cast[i].name_str, voices ? c->cast[i].role : "", c->cast[i].photo, voices ? 216.0f + i * 288.0f : 196.0f + i * 244.0f, voices ? 264 : 236, &face[i], cast, now);
+    }
+    if (here > .004f && nScene > 0) {
+      film_ink_on(film_line(TXT_DK_LABEL, i18n("In this scene"), 0), 96, 818, 38, film_light(FILM_LIT), here);
+      for (int i = 0; i < nScene; i++)
+        drawPerson(scene[i].name_str, scene[i].role, scene[i].photo, 216.0f + i * 288.0f, 264, &sceneFace[i], here, now);
+    } }
 
   if (left) {
     float w;
@@ -293,9 +327,9 @@ void pause_screen_draw(Uint32 now, float baseY) {
     }
   }
   if (ratingT > 0 || ratingE > 0) alt += BADGE_H + 14.0f;
-  hasCast = c->nCast > 0;
+  hasCast = c->nCast > 0 || nScene > 0;
   if (hasCast) {
-    lCast = txt_line(TXT_MINI, "Cast", 226, 228, 234, 255);
+    lCast = txt_line(TXT_MINI, nScene ? "In this scene" : scene_cast_drawn_title(idxItem) ? "Voice cast" : "Cast", 226, 228, 234, 255);
     alt += 20.0f + (float)lCast.h + 12.0f + PAUSE_SCREEN_CHIP_H;
   }
   y = (NV_SCREEN_H - alt) * 0.5f;
@@ -348,8 +382,8 @@ void pause_screen_draw(Uint32 now, float baseY) {
     y += 20.0f;
     txt_draw_alpha(lCast, PAUSE_SCREEN_X, y, a * 0.58f);
     y += lCast.h + 12.0f;
-    for (i = 0; i < c->nCast && i < PAUSE_SCREEN_CAST_MAX; i++) {
-      TxtLine l = txt_line(TXT_MINI, c->cast[i].name_str, 240, 241, 246, 255);
+    for (i = 0; i < (nScene ? nScene : c->nCast) && i < PAUSE_SCREEN_CAST_MAX; i++) {
+      TxtLine l = txt_line(TXT_MINI, nScene ? scene[i].name_str : c->cast[i].name_str, 240, 241, 246, 255);
       float w = (float)l.w + PAUSE_SCREEN_CHIP_PAD * 2.0f;
       GfxRect chip;
       if (x + w > PAUSE_SCREEN_X + larg) break;   // a single row

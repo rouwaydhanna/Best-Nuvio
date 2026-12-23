@@ -32,3 +32,11 @@ The HTTP transport signature in that extractor is adapted for webOS Node
 generated helpers under MIT. Their copyright notices and full license texts
 are included as `runtime/core-js.LICENSE` and `runtime/babel.LICENSE` alongside
 the compiled service in the IPK.
+
+The two models that find and compare faces come from
+[OpenCV Zoo](https://github.com/opencv/opencv_zoo): YuNet
+(`face_detection_yunet_2023mar.onnx`), copyright 2020 Shiqi Yu, under the MIT
+license, and SFace (`face_recognition_sface_2021dec.onnx`) under the Apache License
+2.0. `tools/faces/make-model.py` changed both files: another format, normalization
+folded into the layers, most weights rounded to one byte. They are in
+`deploy/app/art/faces` with their licenses.

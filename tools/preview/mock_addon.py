@@ -15,7 +15,7 @@ recommendations, details, services and a watch history.
 With FILM (preview.sh --film) every source plays that file, after a short wait
 like the one of a real source. Without it no source opens.
 """
-import base64, json, os, random, re, sys, time, zlib
+import json, os, random, re, sys, time, zlib
 from urllib.parse import parse_qs, unquote, urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -120,7 +120,8 @@ GENRES = {"Sci-Fi": (878, 10765, "Science Fiction"), "Horror": (27, 9648, "Horro
           "Mystery": (9648, 9648, "Mystery"), "Fantasy": (14, 10765, "Fantasy"), "Romance": (10749, 18, "Romance")}
 SERVICES = [(8, "Netflix", "b81d24"), (1899, "Max", "0a2ed8"), (337, "Disney+", "0c2a6b"), (350, "Apple TV+", "101010"),
             (9, "Prime Video", "00a8e1"), (531, "Paramount+", "0064ff")]
-CAST = ["Ella Purnell", "Aaron Moten", "Walton Goggins", "Kyle MacLachlan", "Moises Arias", "Xelia Mendes-Jones"]
+# Nobody's names: the pictures that go with them are art/elenco/00_0.jpg to 00_5.jpg.
+CAST = ["Adam Vale", "Iris Holm", "Theo Marsh", "Bo Lindqvist", "Clara Finch", "June Okada"]
 LINE = ["The end of the world was only the beginning.", "Every secret has a price.", "", "Trust no one. Not even yourself.",
         "Some doors should stay closed."]
 
@@ -134,7 +135,7 @@ def t_item(j):
             "original_language": "en", "vote_average": 6.1 + j * 7 % 30 / 10}
 
 
-def people(j): return [{"id": 500 + (j + k) % 6, "name": CAST[(j + k) % 6], "character": "Someone"} for k in range(5)]
+def people(j): return [{"id": 500 + (j + k) % 6, "name": CAST[(j + k) % 6], "character": "Someone", "profile_path": "/face-%d.jpg" % ((j + k) % 6)} for k in range(5)]
 def png(rgb):    # stored, not compressed: the app takes under 512 bytes for an error page
     raw = b"".join(b"\0" + bytes.fromhex(rgb) * 32 for _ in range(32))
     def chunk(t, b): return len(b).to_bytes(4, "big") + t + b + zlib.crc32(t + b).to_bytes(4, "big")
@@ -210,19 +211,6 @@ def history():
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
-    def do_POST(self):
-        """What the app's local service answers about the paused film (src/scene_shot.c)."""
-        self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        what = self.path.rsplit("/", 1)[-1]
-        if not self.path.startswith("/scene-shot/"): return self.send_error(404)
-        time.sleep(0.4)
-        shot = lambda f: {"route": "remote", "method": "DISPLAY", "ms": 412, "jpg": base64.b64encode(open(f, "rb").read()).decode()}
-        refused = {"route": "inside", "method": "VIDEO", "ms": 9, "error": "Denied method call \"executeOneShot\" for category \"/\""}
-        r = {"attempts": [refused], "clientKey": "mock-key", "error": ""}
-        if what == "film": r["attempts"].append(shot(ART + "/03.jpg"))
-        else: r.update(clientKey="", error="403 User rejected pairing")
-        self.out(json.dumps(r).encode(), "application/json")
-
     def do_GET(self):
         p = self.path.split("?")[0]
         if p.startswith("/art/") and ".." not in p:
@@ -235,6 +223,8 @@ class H(BaseHTTPRequestHandler):
             return self.out(json.dumps(r).encode(), "application/json") if r else self.send_error(404)
         if p.startswith("/trakt/"): return self.out(json.dumps(history() if p == "/trakt/sync/history" else []).encode(), "application/json")
         if p.startswith("/seekr/") or p.startswith("/introdb/"): return self.scenes(p, parse_qs(urlsplit(self.path).query))
+        m = re.match(r"/t/p/\w+/face-(\d)\.jpg$", p)
+        if m: return self.out(open(ART + "/elenco/00_%s.jpg" % m[1], "rb").read(), "image/jpeg")
         m = re.match(r"/t/p/\w+/(poster|bg|logo)-(\w+)\.\w+$|/metahub/(poster|background|logo)/\w+/tt99(\d{5})/img$", p)
         if m and m[1] == "logo": return self.out(png(m[2]), "image/png")
         if m:
@@ -263,7 +253,8 @@ class H(BaseHTTPRequestHandler):
         self.out(json.dumps(r).encode(), "application/json")
 
     def scenes(self, p, q):
-        """Seekr's thumbnails, cut out of the bundled episode stills, and one intro and credits."""
+        """Seekr's thumbnails, cut out of the bundled episode stills, and one intro and credits.
+        From 17:00 to 28:00 they show two of the cast, for src/scene_cast.c."""
         n = int(q.get("episode", ["1"])[0])
         if p.startswith("/introdb/"):
             r = {"intro": [{"start_ms": 150000, "end_ms": 210000}], "credits": [{"start_ms": 2760000, "end_ms": None}]}
@@ -275,10 +266,15 @@ class H(BaseHTTPRequestHandler):
                 still, z = some.randint(1, 8), some.choice((1.0, 1.4, 1.9))
                 for _ in range(some.randint(3, 8)):
                     w, h = int(STILL[0] / z / 1.4), int(STILL[1] / z / 1.4)
+                    if 1020 <= t < 1680:
+                        vtt += "%s.000 --> %s.000\nhttps://sprites.seekr.tv/face-%d.jpg#xywh=0,20,220,200\n\n" % (clock(t), clock(t + 10), 1 + t // 10 % 2)
+                        t += 10
+                        continue
                     vtt += "%s.000 --> %s.000\nhttps://sprites.seekr.tv/%d.jpg#xywh=%d,%d,%d,%d\n\n" % (
                         clock(t), clock(t + 10), still, some.randint(0, STILL[0] - w), some.randint(0, STILL[1] - h), w, h)
                     t += 10
             return self.out(vtt.encode(), "text/vtt")
+        elif "face-" in p: return self.out(open(ART + "/elenco/00_%s.jpg" % p[-5], "rb").read(), "image/jpeg")
         else: return self.out(open(ART + "/ep/00_1_%02d.jpg" % int(p.split("/")[-1][:-4]), "rb").read(), "image/jpeg")
         self.out(json.dumps(r).encode(), "application/json")
 

@@ -96,7 +96,7 @@ static int installImageWindow(const char *response, unsigned owner) {
   free(sup);
   return d.frames;
 }
-void tv_service_wake(void) {
+static void ensureService(void) {
 #ifdef __arm__
   char *health = net_download("http://127.0.0.1:2742/health", 1);
   if (!health) (void)system("/usr/bin/luna-send-pub -n 1 -f luna://" NV_APP_ID ".plugin/ping '{}' >/dev/null 2>&1");
@@ -117,7 +117,7 @@ static void *loadWindow(void *arg) {
   jsw_ci(&w,"endSeconds",(long long)(q->start+WINDOW_SECONDS));
   jsw_key(&w,"includeAssBody"); jsw_bool(&w,q->ass);
   subtitle_engine_json_headers(&w,q->headers); jsw_obj_end(&w);
-  tv_service_wake();
+  ensureService();
   int status=0;
   const char *endpoint=getenv(q->pgs?"NUVIO_SUBTITLE_BITMAP_URL":"NUVIO_SUBTITLE_SERVICE_URL");
   if(!endpoint||!*endpoint)endpoint=q->pgs?"http://127.0.0.1:2742/subtitles/bitmap-window":"http://127.0.0.1:2742/subtitles/window";

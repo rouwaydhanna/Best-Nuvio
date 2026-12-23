@@ -85,7 +85,7 @@ static void notifyShellIsOpen(int v) { (void)v; }
 #include "seekr.h"
 #include "queue.h"
 #include "seekr_view.h"
-#include "scene_shot.h"
+#include "scene_cast.h"
 #include "watched.h"     /* end of episode/movie for Simkl and the account */
 #include "watched_ep.h"   /* the "watched" check in the episode list (issue #100) */
 #include "pause_screen.h"
@@ -1310,7 +1310,7 @@ void player_open(int indexCatalog, const char *url) {
   // position to the new pipeline as soon as the silence expired.
   scrubbing = 0; scrubSteps = 0; scrubWasPlaying = 0;
   previewUntil = 0; previewSec = 0.0f; deltaUntil = 0; seekGrows = 0.0f;
-  seekr_close(); scene_shot_reset();
+  seekr_close();
   shrinks = 1.0f; shrinksTarget = 0.0f; shrinksT = 0.0f; shrinksEm = 0;
   posplay_close();   // new title, previous one's panel no longer applies
   pgSince = 0;
@@ -1503,7 +1503,7 @@ double player_pos_subtitle_sec(void) { return posSubtitle(); }
 void player_end(void) {
   watchCheckpoint(1);
   previewUntil = 0;
-  seekr_close(); scene_shot_reset();
+  seekr_close(); scene_cast_reset();
   // Save BEFORE stopping: video_stop flushes the pipeline and the position goes
   // with it. A title almost at the end counts as fully watched — going back to
   // a card showing "2 min left" that actually ended is worse than rounding. AN
@@ -1798,7 +1798,7 @@ void player_minimize(void) {
     coverA = 0.0f; miniHint = 0.0f; miniFocus = miniFocusTo = 0.0f;
     shrinks = 1.0f; shrinksT = shrinksTarget = 0.0f;
     notifyShellIsOpen(0);
-    pause_screen_close(); episodes_close(); posplay_close(); scene_shot_reset();   // Seekr's thumbnails stay: it may come back
+    pause_screen_close(); episodes_close(); posplay_close();   // Seekr's thumbnails stay: it may come back
     // Back again before the photograph of the page was gone: go on from there.
     if (cnPhase == CN_STILL) { cnAtFull = 1; cnK = app_snap_progress(); }
     cnCover = 0.0f; cnGone = 0.0f; cnEnd = 0;
@@ -3161,8 +3161,8 @@ void player_update(float dt, Uint32 now) {
                 !episodes_is_open() && !stream_sheet_is_open() &&
                 !tracks_is_open() && !tracks_time_is_open() && !panelSide && !deck_row_is_open() &&
                 !offerNext() && !posplay_visible();
-    scene_shot_step(now, still && withVideo && is_open && !mini && !ehChannel());
-    pause_screen_update(dt, now, still && !scene_shot_is_open(), idx, lineEp); }
+    scene_cast_step(now, withVideo && is_open && !mini && !ehChannel(), still, idx, epT, epE, player_pos_sec());
+    pause_screen_update(dt, now, still, idx, lineEp); }
   // With the panel up the controls LEAVE the scene. This point has been both
   // ways: with the controls visible the owner found it worse and asked for the
   // original behaviour back, with the panel occupying the footer alone, only
@@ -4398,7 +4398,6 @@ void player_draw(Uint32 now) {
   // The pause overlay uses the whole screen, as in Enhanced. The base argument
   // stays only to keep the module's interface.
   pause_screen_draw(now, NV_SCREEN_H - PLR_PAD_Y);
-  scene_shot_draw(entry);
 
   // THE POST-PLAYBACK PANEL DRAWS HERE, and the place matters.
   //

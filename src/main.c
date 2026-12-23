@@ -84,6 +84,7 @@ static void toSignalFinish(int sig) {
 #include "sleep.h"
 #include "screensaver.h"
 #include "opening.h"
+#include "faces.h"
 #include "eyes.h"
 #include "crash.h"
 #ifdef __ANDROID__
@@ -776,6 +777,7 @@ int main(int argc, char **argv) {
   settings_sync_rating();
   if (!app_start(dirArt)) return 1;
   screensaver_start();
+  faces_start(dirArt);
   opening_start(dirArt);
   // Live color: the last scene's palette comes back BEFORE the first frame, so
   // whoever uses the dynamic theme already opens the app in the last title's color.

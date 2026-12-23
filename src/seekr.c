@@ -341,7 +341,7 @@ static void *run_query(void *arg) {
             : status==200 && n>0 ? SEEKR_EST_OK
             : status==200||status==404 ? SEEKR_EST_NO_PREVIEW
             : SEEKR_EST_NET;
-    printf("[seekr] sprites: HTTP %d, %d thumbnails\n", status, n); fflush(stdout);
+    printf("[seekr] sprites: HTTP %d, %d thumbnails of %dx%d\n", status, n, n?new_ones[0].w:0, n?new_ones[0].h:0); fflush(stdout);
     pthread_mutex_lock(&lock);
     stateLast=est;
   }
@@ -417,40 +417,71 @@ void seekr_duration(double seconds) {
 }
 
 typedef struct { unsigned gen; int idx_; SeekrCue cue; } Tile;
-static void *downloadTile(void *arg) {
-  Tile *q=arg; NetControl cap={.max_bytes=6500000}; NetMeasure med={0}; long n=0;
-  char *jpeg=NULL;
+// The sheet of one cue as it came down, from the one kept or from the line; free() it.
+static char *sheetOf(unsigned g, const char *url, long *n) {
+  NetControl cap={.max_bytes=6500000}; NetMeasure med={0}; char *jpeg=NULL;
+  *n=0;
   pthread_mutex_lock(&lock);
-  if (q->gen==gen && sheetCache && !strcmp(sheetUrl,q->cue.url)) {
-    n=sheetBytes; jpeg=malloc((size_t)n);
-    if (jpeg) memcpy(jpeg,sheetCache,(size_t)n);
-    med.status=jpeg?200:0;
+  if (g==gen && sheetCache && !strcmp(sheetUrl,url) && (jpeg=malloc((size_t)sheetBytes))) {
+    *n=sheetBytes; memcpy(jpeg,sheetCache,(size_t)*n);
   }
   pthread_mutex_unlock(&lock);
-  if (!jpeg) jpeg=net_download_bin_measured_control(q->cue.url,10,NULL,&cap,&n,&med);
-  SDL_Surface *cut=NULL;
-  if (jpeg && n>0 && n<=6500000 && med.status==200) {
-    pthread_mutex_lock(&lock);
-    if (q->gen==gen && strcmp(sheetUrl,q->cue.url)) {
-      char *copy=malloc((size_t)n);
-      if (copy) {
-        memcpy(copy,jpeg,(size_t)n);
-        free(sheetCache); sheetCache=copy; sheetBytes=n;
-        snprintf(sheetUrl,sizeof sheetUrl,"%s",q->cue.url);
-      }
+  if (jpeg) return jpeg;
+  jpeg=net_download_bin_measured_control(url,10,NULL,&cap,n,&med);
+  if (!jpeg || *n<=0 || *n>6500000 || med.status!=200) { free(jpeg); return NULL; }
+  pthread_mutex_lock(&lock);
+  if (g==gen && strcmp(sheetUrl,url)) {
+    char *copy=malloc((size_t)*n);
+    if (copy) {
+      memcpy(copy,jpeg,(size_t)*n);
+      free(sheetCache); sheetCache=copy; sheetBytes=*n;
+      snprintf(sheetUrl,sizeof sheetUrl,"%s",url);
     }
-    pthread_mutex_unlock(&lock);
-    SDL_RWops *rw=SDL_RWFromConstMem(jpeg,(int)n);
-    SDL_Surface *sheet=rw?IMG_Load_RW(rw,1):NULL;
-    if (sheet && q->cue.x+q->cue.w<=sheet->w && q->cue.y+q->cue.h<=sheet->h) {
-      cut=SDL_CreateRGBSurfaceWithFormat(0,q->cue.w,q->cue.h,32,SDL_PIXELFORMAT_ABGR8888);
-      if (cut) {
-        SDL_Rect src={q->cue.x,q->cue.y,q->cue.w,q->cue.h};
-        if (SDL_BlitSurface(sheet,&src,cut,NULL)<0) { SDL_FreeSurface(cut); cut=NULL; }
-      }
-    }
-    if (sheet) SDL_FreeSurface(sheet);
   }
+  pthread_mutex_unlock(&lock);
+  return jpeg;
+}
+static SDL_Surface *cutOf(SDL_Surface *sheet, const SeekrCue *c) {
+  SDL_Rect src={c->x,c->y,c->w,c->h};
+  SDL_Surface *cut;
+  if (!sheet || c->x+c->w>sheet->w || c->y+c->h>sheet->h) return NULL;
+  cut=SDL_CreateRGBSurfaceWithFormat(0,c->w,c->h,32,SDL_PIXELFORMAT_ABGR8888);
+  if (cut && SDL_BlitSurface(sheet,&src,cut,NULL)<0) { SDL_FreeSurface(cut); cut=NULL; }
+  return cut;
+}
+static SDL_Surface *openSheet(const char *jpeg, long n) {
+  SDL_RWops *rw=jpeg?SDL_RWFromConstMem(jpeg,(int)n):NULL;
+  return rw?IMG_Load_RW(rw,1):NULL;
+}
+int seekr_has_pictures(void) { int n; pthread_mutex_lock(&lock); n=nCues; pthread_mutex_unlock(&lock); return n>0; }
+int seekr_pictures(double seconds, double back, double ahead, SeekrPicture *out, int max) {
+  SeekrCue mine[SEEKR_PICTURES]; double sc; unsigned g; int n=0, got=0;
+  char url[768]=""; SDL_Surface *sheet=NULL;
+  if (max>SEEKR_PICTURES) max=SEEKR_PICTURES;
+  pthread_mutex_lock(&lock);
+  g=gen; sc=scale;
+  // The one on screen first, then the ones before it; one that is about to come last.
+  int here=seekr_choose_cue(cues,nCues,seconds/sc);
+  for (int i=here;i>=0 && n<max && cues[i].start*sc>=seconds-back;i--) mine[n++]=cues[i];
+  if (here>=0 && here+1<nCues && n<max && cues[here+1].start*sc<=seconds+ahead) mine[n++]=cues[here+1];
+  pthread_mutex_unlock(&lock);
+  for (int i=0;i<n;i++) {
+    if (strcmp(url,mine[i].url)) {
+      long bytes=0; char *jpeg=sheetOf(g,mine[i].url,&bytes);
+      if (sheet) SDL_FreeSurface(sheet);
+      sheet=openSheet(jpeg,bytes); free(jpeg);
+      snprintf(url,sizeof url,"%s",mine[i].url);
+    }
+    if ((out[got].picture=cutOf(sheet,&mine[i]))) out[got++].seconds=mine[i].start*sc;
+  }
+  if (sheet) SDL_FreeSurface(sheet);
+  return got;
+}
+static void *downloadTile(void *arg) {
+  Tile *q=arg; long n=0;
+  char *jpeg=sheetOf(q->gen,q->cue.url,&n);
+  SDL_Surface *sheet=openSheet(jpeg,n), *cut=cutOf(sheet,&q->cue);
+  if (sheet) SDL_FreeSurface(sheet);
   free(jpeg);
   pthread_mutex_lock(&lock);
   if (q->gen==gen) {

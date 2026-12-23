@@ -29,7 +29,6 @@
 #          trailers (every title has one and it plays; only the holes and what is
 #          drawn over them can be judged here, the picture is the TV's),
 #          trakt-mute (linked to a Trakt that never answers),
-#          tv-shot:film, tv-shot:no (the TV gives a picture of the paused film, or refuses),
 #          dub (every film starts with a Czech dub, English second, and has the signs
 #          alone in English before the whole subtitle), dub-signs (without that whole one),
 #          net:subs (an add-on with subtitles, for who asks with the file's name),
@@ -59,7 +58,7 @@ nextep   | only:2.0 | Down OK expect:open=player expect:pos>1 until:Down:open=de
 scenes   | only:2.0 seekr | Down OK expect:open=player expect:pos>1 until:Down:open=deck_row wait:600 Right*5 Down Right*3 wait:300 shot:start OK wait:1500 expect:!pos>60 until:Back:controls=0 fast:Right*9,shot=seek wait:2500 expect:pos>150 expect:!pos>180 wait:800 shot:skip OK wait:900 expect:pos>205 until:Back:controls=0 fast:Right*2,Back wait:900 shot:undone until:Back:controls=0 wait:300 Up expect:open=pause_screen wait:600 shot:paused OK wait:600 expect:!open=pause_screen fast:Right*46 wait:2500 shot:next Right shot:credits OK wait:900 home
 # Back from the corner the player still has everything: its colors, the cast, and an
 # episode picked from its card.
-cornerdeck | only:2.0 seekr | Down OK expect:open=player expect:log=film.colors:.8.of.8 expect:pos>1 wait:1500 until:Back:corner=1 home OK expect:open=player until:Back:controls=0 wait:1500 until:Down:open=deck_row Right*2 Down shot:back Right OK expect:log=guests.*S1E5 expect:pos>1 home
+cornerdeck | only:2.0 seekr | Down OK expect:open=player expect:log=film.colors:.10.of.10 expect:pos>1 wait:1500 until:Back:corner=1 home OK expect:open=player until:Back:controls=0 wait:1500 until:Down:open=deck_row Right*2 Down shot:back Right OK expect:log=guests.*S1E5 expect:pos>1 home
 # A film: no episodes, and no colors of its own without thumbnails.
 film     | only:2.0 | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Back:controls=0 Down shot:controls Down wait:500 shot:row Up Right*3 shot:seek wait:1800 until:Back:controls=0 wait:300 Up expect:open=pause_screen wait:600 shot:paused Back*2 home
 # A new film whose details list nobody: its cast and its description come
@@ -145,7 +144,6 @@ browse3  | only:2.0 | Up Right OK expect:screen=find wait:1500 Down*2 Right*3 sh
 eyes     | only:2.0 net:slow | wait:27000 shot:sleepy Right shot:awake Up OK Up Right OK expect:screen=find Right OK expect:open=field wait:600 type:zzqx OK wait:2500 shot:nothing Left home Down OK wait:500 shot:opening expect:open=player expect:pos>1 home
 still    | only:2.0 env:NV_STILL_ASK=4000 | Down OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*32 wait:26000 expect:pos>2874 wait:6000 shot:asked wait:8000 Down shot:woken OK expect:open=player expect:log=guests.*S1E5 expect:pos>1 home
 nightclk | only:2.0 set:protetorAtrasoLocal=1 set:protetorFonteLocal=5 | wait:25000 wait:25000 wait:14000 shot:clock Down shot:back Right home
-# The paused film's picture from the TV: its card holds back the pause screen and leaves
-# with the pause; it is asked for once per title, and never again after a no.
-tvshot   | tv-shot:film | Down OK expect:open=player expect:pos>1 OK expect:open=scene_shot expect:log=remote.DISPLAY..film wait:900 shot:picture expect:!open=pause_screen OK wait:600 expect:!open=scene_shot OK wait:2500 expect:!open=scene_shot expect:open=pause_screen shot:paused home
-tvshotno | tv-shot:no | Down OK expect:open=player expect:pos>1 OK expect:open=scene_shot expect:log=no.picture..403 wait:900 shot:refused OK wait:600 expect:!open=scene_shot OK wait:2500 expect:!open=scene_shot home
+# Who is in the paused scene: from 17:00 to 28:00 the pretend thumbnails show two of the
+# cast, and the pause screen names those two. Elsewhere nobody is in them: the usual cast.
+whois    | only:2.0 seekr tmdb | Down OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*13 wait:2500 OK expect:log=in.this.scene:.2 until:Back:controls=0 expect:open=pause_screen wait:1500 shot:scene OK wait:600 home
