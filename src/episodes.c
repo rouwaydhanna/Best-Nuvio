@@ -300,6 +300,13 @@ void episodes_open(int idx, int t, int e) {
   for (int i = 0; i < nLines(); i++) if (epLine(i)->episode2 == e) focus = i;
   desc_episodes(title_text, t);
 }
+void episodes_focus(int t, int e) {
+  for (int i = 0; i < nSeasons(); i++) if (numSeason(i) == t) season = i;
+  group2 = 1; focus = 0; scroll = 0;
+  locateCurrent = 1; targetE = e; noSpringScroll = 1;
+  for (int i = 0; i < nLines(); i++) if (epLine(i)->episode2 == e) focus = i;
+  desc_episodes(title_text, t);
+}
 int episodes_is_open(void) { return is_open; }
 int   episodes_focus_line(void) { return focus; }
 float episodes_scroll(void) { return scroll; }

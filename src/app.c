@@ -1188,8 +1188,13 @@ int app_start(const char *dirArt) {
   return 1;
 }
 
+static struct { int on, t, e, point; } other;   // see otherEpisodeStep
+
 void app_event(const SDL_Event *e) {
   if (e->type == SDL_QUIT) { quit = 1; return; }
+  // The film is going dark for the episode just picked: a moment without keys, so
+  // that nothing else takes the player in the middle of it.
+  if (other.on && e->type == SDL_KEYDOWN) return;
   if (crash_event(e)) return;   // crash report of the previous session (crash.c)
 
   // The first-run explanation blocks the rest of the UI until acknowledged or
@@ -1586,7 +1591,6 @@ static void unsavedReconcile(void) {
 // ANOTHER EPISODE FROM INSIDE THE PLAYER. The film goes down to black first and
 // the cover of the new one comes up from there: the page the play came from is
 // not on the screen, and used to show for a moment.
-static struct { int on, t, e, point; } other;
 static void otherEpisode(int t, int e, int point) {
   other.on = 1; other.t = t; other.e = e; other.point = point;
 }
@@ -3277,8 +3281,10 @@ int app_snap_of(void (*draw)(Uint32 now)) {
   // Always the second texture: the first may be what is about to be drawn.
   if (anim_policy_reduced || !gfx_snap_begin_over()) return 0;
   gfx_no_crop();
-  glClearColor(0, 0, 0, 1.0f);
+  // The same ground as on the screen: the shade of a big picture lets it through.
+  glClearColor(NV_COLOR_BG_R, NV_COLOR_BG_G, NV_COLOR_BG_B, 1.0f);
   glClear(GL_COLOR_BUFFER_BIT);
+  gfx_ambient(1.0f);
   draw(now);
   drawOver(now);            // one that was still fading out over it
   gfx_no_crop();

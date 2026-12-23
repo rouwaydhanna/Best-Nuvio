@@ -990,6 +990,7 @@ static int     wasLoading;          // the opening screen (not the cover) was up
 static float   coverSeen(void);
 static float   leaveK;              // 0..1, the film going down to black on the way out
 static int     cnEnd;               // Back on the corner: fading out before it ends
+static int     darkAsked;           // by the app, in this frame
 static float   darkK;               // 0..1, the same for another episode of the film
 static float   cnGone;              // the corner was closed: black, fading out
 static PlrRect cnGoneAt;
@@ -1933,6 +1934,7 @@ static int filmSeen(void) {
 }
 int player_go_dark(float dt) {
   if (!is_open || anim_policy_reduced || (darkK <= 0.0f && !filmSeen())) return 1;
+  darkAsked = 1;
   darkK = anim_clamp(darkK + (dt > 0.033f ? 0.033f : dt) / 0.18f, 0.0f, 1.0f);
   return darkK >= 1.0f;
 }
@@ -2405,7 +2407,11 @@ static void enableButton(int id) {
       break;
     case PLR_UP_NEXT:
       next = epT > 0 ? player_next_episode() : NULL;
-      if (next) episodes_open(idx, next->season, next->episode2);
+      if (next) {
+        // The panel marks what is playing, with the focus on the next one: OK starts it.
+        episodes_open(idx, epT, epE);
+        episodes_focus(next->season, next->episode2);
+      }
       else { panelSide = PNL_QUEUE; panelFocus = panelTop = 0; }
       break;
     case PLR_CAST:
@@ -2766,6 +2772,9 @@ static void drawCoverOver(const CatItem *c, Uint32 now) {
 }
 
 void player_update(float dt, Uint32 now) {
+  // Nobody is changing the episode any more (Back in the middle of it): light again.
+  if (!darkAsked && darkK > 0.0f) darkK = is_open ? anim_clamp(darkK - dt / 0.18f, 0.0f, 1.0f) : 0.0f;
+  darkAsked = 0;
   subtitlesPending();
   if (errorSource)
     for (int i = 0; i < 2; i++)

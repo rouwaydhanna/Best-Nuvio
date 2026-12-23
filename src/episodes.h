@@ -3,6 +3,8 @@
 #include <SDL2/SDL.h>
 #include "watched_ep.h"
 void episodes_open(int title_text, int season, int episode2);
+// Moves the focus of the open panel to another episode, in any season.
+void episodes_focus(int season, int episode2);
 int episodes_is_open(void);
 void episodes_event(const SDL_Event *e);
 void episodes_update(float dt);
