@@ -104,10 +104,10 @@
 #define BIB_ROW_GRADE  2
 #define BIB_MAX_LINES (FOCUS_MAX_ROWS - BIB_ROW_GRADE)
 #define BIB_GRADE_BASE (NV_SCREEN_H - NV_MARGIN_Y)
-// Over how many px a poster fades out when going up under the header. Scissor
-// clipping would solve it, but gfx_crop assumes a 1:1 target with the screen and the
-// Mac on retina delivers double; fading does not depend on the drawable.
-#define BIB_FADE       90.0f
+// A row going up under the header is cut there and gets dimmer the less of it is
+// left. It used to fade whole within its first 90 px: one step down and the first
+// row was gone at once, with a hole where it had been (2.0.3).
+#define BIB_CUT        14.0f
 
 // COMPACT SELECTORS (21/09/2026, owner's photo of the Salvos tab in list view:
 // "increase the size of the cards, decrease the width of the button, use the space
@@ -621,6 +621,17 @@ static void sortByDate(void) {
   }
 }
 
+// WHAT A CHOICE CHANGES FADES INTO THE NEW RESULT (2.0.3, Roro: "too snappy compared
+// with the rest"): a filter, the order, another tab, a list opened or closed. From `y`
+// down, so what stays above does not even take part. Call it before the change.
+// Not while the grid scrolls: the old picture would stand still over it.
+static Uint32 drawnEm;
+static void fadeFrom(float y) {
+  if (!drawnEm || SDL_GetTicks() - drawnEm > 100u || fabsf(velY) > 60.0f) return;
+  app_snap_area(0.0f, y, NV_SCREEN_W, NV_SCREEN_H - y);
+}
+#define BIB_FADE_PICKS (NV_BIB_PICK_Y - 14.0f)
+
 // Rebuilds the visible list of TITLES (Salvos and Coleção modes).
 static int nComing;   // how many the "Unreleased: Hidden" choice left out
 static void rebuild(void) {
@@ -751,6 +762,7 @@ static void followSources(void) {
   if (cat_revision() == seenCat && saved_revision() == seenSaved &&
       datesGen() == seenDates &&
       (cat_revision_items() == seenItems || SDL_GetTicks() - seenWhen < 500u)) return;
+  fadeFrom(BIB_FADE_PICKS);
   rebuildKeep();
 }
 
@@ -852,6 +864,7 @@ static void openItemDaList(int i) {
 static int nPick(void) { return mode == MODE_LISTS ? 3 : 4; }
 
 static void toggleDisplay(void) {
+  fadeFrom(BIB_FADE_PICKS);
   display = (display + 1) % BIB_N_VIS;
   writePref();
   remap(0);
@@ -861,6 +874,7 @@ static void toggleDisplay(void) {
 static int   listsAt;
 static float listsScroll;
 static void closeIsOpen(void) {
+  fadeFrom(0.0f);
   hasIsOpen = 0;
   // The message was for the action done INSIDE the list ("Adicionada à Home"). Leaving it
   // alive in the list of lists makes it look like a response to what the person did now —
@@ -882,6 +896,7 @@ static void closeIsOpen(void) {
 static void openList(int i) {
   const LstList *l = lst_list(i);
   if (!l) return;
+  fadeFrom(0.0f);
   listsAt = i; listsScroll = scrollY;
   is_open_f = *l;
   snprintf(isOpenMedia, sizeof isOpenMedia, "%s",
@@ -911,6 +926,7 @@ static void runAction(int a) {
   }
   // TYPE. A Trakt list opens with everything and the switch narrows it. Simkl
   // separates /sync/all-items/movies from /shows, so there it is one or the other.
+  fadeFrom(NV_BIB_MODE_Y - 14.0f);
   snprintf(isOpenMedia, sizeof isOpenMedia, "%s",
            !strcasecmp(isOpenMedia, "ALL") ? "MOVIE"
          : !strcasecmp(isOpenMedia, "MOVIE") ? "TV"
@@ -972,6 +988,7 @@ void library_event(const SDL_Event *e) {
     if (k == SDLK_UP) { quit = 1; return; }
     if ((k == SDLK_RIGHT || k == SDLK_LEFT) &&
         modeStep(k == SDLK_RIGHT ? 1 : -1) != mode) {
+      fadeFrom(BIB_FADE_PICKS);
       mode = modeStep(k == SDLK_RIGHT ? 1 : -1);
       if (pickSel >= nPick()) pickSel = nPick() - 1;
       message[0] = 0;
@@ -996,6 +1013,7 @@ void library_event(const SDL_Event *e) {
     if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
       if (mode == MODE_LISTS) {
         if (pickSel == 0) {
+          fadeFrom(BIB_FADE_PICKS);
           source2 = (source2 + 1) % BIB_N_SOURCES;
           requestSource();
         } else if (pickSel == 1) toggleDisplay();
@@ -1009,6 +1027,7 @@ void library_event(const SDL_Event *e) {
                         "Lists from anyone on Trakt", KEYBOARD_MAX);
         }
       } else {
+        if (pickSel != 2) fadeFrom(BIB_FADE_PICKS);
         if (pickSel == 0)      { kind = (kind + 1) % BIB_N_KINDS;   rebuild(); }
         else if (pickSel == 1) { order = (order + 1) % BIB_N_ORD;   rebuild(); }
         else if (pickSel == 2) toggleDisplay();
@@ -1074,7 +1093,11 @@ void library_update(float dt, Uint32 now) {
 
   // THE GRID GROWS BY ITSELF when the network delivers more. Without remapear, the new rows
   // exist in the module and focus reaches none of them.
-  if (countCells() != nCells || columns() != ncMap) remap(1);
+  if (countCells() != nCells || columns() != ncMap) {
+    // The first answer of a list. More of it, further down, just gets longer.
+    if (!nCells || countCells() < nCells) fadeFrom(BIB_FADE_PICKS);
+    remap(1);
+  }
   followSources();
   // Trakt answered whether a saved series is finished: rebuild the grid.
   {
@@ -2114,7 +2137,7 @@ void library_draw(Uint32 now) {
   // turned on here and RETURNED at the end, because the variable is global and the other
   // screens draw cards too.
   gfx_border_focus_current = settings_border_focus() ? 1.0f : 0.0f;
-  (void)now;
+  drawnEm = now ? now : 1u;
   // The screen was already cleared with the background color by glClearColor/glClear in main.c
   // before app_draw. Painting over it was a full-screen layer thrown
   // away per frame — and the dominant cost on this GPU is fill rate (gfx.c records
@@ -2140,6 +2163,7 @@ void library_draw(Uint32 now) {
   if (lines > BIB_MAX_LINES) lines = BIB_MAX_LINES;
   stepC = stepColumn(); stepL = stepLine(); gy = gradeY();
 
+  gfx_crop(0.0f, gy - BIB_CUT, NV_SCREEN_W, NV_SCREEN_H - gy + BIB_CUT);
   // Two passes: the focused item scales 2% and needs to be drawn LAST,
   // otherwise the neighbor on the right cuts its border.
   for (int pass = 0; pass < 2; pass++)
@@ -2147,14 +2171,8 @@ void library_draw(Uint32 now) {
       float top = gy + r * stepL - scrollY;
       float a;
       if (top > NV_SCREEN_H || top + heightLine() < -80.0f) continue;
-      // What goes up under the header fades before crossing it: without the
-      // fade, poster and selector read as one over the other.
-      //
-      // THE THRESHOLD IS `gy - BIB_FADE`, and this matters: with any other value the
-      // FIRST row is born already faded with the screen still at the top. That is
-      // exactly what the capture showed — the CODA row gray while the ones
-      // below were white, with no scrolling happening.
-      a = anim_clamp((top - (gy - BIB_FADE)) / BIB_FADE, 0.0f, 1.0f);
+      a = top >= gy - BIB_CUT ? 1.0f
+        : anim_clamp((top + heightLine() - (gy - BIB_CUT)) / (heightLine() * 0.7f), 0.0f, 1.0f);
       if (a <= 0.005f) continue;
 
       for (c = 0; c < nc; c++) {
@@ -2182,6 +2200,7 @@ void library_draw(Uint32 now) {
                                ? &revArt[r][c] : NULL, now); }
       }
     }
+  gfx_no_crop();
   if (keyboard_is_open()) keyboard_draw(now);
   gfx_border_focus_current = 1.0f;
 }

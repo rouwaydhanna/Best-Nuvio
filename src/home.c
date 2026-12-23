@@ -1826,8 +1826,9 @@ void home_event(const SDL_Event *e) {
   if (!homeFreed && e->type == SDL_KEYDOWN && (focusHero || oneRow()) &&
       e->key.keysym.sym == SDLK_DOWN && homeHolding(SDL_GetTicks())) return;
   // TRAILER KEYS (Roro, 07/12). On a playing poster: CH+ full screen, CH- sound.
-  // On the hero: CH+ / CH- / GREEN sound. None of those keys means anything
-  // else on the Home, so taking them here costs nothing.
+  // Behind Home, one row at a time: the same. On the older looks' spotlight: CH+ /
+  // CH- / GREEN sound. None of those keys means anything else on the Home, so taking
+  // them here costs nothing.
   if (posterFullEvent(e)) return;
   if (trailer_is_open() && !trailer_full() && trailer_key_sound(e)) return;
   // YELLOW (or T on a keyboard): poster trailers on/off right here (Roro,
@@ -4514,6 +4515,13 @@ enum { FULL_NOTHING = 0, FULL_GROWS, FULL_SCREEN, FULL_COVERS, FULL_SHRINKS };
 #define FULL_COVERS_MS   200u
 #define FULL_WAIT_MS 8000u   // the twin never played: back to the card
 static int     fullPhase;
+// THE TRAILER BEHIND HOME -> FULL SCREEN (2.0.3, Roro: CH+ "does not go
+// fullscreen but only unmutes"). With one row at a time the trailer already covers
+// the screen behind the title and the row, so nothing moves: Home fades off it, the
+// sound comes on, and Back brings Home back over the video that never stopped.
+// Same phases as the poster's (FULL_SCREEN and FULL_COVERS), told apart by fullHero.
+#define FULL_HERO_MS   320u
+static int     fullHero, fullHeroSound;
 static Uint32  fullT0;
 static GfxRect fullOf;
 static float   fullRadius;
@@ -4533,6 +4541,34 @@ static GfxRect fullLerp(GfxRect a, GfxRect b, float e) {
                 a.w + (b.w - a.w) * e, a.h + (b.h - a.h) * e };
   return r;
 }
+static int heroOwner(void) {
+  return oneRow() && !posterOpened && !fullPhase && trailer_is_open() && !trailer_full() &&
+         heroTrailerItem >= 0 && heroTrailerItem == heroCurrent &&
+         heroArtRect.x <= 0.0f && heroArtRect.y <= 0.0f &&
+         heroArtRect.x + heroArtRect.w >= NV_SCREEN_W && heroArtRect.y + heroArtRect.h >= NV_SCREEN_H;
+}
+static void heroFullOpen(Uint32 now) {
+  char u[1024];
+  if (!heroOwner() || !trailer_image()) return;
+  snprintf(u, sizeof u, "%s", trailer_source());
+  if (!u[0]) return;
+  fullHeroSound = trailer_sound();
+  trailer_open(u, trailer_rect_box(), 1, 1);   // the same place: the video plane does not move
+  fullPhase = FULL_SCREEN; fullHero = 1; fullT0 = now;
+  printf("[trailer] hero: fullscreen\n"); fflush(stdout);
+}
+// How much of Home is off the video: 0 = all of it is there, 1 = only the video.
+static float heroFullK(Uint32 now) {
+  float p = settings_animations_reduced() ? 1.0f : anim_clamp((float)(now - fullT0) / FULL_HERO_MS, 0.0f, 1.0f);
+  return anim_smooth(fullPhase == FULL_COVERS ? 1.0f - p : p);
+}
+static void heroFullBack(Uint32 now) {
+  Uint32 d = now - fullT0;
+  if (fullPhase != FULL_SCREEN) return;
+  if (d > FULL_HERO_MS) d = FULL_HERO_MS;
+  if (!trailer_is_open()) heroTrailerFade = 0.0f;   // it ended: Home comes back with its picture
+  fullPhase = FULL_COVERS; fullT0 = now - (FULL_HERO_MS - d);
+}
 static int posterFullOpen(Uint32 now) {
   GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
   char u[1024];
@@ -4548,6 +4584,7 @@ static int posterFullOpen(Uint32 now) {
   return 1;
 }
 static void posterFullBack(Uint32 now) {
+  if (fullHero) { heroFullBack(now); return; }
   if (fullPhase != FULL_SCREEN && fullPhase != FULL_GROWS) return;
   // Still growing: nothing was revealed, so no cover step. The plane goes back
   // to the card now and the art shrinks from where it is (the same curve run
@@ -4573,7 +4610,18 @@ static int posterFullStep(int top, Uint32 now) {
   if (!top) {                 // something took the screen: no animation owed
     if (trailer_is_open()) trailer_close();
     fullPhase = FULL_NOTHING; posterOpened = 0; posterFade = 0.0f;
+    if (fullHero) { fullHero = 0; heroTrailerFade = 0.0f; }
     return 0;
+  }
+  if (fullHero && fullPhase == FULL_COVERS) {
+    if (d < FULL_HERO_MS && !settings_animations_reduced()) return 1;
+    if (trailer_is_open()) {
+      char u[1024];
+      snprintf(u, sizeof u, "%s", trailer_source());
+      trailer_open(u, trailer_rect_box(), fullHeroSound, 0);
+    }
+    fullPhase = FULL_NOTHING; fullHero = 0;
+    return 1;
   }
   switch (fullPhase) {
     case FULL_GROWS:
@@ -4623,13 +4671,15 @@ static int posterFullEvent(const SDL_Event *e) {
       posterFullBack(SDL_GetTicks());
     return 1;
   }
-  // On the playing poster CH+ grows the trailer to full screen with sound and
-  // CH- (or GREEN) turns the sound on and off where it is.
-  if (posterOwner() && e->type == SDL_KEYDOWN) {
+  // On the playing poster, and on the trailer behind Home, CH+ takes it to full
+  // screen with sound and CH- (or GREEN) turns the sound on and off where it is.
+  if ((posterOwner() || heroOwner()) && e->type == SDL_KEYDOWN) {
     int sc = e->key.keysym.scancode;
     SDL_Keycode kc = e->key.keysym.sym;
     if (sc == NV_SCANCODE_CH_UP || kc == SDLK_PAGEUP) {
-      if (!e->key.repeat) posterFullOpen(SDL_GetTicks());
+      if (e->key.repeat) return 1;
+      if (posterOwner()) posterFullOpen(SDL_GetTicks());
+      else heroFullOpen(SDL_GetTicks());
       return 1;
     }
     if (sc == NV_SCANCODE_CH_DOWN || kc == SDLK_PAGEDOWN) {
@@ -4664,6 +4714,12 @@ void home_draw_about(Uint32 now) {
   float p, e;
   Uint32 d;
   if (!fullPhase) return;
+  if (fullHero) {
+    p = trailer_swapping() ? 0.0f : heroFullK(now);
+    gfx_hole_fade(screen, 0.0f, p);
+    trailer_draw_help(p);
+    return;
+  }
   d = now - fullT0;
   switch (fullPhase) {
     case FULL_GROWS:

@@ -54,6 +54,7 @@
 #include "find.h"
 #include "field.h"
 #include "yours.h"
+#include "keyboard.h"
 #include "library.h"
 #include "explore.h"
 #include "schedule_ui.h"
@@ -378,6 +379,14 @@ static int requestSourceJob(int kind, unsigned gen, const char *id, int renewing
 static Screen_ screen = SCREEN_HOME;
 static int quit = 0;
 static int leftByUp;       // CIMA no limite superior entrega foco ao menu
+// Where the BLUE key opens "Saved": every page, not only Home (2.0.3, Roro). A title
+// page, the player, a question or typing on top keep the key to themselves.
+static int panelHere(void) {
+  return !player_is_open() && !detail_is_open() && !keyboard_is_open() &&
+         screen != SCREEN_LOGIN && screen != SCREEN_CHOICE_PROFILE && screen != SCREEN_DIAGNOSTICS &&
+         !(screen == SCREEN_SETTINGS && settings_modal_is_open()) &&
+         !(screen == SCREEN_ADDONS && addons_ui_modal_is_open());
+}
 // The bar is a navigation layer, but it must not fight the TV Guide or a
 // minimized channel. Keeping the rule here stops each screen from inventing its
 // own notion of PiP/Guide.
@@ -1261,15 +1270,15 @@ void app_event(const SDL_Event *e) {
   // deliberate presses. Applies both ways (open and close), because the bug
   // doesn't tell them apart: it's the second event that's extra.
   if(e->type==SDL_KEYDOWN && !e->key.repeat &&
-     (e->key.keysym.sym==SDLK_s || e->key.keysym.scancode==NV_SCANCODE_BLUE) &&
-     screen==SCREEN_HOME && !player_is_open() && !player_mini_active() &&
-     !detail_is_open() && !see_all_is_open() && !menu_is_open()) {
+     (e->key.keysym.scancode==NV_SCANCODE_BLUE ||
+      (e->key.keysym.sym==SDLK_s && screen==SCREEN_HOME)) &&   // elsewhere it is a letter
+     panelHere() && !player_mini_active()) {
     static Uint32 lastTouch;
     Uint32 nowKey = SDL_GetTicks();
     if (nowKey - lastTouch < 400) return;   // repeticao do firmware
     lastTouch = nowKey;
     if(spanel_is_open())spanel_close();
-    else spanel_open();
+    else { if (menu_is_open()) menu_close(); spanel_open(); }
     return;
   }
 
@@ -2037,7 +2046,7 @@ void app_update(float dt, Uint32 now) {
   { static int wasDetail;
     int d = detail_is_open();
     if (!d && wasDetail) {
-      if (panelReturn && screen == SCREEN_HOME && !see_all_is_open() && !player_is_open())
+      if (panelReturn && panelHere())
         spanel_reopen();
       panelReturn = 0;
     }
@@ -3497,11 +3506,11 @@ static void drawScreens(Uint32 now) {
     // later frames only draw the copy and the panel. See spanel_bg in
     // saved_panel.c for the C9 measurement that motivated this.
     //
-    // ONLY ON HOME and only with no other layer in between: menu, poster with
-    // menu, "See all" and detail change under the panel or need their own
-    // drawing. The copy is redone when the catalog changes (new rows
-    // underneath) and dropped as soon as the panel starts closing.
-    { int canStop = screen == SCREEN_HOME && !detail_is_open() && !see_all_is_open() &&
+    // Only with no other layer in between: menu, poster with menu, "See all" and
+    // detail change under the panel or need their own drawing, and the guide may
+    // have a channel playing in it. The copy is redone when the catalog changes
+    // (new rows underneath) and dropped as soon as the panel starts closing.
+    { int canStop = screen != SCREEN_GUIDE && !detail_is_open() && !see_all_is_open() &&
                       (!ctx_is_open() || ctx_of_panel()) && !menu_is_open() &&
                       !player_mini_active() && !app_snap_active();
       spanel_bg(canStop, cat_revision(), drawBehindOfPanel, &now); }

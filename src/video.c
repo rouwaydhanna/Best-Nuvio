@@ -181,7 +181,8 @@ int video_start_auto(void) {
 #ifdef NV_MAC_VIDEO
   // The detail page trailer uses the TV's back plane; on the Mac the frame is
   // only drawn in the player, so don't open invisible audio on the detail page.
-  return 0;
+  // NV_TRAILERS=1 opens them all the same: the walks press keys on them.
+  return getenv("NV_TRAILERS") != NULL && video_start();
 #else
   return video_start();
 #endif

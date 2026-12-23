@@ -423,7 +423,11 @@ void trailer_open(const char *source2, GfxRect r, int sound, int modeFull) {
   // A plain window first and the crop right after was two plane changes in
   // one frame on the live pipeline.
   if (new2 || !video_playing()) video_window((int)r.x, (int)r.y, (int)r.w, (int)r.h);
-  if (!new2) cropPending = 1;
+  // Nothing to say again when it stays where it is.
+  if (!new2 && (SDL_fabsf(r.x - rect.x) > 1.0f || SDL_fabsf(r.y - rect.y) > 1.0f ||
+                SDL_fabsf(r.w - rect.w) > 1.0f || SDL_fabsf(r.h - rect.h) > 1.0f)) cropPending = 1;
+  // Paused in full screen and sent back to the page: it plays again there.
+  if (!new2 && paused && !modeFull) { paused = 0; video_pause(0); }
 #endif
   if (new2) {
     snprintf(sourceCurrent, sizeof sourceCurrent, "%s", source2);

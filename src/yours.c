@@ -57,6 +57,7 @@ typedef struct {
   char day[12];
   long long whenMs, premiere;
   int  past, movie, lanc;
+  int  page;                   // not a title: the way into this YoursPage
   int  duration;
   char net[64], synopsis[400];
 } YoCard;
@@ -308,7 +309,7 @@ static void tie(YoCard *v[], const int *n) {
   YoCard *first[N_ROWS * YO_MAX];
   int r, i, k, nCards = 0, nNew = 0, at[N_ROWS * YO_MAX];
   for (r = 0; r < R_ALL; r++)
-    for (i = 0; i < n[r]; i++) { if (v[r][i].idx < 0) owner[nCards++] = &v[r][i]; }
+    for (i = 0; i < n[r]; i++) { if (v[r][i].idx < 0 && !v[r][i].page) owner[nCards++] = &v[r][i]; }
   if (!nCards) return;
   for (i = 0; i < cat_n(); i++) {
     const CatItem *c = cat_item(i);
@@ -359,7 +360,7 @@ static unsigned signature(void) {
 
 static void rebuild(void) {
   YoCard was = { 0 }, *w, *v[N_ROWS];
-  int nW, n[N_ROWS] = { 0 }, total[N_ROWS] = { 0 }, r, i, hadFocus = 0;
+  int nW, n[N_ROWS] = { 0 }, total[N_ROWS] = { 0 }, r, i, hadFocus = 0, atEnd;
   if (!build_) {
     build_ = calloc((size_t)R_ALL * 2 * YO_MAX, sizeof *build_);
     if (!build_) return;
@@ -367,12 +368,22 @@ static void rebuild(void) {
   }
   for (r = 0; r < R_ALL; r++) v[r] = build_ + r * YO_MAX;
   if (row < R_ALL && col[row] < rows[row].n) { was = rows[row].v[col[row]]; hadFocus = 1; }
+  atEnd = row < R_ALL && rows[row].seeAll && col[row] == rows[row].n;
 
   schedule_build();
   w = watched(&nW);
-  n[R_WEEK] = weekPast(w, nW, v[R_WEEK]);
+  // THE WEEK GOES ON AT BOTH ENDS (2.0.3, Roro: "no option from there to expand it
+  // and see more, in either direction"): before its oldest card the whole watch
+  // history, after the last one the whole schedule.
+  if (history_state() != HIST_NO_ACCOUNT) {
+    memset(v[R_WEEK], 0, sizeof *v[R_WEEK]);
+    v[R_WEEK][0].idx = -1; v[R_WEEK][0].page = YOURS_HISTORY;
+    n[R_WEEK] = 1;
+  }
+  n[R_WEEK] += weekPast(w, nW, v[R_WEEK] + n[R_WEEK]);
   rows[R_WEEK].start = n[R_WEEK];
   n[R_WEEK] += weekNext(v[R_WEEK] + n[R_WEEK], YO_MAX - n[R_WEEK]);
+  if (n[R_WEEK] == 1 && v[R_WEEK][0].page) n[R_WEEK] = rows[R_WEEK].start = 0;   // nothing between them
   total[R_WEEK] = n[R_WEEK];
   n[R_SAVED] = savedRow(v[R_SAVED], &total[R_SAVED]);
   n[R_WATCHED] = watchedRow(w, nW, v[R_WATCHED], &total[R_WATCHED]);
@@ -382,7 +393,7 @@ static void rebuild(void) {
   for (r = 0; r < R_ALL; r++) {
     memcpy(rows[r].v, v[r], sizeof *v[r] * (size_t)n[r]);
     rows[r].n = n[r];
-    rows[r].seeAll = total[r] > n[r] || (r != R_WEEK && n[r] > 8);
+    rows[r].seeAll = total[r] > n[r] || (r == R_WEEK ? n[r] > 0 : n[r] > 8);
     if (r == R_WATCHED && history_state() == HIST_NO_ACCOUNT) rows[r].seeAll = 0;  // no page for it
   }
   nTiles = 0;
@@ -395,12 +406,16 @@ static void rebuild(void) {
   if (hadFocus && moved)
     for (i = 0; i < rows[row].n; i++) {
       const YoCard *c = &rows[row].v[i];
-      if (!strcmp(c->imdb, was.imdb) && (row != R_WEEK || (!strcmp(c->day, was.day) && c->epA == was.epA))) {
+      if (c->page == was.page && !strcmp(c->imdb, was.imdb) && (row != R_WEEK || (!strcmp(c->day, was.day) && c->epA == was.epA))) {
         if (i != col[row] && i <= YO_MAX) { focusA[row][i] = focusA[row][col[row]]; focusA[row][col[row]] = 0.0f; }
         col[row] = i;
         break;
       }
     }
+  if (atEnd && moved && rows[row].seeAll && rows[row].n <= YO_MAX && col[row] != rows[row].n) {
+    focusA[row][rows[row].n] = focusA[row][col[row]]; focusA[row][col[row]] = 0.0f;
+    col[row] = rows[row].n;
+  }
   for (r = 0; r < N_ROWS; r++) {
     if (r == R_WEEK && !moved) {
       col[r] = rows[r].start < rows[r].n ? rows[r].start : rows[r].n - 1;
@@ -487,6 +502,7 @@ static void open_(void) {
   const CatItem *ci;
   if (row == R_ALL) { if (col[row] < nTiles) goPage((YoursPage)tiles[col[row]]); return; }
   if (col[row] >= rows[row].n) { goPage(pageOfRow(row)); return; }
+  if (rows[row].v[col[row]].page) { goPage((YoursPage)rows[row].v[col[row]].page); return; }
   ci = inCatalog(&rows[row].v[col[row]]);
   if (!ci) return;
   memset(&askedItem, 0, sizeof askedItem);
@@ -549,14 +565,15 @@ static void focusStage(YoStage *s) {
   const char *l;
   memset(s, 0, sizeof *s);
   s->row = r;
-  if (r == R_ALL || c >= rows[r].n) {
+  if (r == R_ALL || c >= rows[r].n || rows[r].v[c].page) {
     // A page, not a title: the picture is the one of its first card.
     int from;
-    s->page = r == R_ALL ? tiles[c] : (int)pageOfRow(r);
+    s->page = r == R_ALL ? tiles[c] : c < rows[r].n ? rows[r].v[c].page : (int)pageOfRow(r);
     from = s->page == YOURS_SCHEDULE ? R_WEEK : s->page == YOURS_HISTORY ? R_WATCHED : R_SAVED;
     if (s->page == YOURS_LISTS && rows[R_SAVED].n > 1) s->c = rows[R_SAVED].v[1];
     else if (rows[from].n)
       s->c = rows[from].v[from == R_WEEK && rows[from].start < rows[from].n ? rows[from].start : 0];
+    if (!s->c.imdb[0] && rows[R_WEEK].n > 1) s->c = rows[R_WEEK].v[1];   // no history yet: the week's
   } else s->c = rows[r].v[c];
   if (!s->c.imdb[0]) return;
   artOf(&s->c, s->art, sizeof s->art);
@@ -831,17 +848,17 @@ static void dayName(const char *iso, char *dst, size_t size) {
 static void drawDays(float dy, float a) {
   const YoRow *w = &rows[R_WEEK];
   float x0 = settings_content_x(), y = YO_WEEK_DAYS + dy, end = -1.0f, ar, ag, ab;
-  int ir, ig, ib, c, stuck = -1;
+  int ir, ig, ib, c, first = w->n && w->v[0].page, stuck = -1;
   settings_accent_text(&ir, &ig, &ib);
   settings_accent(&ar, &ag, &ab);
   // The day whose first card already slid out stays on the left edge.
-  for (c = 0; c < w->n; c++) if (x0 + cardX(R_WEEK, c) - scrollX[R_WEEK] < x0 - 1.0f) stuck = c;
-  for (c = 0; c < w->n; c++) {
+  for (c = first; c < w->n; c++) if (x0 + cardX(R_WEEK, c) - scrollX[R_WEEK] < x0 - 1.0f) stuck = c;
+  for (c = first; c < w->n; c++) {
     float x = x0 + cardX(R_WEEK, c) - scrollX[R_WEEK], b = a, room = 1e6f;
     char t[64];
     TxtLine l;
     int today, k;
-    if (c && !strcmp(w->v[c].day, w->v[c - 1].day) && c != stuck) continue;
+    if (c > first && !strcmp(w->v[c].day, w->v[c - 1].day) && c != stuck) continue;
     if (c < stuck) continue;
     if (c == stuck) {
       for (k = c + 1; k < w->n; k++) if (strcmp(w->v[k].day, w->v[c].day)) break;
@@ -867,7 +884,7 @@ static void drawDays(float dy, float a) {
     if (x > end) gfx_color((GfxRect){ end, y + 13.0f, x - end, 1.5f }, 0.0f, 1, 1, 1, 0.16f * a);
   }
   // Now: a line between what was and what will be.
-  if (w->start > 0 && w->start <= w->n) {
+  if (w->start > first && w->start <= w->n) {
     float x = x0 + cardX(R_WEEK, w->start - 1) - scrollX[R_WEEK] + YO_CARD_W + (YO_STEP - YO_CARD_W + YO_NOW_GAP) * 0.5f;
     if (x > 8.0f && x < NV_SCREEN_W)
       gfx_color((GfxRect){ x - 1.5f, y - 2.0f, 3.0f, YO_CARDS_Y + YO_CARD_H + dy - y + 2.0f }, 0.0f, ar, ag, ab, 0.9f * a);
@@ -879,7 +896,7 @@ static void drawCards(int r, float dy, float a, Uint32 now, float shine) {
   int pass, c, n = count(r);
   for (pass = 0; pass < 2; pass++)       // the one in focus over its neighbours
     for (c = 0; c < n; c++) {
-      const YoCard *y = c < rows[r].n ? &rows[r].v[c] : NULL;
+      const YoCard *y = c < rows[r].n && !rows[r].v[c].page ? &rows[r].v[c] : NULL;
       float f = focusA[r][c], x = x0 + cardX(r, c) - scrollX[r], esc = 1.0f + 0.05f * f, b, in;
       GfxRect q;
       if ((pass == 1) != (f > 0.01f)) continue;
@@ -908,13 +925,18 @@ static void drawCards(int r, float dy, float a, Uint32 now, float shine) {
           txt_draw_alpha(l, x, YO_CARDS_Y + YO_CARD_H + dy + 14.0f, b * v);
         }
       } else {
-        TxtLine l1 = txt_line(TXT_TITLE2, "\xe2\x86\x92", 236, 237, 242, 255);
+        TxtLine l1 = txt_line(TXT_TITLE2, c < rows[r].n ? "\xe2\x86\x90" : "\xe2\x86\x92", 236, 237, 242, 255);
         TxtLine l2 = txt_line(TXT_COND_ROW_TITLE, "See all", 190, 194, 203, 255);
         float h = l1.h + 14.0f + l2.h, yy = q.y + (q.h - h) * 0.5f;
         gfx_color(q, radius, 1, 1, 1, (0.06f + 0.10f * f) * b);
         gfx_rect(q, 0, GFX_RING, 0, 2.0f / q.h, 0, radius, 1, 1, 1, 0.12f * b);
         txt_draw_alpha(l1, q.x + (q.w - l1.w) * 0.5f, yy, 0.95f * b);
         txt_draw_ink(TXT_COND_ROW_TITLE, "See all", 0.0f, 194, 255, f, q.x + (q.w - l2.w) * 0.5f, yy + l1.h + 14.0f, b);
+        if (r == R_WEEK) {               // the two ends lead to different pages: which one
+          TxtLine l = txt_line_cut(TXT_COND_CAPTION, i18n(pageName(c < rows[r].n ? rows[r].v[c].page : (int)pageOfRow(r))),
+                                   232, 233, 238, 255, YO_CARD_W + 12.0f);
+          txt_draw_alpha(l, x, YO_CARDS_Y + YO_CARD_H + dy + 14.0f, b * (0.72f + 0.28f * f));
+        }
       }
       if (f > 0.5f && r == row && c == col[r]) rectFocus = q;
       if (a > 0.5f && r == row) pointer_target(q.x, q.y, q.w, q.h, pointerCard, NULL, r, c);
