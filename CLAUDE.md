@@ -6,7 +6,7 @@ GLES2, FFmpeg, libass) plus a Node plugin service. Full guide:
 docs/DEVELOPING.md.
 
 - Build check (Linux): `bash tools/build-linux.sh`
-- Before a release: `bash tools/check.sh` (about 8 min; `quick` about 3): words,
+- Before a release: `bash tools/check.sh` (about 10 min; `quick` about 4): words,
   build, tests, the real app walked and pressed at random, jumps in movement.
 - Tests: `bash tools/test-all.sh` (or `... name1 name2`). Known failures in
   `tests/known.txt`; stand-ins for unlinked modules in

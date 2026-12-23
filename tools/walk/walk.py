@@ -440,23 +440,33 @@ def culprit(a, stacks):
     return list(best) or list(leaf)[:3]
 
 
-def motions(rs):
+SEEN = os.path.join(HERE, "motion-seen.txt")
+
+
+def motions(rs, accept=False):
     """The findings of all walks, each kind of place once, the most visible first."""
     seen = {}
     for r in rs:
         for x in r["motion"]:
-            k = (x["kind"], x["who"]); x["walk"] = r["name"]
-            if k not in seen or x["size"] > seen[k][0]["size"]: seen[k] = [x, seen.get(k, [0, 0])[1]]
-            seen[k][1] += 1
-    out = ["", "%d frames looked at, %d movements an eye could trip over:" % (sum(r["n"] for r in rs), len(seen))]
+            k = (x["kind"], x["who"])
+            v = seen.setdefault(k, [x, 0, set()]); v[1] += 1
+            v[2].add("%s %s %s" % (r["name"], x["kind"], x["who"].split(" ")[0]))
+            if x["size"] > v[0]["size"]: v[0] = x
+    # What somebody already looked at and let through (motion-seen.txt) goes to the end, one line each.
     order = ["jump", "blink", "flash", "flicker", "wobble", "stall", "cut", "shift"]
-    for x, n in sorted(seen.values(), key=lambda v: (order.index(v[0]["kind"]), -v[0]["size"])):
+    known = {l.strip() for l in open(SEEN) if l.strip() and l[0] != "#"} if os.path.exists(SEEN) else set()
+    found = sorted(seen.values(), key=lambda v: (order.index(v[0]["kind"]), -v[0]["size"]))
+    old = [v for v in found if v[2] <= known]; found = [v for v in found if not v[2] <= known]
+    if accept and found:
+        with open(SEEN, "a") as f: f.write("".join(l + "\n" for l in sorted(set().union(*(v[2] for v in found)) - known)))
+    out = ["", "%d frames looked at, %d new movements an eye could trip over (and %d seen before):" % (sum(r["n"] for r in rs), len(found), len(old))]
+    for x, n, _ in found:
         b = x["box"]
         out += ["", "%-8s %s%s" % (x["kind"], x["note"], "  (%d times)" % n if n > 1 else ""),
                 "         %s, %d frames after %s, at %d,%d %dx%d%s" % (x["where"], x["after"], x["pressed"], b[0], b[1], b[2] - b[0], b[3] - b[1],
                                                                ", with %d more" % x["also"] if x["also"] else ""),
                 "         drawn by %s" % x["who"], "         " + x["pic"]]
-    return out
+    return out + ([""] if old else []) + ["seen     %-8s %s  %s" % (x["kind"], x["who"].split(" ")[0], x["pic"]) for x, _, _ in old]
 
 
 def journeys(path):
@@ -480,6 +490,7 @@ def main():
     p.add_argument("--speed", type=float, default=None); p.add_argument("--draw", action="store_true")
     p.add_argument("--film", action="store_true", help="record every frame on a 60 per second clock and list what jumps, blinks or stutters")
     p.add_argument("--again", action="store_true", help="with --film: look at the films of the last run again (after changing motion.py)")
+    p.add_argument("--accept", action="store_true", help="with --film: you looked at the pictures; list these as seen from now on")
     p.add_argument("--selftest", action="store_true", help="check that broken apps are noticed")
     p.add_argument("--size", default="960x540")
     a = p.parse_args(); a.src = os.path.abspath(a.src); a.size = tuple(int(x) for x in a.size.split("x"))
@@ -504,7 +515,7 @@ def main():
         def one_again(x):
             m, n = look(a, os.path.dirname(x)); return dict(name=x.split("/")[-2], motion=m, n=n)
         with cf.ThreadPoolExecutor(a.j or os.cpu_count() or 2) as ex: rs = list(ex.map(one_again, sorted(glob.glob(a.out + "/*/film"))))
-        text = "\n".join(motions(rs)); open(a.out + "/report.txt", "w").write(text + "\n"); print(text); return
+        text = "\n".join(motions(rs, a.accept)); open(a.out + "/report.txt", "w").write(text + "\n"); print(text); return
     film(a, still=a.film); t0 = time.time()
     n = a.j or (1 if a.timing else os.cpu_count() or 2)
     with cf.ThreadPoolExecutor(n) as ex: rs = list(ex.map(lambda j: one(a, *j), jobs))
@@ -538,7 +549,7 @@ def main():
             out.append("  %6.1f ms  %-26s after %-18s %s" % (f[0], f[2], f[3], " > ".join(culprit(a, f[4]))))
         if held: out += ["", "The UI thread stood still, waiting (disk, lock, network), not computing:"] + \
                         ["  %6.0f ms  %-26s after %s" % (f[1], f[2], f[3]) for f in held]
-    if a.film: out += motions(rs)
+    if a.film: out += motions(rs, a.accept)
     text = "\n".join(out); open(a.out + "/report.txt", "w").write(text + "\n"); print("\n" + text)
     sys.exit(0 if all(r["ok"] for r in rs) else 1)
 

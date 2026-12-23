@@ -1,0 +1,3 @@
+# Movements somebody looked at and let through: "walk kind function", written by
+# walk.py --film --accept. The report lists them last, in one line each, so that
+# what is new stands out. Take a line out to have it told in full again.

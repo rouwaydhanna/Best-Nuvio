@@ -1,8 +1,8 @@
 #!/bin/bash
 # Everything that is worth knowing before a release, in one go:
 #
-#   bash tools/check.sh          # all of it, about 8 minutes on 4 cores
-#   bash tools/check.sh quick    # the first four, about 3 minutes: for any push
+#   bash tools/check.sh          # all of it, about 10 minutes on 4 cores
+#   bash tools/check.sh quick    # the first four, about 4 minutes: for any push
 #
 #   1. words     every phrase on screen has its Portuguese (tests/i18n.sh)
 #   2. build     the whole app compiles

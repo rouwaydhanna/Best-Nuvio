@@ -55,12 +55,13 @@ Channel and the notices point at the repository.
 ## Before a release: everything in one go
 
 ```
-bash tools/check.sh          # about 8 minutes: words, build, tests, walks, random keys, motion
-bash tools/check.sh quick    # about 3 minutes: the first four, for any push
+bash tools/check.sh          # about 10 minutes: words, build, tests, walks, random keys, motion
+bash tools/check.sh quick    # about 4 minutes: the first four, for any push
 ```
 
 One line per step, reports in `/tmp/nuvio-check`. The motion step never fails:
-it lists what jumped, blinked or stuttered, with pictures. Look at them.
+it lists what is new among the things that jump, blink or stutter, with
+pictures. Look at them.
 
 ## Test
 
@@ -116,6 +117,8 @@ python3 tools/walk/walk.py --film home        # is every movement smooth?
   thing it draws and looks for what an eye trips over (`motion.py`): jumps,
   blinks, flashes, cuts, wobbles. Each finding has a strip of five frames and the
   function that drew it. `--again` analyses the last film without walking.
+  Looked at them and they are fine? `--again --accept` writes them to
+  `tools/walk/motion-seen.txt`, and the next report tells only what is new.
 - `--opt` changes the conditions: `net:slow`, `net:flaky`, `net:strange`,
   `set:KEY=N` (any setting), `hitch:150` (one frame in 45 takes that long).
 - The video is a flat blue picture here. What the TV does with its own video
