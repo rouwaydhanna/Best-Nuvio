@@ -14,7 +14,9 @@
 #   shot:NAME     a picture (fails when the screen is black)
 #   home          Back until Home, or fail
 # Options: fresh (empty data folder), logged-out, no-addon, no-film,
-#          set:KEY=VALUE (a line of ajustes.txt), net:late, net:slow,
+#          look:1.6, look:classic (Interface style), set:KEY=VALUE (a line of
+#          ajustes.txt; for a switch 0 is on and 1 is off), only:2.0 (left
+#          out when --opt asks for an older look), net:late, net:slow,
 #          net:flaky, net:strange (see addon.py), hitch:MS (with --film: one
 #          frame in 45 takes that long, as when the TV is busy)
 #
@@ -30,9 +32,9 @@ seek     | | Down OK expect:open=player expect:pos>1 Right*6 OK wait:1500 Left*3
 sources  | | Down*3 OK expect:open=detail wait:1500 Down*2 Right hold:OK shot:menu Down*3 OK expect:open=stream_sheet shot:sheet Down OK expect:open=player expect:pos>1 shot:play home
 sources2 | | Down OK expect:open=player expect:pos>1 Down Right*3 OK shot:in-player Down OK expect:open=player wait:2500 shot:other home
 cancel   | net:slow | Down OK Back shot:out Down OK Back OK Back OK expect:pos>1 shot:play home
-corner   | | Down OK expect:open=player expect:pos>1 until:Back:corner=1 shot:corner Down Right*3 shot:title until:Back:!open=detail Up*3 Right OK expect:screen=find Down*2 Right*3 shot:find Blue expect:open=player shot:full until:Back:corner=1 home until:Back:corner=0
+corner   | only:2.0 | Down OK expect:open=player expect:pos>1 until:Back:corner=1 shot:corner Down Right*3 shot:title until:Back:!open=detail Up*3 Right OK expect:screen=find Down*2 Right*3 shot:find Blue expect:open=player shot:full until:Back:corner=1 home until:Back:corner=0
 # Playing the third card of Tonight and going back keeps the highlight on it.
-remember | | Right*2 OK expect:title=tt9900002 wait:1500 home wait:1500 shot:still OK expect:title=tt9900002 home
+remember | only:2.0 | Right*2 OK expect:title=tt9900002 wait:1500 home wait:1500 shot:still OK expect:title=tt9900002 home
 settings | | Up Right*8 OK expect:screen=settings Down shot:s1 Right Down*3 OK shot:s2 Back Left Down shot:s3 Right Down OK shot:s4 Back Left Down*2 shot:s5 Right OK shot:s6 Back*2
 menu     | | hold:OK expect:open=ctx shot:menu Down*2 OK shot:watched Back Right hold:OK Down OK shot:saved Back
 panels   | | Blue expect:open=spanel shot:saved Down*2 OK expect:open=detail Back*2 Red expect:open=log shot:log Red ChUp shot:bell Back

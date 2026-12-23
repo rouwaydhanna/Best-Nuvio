@@ -6,7 +6,9 @@
 #   NV_JOBS=2 bash tools/test-all.sh    # fewer parallel jobs (default: CPU count)
 #
 # Each test's output goes to $NV_TEST_LOGS (default /tmp/nvtestes/<name>.log); the
-# tail of a failing test is printed at the end.
+# tail of a failing test, and the lines before it that name a failure, are
+# printed at the end. Tests run side by side: a test must not run another one
+# (tests/a.sh calling tests/b.sh), or both write the same files in /tmp.
 #
 # A test that needs something not every machine has says so in a header line,
 #   # needs: emcc        (Emscripten SDK, the Tizen/wasm tests)
@@ -103,7 +105,10 @@ printf '%s\n' "${list[@]}" | xargs -P "$jobs" -I{} bash -c 'run_test "$1"' _ {} 
 
 failures=$(grep -c '^FAIL' "$logs/_results.txt")
 for n in $(awk '/^FAIL/{print $2}' "$logs/_results.txt"); do
-  echo; echo "==== FAIL $n ($logs/$n.log)"; tail -15 "$logs/$n.log"
+  echo; echo "==== FAIL $n ($logs/$n.log)"
+  # What went wrong can be far above the end: GitHub's log has only this.
+  head -n -15 "$logs/$n.log" | grep -nE 'FAIL|FALH|ERRO|rror:|ssert|Segmentation' | grep -v 'EGL' | head -12
+  tail -15 "$logs/$n.log"
 done
 echo
 for n in $(awk '/^PASSES-NOW/{print $2}' "$logs/_results.txt"); do

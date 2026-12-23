@@ -31,6 +31,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 WHERE = "walk"
 
+# Appearance > Interface style, as settings.c writes it (applyPreset20). In these
+# files 0 is the first choice of the row, which for a switch means ON. A file
+# without all of them gets the app's own preset, over whatever else it says.
+def style_rows(style, classic):
+    old = 0 if style == 0 else 1
+    return dict(style20Local=style, colorLocal=1 - old, colorFromLocal=0, oneRowLocal=old, tonightLocal=old,
+                threePlacesLocal=old, estilo16Local=classic, fonteTitulosLocal=classic, focoBrilhoLocal=classic,
+                focoEscureceLocal=classic, fundoOledLocal=classic, barraDireitaLocal=classic, epFinosLocal=classic,
+                paginaAbasLocal=classic, modernLandscapePostersEnabled=1 - classic, continueWatchingCardStyle=1 - classic)
+LOOKS = {"2.0": style_rows(0, 0), "1.6": style_rows(1, 0), "classic": style_rows(2, 1)}
+
 
 def png(ppm, path):
     d = open(ppm, "rb").read(); os.unlink(ppm)
@@ -71,6 +82,8 @@ class App:
         if "fresh" not in o and "logged-out" not in o and os.path.exists(prev + "/seed.py"):
             subprocess.run([sys.executable, prev + "/seed.py", self.data], check=True, stdout=subprocess.DEVNULL)
         sets = dict(x[4:].split("=", 1) for x in o if x.startswith("set:"))
+        look = [x[5:] for x in o if x.startswith("look:")]
+        if sets or look: sets = {**LOOKS[look[-1] if look else "2.0"], **sets}
         if sets:
             with open(self.data + "/ajustes.txt", "a") as f:
                 for k, v in sets.items(): f.write("%s %s\n" % (k, v))
@@ -315,9 +328,9 @@ MASH = ["Up"] * 9 + ["Down"] * 14 + ["Left"] * 9 + ["Right"] * 14 + ["OK"] * 13 
 
 
 # The rounds take turns: the default app, then each way it can be set up or let down.
-MASH_KINDS = [[], ["net:strange"], ["net:flaky"], ["set:colorLocal=2"], ["net:slow"], ["fresh"],
-              ["set:oneRowLocal=0", "set:threePlacesLocal=0", "set:tonightLocal=0"], ["set:cornerLocal=0", "no-film"],
-              ["net:strange", "set:threePlacesLocal=0"], ["set:style20Local=1", "set:estilo16Local=0", "set:oneRowLocal=0"]]
+MASH_KINDS = [[], ["net:strange"], ["look:1.6"], ["net:flaky"], ["set:cornerLocal=1", "no-film"], ["look:classic"],
+              ["net:slow"], ["set:colorLocal=2"], ["fresh"], ["net:strange", "set:threePlacesLocal=1"],
+              ["set:oneRowLocal=1"], ["look:1.6", "net:slow"], ["set:animacoes=1"]]
 
 
 # Where a round starts, and where it is put back when it gets stuck in one place.
@@ -476,6 +489,7 @@ def main():
     else:
         js = journeys(a.file)
         if a.names: js = [j for j in js if j[0] in a.names]
+        if any(o.startswith("look:") for o in a.opt): js = [j for j in js if "only:2.0" not in j[1]]
         if not js: sys.exit("no journey called " + " ".join(a.names))
         jobs = [(n, o + a.opt, (lambda st: lambda app: journey(app, st))(st)) for n, o, st in js]
     if a.again:

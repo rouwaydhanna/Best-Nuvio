@@ -118,11 +118,12 @@ static void push(Uint32 kind, SDL_Keycode k) {
   e.key.state = kind == SDL_KEYDOWN ? SDL_PRESSED : SDL_RELEASED;
   SDL_PushEvent(&e);
 }
+// Nothing is drawn between the press and the release: on a busy machine two
+// frames can take longer than a hold (NV_HOLD_MS), and the tap became one.
 static void touch(SDL_Window *w, SDL_Keycode k) {
   push(SDL_KEYDOWN, k);
-  frames(w, 2);
   push(SDL_KEYUP, k);
-  frames(w, 2);
+  frames(w, 4);
 }
 
 static void capture(const char *name_str) {
