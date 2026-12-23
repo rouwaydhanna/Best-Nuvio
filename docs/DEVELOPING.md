@@ -246,7 +246,10 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   Without a key or thumbnails the bar takes the title's picture.
 - `deck.c`: the bar, the eye on it, the six words and their rows of cards. It gets a
   `DeckNow` and answers with a `DeckAsk`, which `deckDo()` in `player.c` carries out. A new
-  card is a key in `build()`, its words in `drawCard()` and its OK in `act()`.
+  card is a key in `build()`, its words in `drawCard()` and its OK in `act()`. The enum
+  `W_*` is the order on screen, and the first word a title has is where Down lands. Every
+  card is `CARD_H` tall with its words inside: under the row there is nothing, so it can
+  sit low and leave the picture free.
 - `pause_screen.c` and `posplay.c` have a second drawing each, chosen by `player_light()`.
 - Nothing hides by itself while a row is open, and the pause screen waits.
 - The letters are never under 28 px: styles `TXT_DK_*` in `text.h`.

@@ -78,10 +78,10 @@ static void testDeck(void) {
     keyPlayer(SDLK_RETURN);assert(!deck_row_is_open()); }
   player_hide_controls();
   keyPlayer(SDLK_DOWN);assert(player_controls_visible()&&!deck_row_is_open());
-  keyPlayer(SDLK_DOWN);assert(deck_row_is_open()&&!strcmp(deck_word(),"Episodes"));
+  keyPlayer(SDLK_DOWN);assert(deck_row_is_open()&&!strcmp(deck_word(),"Subtitles"));
   { float p0=player_pos_sec();                     // on the words, sideways changes the row
-    keyPlayer(SDLK_RIGHT);assert(player_pos_sec()==p0&&strcmp(deck_word(),"Episodes"));
-    keyPlayer(SDLK_LEFT);assert(!strcmp(deck_word(),"Episodes")); }
+    keyPlayer(SDLK_RIGHT);assert(player_pos_sec()==p0&&!strcmp(deck_word(),"Audio"));
+    keyPlayer(SDLK_LEFT);assert(!strcmp(deck_word(),"Subtitles")); }
   keyPlayer(SDLK_DOWN);keyPlayer(SDLK_UP);assert(deck_row_is_open());
   keyPlayer(SDLK_UP);assert(!deck_row_is_open()&&player_controls_visible());
   assert(!player_asked_tracks()&&!player_asked_sources()&&!episodes_is_open());

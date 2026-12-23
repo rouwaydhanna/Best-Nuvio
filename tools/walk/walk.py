@@ -330,6 +330,8 @@ def steps(app, todo):
             for _ in range(n): app.press(v)
         elif k in ("fast", "burst"):   # fast:Right*6,OK - an impatient thumb; burst: in the middle of an animation
             for part in v.split(","):
+                if part.startswith("shot="):   # as it looks while the thumb is still at it
+                    app.ask("wait 500"); app.shot(part[5:]); continue
                 part, n = part.split("*") if "*" in part else (part, 1)
                 for _ in range(int(n)): app.press(part, settle=-130 if k == "fast" else -50)
             app.ask("settle 1500")

@@ -6,6 +6,7 @@
 #                 to come to rest after each one
 #   hold:OK       a long press
 #   fast:Right*6,OK  presses 130 ms apart: an impatient thumb
+#   fast:Right*6,shot=seek   a picture half a second later, before it comes to rest
 #   burst:OK,Back    presses 50 ms apart: in the middle of an animation
 #   type:WORD     typed text
 #   phone:whole   the phone opens the page behind the QR code and sends a pretend key
@@ -43,20 +44,20 @@ play     | | Down OK expect:open=player expect:pos>1 wait:1500 shot:play OK shot
 seek     | | Down OK expect:open=player expect:pos>1 Right*6 OK wait:1500 Left*3 OK wait:1000 shot:seeked Down shot:tracks Down*2 OK Back shot:after home
 # The season picked with OK stays picked after Back and Down.
 season   | | Down*3 OK expect:open=detail wait:1500 Down Right OK wait:800 shot:s2 Back wait:800 Down wait:800 shot:again Down OK expect:log=guests.*S2E home
-# The player's words: a row stays open and holds back the pause screen, then Subtitles,
-# Source and Picture; a source picked from its card plays.
-words    | only:2.0 seekr | Down OK expect:open=player expect:pos>1 until:Back:controls=0 Down shot:controls Down expect:open=deck_row wait:400 shot:episodes Right wait:7000 expect:open=deck_row expect:!open=pause_screen shot:cast Right wait:400 Down Right OK Right*3 shot:timing OK Up Right wait:400 shot:audio Right*2 wait:400 shot:picture Left Down Right OK expect:open=player wait:2500 expect:!open=deck_row expect:pos>1 shot:other home
+# The player's words, one by one: a row stays open and holds back the pause screen, and
+# a source picked from its card plays.
+words    | only:2.0 seekr | Down OK expect:open=player expect:pos>1 until:Back:controls=0 Down shot:controls Down expect:open=deck_row wait:400 shot:subtitles Right wait:7000 expect:open=deck_row expect:!open=pause_screen shot:audio Left wait:400 Down Right OK Right*3 shot:timing OK Up Right*2 wait:400 shot:episodes Right wait:400 shot:cast Right*2 wait:400 shot:picture Left Down Right OK expect:open=player wait:2500 expect:!open=deck_row expect:pos>1 shot:other home
 # Another episode from its card, the last one of the season, and into the next season.
-nextep   | only:2.0 | Down OK expect:open=player expect:pos>1 until:Down:open=deck_row Down Right OK expect:log=guests.*S1E5 expect:pos>1 until:Down:open=deck_row Down Right*3 OK expect:log=guests.*S1E8 expect:pos>1 until:Down:open=deck_row Down Right OK wait:500 shot:season OK expect:log=guests.*S2E1 expect:pos>1 shot:s2 home
+nextep   | only:2.0 | Down OK expect:open=player expect:pos>1 until:Down:open=deck_row Right*2 Down Right OK expect:log=guests.*S1E5 expect:pos>1 until:Down:open=deck_row Right*2 Down Right*3 OK expect:log=guests.*S1E8 expect:pos>1 until:Down:open=deck_row Right*2 Down Right OK wait:500 shot:season OK expect:log=guests.*S2E1 expect:pos>1 shot:s2 home
 # From the beginning: skip the intro, Back in the middle of a seek, the pause screen, and
 # the next episode when the credits begin.
-scenes   | only:2.0 seekr | Down OK expect:open=player expect:pos>1 until:Down:open=deck_row wait:600 Right*5 Down Right*3 wait:300 shot:start OK wait:1500 expect:!pos>60 until:Back:controls=0 fast:Right*15 wait:2500 expect:pos>150 wait:800 shot:skip OK wait:900 expect:pos>205 until:Back:controls=0 fast:Right*2,Back wait:900 shot:undone until:Back:controls=0 wait:300 Up expect:open=pause_screen wait:600 shot:paused OK wait:600 expect:!open=pause_screen fast:Right*46 wait:2500 shot:next Right shot:credits OK wait:900 home
+scenes   | only:2.0 seekr | Down OK expect:open=player expect:pos>1 until:Down:open=deck_row wait:600 Right*5 Down Right*3 wait:300 shot:start OK wait:1500 expect:!pos>60 until:Back:controls=0 fast:Right*9,shot=seek wait:2500 expect:pos>150 expect:!pos>180 wait:800 shot:skip OK wait:900 expect:pos>205 until:Back:controls=0 fast:Right*2,Back wait:900 shot:undone until:Back:controls=0 wait:300 Up expect:open=pause_screen wait:600 shot:paused OK wait:600 expect:!open=pause_screen fast:Right*46 wait:2500 shot:next Right shot:credits OK wait:900 home
 # A film: no episodes, and no colors of its own without thumbnails.
 film     | only:2.0 | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Back:controls=0 Down shot:controls Down wait:500 shot:row Up Right*3 shot:seek wait:1800 until:Back:controls=0 wait:300 Up expect:open=pause_screen wait:600 shot:paused Back*2 home
 # A new film whose details list nobody: its cast and its description come
 # from TMDB, on its page and in the player. First with the TMDB setting off, then on.
 # And what one of them has been in, with its posters, from the player's Cast.
-newfilm  | only:2.0 tmdb set:tmdb_enabled=1 | Down*2 Right*3 OK expect:open=detail expect:log=5.actors.*0.seasons expect:log=description.from.TMDB wait:1500 Down wait:800 shot:cast Up OK expect:open=player expect:pos>1 until:Down:open=deck_row wait:800 shot:people Down OK wait:2500 shot:titles Right*2 wait:600 shot:third Back wait:400 shot:again home
+newfilm  | only:2.0 tmdb set:tmdb_enabled=1 | Down*2 Right*3 OK expect:open=detail expect:log=5.actors.*0.seasons expect:log=description.from.TMDB wait:1500 Down wait:800 shot:cast Up OK expect:open=player expect:pos>1 until:Down:open=deck_row Right*2 wait:800 shot:people Down OK wait:2500 shot:titles Right*2 wait:600 shot:third Back wait:400 shot:again home
 newfilm2 | only:2.0 tmdb | Down*2 Right*3 OK expect:open=detail expect:log=5.actors.*0.seasons wait:1500 Down wait:800 shot:cast home
 # The rest of the player's journeys are of the round buttons.
 # Up next starts the next episode, also when it is in the next season.

@@ -33,12 +33,14 @@
 // it says here. Three states share the pieces: the controls, a row open, seeking.
 #define SIDE     96.0f
 #define WIDE     1728.0f
-#define ROW_Y    676.0f
+#define ROW_Y    768.0f
+#define CARD_H   268.0f        // every card: its words are inside, so nothing hangs under the row
 #define GAP      28.0f
 #define SLIDE    60.0f
 
-enum { W_EPISODES, W_QUEUE, W_CAST, W_SUBS, W_AUDIO, W_SOURCE, W_PICTURE, W_N };
-static const char *WORD[W_N] = { "Episodes", "Up next", "Cast", "Subtitles", "Audio", "Source", "Picture" };
+// In the order they stand on screen: what is changed most often first.
+enum { W_SUBS, W_AUDIO, W_EPISODES, W_QUEUE, W_CAST, W_SOURCE, W_PICTURE, W_N };
+static const char *WORD[W_N] = { "Subtitles", "Audio", "Episodes", "Up next", "Cast", "Source", "Picture" };
 
 // What the cards of a row stand for. Below these, a key is an index: the episode in the
 // catalog, the person, the audio track, the source...
@@ -161,7 +163,7 @@ static void wordValue(int w, const DeckNow *n, char *d, size_t size) {
 
 static float cardW(const Row *r, int i) {
   if (r->key[i] > 100000 && r->key[i] < K_GUEST) return 348.0f;
-  return r->word == W_EPISODES ? 400.0f : r->word == W_CAST ? (r->person ? 516.0f : 284.0f) : 348.0f;
+  return r->word == W_EPISODES ? 440.0f : r->word == W_CAST ? (r->person ? 516.0f : 304.0f) : 348.0f;
 }
 // Only the first card and the last can be of another width.
 static float cardX(const Row *r, int i) {
@@ -254,7 +256,7 @@ static void openWord(int w, int dir, const DeckNow *n) {
 }
 void deck_row_open(const DeckNow *n) {
   if (isOpen) return;
-  if (fresh || !hasWord(word, n)) word = hasWord(W_EPISODES, n) ? W_EPISODES : wordStep(W_EPISODES, 1, n);
+  if (fresh || !hasWord(word, n)) word = wordStep(-1, 1, n);
   fresh = 0; inRow = 0;
   rows[0].n = rows[1].n = 0;
   openWord(word, 1, n);
@@ -417,7 +419,7 @@ void deck_update(float dt, Uint32 now, const DeckNow *n) {
     if (!hover) r->x = go(&r->v, r->x, rowTo(r), dt, NV_SPRING2_SCROLL);
   }
 }
-float deck_subtitle_top(void) { return 525.0f - 78.0f * kRow; }
+float deck_subtitle_top(void) { return 636.0f - 68.0f * kRow; }
 
 // --- drawing -----------------------------------------------------------------
 
@@ -437,17 +439,17 @@ static int minutesLeft(const DeckNow *n) {
 }
 
 void deck_veil(float a) {
-  float h = anim_mix(.64f, .86f, kRow);
+  float ramps = anim_mix(.64f, .86f, kRow), h = anim_mix(.53f, .66f, kRow);   // the shader's ramps, on less of the screen
   GfxRect r = { 0, NV_SCREEN_H * (1.0f - h), NV_SCREEN_W, NV_SCREEN_H * h }, top = { 0, 0, NV_SCREEN_W, 260 };
   if (a <= .003f) return;
-  gfx_rect(r, 0, GFX_FILM_VEIL, h, kRow, 0, 0, 0, 0, 0, a * (1.0f - .2f * kSeek));
+  gfx_rect(r, 0, GFX_FILM_VEIL, ramps, kRow, 0, 0, 0, 0, 0, a * (1.0f - .2f * kSeek));
   gfx_rect(top, 0, GFX_VEIL_TOP, 0, 0, 0, 0, 0, 0, 0, .5f * a * (1.0f - kSeek));
 }
 
 static void drawTitle(const DeckNow *n, float a, float y) {
   const char *art = n->c ? hero_art_logo_session(n->c) : NULL, *name = n->line ? strstr(n->line, " \xc2\xb7 ") : NULL;
-  GLuint logo = art ? tex_get_larg_any(art, 480) : 0;
-  float bottom = y + 760.0f;
+  GLuint logo = art ? tex_get_larg_any(art, 400) : 0;
+  float bottom = y + 816.0f;
   if (n->season > 0) {
     char code[24];
     TxtLine l, t;
@@ -458,11 +460,11 @@ static void drawTitle(const DeckNow *n, float a, float y) {
       t = film_line(TXT_DK_TITLE, name + 4, 900.0f - l.w);
       film_ink_on(t, SIDE + l.w + 20.0f, bottom, 56, FILM_WHITE, a);
     }
-    bottom -= 70.0f;
+    bottom -= 64.0f;
   }
   if (logo) {
-    float ar = tex_aspect(art), w = 480.0f, h = ar > 0 ? w / ar : 120.0f;
-    if (h > 186.0f) { h = 186.0f; w = h * ar; }
+    float ar = tex_aspect(art), w = 400.0f, h = ar > 0 ? w / ar : 100.0f;
+    if (h > 136.0f) { h = 136.0f; w = h * ar; }
     gfx_tex_aspect_current = 0;
     gfx_rect((GfxRect){ SIDE, bottom - h, w, h }, logo, tex_brand_dark(art) ? GFX_BRAND : GFX_TEXT, 0, 0, 0, 0, 1, 1, 1, a);
   } else {
@@ -477,21 +479,21 @@ static void clockAt(char *d, size_t size, time_t t) {
 static void drawLeft(const DeckNow *n, float a, float y) {
   char s[16], at[8], ends[64];
   TxtLine unit = film_line(TXT_DK_TITLE, i18n("min left"), 0), e;
-  float right = SIDE + WIDE, h = film_figures_h(1), w;
+  float right = SIDE + WIDE, size = .62f, h = film_figures_h(size), w;
   snprintf(s, sizeof s, "%d", minutesLeft(n));
-  film_ink_on(unit, right - unit.w, y + 696.0f, 56, film_light(FILM_LIT), a);
-  w = film_figures(s, 0, 0, 1, 0, FILM_WHITE, 0);
-  film_figures(s, right - unit.w - 18.0f - w, y + 643.0f - h * .5f, 1, 0, FILM_WHITE, a);
+  film_ink_on(unit, right - unit.w, y + 759.0f, 56, film_light(FILM_LIT), a);
+  w = film_figures(s, 0, 0, size, 0, FILM_WHITE, 0);
+  film_figures(s, right - unit.w - 14.0f - w, y + 727.0f - h * .5f, size, 0, FILM_WHITE, a);
   clockAt(at, sizeof at, time(NULL) + (time_t)fmax(0, (n->dur - n->pos) / fmax(.25, video_speed_current())));
   snprintf(ends, sizeof ends, i18n("Ends at %s"), at);
   e = film_line(TXT_DK_END, ends, 0);
-  film_ink_on(e, right - e.w, y + 760.0f, 48, FILM_SOFT, a);
+  film_ink_on(e, right - e.w, y + 814.0f, 48, FILM_SOFT, a);
 }
 
 static void drawBar(Uint32 now, const DeckNow *n, float a, float y) {
-  float top = mix3(816, 474, 868) + y, h = mix3(40, 24, 72), round_ = mix3(13, 12, 19);
+  float top = mix3(856, 592, 936) + y, h = mix3(40, 24, 64), round_ = mix3(13, 12, 18);
   float f = anim_clamp(kPos, 0, 1), px = SIDE + WIDE * f;
-  float x = anim_clamp(px, 100, 1820), cy = mix3(836, 486, 904) + y, s = mix3(1, .56f, 1.25f);
+  float x = anim_clamp(px, 100, 1820), cy = top + h * .5f, s = mix3(.92f, .56f, 1.2f);
   GfxRect r = { SIDE, top, WIDE, h };
   IntroSpan span[8];
   int ns = n->dur > 60 ? intro_spans(span, 8) : 0, mark = 0;
@@ -505,11 +507,11 @@ static void drawBar(Uint32 now, const DeckNow *n, float a, float y) {
     if (from >= SIDE + WIDE - 8 || span[i].start < 0) continue;
     if (from > SIDE + 8) gfx_color((GfxRect){ from, r.y, 5, r.h }, 0, 0, 0, 0, a);
     if (to < SIDE + WIDE - 8) gfx_color((GfxRect){ to, r.y, 5, r.h }, 0, 0, 0, 0, a);
-    if (mark < 4) {
+    if (mark < 4) {            // named while seeking, where it helps; the words stand there otherwise
       TxtLine l = film_line(TXT_DK_SUB, i18n(credits ? "Credits" : span[i].kind == INTRO_SUMMARY ? "Recap" : "Intro"), 0);
       float mx = anim_clamp((from + to - l.w) * .5f, SIDE, SIDE + WIDE - l.w);
       float seenA = reveal_focus(&focMark[mark++], fabsf(mx + l.w * .5f - x) > 60.0f + l.w * .5f, now);
-      film_ink(l, mx, 872.0f + y + (40 - l.h) * .5f, FILM_SOFT, a * seenA * ramp(1 - kRow * 4) * ramp(1 - kSeek * 4));
+      film_ink(l, mx, top + h + 14 + (40 - l.h) * .5f, FILM_SOFT, a * seenA * ramp(kSeek * 1.6f - .6f));
     }
   }
   { int eye = eyes_quiet();
@@ -525,12 +527,12 @@ static void drawBar(Uint32 now, const DeckNow *n, float a, float y) {
     if (at <= .003f) return;
     hms(t, sizeof t, n->pos);
     l = film_line(TXT_DK_TIME, t, 0);
-    film_ink(l, anim_clamp(x - l.w * .5f, SIDE, SIDE + WIDE - l.w), 886.0f + y + (44 - l.h) * .5f, FILM_WHITE, at); }
+    film_ink(l, anim_clamp(x - l.w * .5f, SIDE, SIDE + WIDE - l.w), 920.0f + y + (40 - l.h) * .5f, FILM_WHITE, at); }
 }
 
 static void drawWords(Uint32 now, const DeckNow *n, float a, float y) {
   int shown[W_N], m = 0;
-  float top = mix3(958, 534, 958) + y, wide;
+  float top = mix3(964, 640, 964) + y, wide;
   for (int w = 0; w < W_N; w++) if (hasWord(w, n)) shown[m++] = w;
   if (!m) return;
   wide = 1788.0f / m;
@@ -543,19 +545,19 @@ static void drawWords(Uint32 now, const DeckNow *n, float a, float y) {
     GfxRect r;
     wordValue(w, n, value, sizeof value);
     v = film_line(TXT_DK_SUB, value, wide - 60);
-    r = (GfxRect){ x, top, (l.w > v.w ? l.w : v.w) + 60.0f, 104 };
+    r = (GfxRect){ x, top, (l.w > v.w ? l.w : v.w) + 60.0f, 96 };
     if (f > .01f) film_glow(r, 28, 60, .7f * f * a);
-    if (at > .01f) gfx_color(r, 28.0f / 104, 1, 1, 1, .13f * at * (1 - f) * a);
+    if (at > .01f) gfx_color(r, 28.0f / 96, 1, 1, 1, .13f * at * (1 - f) * a);
     if (f > .01f) {
       const float *lit = film_light(FILM_LIT);
-      gfx_color(r, 28.0f / 104, lit[0], lit[1], lit[2], f * a);
-      gfx_rect(r, 0, GFX_GLOW_TOP, 0, .85f, 0, 28.0f / 104, 1, 1, 1, .7f * f * a);
+      gfx_color(r, 28.0f / 96, lit[0], lit[1], lit[2], f * a);
+      gfx_rect(r, 0, GFX_GLOW_TOP, 0, .85f, 0, 28.0f / 96, 1, 1, 1, .7f * f * a);
     }
     color3(ink, FILM_WHITE, FILM_INK, f);
-    film_ink_on(l, x + 30, top + 58, 50, ink, aw);
+    film_ink_on(l, x + 30, top + 54, 50, ink, aw);
     color3(ink, film_light(FILM_LIT), FILM_INK, f);
-    film_ink_on(v, x + 30, top + 94, 36, ink, aw);
-    if (pointer_active() && a > .3f) pointer_target(x, top, wide - 10, 104, stayUp, clickWord, w, 0);
+    film_ink_on(v, x + 30, top + 89, 36, ink, aw);
+    if (pointer_active() && a > .3f) pointer_target(x, top, wide - 10, 96, stayUp, clickWord, w, 0);
   }
 }
 
@@ -598,11 +600,14 @@ static void cardFrame(GfxRect r, float f, float a) {
   gfx_ring(r, 20 / r.h, 2, 1, 1, 1, .10f * (1 - f) * a);
   if (f > .01f) gfx_ring(r, 20 / r.h, 7 * f, lit[0], lit[1], lit[2], f * a);
 }
-static void under(GfxRect r, float scale, const char *name, const char *sub, int on, float dim, float a, float w) {
+// The words of a card with a picture stand on its lower part, over a shade.
+static void over(GfxRect r, float scale, const char *name, const char *sub, int on, float dim, float a, float lift) {
+  const float *deep = film_light(FILM_DEEP);
+  float x = r.x + 18 * scale, w = r.w - 34 * scale, y = r.y + r.h - (sub[0] ? 90 : 54) * scale - lift;
   TxtLine l = film_line(TXT_DK_CARD, name, w), s = film_line(TXT_DK_SUB, sub, w);
-  float y = r.y + r.h + 12 * scale;
-  film_ink(l, r.x + 2, y + (42 - l.h) * .5f, FILM_WHITE, a * dim);
-  film_ink(s, r.x + 2, y + 42 + (36 - s.h) * .5f, on ? film_light(FILM_LIT) : FILM_SOFT, a * dim);
+  gfx_rect(r, 0, GFX_VEIL_CARD, 1, 0, 0, 20 / r.h, deep[0], deep[1], deep[2], a);
+  film_ink(l, x, y + (42 - l.h) * .5f, FILM_WHITE, a * dim);
+  film_ink(s, x, y + 40 + (36 - s.h) * .5f, on ? film_light(FILM_LIT) : FILM_WHITE, a * dim * (on ? 1 : .86f));
 }
 // What somebody has been in: the poster, whole, and next to it the year, the title and
 // who they play. Without a poster the title's initials stand in its place.
@@ -626,12 +631,12 @@ static void drawCard(const Row *r, int slot, int i, float x, float y, Uint32 now
   float f = reveal_focus(&focC[slot][i % 32], current && inRow && r->at == i, now);
   float dim = 1.0f - .3f * (current ? kIn : 0) * (1 - f), s = 1 + .045f * f, w = cardW(r, i);
   int face = r->word == W_CAST && !r->person && k < 100000, guest = k >= K_GUEST && k < K_PICK, ep = r->word == W_EPISODES && k < 100000;
-  float h = ep ? 225 : 268;
+  float h = CARD_H;
   GfxRect c = { x - w * (s - 1) * .5f, y - h * (s - 1) * .5f, w * s, h * s };
   RevealArt *art = &artC[slot][i % 32];
   char em[96] = "", big[128] = "", sub[128] = "";
   if (f > .01f) film_glow(c, 20, 70, .75f * f * a);
-  if (pointer_active() && current && a > .5f) pointer_target(x, y, w, h + 90, overCard, clickCard, i, 0);
+  if (pointer_active() && current && a > .5f) pointer_target(x, y, w, h, overCard, clickCard, i, 0);
 
   if (ep) {
     const CatEp *e = cat_episode(n->idx, k - 1);
@@ -647,8 +652,6 @@ static void drawCard(const Row *r, int slot, int i, float x, float y, Uint32 now
       gfx_color(d, .5f, 0, 0, 0, a);
       gfx_icon((GfxRect){ d.x + 8 * s, d.y + 8 * s, 28 * s, 28 * s }, "check", lit[0], lit[1], lit[2], a);
     }
-    if (on) film_bar((GfxRect){ c.x + 18 * s, c.y + c.h - 32 * s, c.w - 36 * s, 14 * s }, n->dur > 1 ? (float)(n->pos / n->dur) : 0, 7 * s, a);
-    cardFrame(c, f, a);
     if (e->name_str[0]) snprintf(big, sizeof big, "%d  %s", e->episode2, e->name_str);
     else snprintf(big, sizeof big, i18n("Episode %d"), e->episode2);
     if (on) snprintf(sub, sizeof sub, i18n("Playing, %d min left"), minutesLeft(n));
@@ -658,7 +661,9 @@ static void drawCard(const Row *r, int slot, int i, float x, float y, Uint32 now
         snprintf(sub, sizeof sub, e->duration[0] ? i18n("Next, %s") : i18n("Next"), e->duration);
       else snprintf(sub, sizeof sub, "%s", e->duration[0] ? e->duration : e->data);
     }
-    under(c, s, big, sub, on, dim, a, w);
+    over(c, s, big, sub, on, dim, a, on ? 26 * s : 0);
+    if (on) film_bar((GfxRect){ c.x + 18 * s, c.y + c.h - 30 * s, c.w - 36 * s, 12 * s }, n->dur > 1 ? (float)(n->pos / n->dur) : 0, 7 * s, a);
+    cardFrame(c, f, a);
     return;
   }
   if (face || guest) {
@@ -670,9 +675,9 @@ static void drawCard(const Row *r, int slot, int i, float x, float y, Uint32 now
     role = guest ? guests[g].role : who->cast[k - 1].role;
     photo = guest ? guests[g].photo : who->cast[k - 1].photo;
     cardPicture(c, photo, art, now, dim, a, 0);
-    if (!photo[0] || tex_failed(photo)) film_initials(name, c.x + c.w * .5f, c.y + c.h * .5f, .67f * s, a * dim);
+    over(c, s, name, role[0] ? role : guest ? i18n("Guest star") : "", 0, dim, a, 0);
+    if (!photo[0] || tex_failed(photo)) film_initials(name, c.x + c.w * .5f, c.y + c.h * .38f, .6f * s, a * dim);
     cardFrame(c, f, a);
-    under(c, s, name, role[0] ? role : guest ? i18n("Guest star") : "", 0, dim, a, w);
     return;
   }
   if (r->person && k < 100000) {
@@ -782,7 +787,7 @@ static void drawRow(int slot, Uint32 now, const DeckNow *n, float a, float dx, f
 static void drawSeek(const DeckNow *n, float a) {
   SeekrPreview f[SEEKR_PREVIEWS];
   float px = SIDE + WIDE * anim_clamp(kPos, 0, 1);
-  float x = anim_clamp(px - 360, 96, 1104), scale = n->pos >= 3595 || n->dur >= 7200 ? .8f : 1.0f, w, wd, tx, d = (float)(n->pos - n->from);
+  float x = anim_clamp(px - 320, 96, 1184), scale = n->pos >= 3595 || n->dur >= 7200 ? .66f : .8f, w, wd, tx, d = (float)(n->pos - n->from);
   char t[24], by[32], amount[24];
   int pic = -1, has;
   TxtLine l;
@@ -796,7 +801,7 @@ static void drawSeek(const DeckNow *n, float a) {
   snprintf(by, sizeof by, "%s%s", d < 0 ? "\xe2\x88\x92" : "+", amount);
   l = film_line(TXT_DK_VALUE, by, 0); wd = (float)l.w;
   if (has) {
-    GfxRect r = { x, 366, 720, 405 };
+    GfxRect r = { x, 528, 640, 360 };
     const float *lit = film_light(FILM_LIT);
     film_glow(r, 26, 60, .5f * a);
     if (pic >= 0) {
@@ -805,20 +810,20 @@ static void drawSeek(const DeckNow *n, float a) {
       gfx_tex_aspect_current = 0; gfx_card_force_cover_current = 0;
     } else gfx_color(r, 26 / r.h, .06f, .06f, .07f, a);
     gfx_ring(r, 26 / r.h, 6, lit[0], lit[1], lit[2], a);
-    tx = x < 700 ? x + 768 : x - 48 - w;
+    tx = x < 700 ? x + 688 : x - 48 - w;
   } else tx = anim_clamp(px - w * .5f, SIDE, SIDE + WIDE - w);     // no pictures: the time alone
-  film_figures(t, tx, 635 - film_figures_h(scale) * .5f, scale, 1, FILM_WHITE, a);
+  film_figures(t, tx, 764 - film_figures_h(scale) * .5f, scale, 1, FILM_WHITE, a);
   if (fabsf(d) >= .5f)
-    film_ink(l, !has ? tx + (w - wd) * .5f : x < 700 ? tx + 4 : tx + w - wd - 4, 710 + (64 - l.h) * .5f, film_light(FILM_LIT), a);
+    film_ink(l, !has ? tx + (w - wd) * .5f : x < 700 ? tx + 4 : tx + w - wd - 4, 826 + (64 - l.h) * .5f, film_light(FILM_LIT), a);
 }
 
 static void drawSkip(float a, float shown) {
   TxtLine l = film_line(TXT_DK_WORD, skipText, 0);
   const float *lit = film_light(FILM_LIT), *acc = film_light(FILM_ACC);
   float up = 46.0f * shown, w = l.w + 92 + up, s = a * kSkip;
-  GfxRect r = { SIDE + WIDE - w, anim_mix(888, 418, shown) + (1 - kSkip) * 40, w, 96 };
+  GfxRect r = { SIDE + WIDE - w, anim_mix(916, 556, shown) + (1 - kSkip) * 40, w, 88 };
   if (s <= .004f || !l.tex) return;
-  film_glow(r, 48, 60, .6f * s);
+  film_glow(r, 44, 60, .6f * s);
   gfx_color(r, .5f, .03f, .03f, .04f, .78f * s);
   if (skipFill > .002f) {
     gfx_crop(r.x, r.y, r.w * anim_clamp(skipFill, 0, 1), r.h);
@@ -827,8 +832,8 @@ static void drawSkip(float a, float shown) {
   }
   gfx_ring(r, .5f, 5, lit[0], lit[1], lit[2], s);
   // With the controls up, Up is what presses it.
-  gfx_icon((GfxRect){ r.x + 40, r.y + 30, 36, 36 }, "plr_chevron-up", 1, 1, 1, s * ramp(shown * 2 - 1));
-  film_ink(l, r.x + 46 + up, r.y + (96 - l.h) * .5f, FILM_WHITE, s);
+  gfx_icon((GfxRect){ r.x + 40, r.y + 26, 36, 36 }, "plr_chevron-up", 1, 1, 1, s * ramp(shown * 2 - 1));
+  film_ink(l, r.x + 46 + up, r.y + (88 - l.h) * .5f, FILM_WHITE, s);
   if (pointer_active()) pointer_target(r.x, r.y, r.w, r.h, stayUp, clickSkip, 0, 0);
 }
 static void drawInfo(const DeckNow *n, float a) {
