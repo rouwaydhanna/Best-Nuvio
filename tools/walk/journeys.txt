@@ -47,6 +47,8 @@ find2    | only:2.0 net:slow | Up Right OK expect:screen=find Up OK expect:open=
 # Playing the third card of Tonight and going back keeps the highlight on it.
 remember | only:2.0 | Right*2 OK expect:title=tt9900002 wait:1500 home wait:1500 shot:still OK expect:title=tt9900002 home
 settings | | Up Right*8 OK expect:screen=settings Down shot:s1 Right Down*3 OK shot:s2 Back Left Down shot:s3 Right Down OK shot:s4 Back Left Down*2 shot:s5 Right OK shot:s6 Back*2
+# The settings search, typed with the TV's keyboard.
+setfind  | | Up Right*8 OK expect:screen=settings wait:600 Up OK expect:open=field type:trailer wait:600 OK expect:!open=field shot:results Back*2 home
 menu     | | hold:OK expect:open=ctx shot:menu Down*2 OK shot:watched Back Right hold:OK Down OK shot:saved Back
 panels   | | Blue expect:open=spanel shot:saved Down*2 OK expect:open=detail Back*2 Red expect:open=log shot:log Red ChUp shot:bell Back
 fresh    | fresh | shot:start Down*3 Right OK shot:title Back

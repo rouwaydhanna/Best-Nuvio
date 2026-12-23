@@ -504,11 +504,6 @@ static void toWall(void) {
 // 1 when the key still has to do its usual work: the TV's keyboard was already gone.
 static int tvEvent(const SDL_Event *e) {
   int r, back;
-  // The pointer clicked something else on the page.
-  if (e->type == SDL_KEYDOWN && e->key.keysym.sym == SDLK_RETURN && (zone != Z_KEYS || keyAt != K_TV)) {
-    field_dismiss();
-    return 1;
-  }
   field_event(e);
   if (strcmp(field_live(), query)) setQuery(field_live());
   if (field_is_open()) return 0;
@@ -756,6 +751,7 @@ void find_update(float dt, Uint32 now) {
 
   // Focus, on springs.
   emptyA = nQuery ? 0.0f : anim_spring(emptyA, 1.0f, dt, NV_SPRING_BLUR);   // the hint comes back softly
+  field_update(dt);
   tvA = anim_spring(tvA, field_is_open() ? 1.0f : 0.0f, dt, NV_SPRING_BLUR);
   for (i = 0; i < K_N; i++) {
     float t = zone == Z_KEYS && i == keyAt ? 1.0f : 0.0f;
@@ -803,6 +799,19 @@ void find_update(float dt, Uint32 now) {
 // ---------------------------------------------------------------------------
 // Drawing
 // ---------------------------------------------------------------------------
+// WITH THE TV'S KEYBOARD UP the pointer crosses the page on its way to it: that
+// must not take the focus. Only a click does, and it does what it says.
+static void pointerAway(int i, int z) {
+  field_dismiss();
+  zone = z; if (z != Z_WALL) leftZone = z;
+  if (z == Z_KEYS)      { keyAt = i; pressKey(i, 0); }
+  else if (z == Z_COL)  { if (i < nEntry) { colAt = i; choose(i); } }
+  else if (i < nItems)  { wallAt = i; openAt(i); }
+}
+static void target(GfxRect r, PointerFn hover, int i, int z) {
+  int tv = field_is_open();
+  pointer_target(r.x, r.y, r.w, r.h, tv ? NULL : hover, tv ? pointerAway : NULL, i, tv ? z : 0);
+}
 static void pointerKey(int i, int b)  { (void)b; zone = leftZone = Z_KEYS; keyAt = i; }
 static void pointerCol(int i, int b)  { (void)b; if (i < nEntry) { zone = leftZone = Z_COL; colAt = i; } }
 static void pointerTile(int i, int b) { (void)b; if (i < nItems) { zone = Z_WALL; wallAt = i; } }
@@ -892,7 +901,7 @@ static void drawKeys(void) {             // inside the column's crop
         gfx_icon((GfxRect){ tx - 2.0f, r.y + (r.h - 28.0f) * 0.5f, 28.0f, 28.0f }, "aj_mic", c, c, c, a);
       }
       txt_draw_ink(est, s, r.w - iw - 12.0f, 216, ink, f, tx + iw, r.y + (r.h - l.h) * 0.5f, a);
-      if (r.y >= FI_TOP - 4.0f) pointer_target(r.x, r.y, r.w, r.h, pointerKey, NULL, i, 0);
+      if (r.y >= FI_TOP - 4.0f) target(r, pointerKey, i, Z_KEYS);
     }
 }
 
@@ -929,7 +938,7 @@ static void drawColumn(void) {
         gfx_icon((GfxRect){ x + l.w + 12.0f, y + (h - 20.0f) * 0.5f, 20.0f, 20.0f },
                  on ? "check" : "aj_star", c, c, c, a);
       }
-      if (y >= FI_TOP - 4.0f) pointer_target(r.x, r.y, r.w, r.h, pointerCol, NULL, i, 0);
+      if (y >= FI_TOP - 4.0f) target(r, pointerCol, i, Z_COL);
     }
     y += h;
   }
@@ -985,7 +994,7 @@ static void drawTile(int i, float x, float y, float a, Uint32 now, float sweepNo
     txt_draw_alpha(l, x + (FI_TILE_W - l.w) * 0.5f, y + FI_TILE_H + 18.0f, f);
   }
   if (zone == Z_WALL && i == wallAt) rectFocus = r;
-  if (y > FI_TOP - 120.0f) pointer_target(r.x, r.y, r.w, r.h, pointerTile, NULL, i, 0);
+  if (y > FI_TOP - 120.0f) target(r, pointerTile, i, Z_WALL);
 }
 
 static void drawWall(Uint32 now) {

@@ -32,12 +32,19 @@ static Uint32 lastKeyEm;   // which input paths the keyboard used, for the log
 
 static int onPage, selected;     // see field_open_on_page
 static SDL_Rect area;
-static Uint32 openedAt;
+static Uint32 openedAt, startedAt;
+// OK as the app sees it: down, when it last went down, and whether that press was
+// a new one (a held key repeats every few ms, whatever SDL says of it).
+static int    okDown, okFresh, waitsUp;
+static Uint32 okLast;
+#define CP_OK_WAIT_MS 1000u      // the release never came: do not wait forever
+static int isOk(SDL_Keycode k) { return k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_RETURN2; }
 
 static void keyboard(int enable) {
   if (enable) {
     SDL_SetTextInputRect(&area);
     SDL_StartTextInput();
+    waitsUp = 0; startedAt = SDL_GetTicks();
   } else if (SDL_IsTextInputActive()) {
     SDL_StopTextInput();
   }
@@ -49,9 +56,22 @@ static void opens(int max) {
   memset(kindWatched, 0, sizeof kindWatched);
   maxN = max > 0 && max <= FIELD_MAX ? max : FIELD_MAX;
   openedAt = SDL_GetTicks();
-  keyboard(1);
-  printf("[field] opened%s (max %d), TV keyboard requested\n", onPage ? " on the page" : "", maxN);
+  waitsUp = okDown;
+  if (!waitsUp) keyboard(1);
+  printf("[field] opened%s (max %d), TV keyboard %s\n", onPage ? " on the page" : "", maxN,
+         waitsUp ? "comes when OK is released" : "requested");
   fflush(stdout);
+}
+void field_saw(const SDL_Event *e) {
+  if ((e->type != SDL_KEYDOWN && e->type != SDL_KEYUP) || !isOk(e->key.keysym.sym)) return;
+  if (e->type == SDL_KEYDOWN) {
+    Uint32 now = SDL_GetTicks();
+    okFresh = !e->key.repeat || now - okLast > 400u;
+    okDown = 1; okLast = now;
+    return;
+  }
+  okDown = 0;
+  if (is_open && waitsUp) keyboard(1);
 }
 void field_open(const char *t, const char *d, int max, int hide) {
   onPage = selected = 0; secret = hide;
@@ -107,7 +127,7 @@ static void eraseOne(void) {
 static void close_(int r) {
   if ((r == FIELD_READY || onPage) && composite[0]) attach(composite);
   composite[0] = 0;
-  is_open = selected = 0; result = r;
+  is_open = selected = waitsUp = 0; result = r;
   keyboard(0);
   printf("[field] closed: %s, %d characters (textinput=%d editing=%d keys=%d)\n",
          r == FIELD_READY ? "save" : "cancel", (int)strlen(text),
@@ -134,7 +154,13 @@ void field_event(const SDL_Event *e) {
   // THREE WAYS IN, because which one the LG keyboard uses is not documented:
   // committed text, text still being composed, and plain key events.
   if (e->type == SDL_TEXTINPUT) {
-    watched(1); composite[0] = 0;
+    watched(1);
+    if (e->text.text[0] == '\n' || e->text.text[0] == '\r') {   // Enter, sent as text
+      printf("[field] Enter came as text\n");
+      close_(FIELD_READY);
+      return;
+    }
+    composite[0] = 0;
     if (lastKey && e->text.text[0] == lastKey && !e->text.text[1] &&
         SDL_GetTicks() - lastKeyEm < 250) { lastKey = 0; return; }
     lastKey = 0;
@@ -175,11 +201,15 @@ void field_event(const SDL_Event *e) {
     attach(clip); SDL_free(clip);
     return;
   }
-  if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
-    if (e->key.repeat) return;
-    // The TV repeats a held OK as new presses: the one that opened the keyboard
-    // must not also be its Enter.
-    if (onPage && SDL_GetTicks() - openedAt < 450u) return;
+  if (isOk(k)) {
+    // The OK that opened the keyboard is not its Enter, however long it is held.
+    // `repeat` alone does not tell: see field_saw in field.h.
+    int skip = waitsUp || !okFresh || (onPage && SDL_GetTicks() - startedAt < 450u);
+    printf("[field] Enter: %s (repeat=%d, %u ms after the keyboard, composing %d)\n",
+           skip ? "ignored" : "taken", e->key.repeat, (unsigned)(SDL_GetTicks() - startedAt),
+           (int)strlen(composite));
+    fflush(stdout);
+    if (skip) return;
     // The keyboard's Enter (or OK on Save) saves; OK on the field brings the
     // TV keyboard back if it was dismissed; OK on Cancel cancels.
     if (focus == 2) close_(FIELD_CANCELLED);
@@ -207,6 +237,7 @@ void field_event(const SDL_Event *e) {
 }
 
 void field_update(float dt) {
+  if (is_open && waitsUp && SDL_GetTicks() - openedAt > CP_OK_WAIT_MS) { okDown = 0; keyboard(1); }
   if ((!is_open || onPage) && anim < 0.002f) { anim = 0.0f; return; }
   { float t = is_open && !onPage ? 1.0f : 0.0f;
     anim = settings_animations_reduced() ? t : anim_spring(anim, t, dt, NV_SPRING_SCREEN); }

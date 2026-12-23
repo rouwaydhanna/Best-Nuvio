@@ -26,6 +26,11 @@ const char *field_live(void);        // typed, plus what is still being composed
 int  field_selected(void);           // the initial text is still to be replaced
 void field_dismiss(void);            // the page is going away
 int  field_is_open(void);
+// Every event of the app passes here first (app_event). THE TV'S KEYBOARD ONLY
+// COMES UP WHEN OK IS RELEASED: it takes the remote as soon as it is there, so an
+// OK still down would never be seen to end, and SDL would then report the
+// keyboard's own Enter as that same OK, repeating. The first Enter was lost.
+void field_saw(const SDL_Event *e);
 void field_event(const SDL_Event *e);
 void field_update(float dt);
 void field_draw(Uint32 now);

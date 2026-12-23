@@ -1194,6 +1194,7 @@ static struct { int on, t, e, point; } other;   // see otherEpisodeStep
 
 void app_event(const SDL_Event *e) {
   if (e->type == SDL_QUIT) { quit = 1; return; }
+  field_saw(e);
   // The film is going dark for the episode just picked: a moment without keys, so
   // that nothing else takes the player in the middle of it.
   if (other.on && e->type == SDL_KEYDOWN) return;

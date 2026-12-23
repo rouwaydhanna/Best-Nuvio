@@ -175,8 +175,10 @@ Classic still work: check them when you touch Home, the title page or the player
 LG's keyboard covers the bottom third of the screen and keeps the arrows while it
 is up, so an arrow that reaches the app means it is gone. Its microphone hides it
 for a moment and then delivers the words like typed text: never stop the text
-input because the keyboard seems to have left. The log says which way the text came
-(`[field] keyboard delivers via ...`). There is no LG keyboard on the PC build: there,
+input because the keyboard seems to have left. It also takes the remote the moment
+it is up: it is opened when OK is released (`field_saw`), or SDL never sees that OK end
+and calls the keyboard's first Enter a repeat of it. The log says which way the text
+came and what each Enter did (`[field] ...`). There is no LG keyboard on the PC build: there,
 OK on "TV keyboard and voice" takes what the real keyboard types.
 
 The corner is the same media element shrunk with the exported window, so nothing
