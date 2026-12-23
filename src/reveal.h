@@ -65,6 +65,9 @@ static inline float reveal_art(RevealArt *r, int hasArt, Uint32 now) {
   return reveal_out(t);
 }
 
+// Under a fade that already hides the arrival: the art counts as settled.
+static inline float reveal_settled(RevealArt *r) { r->waited = 0; r->arrived = 0; return 1.0f; }
+
 typedef struct {
   int target;                // identity of the current focus (-1 = none)
   Uint32 since;            // when the sweep started (0 = settled)

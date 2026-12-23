@@ -87,6 +87,7 @@ static void notifyShellIsOpen(int v) { (void)v; }
 #include "pause_screen.h"
 #include "home.h"
 #include "discovery.h"
+#include "app.h"
 #include "guide.h"
 #include "epg.h"
 #include "settings.h"
@@ -266,7 +267,9 @@ static float focusB[PLR_NBTNS];     // focus spring of each button
 static float entry = 0.0f;       // 0..1 open/close fade of the screen
 // 2.0: the picture the person came from stays up while the source opens and then
 // fades out over the video. 1 = only the picture, 0 = only the video.
+static int    coverOn(void);
 static float  coverA, coverLine;
+static int    coverShot;         // the cover is in the snapshot: one quad to fade
 static Uint32 coverSince;        // when the video said it was ready
 static double coverPos;
 static Uint32 lastInput = 0;
@@ -971,6 +974,27 @@ static float   janT;
 static Uint32  janEm;
 static PlrRect janOf, janTo, janNow;
 
+// THE CORNER COMES AND GOES WITH A FADE (2.0), and the video plane moves only
+// while nothing of it shows. Moving it in steps was 12 visible jumps of up to 300
+// px, and the TV gives no promise about how soon each step lands. So: the page
+// closes over the video where it is, the plane goes to its new place (one
+// message instead of 12), and the page opens there.
+enum { CN_STILL, CN_CLOSE, CN_MOVED, CN_OPEN };
+static int     cnPhase, cnToFull;   // where it is going
+static int     cnAtFull;            // where the plane is: the whole screen or cnAt
+static PlrRect cnAt;
+static float   cnK = 1.0f;          // how open, before the easing
+static float   cnCover;             // 0..1, a sheet is on top of the corner
+static float   leaveK;              // 0..1, the film going down to black on the way out
+static float   cnGone;              // the corner was closed: black, fading out
+static PlrRect cnGoneAt;
+static int     cnWaited;
+static unsigned long cnRefused;
+#define CN_PAGE_MS   260.0f   // the page over the full-screen video
+#define CN_CLOSE_MS  160.0f   // the corner closing
+#define CN_OPEN_MS   220.0f
+#define CN_MOVE_MS    90      // for the plane to get there
+
 static PlrRect aspectRect(int mode) {
   const float screen = NV_SCREEN_W / NV_SCREEN_H;
   float q = aspectFrame();
@@ -1111,7 +1135,7 @@ static void applyAspect(void) {
   float qw, qh;
   int sx, sy, sw, sh;
   if (!withVideo) return;
-  if (janActive) return;
+  if (janActive || (cnPhase != CN_STILL && !cnAtFull)) return;
 
   // In PiP every recompute lands on the thumbnail — the new source's videoInfo
   // on a zap, for example, arrives AFTER the corner's video_window and without
@@ -1253,6 +1277,11 @@ void player_open(int indexCatalog, const char *url) {
     wantsMini = w; miniGuide = g;
   }
   int staysMini = wantsMini; wantsMini = 0;
+  // 2.0: the page the play came from fades out over the cover, which has the same
+  // picture and logo in the same places. Before anything here changes state.
+  { const CatItem *c0 = cat_item(indexCatalog);
+    if (!is_open && !staysMini && settings_one_row() && c0 &&
+        strcmp(c0->kind, "channel") && strcmp(c0->kind, "tv")) app_snap_screen(); }
   int n = cat_n(); if (n < 1) n = 1;
   idx = ((indexCatalog % n) + n) % n;
   is_open = 1; leaving = 0; askedQuit = 0; barFocus = 0;
@@ -1281,14 +1310,14 @@ void player_open(int indexCatalog, const char *url) {
     if (staysMini && channelSession) { mini = 1; is_open = 0; }
     else if (mini || staysMini) { mini = 0; miniGuide = 0; video_stop(); }
     else miniGuide = 0;
-    janActive = 0;
+    janActive = 0; cnPhase = CN_STILL; cnK = 1.0f; cnAtFull = 1;
     notifyShellIsOpen(is_open);
     if (ci && ci->imdb[0] && !channelSession) parental_request(ci->imdb);
     // The EPG grid starts downloading right away: the OSD's "now/next" banner
     // and the guide overlay depend on it. Idempotent.
     if (channelSession) { epg_start(); guide_load(); } }
-  is_playing = 1; visible = 1; anim = 0.0f; entry = 0.0f; soBar = 0; full = 1.0f;
-  coverA = 1.0f; coverLine = 0.0f; coverSince = 0;
+  is_playing = 1; visible = 1; anim = 0.0f; entry = coverOn() ? 1.0f : 0.0f; soBar = 0; full = 1.0f;
+  coverShot = 0; coverA = 1.0f; coverLine = 0.0f; coverSince = 0;
   pedSources = errorSource = pedTracks = pedNextT = pedNextE = pedNextSource = 0; startImage = 0;
   errorTitle[0] = errorHint[0] = 0;
   pedGuide = pedZap = 0;
@@ -1559,6 +1588,9 @@ void player_end(void) {
   { Uint32 t0 = SDL_GetTicks(), tv;
     if (withVideo) video_stop();
     tv = SDL_GetTicks();
+    // A film that ends by itself does not wait for its panels to be closed, and
+    // one left behind took the keys of the page underneath.
+    tracks_close();
     pause_screen_close();
     episodes_close();
     intro_disable(); introIdx=introT=introE=-1;
@@ -1570,7 +1602,9 @@ void player_end(void) {
            (unsigned)(tv - t0), (unsigned)(SDL_GetTicks() - tv));
     fflush(stdout); }
   withVideo = 0; waitingSource = 0; is_open = 0; leaving = 0; askedQuit = 0;
-  mini = 0; wantsMini = 0; miniGuide = 0; janActive = 0; miniEnded = 0;
+  if (mini && !miniGuide && !channelSession && !miniCovered && cnPhase != CN_MOVED &&
+      !cnAtFull && !anim_policy_reduced) { cnGone = 1.0f; cnGoneAt = cnAt; }
+  mini = 0; wantsMini = 0; miniGuide = 0; janActive = 0; miniEnded = 0; cnPhase = CN_STILL;
   notifyShellIsOpen(0);
   // BOTH clocks, and not just the first frame's. `pgSince` surviving the close
   // would make the next playback think the notice window had already run — the
@@ -1642,13 +1676,62 @@ int  player_mini_is(const char *imdb, int season, int episode2) {
 }
 
 static void windowAnimate(PlrRect of, PlrRect to);
+static void windowSend(PlrRect r);
 static PlrRect screenFull(void);
+
+static void cornerStart(int toFull) {
+  cnToFull = toFull;
+  cnWaited = 0; cnRefused = txt_refused;
+  if (anim_policy_reduced) {
+    cnPhase = CN_STILL; cnK = 1.0f; cnAtFull = toFull;
+    if (!toFull) { cnAt = miniDest(); windowSend(cnAt); }
+    return;
+  }
+  // The way back before the plane had moved: just open again.
+  if (cnPhase == CN_CLOSE && cnAtFull == toFull) cnPhase = CN_OPEN;
+  else cnPhase = CN_CLOSE;
+}
+static void cornerMove(Uint32 now, float dt) {
+  float ms = dt * 1000.0f;
+  if (ms > 33.0f) ms = 33.0f;
+  if (cnGone > 0.0f) cnGone = anim_clamp(cnGone - ms / CN_OPEN_MS, 0.0f, 1.0f);
+  cnCover = anim_policy_reduced ? (float)(miniCovered != 0)
+          : anim_clamp(cnCover + (miniCovered ? ms : -ms) / CN_CLOSE_MS, 0.0f, 1.0f);
+  (void)now;
+  if (cnPhase == CN_STILL) return;
+  if (cnToFull) app_snap_hold();
+  if (cnPhase == CN_CLOSE) {
+    // The page under the video is still rasterizing its text: see drawOver.
+    if (cnAtFull && cnK >= 1.0f && cnWaited < 10 && txt_refused != cnRefused) {
+      cnWaited++; cnRefused = txt_refused;
+      txt_boost_next(8);
+      return;
+    }
+    cnK -= ms / (cnAtFull ? CN_PAGE_MS : CN_CLOSE_MS);
+    if (cnK > 0.0f) return;
+    cnK = 0.0f; cnPhase = CN_MOVED; cnWaited = 0;
+    cnAtFull = cnToFull;
+    if (cnToFull) applyAspect();
+    else { cnAt = miniDest(); windowSend(cnAt); }
+  } else if (cnPhase == CN_MOVED) {
+    cnWaited += (int)ms;
+    if (cnWaited < CN_MOVE_MS) return;
+    // Back to the full screen: from here the photograph of the page fades out.
+    if (cnToFull) { cnPhase = CN_STILL; cnK = 1.0f; }
+    else cnPhase = CN_OPEN;
+  } else {
+    cnK += ms / CN_OPEN_MS;
+    if (cnK >= 1.0f) { cnK = 1.0f; cnPhase = CN_STILL; }
+  }
+}
 void player_mini_place(int top) {
-  PlrRect of;
   if (top == miniTop) return;
-  of = miniDest();
   miniTop = top;
-  if (mini && !miniGuide && withVideo) windowAnimate(janActive ? janNow : of, miniDest());
+  // Already on its way: the place is only read when the plane moves.
+  if (mini && !miniGuide && withVideo && (cnPhase == CN_STILL || cnPhase == CN_OPEN || cnPhase == CN_MOVED)) {
+    if (channelSession) windowSend(miniDest());
+    else cornerStart(0);
+  }
 }
 
 // Every frame with a film in the corner.
@@ -1677,7 +1760,10 @@ void player_minimize(void) {
     shrinks = 1.0f; shrinksT = shrinksTarget = 0.0f;
     notifyShellIsOpen(0);
     pause_screen_close(); episodes_close(); posplay_close(); seekr_close();
-    windowAnimate(screenFull(), miniDest());
+    // Back again before the photograph of the page was gone: go on from there.
+    if (cnPhase == CN_STILL) { cnAtFull = 1; cnK = app_snap_progress(); }
+    cnCover = 0.0f; cnGone = 0.0f;
+    cornerStart(0);
     return;
   }
   if (!player_minimizable()) { player_end(); return; }
@@ -1759,7 +1845,19 @@ void player_restore(void) {
   if (!mini) return;
   miniFocus = miniFocusTo = 0.0f;
   if (!channelSession) { hero_art_logo_session_start(hasFixed ? &itemFixed : NULL); miniEnded = 0; }
-  if ((miniGuide || !channelSession) && withVideo) {
+  if (!channelSession && !miniGuide && withVideo) {
+    // The page is photographed, the corner closes on the photograph, and the
+    // photograph fades out over the full-screen video.
+    int photo = app_snap_screen();
+    mini = 0; is_open = 1; leaving = 0; entry = 0.0f;
+    visible = 1; soBar = 0; lastInput = SDL_GetTicks();
+    notifyShellIsOpen(1);
+    if (cnPhase == CN_STILL) { cnAtFull = 0; cnAt = miniDest(); cnK = 1.0f; }
+    if (photo) cornerStart(1);
+    else { cnPhase = CN_STILL; cnK = 1.0f; cnAtFull = 1; applyAspect(); app_snap_black(); }
+    return;
+  }
+  if (miniGuide && withVideo) {
     // From the guide preview to full screen, growing, with the SAME stream: no
     // video_play, no source search.
     PlrRect of = miniDest();
@@ -1806,43 +1904,60 @@ static const char *lineEpShown(void) {
 }
 // A film or an episode in the corner: what is playing and how far it is, inside
 // the frame. The frame takes the accent color while the top bar points at it.
+static void drawCornerVideo(GfxRect f, float radius, float open) {
+#if defined(NV_MAC_VIDEO)
+  (void)f; (void)radius;
+  mac_video_draw_alpha(open);
+#else
+  gfx_hole_fade(f, radius, open);
+#endif
+}
+// The page fading in over the video that still has the whole screen.
+static void drawPageOverVideo(float open) {
+  PlrRect r = destWithIndent(aspectVisible(aspect));
+  GfxRect f = { r.x, r.y, r.w, r.h };
+  // Beside the picture the TV shows black.
+  if (f.y > 0.5f) gfx_color((GfxRect){ 0, 0, NV_SCREEN_W, f.y }, 0.0f, 0, 0, 0, open);
+  if (f.y + f.h < NV_SCREEN_H - 0.5f)
+    gfx_color((GfxRect){ 0, f.y + f.h, NV_SCREEN_W, NV_SCREEN_H - f.y - f.h }, 0.0f, 0, 0, 0, open);
+  if (f.x > 0.5f) gfx_color((GfxRect){ 0, f.y, f.x, f.h }, 0.0f, 0, 0, 0, open);
+  if (f.x + f.w < NV_SCREEN_W - 0.5f)
+    gfx_color((GfxRect){ f.x + f.w, f.y, NV_SCREEN_W - f.x - f.w, f.h }, 0.0f, 0, 0, 0, open);
+  if (f.w > 0.0f && f.h > 0.0f) drawCornerVideo(f, 0.0f, open);
+}
 static void drawMiniFilm(PlrRect r, Uint32 now) {
   static Uint32 last;
-  float dt = last && now - last < 200u ? (float)(now - last) / 1000.0f : 0.016f, ar, ag, ab, radius, k;
+  float dt = last && now - last < 200u ? (float)(now - last) / 1000.0f : 0.016f, ar, ag, ab, radius,
+        k = anim_smooth(cnK) * (1.0f - anim_smooth(cnCover));
   GfxRect f;
   last = now;
   miniFocus = anim_spring(miniFocus, miniFocusTo, dt, NV_SPRING_FOCUS);
+  if (cnPhase != CN_STILL && cnAtFull) { drawPageOverVideo(anim_smooth(cnK)); return; }
   // Behind a sheet the hole stays shut: the video goes on, unseen.
-  if (miniCovered) return;
-  if (janActive) r = janNow;
+  if (k <= 0.002f) return;
+  if (cnPhase != CN_STILL) r = cnAt; else cnAt = r;
   f = (GfxRect){ r.x, r.y, r.w, r.h };
   if (f.w < 2.0f || f.h < 2.0f) return;
-  k = anim_clamp((NV_SCREEN_W - f.w) / (NV_SCREEN_W - PLR_PIP_W), 0.0f, 1.0f);   // 0 full screen, 1 in the corner
-  radius = 18.0f * k / f.h;
-#if defined(NV_MAC_VIDEO)
-  mac_video_draw();
-#else
-  gfx_hole_radius(f, radius);
-#endif
+  radius = 18.0f / f.h;
+  drawCornerVideo(f, radius, k);
   settings_accent(&ar, &ag, &ab);
   gfx_ring(f, radius, 1.5f, 1, 1, 1, 0.28f * k * (1.0f - miniFocus));
   if (miniFocus > 0.01f) gfx_ring_outside(f, radius, 3.0f, 4.0f, ar, ag, ab, miniFocus * k);
-  if (janActive || k < 0.99f) return;
   { TxtLine l;
     char t[220];
     float done = durationSec > 1.0f ? anim_clamp(posSec / durationSec, 0.0f, 1.0f) : 0.0f;
     if (lineEp[0]) snprintf(t, sizeof t, "%s  \xc2\xb7  %s", itemFixed.title_text, lineEpShown());
     else snprintf(t, sizeof t, "%s", itemFixed.title_text);
-    gfx_color((GfxRect){ f.x, f.y + f.h - 52.0f, f.w, 52.0f }, radius * f.h / 52.0f, 0.02f, 0.02f, 0.03f, 0.66f);
+    gfx_color((GfxRect){ f.x, f.y + f.h - 52.0f, f.w, 52.0f }, radius * f.h / 52.0f, 0.02f, 0.02f, 0.03f, 0.66f * k);
     l = txt_line_cut(TXT_CAPTION, t, 246, 247, 252, 255, f.w - 40.0f);
-    txt_draw_alpha(l, f.x + 20.0f, f.y + f.h - 44.0f, 0.96f);
-    gfx_color((GfxRect){ f.x + 20.0f, f.y + f.h - 13.0f, f.w - 40.0f, 4.0f }, 0.5f, 1, 1, 1, 0.26f);
+    txt_draw_alpha(l, f.x + 20.0f, f.y + f.h - 44.0f, 0.96f * k);
+    gfx_color((GfxRect){ f.x + 20.0f, f.y + f.h - 13.0f, f.w - 40.0f, 4.0f }, 0.5f, 1, 1, 1, 0.26f * k);
     if (done > 0.0f)
-      gfx_color((GfxRect){ f.x + 20.0f, f.y + f.h - 13.0f, (f.w - 40.0f) * done, 4.0f }, 0.5f, ar, ag, ab, 1.0f); }
+      gfx_color((GfxRect){ f.x + 20.0f, f.y + f.h - 13.0f, (f.w - 40.0f) * done, 4.0f }, 0.5f, ar, ag, ab, k); }
   // How to get back to it, only at the beginning, and only where the top bar is one
   // key away. A title page has no bar: there the main button says "Full screen".
-  { float a = anim_clamp((8.0f - miniHint) / 0.5f, 0.0f, 1.0f);
-    if (a > 0.01f && !detail_is_open()) {
+  { float a = anim_clamp((8.0f - miniHint) / 0.5f, 0.0f, 1.0f) * k;
+    if (a > 0.01f && !detail_is_open() && mini) {
       miniHint += dt;
       TxtLine l = txt_line_cut(TXT_MINI, i18n("Full screen: up, then the play button"), 220, 222, 229, 255, f.w - 30.0f);
       GfxRect q = { f.x + (f.w - l.w - 32.0f) * 0.5f, f.y + f.h + 12.0f, l.w + 32.0f, l.h + 16.0f };
@@ -1850,7 +1965,7 @@ static void drawMiniFilm(PlrRect r, Uint32 now) {
       gfx_color(q, 0.5f, 0.02f, 0.02f, 0.03f, 0.74f * a);
       txt_draw_alpha(l, q.x + 16.0f, q.y + 8.0f, a);
     } }
-  pointer_target(f.x, f.y, f.w, f.h, NULL, pointerMini, 0, 0);
+  if (mini) pointer_target(f.x, f.y, f.w, f.h, NULL, pointerMini, 0, 0);
 }
 
 // The PiP on top of any screen: the hole opens the surface to the video plane,
@@ -1863,10 +1978,20 @@ void player_mini_draw(Uint32 now) {
   static float lx = -1.0f, ly, lw, lh;
   PlrRect r; GfxRect f;
   float fr, fg, fb;
-  (void)now;
-  if (!mini) { lx = -1.0f; return; }
+  if (is_open && leaving && leaveK > 0.0f)
+    gfx_color((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0.0f, 0, 0, 0, anim_smooth(leaveK));
+  // The corner was closed: the video stops at once and its place fades out.
+  if (cnGone > 0.0f && !mini)
+    gfx_color((GfxRect){ cnGoneAt.x, cnGoneAt.y, cnGoneAt.w, cnGoneAt.h }, 18.0f / cnGoneAt.h,
+              0, 0, 0, anim_smooth(cnGone));
+  if (!mini) {
+    lx = -1.0f;
+    // On its way to the full screen, closing over the photograph of the page.
+    if (is_open && cnPhase != CN_STILL && !cnAtFull) drawMiniFilm(cnAt, now);
+    return;
+  }
   r = miniDest();
-  if (janActive) { lx = r.x; ly = r.y; lw = r.w; lh = r.h; }
+  if (janActive || cnPhase != CN_STILL) { lx = r.x; ly = r.y; lw = r.w; lh = r.h; }
   if (r.x != lx || r.y != ly || r.w != lw || r.h != lh) {
     video_window((int)(r.x + 0.5f), (int)(r.y + 0.5f),
                  (int)(r.w + 0.5f), (int)(r.h + 0.5f));
@@ -2564,6 +2689,7 @@ void player_event(const SDL_Event *e) {
   wake();
 }
 
+static void drawCover(const CatItem *c, float a, Uint32 now);
 static int coverOn(void) { return settings_one_row() && !channelSession && !ehChannel(); }
 
 // The cover leaves when the video is really moving: "ready" comes a little before
@@ -2573,17 +2699,40 @@ static void coverStep(float dt, Uint32 now) {
   if (!coverOn()) { coverA = 0.0f; return; }
   if (player_loading() || (errorSource && !startImage)) {
     float to = waitingSource ? 0.45f : 0.86f;
-    coverA = 1.0f; coverSince = 0;
+    coverA = 1.0f; coverSince = 0; coverShot = 0;
     coverLine = anim_spring(coverLine, to, dt, waitingSource ? 0.55f : 1.1f);
     return;
   }
   if (coverA <= 0.0f) { coverLine = 0.0f; return; }
   if (!coverSince) { coverSince = now ? now : 1; coverPos = video_pos(); }
   coverLine = anim_spring(coverLine, 1.0f, dt, 14.0f);
-  if (now - coverSince < 200u) return;
+  if (now - coverSince < 200u || app_snap_active()) return;
   if (now - coverSince < 2000u && fabs(video_pos() - coverPos) < 0.08) return;
-  coverA = anim_policy_reduced ? 0.0f : anim_spring(coverA, 0.0f, dt, 5.0f);
-  if (coverA < 0.004f) { coverA = 0.0f; coverLine = 0.0f; }
+  coverA = anim_policy_reduced ? 0.0f : coverA - dt / 0.45f;
+  if (coverA <= 0.0f) { coverA = 0.0f; coverLine = 0.0f; }
+}
+// What is left of it on the screen: slow at both ends.
+static float coverSeen(void) { return anim_smooth(coverA); }
+
+
+// THE COVER OVER A VIDEO THAT ALREADY RUNS. The picture's shade is transparency:
+// over the video, the film showed through the dark parts on the very first frame.
+// So it is painted once, over black, and that photograph is what fades.
+static void drawCoverOver(const CatItem *c, Uint32 now) {
+  GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
+  float a = coverSeen();
+  if (a <= 0.003f) return;
+  if (!coverShot && gfx_snap_ok() && !app_snap_active()) {
+    gfx_snap_begin();
+    gfx_color(screen, 0.0f, NV_COLOR_BG_R, NV_COLOR_BG_G, NV_COLOR_BG_B, 1.0f);
+    gfx_ambient(1.0f);
+    drawCover(c, 1.0f, now);
+    gfx_snap_finish();
+    coverShot = 1;
+  }
+  if (coverShot) { gfx_snap_draw_alpha(a); return; }
+  gfx_color(screen, 0.0f, NV_COLOR_BG_R, NV_COLOR_BG_G, NV_COLOR_BG_B, a);
+  drawCover(c, a, now);
 }
 
 void player_update(float dt, Uint32 now) {
@@ -2617,6 +2766,7 @@ void player_update(float dt, Uint32 now) {
     toastUntil = now + 6000;
   }
   windowStep(now);
+  cornerMove(now, dt);
   // SLEEP TIMER (sleep.c): consumed even with the player closed, so an old
   // timer never pauses the next thing someone starts.
   if (sleep_won(now) && is_open && withVideo) {
@@ -2628,6 +2778,7 @@ void player_update(float dt, Uint32 now) {
     return;
   }
 
+  const float entryWas = entry;
   entry = anim_spring(entry, leaving ? 0.0f : 1.0f, dt, NV_SPRING_SCREEN);
   coverStep(dt, now);
   // Marks the first frame WITH AN IMAGE. It's from here the parental guide
@@ -2635,6 +2786,20 @@ void player_update(float dt, Uint32 now) {
   // spend its window while the app was still looking for a source, and it would
   // disappear before the movie appeared.
   if (!startImage && withVideo && video_ready()) { startImage = now; wake(); }
+  // Back to the page. While the source was still opening there is only a picture
+  // here: the page fades in from it. A film cannot be photographed on the TV: it
+  // goes down to black and the page comes up from there.
+  if (leaving && coverOn() && entry > 0.02f) {
+    int film = player_with_video() && !player_loading() && coverSeen() < 0.5f;
+    if (film && !anim_policy_reduced && leaveK < 1.0f) {
+      leaveK = anim_clamp(leaveK + (dt > 0.033f ? 0.033f : dt) / 0.18f, 0.0f, 1.0f);
+      entry = entryWas;
+    } else {
+      entry = entryWas;
+      if (film || !app_snap_of(player_draw)) app_snap_black();
+      entry = 0.0f;
+    }
+  } else leaveK = 0.0f;
   if (leaving && entry < 0.02f) { is_open = 0; leaving = 0; entry = 0.0f; notifyShellIsOpen(0); return; }
 
   // With a pipeline, position and duration come FROM IT; dt only serves the
@@ -3775,7 +3940,7 @@ void player_draw(Uint32 now) {
     }
   }
 
-  if (coverOn() && player_with_video() && !player_loading()) drawCover(c, coverA * entry, now);
+  if (coverOn() && player_with_video() && !player_loading()) drawCoverOver(c, now);
 
   // Opening indicator: dots pulsing in the center, over the darkened art. A
   // spinner would require rotation in the shader; three dots in counter-phase
@@ -4029,7 +4194,8 @@ void player_draw(Uint32 now) {
     }
   }
 
-  float a = anim * entry;
+  // The controls arrive with the video, not on top of the cover.
+  float a = anim * entry * (coverOn() ? 1.0f - coverSeen() : 1.0f);
   // What ISN'T bar or time (title, meta, buttons, clock, badges, top veil)
   // follows `ac`: disappears in the bar-only seek (#128).
   float ac = a * full;

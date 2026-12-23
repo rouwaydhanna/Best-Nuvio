@@ -495,17 +495,27 @@ static Screen_ swapOf;
 static int swapPhase;
 static Uint32 swapEm;
 static float swapT;
+static int swapHeld, swapWaited;       // the fade waits for the new screen's text
+static unsigned long swapRefused;
 
 // The same fade for pages that open OVER the screen (title page to title page,
 // "See all"): see app_snap_screen in app.h.
-static int overOn, overSkip;
+static int overOn, overSkip, overBlack;
+static int overHold;
+static GfxRect overArea;           // w 0: the whole screen
+static int overWaits, overWaited;     // see app_snap_wait
+static unsigned long overRefused;
 static Uint32 overEm;
 static float overT;
+static int overDrawn;                // the photograph has been on screen at least once
 
+static int   swapWaits;              // see app_snap_wait
+static float swapWas;                // what was left of the fade a new swap cut short
 static void swapScreen(Screen_ new2) {
   if (new2 == screen) return;
   // Only between screens that actually draw something under the bar: login
   // and profile pick have their own entrances.
+  swapWas = swapPhase == 2 ? anim_smooth(1.0f - swapT) : 0.0f;
   swapPhase = 0; overOn = 0;
   if (!anim_policy_reduced && gfx_snap_ok() &&
       screen != SCREEN_LOGIN && screen != SCREEN_CHOICE_PROFILE &&
@@ -3156,16 +3166,19 @@ static void drawSwap(Uint32 now) {
   if (swapPhase == 1) {
     // The old screen's state is still intact: screens reset themselves when
     // they OPEN (swapScreen), not when they close.
-    gfx_snap_begin();
+    // Going on to a third one before the fade was over: with what is left of it.
+    int over = swapWas > 0.01f && gfx_snap_begin_over();
+    if (!over) gfx_snap_begin();
     gfx_no_crop();
     glClearColor(NV_COLOR_BG_R, NV_COLOR_BG_G, NV_COLOR_BG_B, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
     drawScreen(swapOf, now);
+    if (over) gfx_snap_draw_alpha(swapWas);
     gfx_no_crop();
     gfx_snap_finish();
     swapPhase = 2;
     swapEm = now;
-    swapT = 0.0f;
+    swapT = 0.0f; swapHeld = swapWaited = 0; swapRefused = ~txt_refused;
   } else {
     // Progress from the FRAME delta, capped at two 60 Hz frames: the first
     // frame of a new screen is the expensive one (blurred background, text,
@@ -3176,30 +3189,94 @@ static void drawSwap(Uint32 now) {
     if (d > 33u) d = 33u;
     swapT += (float)d / NV_SWAP_MS;
   }
-  float t = swapT;
-  if (t >= 1.0f) { swapPhase = 0; return; }
-  // Ease-out: the old screen gets out of the way fast, the tail is gentle.
-  float u = 1.0f - t;
-  gfx_snap_draw_alpha(u * u * u);
+  // Same wait and same curve as drawOver.
+  if (swapT <= 0.0f || swapHeld) {
+    if ((swapWaited < 10 && txt_refused != swapRefused) || (swapWaits && swapWaited < 18)) {
+      swapWaited++; swapHeld = 1; swapT = 0.0f;
+      swapRefused = txt_refused;
+      txt_boost_next(8);
+    } else swapHeld = 0;
+  }
+  swapWaits = 0;
+  if (swapT >= 1.0f) { swapPhase = 0; return; }
+  gfx_snap_draw_alpha(anim_smooth(1.0f - swapT));
 }
 
 static void drawBehindOfPanel(void *ctx);
+static void drawOver(Uint32 now);
+static void overStart(int black) {
+  overOn = 1; overBlack = black; overEm = 0; overT = 0.0f; overDrawn = 0;
+  overWaits = overWaited = 0; overRefused = txt_refused;
+  overArea = (GfxRect){ 0, 0, 0, 0 };
+}
+void app_snap_black(void) {
+  if (anim_policy_reduced) return;
+  swapPhase = 0;
+  overStart(1);
+}
+void app_snap_wait(void) { overWaits = swapWaits = 1; }
+int  app_snap_active(void) { return overOn; }
+void app_snap_hold(void) { if (overOn) overHold = 1; }
+int  app_snap_held(void) {
+  return (overOn && overT <= 0.0f) || swapPhase == 1 || (swapPhase == 2 && swapT <= 0.0f);
+}
+float app_snap_progress(void) { return overOn ? overT : 1.0f; }
+
 int app_snap_screen(void) {
   Uint32 now = SDL_GetTicks();
   int skip = overSkip;
   overSkip = 0;
+  // Two pages opened by the same key (Play on Home opens the title page and the
+  // player over it), or a key pressed while the photograph is still whole: it IS
+  // what is on the screen. A second one would show a page nobody saw.
+  if (!skip && overOn && !overBlack && overT <= 0.0f && !player_is_open() && gfx_snap_ok()) return 1;
   if (skip || anim_policy_reduced || !gfx_snap_ok() || player_is_open() ||
-      spanel_visible() || trailer_is_open() || enteringProfile ||
+      trailer_is_open() || enteringProfile ||
       screen == SCREEN_LOGIN || screen == SCREEN_CHOICE_PROFILE) { overOn = 0; return 0; }
-  swapPhase = 0; overOn = 0;   // neither may draw from the texture being written
-  gfx_snap_begin();
+  // In the middle of another fade the photograph includes it.
+  // And the Saved panel keeps its own still background in the same texture.
+  int panel = spanel_visible() && !detail_is_open();
+  if (!((panel || overOn || swapPhase == 2) && gfx_snap_begin_over())) {
+    if (panel) { overOn = 0; return 0; }
+    swapPhase = 0; overOn = 0;   // neither may draw from the texture being written
+    gfx_snap_begin();
+  }
   gfx_no_crop();
   glClearColor(NV_COLOR_BG_R, NV_COLOR_BG_G, NV_COLOR_BG_B, 1.0f);
   glClear(GL_COLOR_BUFFER_BIT);
-  drawBehindOfPanel(&now);
+  gfx_ambient(1.0f);        // the screens let it show through their ramps
+  if (panel) spanel_snapshot(drawBehindOfPanel, &now, now);
+  else drawBehindOfPanel(&now);
+  stream_sheet_draw(now);   // a source was just picked in it: it fades out too
   gfx_no_crop();
   gfx_snap_finish();
-  overOn = 1; overEm = 0; overT = 0.0f;
+  swapPhase = 0;
+  overStart(0);
+  return 1;
+}
+
+int app_snap_of(void (*draw)(Uint32 now)) {
+  Uint32 now = SDL_GetTicks();
+  // Always the second texture: the first may be what is about to be drawn.
+  if (anim_policy_reduced || !gfx_snap_begin_over()) return 0;
+  gfx_no_crop();
+  glClearColor(0, 0, 0, 1.0f);
+  glClear(GL_COLOR_BUFFER_BIT);
+  draw(now);
+  drawOver(now);            // one that was still fading out over it
+  gfx_no_crop();
+  gfx_snap_finish();
+  swapPhase = 0;
+  overStart(0);
+  return 1;
+}
+
+int app_snap_area(float x, float y, float w, float h) {
+  int whole = app_snap_held();   // the one that is on stays as it is
+  // A page that is still coming in covers everything already.
+  if (swapPhase) return whole;
+  if (!app_snap_screen()) return 0;
+  if (!whole) overArea = (GfxRect){ x, y, w, h };
   return 1;
 }
 
@@ -3207,15 +3284,36 @@ static void drawOver(Uint32 now) {
   float u;
   Uint32 d;
   if (!overOn) return;
-  if (player_is_open() || spanel_visible() || !gfx_snap_ok()) { overOn = 0; return; }
+  if ((spanel_visible() && !detail_is_open()) || (!overBlack && !gfx_snap_ok())) { overOn = 0; return; }
+  overDrawn = 1;
   // Frame deltas, capped: see drawSwap.
   d = overEm ? now - overEm : 0u;
   overEm = now ? now : 1u;
   if (d > 33u) d = 33u;
+  // THE FADE STARTS WHEN THERE IS SOMETHING UNDER IT. Text is rasterized a few
+  // lines per frame and a picture may still be decoding: starting right away
+  // showed the new page building itself line by line through the photograph.
+  // Nothing moves while it waits, so the text budget can be larger.
+  if (overHold) { overHold = 0; overT = 0.0f; d = 0; }
+  else if (overT <= 0.0f && overWaited < 300 &&
+      (overWaits || (overWaited < 160 && txt_refused != overRefused))) {
+    overWaited += (int)d + 1;
+    overWaits = 0; overRefused = txt_refused;
+    txt_boost_next(8);
+    d = 0;
+  }
+  overWaits = 0;
   overT += (float)d / NV_SWAP_MS;
   if (overT >= 1.0f) { overOn = 0; return; }
-  u = 1.0f - overT;
-  gfx_snap_draw_alpha(u * u * u);
+  // Slow at both ends: an ease-out starts at full speed, and the first frame
+  // then drops a fifth of the old screen at once.
+  u = anim_smooth(1.0f - overT);
+  if (overBlack) gfx_color((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0.0f, 0, 0, 0, u);
+  else {
+    if (overArea.w > 0.0f) gfx_crop(overArea.x, overArea.y, overArea.w, overArea.h);
+    gfx_snap_draw_alpha(u);
+    if (overArea.w > 0.0f) gfx_no_crop();
+  }
 }
 
 static void drawBehindOfPanel(void *ctx) {
@@ -3251,7 +3349,7 @@ static void drawBehindOfPanel(void *ctx) {
     menu_draw(now);
   }
   if (screen == SCREEN_HOME && !detail_is_open()) home_draw_about(now);
-  drawOver(now);
+  if (!player_is_open()) drawOver(now);
 }
 
 static void drawScreens(Uint32 now) {
@@ -3377,6 +3475,7 @@ static void drawScreens(Uint32 now) {
   }
   LAYER_IF(player_is_open());
   player_draw(now);
+  if (player_is_open()) drawOver(now);   // the page the play came from, fading out
   // The guide overlay goes ON TOP of the player — the video keeps running
   // behind the 94% background, which says "the TV didn't stop" while changing
   // channels.

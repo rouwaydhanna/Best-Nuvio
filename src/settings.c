@@ -12,6 +12,7 @@
 // read from the running screen.
 #include "queue.h"
 #include "settings.h"
+#include "app.h"
 #include "screensaver.h"
 #include "restriction.h"
 #include "data.h"
@@ -2670,10 +2671,17 @@ static int visible(int i) {
 static int focusable(int i) {
   return (SCREEN[i].kind == IT_GRP || SCREEN[i].kind == IT_OPC) && visible(i);
 }
+static Uint32 drawnEm;     // last frame of Settings on the screen
+static int    pageSnap;    // the page that is leaving was photographed
 static void focus_on(int i) {
   if (i < 0 || i >= AJ_N_SCREEN) return;
   focusItem = i;
   focusOp = SCREEN[i].kind == IT_OPC ? SCREEN[i].op : -1;
+  // The page on the right becomes another one: the old one fades out over it. The
+  // index on the left stays live.
+  if (secOfItem[i] != secCurrent && drawnEm && SDL_GetTicks() - drawnEm < 100u &&
+      app_snap_area(AJ_LIST_X - 14.0f, 0.0f, NV_SCREEN_W - AJ_LIST_X + 14.0f, NV_SCREEN_H))
+    pageSnap = 1;
   secCurrent = secOfItem[i];
   emEdition = 0;
   quitArmed = 0;
@@ -3918,7 +3926,8 @@ void settings_update(float dt, Uint32 now) {
   { static int secView = -1;
     int secNow = secCurrent;
     if (secNow != secView) {
-      if (secView >= 0) { pageA = 0.0f; pageReady = 0; pageSince = SDL_GetTicks(); }
+      if (secView >= 0) { pageA = pageSnap ? 1.0f : 0.0f; pageReady = 0; pageSince = SDL_GetTicks(); }
+      pageSnap = 0;
       secView = secNow; scrollY = 0.0f; velY = 0.0f; target = 0.0f;
     } }
   if (pageReady)
@@ -4514,24 +4523,43 @@ static void drawIndex(void) {
     if (yCurrent + lineIdx - offset > base - top)
       offset = yCurrent + lineIdx - (base - top); }
   gfx_crop(AJ_SIDE_X, top - 4.0f, AJ_SIDE_W, base - top + 8.0f);
+  // ONE PILL THAT SLIDES from category to category, and fades between "here is the
+  // focus" and "this is the open one".
+  static float pillY = -1.0f, pillVel, pillF;
+  static Uint32 pillEm;
+  { Uint32 now = SDL_GetTicks();
+    float ms = pillEm ? (float)(now - pillEm) : 1000.0f, want = (float)secCurrent * lineIdx;
+    float f = focusIndex && !focusSearch ? 1.0f : 0.0f;
+    if (ms > 200.0f || pillY < 0.0f || settings_animations_reduced()) { pillY = want; pillVel = 0.0f; pillF = f; }
+    else if (ms > 0.0f) {
+      float dt = (ms > 33.0f ? 33.0f : ms) / 1000.0f;
+      pillY = anim_spring2(&pillVel, pillY, want, dt, 34.0f);
+      pillF = anim_spring(pillF, f, dt, NV_SPRING_FOCUS);
+    }
+    pillEm = now ? now : 1u; }
+  { GfxRect p = { AJ_SIDE_X + 14.0f, top + pillY - offset, AJ_SIDE_W - 28.0f, lineIdx - 8.0f };
+    gfx_color(p, 0.5f, 1.0f, 1.0f, 1.0f, 0.16f * (1.0f - pillF));
+    gfx_color(p, 0.5f, ar, ag, ab, pillF); }
   for (s = 0; s < nSections; s++) {
     const Item *sec = &SCREEN[secIni[s]];
     GfxRect r = { AJ_SIDE_X + 14.0f, top + s * lineIdx - offset,
                   AJ_SIDE_W - 28.0f, lineIdx - 8.0f };
-    int current = (s == secCurrent);
-    int emFocus = (current && focusIndex && !focusSearch);
-    int c = emFocus ? AJ_TEXT_DARK : 244;
-    float ci = emFocus ? (focusDark() ? 0.08f : 1.0f) : 0.96f;
+    // How much of the pill is under this one: the ink goes from light to dark.
+    float over = pillF * anim_clamp(1.0f - fabsf(pillY - (float)s * lineIdx) / lineIdx, 0.0f, 1.0f);
+    float ci = 0.96f + ((focusDark() ? 0.08f : 1.0f) - 0.96f) * over;
     GfxRect ic = { r.x + 22.0f, r.y + (r.h - AJ_IDX_ICON) * 0.5f,
                    AJ_IDX_ICON, AJ_IDX_ICON };
     float tx = ic.x + AJ_IDX_ICON + 20.0f;
     TxtLine t;
     if (r.y + r.h < top || r.y > base) continue;
-    if (emFocus) gfx_color(r, 0.5f, ar, ag, ab, 1.0f);
-    else if (current) gfx_color(r, 0.5f, 1.0f, 1.0f, 1.0f, 0.16f);
     gfx_icon(ic, sec->icon, ci, ci, ci, 1.0f);
-    t = txt_line_cut(TXT_CALLOUT, sec->title_text, c, c, c, 255, r.x + r.w - 18.0f - tx);
-    txt_draw(t, tx, r.y + (r.h - t.h) * 0.5f);
+    t = txt_line_cut(TXT_CALLOUT, sec->title_text, 244, 244, 244, 255, r.x + r.w - 18.0f - tx);
+    txt_draw_alpha(t, tx, r.y + (r.h - t.h) * 0.5f, 1.0f - over);
+    if (over > 0.01f) {
+      t = txt_line_cut(TXT_CALLOUT, sec->title_text, AJ_TEXT_DARK, AJ_TEXT_DARK, AJ_TEXT_DARK, 255,
+                       r.x + r.w - 18.0f - tx);
+      txt_draw_alpha(t, tx, r.y + (r.h - t.h) * 0.5f, over);
+    }
   }
   gfx_no_crop();
   // SEARCH: a round magnifier at the top right of the column, focused from
@@ -5328,6 +5356,7 @@ static const char *groupContents(int g) {
 }
 
 void settings_draw(Uint32 now) {
+  drawnEm = now ? now : 1u;
   // Own opaque background: the screen covers everything and cannot depend on whoever drew
   // before it — without this the home shows between the list rows.
   GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
@@ -5478,6 +5507,7 @@ void settings_draw(Uint32 now) {
     gfx_opacity_group = groupAnt;
     if (txt_refused == recPage || now - pageSince > AJ_WARMS_MAX_MS)
       pageReady = 1;
+    else app_snap_wait();
   }
 
   float total = yOfItem(secEnd(sec) - 1) + heightItem(secEnd(sec) - 1) - (listTop() - AJ_TOP);

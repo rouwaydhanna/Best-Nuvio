@@ -121,6 +121,8 @@ extern unsigned long txt_refused;
 // For a block that is still hidden while it warms up: it shows sooner, and
 // the extra cost lands on frames where nothing new is on screen yet.
 void txt_boost(int n);
+// The same for the NEXT frame: txt_new_frame clears the one above.
+void txt_boost_next(int n);
 // Discards textures of lines not recently used; useful before opening panels
 // during the video, when the Home is no longer visible.
 void txt_prune_inactive(unsigned frames);

@@ -301,6 +301,9 @@ void gfx_blur_end(void);
 // the setting exists to hide the spoiler; paint the card's background.
 GLuint gfx_blurred(GLuint src, const char *key2);
 int  gfx_snap_ok(void);        // 1 when the snapshot FBO exists
+// The same, with the photograph already taken still there to be drawn (0: not
+// possible, use gfx_snap_begin). gfx_snap_finish ends both.
+int  gfx_snap_begin_over(void);
 void gfx_snap_begin(void);   // redirects drawing to the snapshot
 void gfx_snap_finish(void);  // goes back to the screen
 void gfx_snap_draw(void);  // paints the snapshot covering the whole screen
@@ -396,6 +399,8 @@ void gfx_hole(GfxRect r);
 // like gfx_color): what falls outside the SDF keeps the surface's alpha and the
 // video plane only shows through the rounded area.
 void gfx_hole_radius(GfxRect r, float radius);
+// Partly open, k = 0..1: what is drawn stays at 1 - k over the video.
+void gfx_hole_fade(GfxRect r, float radius, float k);
 // Multiplies the colour already in `r` by k (alpha untouched): dims drawn UI.
 void gfx_multiply(GfxRect r, float k);
 void gfx_texture(GfxRect r, GLuint tex);

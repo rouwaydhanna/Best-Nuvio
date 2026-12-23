@@ -36,6 +36,25 @@ void app_end(void);
 // next frame on. Call it BEFORE changing the state. 0 = no fade (reduced
 // motion, video on screen): the caller keeps its own entrance.
 int  app_snap_screen(void);
+// The same with black instead of a photograph: for leaving a video, whose frame
+// cannot be photographed.
+void app_snap_black(void);
+// The photograph of what `draw` paints: the player's own screen while there is no
+// video in it yet, for the page that comes back under it.
+int  app_snap_of(void (*draw)(Uint32 now));
+// The photograph of one part of the screen: the rest stays live while it fades.
+int  app_snap_area(float x, float y, float w, float h);
+// "Not ready yet": whoever is under the fade calls it while its picture is still
+// decoding. The photograph waits for it, a moment at most.
+void app_snap_wait(void);
+// 1 while the photograph is still on screen.
+int  app_snap_active(void);
+// Keep the photograph whole for this frame (the video plane is being moved under it).
+void app_snap_hold(void);
+// The photograph is still whole: whatever settles now settles out of sight.
+int  app_snap_held(void);
+// How much of what is under the photograph shows, 0..1 before the easing (1: none is on).
+float app_snap_progress(void);
 
 // Test door: opens the title (imdb) as if it came from a recommendation.
 void app_open_title(const char *imdb);

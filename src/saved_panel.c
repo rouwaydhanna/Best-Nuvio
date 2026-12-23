@@ -1900,8 +1900,18 @@ static void veilWhole(void) {
 // startup — would be frozen as a skeleton; three extra paints cost
 // three frames at the previous pace, and only at opening.
 static const Uint32 SP_BG_REDOES_MS[] = { 400, 1500, 4000 };
+static int stillReady;      // the copy in the snapshot is this panel's background
+// The screen with the panel on it, for the photograph a title page fades in from
+// (app_snap_screen). Called while the photograph is being drawn.
+void spanel_snapshot(void (*bg)(void *), void *ctx, Uint32 now) {
+  if (stillReady) { gfx_snap_draw(); veilNoBg = 1; }
+  else { bg(ctx); veilNoBg = 0; }
+  spanel_draw(now);
+  stillReady = 0;   // the photograph takes the texture over
+}
 void spanel_bg(int canStop, unsigned rev, void (*bg)(void *), void *ctx) {
-  static int ready, redone;
+  #define ready stillReady
+  static int redone;
   static unsigned revReady;
   static Uint32 since;
   int stopped = canStop && is_open && entry >= 0.999f && gfx_snap_ok();
@@ -1931,6 +1941,7 @@ void spanel_bg(int canStop, unsigned rev, void (*bg)(void *), void *ctx) {
     revReady = rev;
     bgsPainted++;
   }
+  #undef ready
 }
 
 void spanel_draw(Uint32 now) {

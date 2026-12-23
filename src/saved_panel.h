@@ -36,6 +36,7 @@ void spanel_draw(Uint32 now);
 // once into an FBO with the veil on top and the following frames only copy;
 // a `rev` different from the last one redoes the copy. Otherwise, `fundo` is
 // drawn directly. See the note in saved_panel.c.
+void spanel_snapshot(void (*bg)(void *), void *ctx, Uint32 now);
 void spanel_bg(int canStop, unsigned rev, void (*bg)(void *), void *ctx);
 // How many times the list has been built since startup (tests/saved_panel.sh).
 int  spanel_n_rebuilds(void);

@@ -331,6 +331,7 @@ void tracks_open_em(int col) {
 }
 
 int tracks_is_open(void) { return is_open_f; }
+void tracks_close(void) { is_open_f = 0; }
 
 static int nSubtitles(void) {
   int n = video_n_subtitle() + addons_n_subtitles();
