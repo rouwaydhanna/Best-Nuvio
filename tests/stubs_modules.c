@@ -12,6 +12,7 @@
  *
  * No SDL here, so any test can link it. UI stand-ins go in stubs_ui.c. */
 #include <stddef.h>
+#include "about.h"
 #include "catalog.h"
 #include "trakt.h"
 #include "trakt_map.h"
@@ -92,3 +93,11 @@ W int tonight_build(const int *cw, int nCw, int resume, TonightPick *out, int ma
   (void)cw; (void)nCw; (void)resume; (void)out; (void)max; return 0; }
 W unsigned tonight_signature(void) { return 1; }
 W int tonight_same(const char *a, const char *b) { (void)a; (void)b; return 0; }
+
+// about.c: nothing known about any title.
+W void about_trakt(const char *imdb, int series2, const char *block, const char *end_pos) { (void)imdb; (void)series2; (void)block; (void)end_pos; }
+W void about_save(void) {}
+W int  about_fill(CatItem *c) { (void)c; return 0; }
+W int  about_get(const char *imdb, TitleAbout *out) { (void)imdb; (void)out; return 0; }
+W void about_ask(const char *imdb, const char *kind, int synopsis, int first) { (void)imdb; (void)kind; (void)synopsis; (void)first; }
+W unsigned about_gen(void) { return 0; }

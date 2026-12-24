@@ -1,3 +1,4 @@
+#include "about.h"
 #include "trakt.h"
 #include "trakt_map.h"
 #include "watched_ep.h"
@@ -2089,6 +2090,7 @@ int trakt_list(const char *which, CatItem *out2, int max) {
         else ids[nIds].noDay = 1; }
       nIds++;
     }
+    if (isWl) about_trakt(imdb, series2, block, fb);
     if (n >= max) continue;
     d = &out2[n++];
     memset(d, 0, sizeof *d);
@@ -2102,7 +2104,9 @@ int trakt_list(const char *which, CatItem *out2, int max) {
     snprintf(d->genre_name, sizeof d->genre_name, "%s",
              i18n(series2 ? "TV Show" : "Filme"));
     snprintf(d->age_rating, sizeof d->age_rating, "14");
+    about_fill(d);
   }
+  if (isWl) about_save();
   free(el); free(body[0]); free(body[1]);
   // A profile switch during the request makes this answer someone else's.
   if (!strcmp(token, tokenIni)) {

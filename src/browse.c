@@ -25,6 +25,7 @@
 #include "reveal.h"
 #include "layout.h"
 #include "pointer.h"
+#include "page_trailer.h"
 #include "available.h"
 #include "card_label.h"
 #include "missing_art.h"
@@ -438,6 +439,7 @@ static void closePick(void) {
 
 // The page of the new choice comes under a photograph of the one that was there.
 static void narrow(int k, int g, long s) {
+  page_trailer_close();
   if (drawnEm && SDL_GetTicks() - drawnEm < 100u) app_snap_area(0, 0, NV_SCREEN_W, NV_SCREEN_H);
   kind = k; genre = g; service = s;
   mineNew = 0;
@@ -570,6 +572,7 @@ static void open_(int menu) {
   int idx = v ? showcase_item_index(v) : -1;
   if (!(c = cat_item(idx))) return;
   if (menu) { ctx_open(idx); return; }
+  page_trailer_close();                  // the title page fades in from the picture
   memset(&askedItem, 0, sizeof askedItem);
   askedItem.idx_ = idx;
   askedItem.rect = rectFocus;
@@ -607,6 +610,7 @@ void browse_event(const SDL_Event *e) {
   SDL_Keycode k = e->key.keysym.sym;
   int ok = k == SDLK_RETURN || k == SDLK_KP_ENTER, n;
   if (e->type == SDL_QUIT) { quit = 1; return; }
+  if (page_trailer_event(e)) return;
   if (ok) {                              // acts on release: held, it does something else
     if (e->type == SDL_KEYDOWN) {
       if (!e->key.repeat && !okSince) { okSince = SDL_GetTicks(); if (!okSince) okSince = 1; okDone = 0; }
@@ -971,6 +975,12 @@ void browse_update(float dt, Uint32 now) {
   pickA = anim_ramp(pickA, zone == Z_PICK ? 1.0f : 0.0f, dt, 180.0f);
   lineA = anim_spring(lineA, zone == Z_ROWS ? 0.0f : 1.0f, dt, NV_SPRING_BLUR);
   stageStep(now);
+  if (stage.has) {
+    static CatItem ci;
+    howItem(&stage.v, &ci);
+    page_trailer_want(ci.imdb, ci.kind, ci.title_text, ci.meta,
+                      zone == Z_PICK ? -1 : focused() && same(focused(), &stage.v));
+  }
 
   // Resting: what the neighbours will need, and the quality badges of what is near.
   if (row < nRows && rows[row].state == R_READY && stage.has && now - restSince > 350u) {
@@ -1192,7 +1202,7 @@ void browse_draw(Uint32 now) {
     ArtLayer want;
     memset(&want, 0, sizeof want);
     snprintf(want.path, sizeof want.path, "%s", any ? stage.art : "");
-    art_stack_draw(&stack, &want, 1.0f, anim_policy_reduced, drawPicture, NULL); }
+    art_stack_draw(&stack, &want, page_trailer_draw(), anim_policy_reduced, drawPicture, NULL); }
   drawCopies(now);
   drawnEm = now ? now : 1u;
   drawRows(now);

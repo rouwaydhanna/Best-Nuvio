@@ -215,6 +215,9 @@ Classic still work: check them when you touch Home, the title page or the player
 | Home, Find, Yours | `menu.c`, `find.c` (Search) and `browse.c` (Discover), `yours.c` (Library + Schedule) | Look > Three places in the top bar |
 | Find's rows | `browse.c` draws and decides the order (`build()`), `showcase_feed()` in `showcase.c` fetches; themes are the `THEMES` table there | none |
 | Two keyboards in Find | `find.c` (letters on the page), `field.c` (`field_open_on_page`: LG's own, with the microphone) | none |
+| People in Find's search | `people.c` asks TMDB, `find.c` decides when a name takes the wall (`peopleDecide()`) | none |
+| Trailers behind Find and Yours | `page_trailer.c`: the page says which title it shows (`page_trailer_want`) | Playback > Autoplay trailers, with Home's |
+| What a title is about (genres, length, synopsis) outside the catalog | `about.c`, from Trakt's answers and Cinemeta; Yours and the Library's Genre and Length use it | none |
 | The picture stays until the video moves | `player.c` (`coverStep`, `drawCover`), `streams.c` | with one row at a time |
 | Keep playing in a corner | `player.c` (`player_film_minimizable` on), `app.c` (`cornerStep`) | Playback |
 | The player's controls (2.1) | see "The player" below | Playback > Player controls |

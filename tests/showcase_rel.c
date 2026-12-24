@@ -31,7 +31,7 @@ int main(void) {
   VItem v[12];
   for (int i = 0; i < 11; i++) item(&v[i], 100 + i, i % 2 ? "series" : "movie");
   item(&v[11], 404, "movie");
-  resolveImdb(v, 12);
+  showcase_resolve(v, 12);
   CHECK(!strcmp(v[0].imdb, "tt100") && !strcmp(v[5].imdb, "tt105"), "resolved: %s %s", v[0].imdb, v[5].imdb);
   CHECK(v[11].imdb[0] == 0, "no imdb stays empty: %s", v[11].imdb);
   CHECK(count() == 12, "12 asked: %d", count());
@@ -41,7 +41,7 @@ int main(void) {
   // A fresh run reads the file and asks nothing.
   pthread_mutex_lock(&mapLock); nMap = 0; mapRead = 0; pthread_mutex_unlock(&mapLock);
   for (int i = 0; i < 12; i++) v[i].imdb[0] = 0;
-  resolveImdb(v, 12);
+  showcase_resolve(v, 12);
   CHECK(!strcmp(v[3].imdb, "tt103") && count() == 12, "from disk: %s, asked %d", v[3].imdb, count());
   { CatItem ci; howItem(&v[3], &ci);
     CHECK(!strcmp(ci.imdb, "tt103") && ci.tmdb == 103, "card id %s", ci.imdb); }

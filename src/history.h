@@ -23,6 +23,7 @@ typedef struct {
   char imdb[24];          // movie or SHOW id: "tt..." or "tmdb:<n>"
   char title_text[160];       // movie title / show title
   char nameEp[120];       // episode title ("" for movies)
+  char synopsis[400];     // the episode's ("" for movies)
   int  season, episode2;
   int  year;               // movie/show year, 0 = unknown
   int  duration;           // runtime in minutes, 0 = unknown

@@ -56,6 +56,9 @@ typedef struct {
 // many items `*out` holds (free() it); 0 = nothing (more).
 int showcase_wall(const ShowcaseAsk *q, ShowcaseItem **out);
 int showcase_services(ShowcaseItem **out);   // of the region: tmdb = provider id, poster = logo
+// One title of a TMDB list, between `p` and `f`: 0 = not one, or without a poster.
+int showcase_tmdb_item(const char *p, const char *f, const char *kindDefault, ShowcaseItem *d);
+void showcase_resolve(ShowcaseItem *v, int n);   // fills in the IMDb ids. BLOCKS
 int showcase_has_key(void);                  // 0 = only the addons' catalogs
 const char *showcase_genre(int i);           // NULL past the end
 int  showcase_genre_of(int i, const char *text);   // does this genre text name genre i?

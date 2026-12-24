@@ -286,7 +286,7 @@ static const char *insideOf(const char *p, const char *end_pos, const char *key2
   }
   return NULL;
 }
-static int ofTmdb(const char *p, const char *f, const char *kindDefault, VItem *d) {
+int showcase_tmdb_item(const char *p, const char *f, const char *kindDefault, VItem *d) {
   char v[400], mt[12] = "";
   memset(d, 0, sizeof *d);
   js_text(p, f, "media_type", mt, sizeof mt);
@@ -374,7 +374,7 @@ static int parseEm(int mode, const char *kindDefault, const char *body_text,
     const char *f = js_end(p);
     int ok = mode == MODE_ADDON ? ofAddon(p, f, kindDefault, &v[n])
            : mode == MODE_PROVIDERS ? ofProvider(p, f, &v[n])
-           : ofTmdb(p, f, kindDefault, &v[n]);
+           : showcase_tmdb_item(p, f, kindDefault, &v[n]);
     if (!ok) continue;
     int dup = 0;
     for (int j = 0; j < n && !dup; j++)
@@ -467,6 +467,11 @@ static void mapWrite(void) {
   mapDirty = 0;
 }
 
+// An actor's titles (people.c) are there without a TMDB key of the person's own too.
+static const char *keyIds(void) {
+  const char *k = desc_key_tmdb();
+  return k && k[0] ? k : desc_key_tmdb_fallback();
+}
 typedef struct { VItem *v; int n; int next; pthread_mutex_t *tr; } BatchIds;
 static void *threadIds(void *u) {
   BatchIds *l = u;
@@ -479,7 +484,7 @@ static void *threadIds(void *u) {
     if (v->imdb[0] || v->tmdb <= 0) continue;
     char url[300], id[24] = "";
     snprintf(url, sizeof url, VT_TMDB "/%s/%ld/external_ids?api_key=%s",
-             strcmp(v->kind, "series") ? "movie" : "tv", v->tmdb, desc_key_tmdb());
+             strcmp(v->kind, "series") ? "movie" : "tv", v->tmdb, keyIds());
     char *c = net_download(url, 10);
     if (!c) continue;                    // network: ask again next time
     js_text(c, NULL, "imdb_id", id, sizeof id);
@@ -492,7 +497,7 @@ static void *threadIds(void *u) {
 }
 
 // Fills v[].imdb from the map, then asks TMDB for the rest, 8 at a time.
-static void resolveImdb(VItem *v, int n) {
+void showcase_resolve(ShowcaseItem *v, int n) {
   int missing = 0;
   pthread_mutex_lock(&mapLock);
   mapRead2();
@@ -506,7 +511,7 @@ static void resolveImdb(VItem *v, int n) {
     else missing++;
   }
   pthread_mutex_unlock(&mapLock);
-  if (missing && desc_key_tmdb() && desc_key_tmdb()[0]) {
+  if (missing && keyIds()[0]) {
     pthread_mutex_t tr = PTHREAD_MUTEX_INITIALIZER;
     BatchIds l = { v, n, 0, &tr };
     pthread_t t[8]; int nt = 0;
@@ -700,7 +705,7 @@ static void *thread(void *u) {
         free(body_text);
       }
     }
-    if (v && mode != MODE_PROVIDERS) resolveImdb(v, n);
+    if (v && mode != MODE_PROVIDERS) showcase_resolve(v, n);
 
     pthread_mutex_lock(&lock);
     if (ger == gen && niv == level && best < page2[niv].n &&
@@ -1771,7 +1776,7 @@ int showcase_wall(const ShowcaseAsk *q, ShowcaseItem **out) {
     v = takeTurns(half, n, &m);
   }
   if (!v || !m) { free(v); return 0; }
-  resolveImdb(v, m);
+  showcase_resolve(v, m);
   *out = v;
   return m;
 }
@@ -1921,7 +1926,7 @@ int showcase_feed(const ShowcaseFeed *q, ShowcaseItem **out) {
     v = takeTurns(half, n, &m);
   }
   if (!v || !m) { free(v); return 0; }
-  resolveImdb(v, m);
+  showcase_resolve(v, m);
   *out = v;
   return m;
 }
