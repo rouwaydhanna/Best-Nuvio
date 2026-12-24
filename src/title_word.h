@@ -10,7 +10,7 @@
 #define NV_TITLE_WORD_H
 #include "gfx.h"
 
-#define TITLE_WORD_H    84.0f
+#define TITLE_WORD_H    66.0f
 #define TITLE_WORD_GAP   4.0f
 enum { WORD_PLAIN, WORD_READY, WORD_WAIT };      // the sign before what it is set to
 typedef struct {
