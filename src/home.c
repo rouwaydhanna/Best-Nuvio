@@ -3073,12 +3073,7 @@ static void copyPart(HeroCopy *c, int part, float a, float dy) {
       gfx_rect((GfxRect){ x, y - h, w, h }, t, tex_brand_dark(c->logo) ? GFX_BRAND : GFX_TEXT,
                0, 0, 0, 0.0f, 1, 1, 1, a * anim_smooth(c->logoA));
     } else if (!c->logo[0] || tex_failed(c->logo)) {
-      TxtLine l = txt_line(TXT_COND_TITLE1, c->name[0] ? c->name : " ", 255, 255, 255, 255);
-      if (l.w <= 1000.0f) txt_draw_alpha(l, x, y - (float)l.h, a);
-      else {
-        float h = txt_block(TXT_COND_TITLE2, c->name, 255, 255, 255, -1, 0, 1000.0f, 64, 0.0f, 2);
-        txt_block(TXT_COND_TITLE2, c->name, 255, 255, 255, x, y - h, 1000.0f, 64, a, 2);
-      }
+      txt_name(c->name[0] ? c->name : " ", x, y, 1000.0f, a);
     }
   } else if (part == CP_WHY && c->why[0]) {
     // One white raster, colored when drawn: the accent glides from one title's

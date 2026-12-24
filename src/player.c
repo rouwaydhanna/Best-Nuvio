@@ -4169,8 +4169,7 @@ static void drawCoverLogo(const CatItem *c, float at, Uint32 now) {
              0, 0, 0, 0.0f, 1, 1, 1, at * aLogo);
   }
   if (aLogo < 1.0f) {
-    TxtLine t = txt_line_cut(TXT_COND_TITLE1, c->title_text, 255, 255, 255, 255, 1000.0f);
-    txt_draw_alpha(t, x, NV_ONE_LOGO_BASE - (float)t.h, at * (1.0f - aLogo));
+    txt_name(c->title_text, x, NV_ONE_LOGO_BASE, 1000.0f, at * (1.0f - aLogo));
   }
 }
 static void drawCover(const CatItem *c, float a, Uint32 now) {

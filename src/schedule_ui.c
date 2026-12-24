@@ -157,7 +157,7 @@
 // Reserves the height of the top menu, as on the other main screens.
 #define AG_TOP        138.0f
 // The station starts at the same column as HOJE; the axis comes right after it.
-#define AG_CHIP_W       88.0f
+#define AG_CHIP_W      104.0f   // "tomorrow" is one word and does not break in two
 #define AG_AXIS_GAP      8.0f
 #define AG_TEXT_DATA_W AG_CHIP_W
 // 2px and not 3: the axis holds the structure of the whole screen, and from 3 m
@@ -1759,7 +1759,7 @@ static void drawStationHist(const HistItem *h, float xLeft, float yCenter, float
   // on what is coming, the history is there when looked for.
   day = txt_line(TXT_COND_TITLE3, num, cN, cN, cN, 255);
   fal = txt_line(TXT_COND_CAPTION2, ha, 146, 148, 156, 255);
-  // "4 days ago" does not fit the 88 px column: two lines, split at the last
+  // "4 days ago" does not fit the column: two lines, split at the last
   // space, as the upcoming station does with "in 7 weeks".
   if ((float)fal.w > AG_TEXT_DATA_W) {
     char first[48];
@@ -1823,21 +1823,19 @@ static void drawContentHist(int k, float xCont, float xDir, float y, float f) {
     } }
 
   // Line 2: the episode, or "Movie".
-  if (h->movie) snprintf(ep, sizeof ep, "%s", i18n("Filme"));
+  // A film's year goes here: beside the time it was watched it read as the year of that.
+  if (h->movie && h->year > 0) snprintf(ep, sizeof ep, "%s \xc2\xb7 %d", i18n("Filme"), h->year);
+  else if (h->movie) snprintf(ep, sizeof ep, "%s", i18n("Filme"));
   else if (h->nameEp[0])
     snprintf(ep, sizeof ep, i18n("S%dE%d · %s"), h->season, h->episode2, h->nameEp);
   else snprintf(ep, sizeof ep, i18n("S%dE%d"), h->season, h->episode2);
-  // Line 3: watched at · runtime · year.
+  // Line 3: watched at · runtime.
   support[0] = 0;
   if (h->hour[0]) snprintf(support, sizeof support, i18n("Watched at %s"), h->hour);
   if (h->duration > 0) {
     size_t n = strlen(support);
     snprintf(tmp, sizeof tmp, i18n("%d min"), h->duration);
     snprintf(support + n, sizeof support - n, "%s%s", n ? " \xc2\xb7 " : "", tmp);
-  }
-  if (h->year > 0) {
-    size_t n = strlen(support);
-    snprintf(support + n, sizeof support - n, "%s%d", n ? " \xc2\xb7 " : "", h->year);
   }
   t  = txt_line_cut(TXT_COND_HEADLINE, h->title_text, 236, 236, 236, 255, textW);
   l2 = txt_line_cut(TXT_COND_CAPTION, ep, 180, 180, 180, 255, textW);

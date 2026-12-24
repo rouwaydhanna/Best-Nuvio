@@ -49,6 +49,7 @@
 #include "trailer.h"
 #include "screensaver.h"
 #include "detail.h"
+#include "okkey.h"
 #include "menu.h"
 #include "search.h"
 #include "discover.h"
@@ -1225,6 +1226,7 @@ static struct { int on, t, e, point, source; } other;   // see otherEpisodeStep
 void app_event(const SDL_Event *e) {
   if (e->type == SDL_QUIT) { quit = 1; return; }
   field_saw(e);
+  okkey_event(e);
   // The film is going dark for the episode just picked: a moment without keys, so
   // that nothing else takes the player in the middle of it.
   if (other.on && e->type == SDL_KEYDOWN) return;

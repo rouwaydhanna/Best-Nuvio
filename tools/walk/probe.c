@@ -206,7 +206,7 @@ static const struct { const char *name; int scan; SDL_Keycode sym; } KEYS[] = {
   {"Play", SDL_SCANCODE_AUDIOPLAY, SDLK_AUDIOPLAY}, {"Pause", SDL_SCANCODE_PAUSE, SDLK_PAUSE},
   {"0", SDL_SCANCODE_0, SDLK_0}, {"1", SDL_SCANCODE_1, SDLK_1}, {"5", SDL_SCANCODE_5, SDLK_5},
 };
-static struct { Uint32 at; SDL_Event e; } up;   // the release still owed
+static struct { Uint32 at, rep; SDL_Event e; } up;   // the release still owed
 static int press(const char *name, int hold) {
   for (size_t i = 0; i < sizeof KEYS / sizeof *KEYS; i++) {
     if (strcmp(KEYS[i].name, name)) continue;
@@ -216,7 +216,7 @@ static int press(const char *name, int hold) {
     e.key.keysym.scancode = (SDL_Scancode)KEYS[i].scan; e.key.keysym.sym = KEYS[i].sym;
     SDL_PushEvent(&e);
     e.type = SDL_KEYUP; e.key.state = SDL_RELEASED;
-    up.e = e; up.at = SDL_GetTicks() + (hold > 0 ? hold : 70);
+    up.e = e; up.at = SDL_GetTicks() + (hold > 0 ? hold : 70); up.rep = SDL_GetTicks() + 500;
     return 1;
   }
   return 0;
@@ -412,6 +412,8 @@ void __wrap_SDL_GL_SwapWindow(SDL_Window *w) {
   if (!blind || seeing > 0) __real_SDL_GL_SwapWindow(w);
   if (seeing > 0) seeing--;
   Uint32 now = SDL_GetTicks();
+  if (up.at && (Sint32)(now - up.at) < 0 && (Sint32)(now - up.rep) >= 0) {
+    SDL_Event r = up.e; r.type = SDL_KEYDOWN; r.key.state = SDL_PRESSED; r.key.repeat = 1; up.rep = now + 60; SDL_PushEvent(&r); }
   if (up.at && (Sint32)(now - up.at) >= 0) { up.at = 0; SDL_PushEvent(&up.e); }
   // Equal to the last frame or to the one before (a cache that alternates).
   if (hashNow == hashBefore || hashNow == hashOlder) job.same++; else job.same = 0;

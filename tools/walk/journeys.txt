@@ -4,7 +4,7 @@
 #   Up Down Left Right OK Back Red Green Yellow Blue ChUp ChDown Play Pause 0
 #                 a press; Down*3 = three presses; the walk waits for the screen
 #                 to come to rest after each one
-#   hold:OK       a long press
+#   hold:OK       a long press, with the repeats a remote sends while a key is down
 #   fast:Right*6,OK  presses 130 ms apart: an impatient thumb
 #   fast:Right*6,shot=seek   a picture half a second later, before it comes to rest
 #   burst:OK,Back    presses 50 ms apart: in the middle of an animation
@@ -188,3 +188,13 @@ recap    | only:2.0 seekr away | Down OK expect:open=recap wait:2500 shot:card O
 recapnext | only:2.0 tmdb away | Down Right*2 hold:OK OK expect:open=detail wait:1500 shot:title OK expect:open=recap wait:3500 shot:card Right wait:20000 shot:waits expect:open=recap Back expect:!open=player expect:open=detail shot:back OK expect:open=player expect:!open=recap expect:log=guests.*S1E6 expect:pos>1 home
 recaptime | only:2.0 seekr away | Down OK expect:open=recap wait:1500 shot:card wait:19000 expect:!open=recap expect:pos>900 home
 recapold | look:1.6 seekr away | Down OK expect:open=recap wait:2500 shot:card OK expect:!open=recap expect:pos>900 shot:play home
+
+# Holding OK never starts the film: the page it opens ignores the rest of that press.
+holdsee  | only:2.0 tmdb | Down*2 Right*12 OK expect:open=see_all wait:1500 shot:page Right hold:OK expect:open=ctx wait:600 shot:menu Back OK expect:open=detail wait:2500 expect:!open=player home
+holdactor | only:2.0 tmdb seen | Down*2 Right*2 OK expect:open=detail wait:1000 Down*2 wait:1500 OK wait:2500 Down hold:OK wait:3000 expect:!open=player shot:title home
+holdafter | only:2.0 tmdb | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*41 expect:pos>2762 wait:3500 Right*2 hold:OK wait:3000 expect:open=detail expect:!open=player shot:title home
+holdlib  | only:2.0 tmdb seen | Up Right*2 OK expect:screen=yours wait:1500 Down*4 OK expect:screen=library wait:1200 Down*2 wait:1500 shot:grid Right*2 hold:OK expect:open=ctx wait:600 shot:menu Back OK expect:open=detail wait:2500 expect:!open=player Back home
+# A search with two words on the Library's keyboard, and one that is given up.
+twowords | only:2.0 tmdb seen | Up Right*2 OK expect:screen=yours wait:1500 Down*4 OK expect:screen=library wait:1200 Right wait:1000 Down Right*2 OK wait:800 type:ab Down*6 OK type:cd shot:typed Back wait:600 shot:givenup home
+# The first favorite channel and the last one taken away: the focus stays on its channel.
+favorite | only:2.0 net:channels | Down*2 Right OK expect:screen=guide wait:1500 Right*3 hold:OK wait:600 shot:first Up shot:row hold:OK wait:600 shot:gone Back home

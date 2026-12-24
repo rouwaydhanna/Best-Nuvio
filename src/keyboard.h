@@ -15,8 +15,8 @@
 //
 // NO SPACE, on purpose. This modal was born for the pairing code: six
 // characters of `a-z0-9`, no space possible. The last row is
-// delete/clear/done. When the recommendation's free text comes in, the space
-// comes in as a fourth key of that row — not as a second modal.
+// delete/clear/done. keyboard_open_words, for a search, has the space as a
+// fourth key of that row.
 #ifndef NV_KEYBOARD_H
 #define NV_KEYBOARD_H
 #include <SDL2/SDL.h>
@@ -33,6 +33,7 @@ const char *keyboard_alphabet(void);
 // supporting line right below it, and `max` the character ceiling (limited to KEYBOARD_MAX).
 // Both phrases go through i18n at draw time, like all of the app's text.
 void keyboard_open(const char *title_text, const char *hint, int max);
+void keyboard_open_words(const char *title_text, const char *hint, int max);
 
 // Same modal with its own ALPHABET and an initial value. `alfabeto` NULL falls back to the
 // default a-z0-9; an alphabet larger than 36 gains rows (up to 7 of characters)

@@ -65,6 +65,9 @@
 #include "library.h"
 #include "app.h"
 #include "eyes.h"
+#include "card_label.h"
+#include "available.h"
+#include "ctxmenu.h"
 #include "missing_art.h"
 #include "settings.h"
 #include "account_lib.h"
@@ -300,6 +303,7 @@ static float scrollY = 0.0f;
 static float velY = 0.0f;
 static int quit = 0, request = -1;
 static int nCells = 0;         // cells of the grid in the current state
+static Uint32 okSince;            // OK is down on a cell of the grid
 static unsigned searchIsOpen;     // 1 while the search keyboard is on screen
 
 // Account state. The true list is Trakt's, which marks
@@ -846,7 +850,7 @@ int library_start(void) {
   menuOf = -1; menuA = 0.0f;
   memset(animMode, 0, sizeof animMode);
   memset(animPick, 0, sizeof animPick);
-  quit = 0; request = -1;
+  quit = 0; request = -1; okSince = 0;
   rebuild();
   seenNow(); anchorId[0] = 0;
   // Focus is born on the modes bar: whoever enters is still choosing the cut.
@@ -899,13 +903,12 @@ static void say(const char *s) {
 // OK on an item coming from a LIST. It is not in the catalog: whoever opens the
 // detail needs an index in cat_item(), so either it already exists (same imdb) or
 // it goes in at the end. It is the same path as the actor filmography and "Mais como este".
-static void openItemDaList(int i) {
+static int indexItemDaList(int i) {
   CatItem it;
   int idx;
-  if (!lst_item(i, &it) || !it.imdb[0]) return;
+  if (!lst_item(i, &it) || !it.imdb[0]) return -1;
   idx = cat_index_by_imdb(it.imdb);
-  if (idx < 0) idx = cat_append(&it);
-  if (idx >= 0) request = idx;
+  return idx >= 0 ? idx : cat_append(&it);
 }
 
 // How many selectors the bar has: "Unreleased" is about titles, not lists.
@@ -1036,6 +1039,30 @@ static void menuEvent(const SDL_Event *e) {
 
 // ---------------------------------------------------------------- eventos
 
+// The grid's cell in focus, or -1 on the rows above it.
+static int focusedCell(void) {
+  int i = (focus.row - gradeIni()) * columns() + focus.column;
+  return focus.row >= gradeIni() && i >= 0 && i < nCells ? i : -1;
+}
+static void openCell(int i, int menu) {
+  int idx;
+  if (i < 0) return;
+  if (state() == EST_LISTS) { openList(i); return; }
+  if (state() == EST_ITEMS) idx = indexItemDaList(i);
+  else if (filter[i] >= 0) idx = filter[i];
+  else {
+    // Local saved item outside the catalog: goes at the end of it so the detail has an
+    // index, the same path as indexItemDaList.
+    CatItem it;
+    const CatItem *ci = itemFilter(filter[i], &it);
+    idx = ci ? cat_index_by_imdb(ci->imdb) : -1;
+    if (ci && idx < 0) idx = cat_append(ci);
+  }
+  if (idx < 0) return;
+  if (menu) ctx_open(idx);
+  else request = idx;
+}
+
 static void eventIsOpen(SDL_Keycode k) {
   if (focus.row == 0) {
     if (k == SDLK_UP) { quit = 1; return; }
@@ -1045,11 +1072,7 @@ static void eventIsOpen(SDL_Keycode k) {
     if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) runAction(actionSel);
     return;
   }
-  if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
-    int i = (focus.row - 1) * columns() + focus.column;
-    if (i >= 0 && i < nCells) openItemDaList(i);
-    return;
-  }
+  if (k == SDLK_SPACE) { openCell(focusedCell(), 0); return; }
   if (k == SDLK_RIGHT)     focus_move_grade(&focus, 1, 0);
   else if (k == SDLK_LEFT) (void)focus_move_grade(&focus, -1, 0);
   else if (k == SDLK_DOWN) {
@@ -1068,9 +1091,20 @@ void library_event(const SDL_Event *e) {
   // the keys. Letting the grid respond underneath was the defect the friend-code
   // search already had.
   if (keyboard_is_open()) { keyboard_event(e); return; }
-  if (e->type != SDL_KEYDOWN) return;
-  if (menuOf >= 0) { menuEvent(e); return; }
+  if (e->type != SDL_KEYDOWN && e->type != SDL_KEYUP) return;
+  if (menuOf >= 0) { okSince = 0; if (e->type == SDL_KEYDOWN) menuEvent(e); return; }
   SDL_Keycode k = e->key.keysym.sym;
+  // On the grid OK acts on release: held, it opens the title's menu (library_update).
+  int ok = k == SDLK_RETURN || k == SDLK_KP_ENTER;
+  if (e->type == SDL_KEYUP) {
+    if (ok && okSince) { okSince = 0; openCell(focusedCell(), 0); }
+    return;
+  }
+  if (ok && focusedCell() >= 0) {
+    if (!okSince) { okSince = SDL_GetTicks(); if (!okSince) okSince = 1; }
+    return;
+  }
+  okSince = 0;
   if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
       k == SDLK_DELETE) {
     // Inside a list, Back returns TO THE LIST OF LISTS before closing
@@ -1121,9 +1155,10 @@ void library_event(const SDL_Event *e) {
           // The third selector in Listas mode IS the public search. It opens the
           // typing modal the app already has (src/keyboard.c) instead of a
           // second grid of letters — see the note at the top of that file.
-          source2 = SOURCE_PUB;
+          // The source only becomes Public with a search: whoever closes the
+          // keyboard stays on the lists they were seeing, under their own name.
           searchIsOpen = 1;
-          keyboard_open("Search public lists",
+          keyboard_open_words("Search public lists",
                         "Lists from anyone on Trakt", KEYBOARD_MAX);
         }
       } else {
@@ -1139,22 +1174,7 @@ void library_event(const SDL_Event *e) {
     return;
   }
 
-  if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
-    int i = (focus.row - BIB_ROW_GRADE) * columns() + focus.column;
-    if (i < 0 || i >= nCells) return;
-    if (state() == EST_LISTS) openList(i);
-    else if (filter[i] >= 0)    request = filter[i];
-    else {
-      // Local saved item outside the catalog: goes at the end of it so the detail has an
-      // index, the same path as openItemDaList.
-      CatItem it;
-      const CatItem *ci = itemFilter(filter[i], &it);
-      int idx = ci ? cat_index_by_imdb(ci->imdb) : -1;
-      if (ci && idx < 0) idx = cat_append(ci);
-      if (idx >= 0) request = idx;
-    }
-    return;
-  }
+  if (k == SDLK_SPACE) { openCell(focusedCell(), 0); return; }
   // The library grid is a GRID: keep the column going up and down, and
   // do not go back to the column where the cursor last was in that row.
   if (k == SDLK_RIGHT)     focus_move_grade(&focus, 1, 0);
@@ -1176,19 +1196,39 @@ static void hideFollow(void) {
   if (mode != MODE_LISTS) rebuildKeep();
 }
 
+// Quality badges for the posters around the focus, nearest first, as on every other wall.
+static void loadBadges(Uint32 now) {
+  static CatItem tmp;
+  int nc = columns(), at = focusedCell(), first, i;
+  if (display == VIS_LIST || state() == EST_LISTS || nCells < 1) return;
+  if (at < 0) at = 0;
+  if (!avail_wants_candidates(now, 700000 + (int)mode * 20000 + at)) return;
+  first = at / nc * nc;
+  for (i = first; i < first + nc * 2 && i < nCells; i++) {
+    const CatItem *ci = state() != EST_ITEMS ? itemFilter(filter[i], &tmp) : lst_item(i, &tmp) ? &tmp : NULL;
+    if (ci) avail_candidate(ci, i > at ? i - at : at - i);
+  }
+  avail_step();
+}
+
 void library_update(float dt, Uint32 now) {
   int lines, r, c, ini = gradeIni();
   (void)now;
   readPref();
   collectionFollow();
   hideFollow();
+  if (okSince && (Sint32)(now - okSince) >= NV_HOLD_MS && state() != EST_LISTS) {
+    okSince = 0;
+    openCell(focusedCell(), 1);
+  }
+  loadBadges(now);
   if (keyboard_is_open()) keyboard_update(dt, now);
   if (searchIsOpen && !keyboard_is_open()) {
     // The result is CONSUMED ON READ (keyboard.h contract): asking
     // twice fired two searches for the same OK.
     int r2 = keyboard_result();
     searchIsOpen = 0;
-    if (r2 == KEYBOARD_READY) { lst_fetch(keyboard_text()); remap(0); }
+    if (r2 == KEYBOARD_READY) { source2 = SOURCE_PUB; lst_fetch(keyboard_text()); remap(0); }
   }
   if (messageUntil > 0.0f) messageUntil -= dt;
 
@@ -1772,6 +1812,7 @@ static void drawPoster(const CatItem *ci, GfxRect base, float f, float a,
     gfx_ring(card, radius, NV_BIB_POSTER_BORDER, ar, ag, ab, f * a);
   }
   if (ci) {
+    card_labels(ci, card.x, card.y, card.w, card.h, f, a);
     TxtLine tl = txt_line_cut(TXT_COND_CALLOUT, ci->title_text, 255, 255, 255, 255,
                                   base.w);
     txt_draw_alpha(tl, base.x, base.y + base.h + NV_BIB_TITLE_GAP, a * 0.98f);
@@ -1953,9 +1994,8 @@ static void drawRating(const CatItem *ci, float xDir, float yCenter,
 //                        `remainingMin`, which is "how much is left" and only exists for
 //                        whoever is in progress. Showing "remaining" as if it were
 //                        duration would be data with the label swapped.
-//   WATCHED (check)      refused: there is no per-item "watched" mark in the
-//                        CatItem — only progress. A check derived from
-//                        progresso >= 100 is inference, not data.
+//   WATCHED (check)      on the posters, with the quality badges, the same labels as
+//                        every other wall (card_label.h). Not on the list's lines.
 //   SEASONS              refused: it already lives in `meta`, and goes into the meta line
 //                        when the field exists. The same thing twice.
 //   AGE RATING           REFUSED AND IT IS THE MOST IMPORTANT CASE: trakt.c writes

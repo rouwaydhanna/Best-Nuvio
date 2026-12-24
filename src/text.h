@@ -189,6 +189,11 @@ float txt_tracking(TxtStyle style, const char *s, int r, int g, int b,
 float txt_block(TxtStyle style, const char *s, int r, int g, int b,
                 float x, float y, float larg, float leading, float alpha, int maxLines);
 
+// The name of a title that has no logo, standing on `base` as the logo would: one
+// line when it fits in `larg`, two smaller ones when it does not. Returns the height;
+// alpha 0 only measures.
+float txt_name(const char *s, float x, float base, float larg, float alpha);
+
 // Same block, but RIGHT-ALIGNED: each line ends at `xDir`. The credits in the
 // bottom right corner need this — left-aligned, they end up with a ragged edge
 // against the card's margin.

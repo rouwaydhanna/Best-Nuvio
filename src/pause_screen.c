@@ -275,8 +275,8 @@ static void drawInLight(const CatItem *c, float a, Uint32 now) {
     float ar = tex_aspect(art), w = 700.0f, h = ar > 0 ? w / ar : 175.0f;
     if (h > 184.0f) { h = 184.0f; w = h * ar; }
     gfx_rect((GfxRect){ 96, 64, w, h }, logo, tex_brand_dark(art) ? GFX_BRAND : GFX_TEXT, 0, 0, 0, 0, 1, 1, 1, a);
-  } else film_ink_on(film_line(TXT_DK_NAME, c->title_text, 1100), 96, 244, 94, FILM_WHITE, a);
-  if (name && name[4]) film_ink_on(film_line(TXT_DK_NAME, name + 4, 1100), 96, 370, 94, FILM_WHITE, a);
+  } else film_ink_on(film_name(c->title_text, 1100), 96, 244, 94, FILM_WHITE, a);
+  if (name && name[4]) film_ink_on(film_name(name + 4, 1100), 96, 370, 94, FILM_WHITE, a);
   else up = 94.0f;
 
   // One line of facts: which episode or year, the rating, when it ends.

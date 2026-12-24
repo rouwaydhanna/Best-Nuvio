@@ -365,7 +365,7 @@ void recap_draw(float a, const char *status, Uint32 now) {
   l = film_line(TXT_DK_TEXT, i18n("Where were we?"), 0);
   film_ink_on(l, x, y + 32, 42, lit, a);
   film_ink_on(film_line(TXT_DK_TEXT, card.facts, 1100), x + (float)l.w + 36.0f, y + 32, 42, FILM_SOFT, a);
-  film_ink_on(film_line(TXT_DK_NAME, card.name, 1300), x, y + 118, 84, FILM_WHITE, a);
+  film_ink_on(film_name(card.name, 1300), x, y + 118, 84, FILM_WHITE, a);
   y += 132.0f;
   lines = (int)((SCENE_Y - 22.0f - BUTTON_H - 18.0f - y) / TEXT_STEP + .05f);
   if (card.story[0])

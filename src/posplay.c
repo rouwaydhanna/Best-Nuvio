@@ -642,11 +642,13 @@ static void drawRelatedInLight(Uint32 now, float a) {
                  : (NV_SCREEN_W - 2 * 96.0f - PP_LIT_W) / (PP_LIT_MAX - 1);
   gfx_rect((GfxRect){ 0, 200, NV_SCREEN_W, NV_SCREEN_H - 200 }, 0, GFX_FILM_VEIL, .86f, 1, 0, 0, 0, 0, 0, a);
   for (int i = 0; i < n; i++) {
-    TxtLine name = film_line(TXT_DK_NAME, rowTitle(i), 1500);
+    TxtLine name = film_name(rowTitle(i), 1500);
     f[i] = reveal_focus(&foc[i], i == focus, now);
     // The names change places under a fade that never shows two at full strength.
     { float k = a * anim_smooth(anim_clamp(f[i] * 2 - 1, 0, 1));
-      film_ink_on(name, 96, y - 30, 92, FILM_WHITE, k);
+      // In smaller letters it shares the year's line.
+      if (name.h < film_line(TXT_DK_NAME, "A", 0).h) film_ink_on(name, 96, y - 34, 70, FILM_WHITE, k);
+      else film_ink_on(name, 96, y - 30, 92, FILM_WHITE, k);
       film_ink_on(film_line(TXT_DK_TITLE, rowYear(i), 0), 96 + name.w + 24, y - 34, 70, lit, k); }
   }
   // Over the name what it is, changing the same way.

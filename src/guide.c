@@ -1259,6 +1259,25 @@ static void focusValid(void) {
   triggerNeighbors();
 }
 
+// THE FOCUS STAYS ON ITS CHANNEL. The first favorite puts the Favorites row above
+// every other and the last one takes it away: the same row number was then another
+// row, with nothing under the focus and an empty screen.
+static void favToggleFocused(void) {
+  GChannel *c = lineItem(focusLin, focusCol);
+  int had = nFavOrd > 0, onFav = lineEhFav(focusLin), step;
+  if (!c) return;
+  favToggle(c);
+  step = (nFavOrd > 0) - had;
+  if (step > 0) { memmove(rolX + 1, rolX, sizeof rolX - sizeof rolX[0]); rolX[0] = 0.0f; }
+  if (step < 0) { memmove(rolX, rolX + 1, sizeof rolX - sizeof rolX[0]); rolX[G_MAX_CAT] = 0.0f; }
+  if (step && !onFav) {
+    focusLin += step; previewUltLin += step;
+    rolY += (float)step * G_STEP_Y;
+    if (rolY < 0.0f) rolY = 0.0f;
+  }
+  focusValid();
+}
+
 // --- video preview: requests to the app -----------------------------------------
 static void channelToItem(const GChannel *c, CatItem *dst);
 static GChannel *channelById(const char *id) {
@@ -2024,8 +2043,7 @@ void guide_update(float dt, Uint32 now) {
 
   // OK segurado = favorito.
   if (okSince && !okLong && now - okSince >= NV_HOLD_MS) {
-    GChannel *c = lineItem(focusLin, focusCol);
-    if (c) favToggle(c);
+    favToggleFocused();
     okLong = 1;
   }
 

@@ -759,17 +759,18 @@ void ctx_draw(Uint32 now) {
                                         : (intent ? "Marked as watched"
                                                     : "Marked as unwatched");
   else if (stateOp == CTX_CRASH)
-    message = "Could not update. Try again.";
+    // The list on this TV is written first and is never the part that fails.
+    message = op != CTX_OP_LIST ? "Could not update Trakt. Try again."
+            : opSimkl ? "Saved on this TV, but not on Simkl."
+                      : "Saved on this TV, but not on Trakt.";
   if (stateOp == CTX_CONFIRMED && op == CTX_OP_LIST && noticeOp)
     message = noticeOp;
 
-  states[0] = titleSaved(ci) ? "In library" : "Not in library";
+  states[0] = titleSaved(ci) ? "In Saved" : "Not in Saved";
   if (!strcmp(ci->kind, "movie") || !strcmp(ci->kind, "series")) {
-    { int history = historyOf(ci);
-      states[1] = history == 1 ? "Watched"
-                   : history == 0 ? "Not watched"
-                   : ci->progress > 0 ? "Progress saved"
-                   : "History not checked"; }
+    states[1] = historyOf(ci) == 1 ? "Watched"
+                 : historyOf(ci) < 0 && ci->progress > 0 ? "Progress saved"
+                 : "Not watched";
     nStates = 2;
   }
 
@@ -884,7 +885,7 @@ void ctx_draw(Uint32 now) {
     // recommend.
     const char *icon = "avancar";
     switch (act) {
-      case OP_LIST:     icon = titleSaved(ci) ? "visto" : "mais"; break;
+      case OP_LIST:     icon = titleSaved(ci) ? "check" : "mais"; break;
       case OP_WATCHED: icon = historyOf(ci) == 1
                                  ? "naovisto" : "visto"; break;
       case OP_REMOVE_RESUME: icon = "oculto"; break;
