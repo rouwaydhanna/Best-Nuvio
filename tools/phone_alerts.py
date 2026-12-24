@@ -84,19 +84,24 @@ def saved_movies(user):
     """{TMDB id: Trakt's movie} of the whole watchlist, page by page."""
     headers = {"trakt-api-version": "2", "trakt-api-key": trakt_key()}
     base = f"{TRAKT}/users/{urllib.parse.quote(user, safe='')}/watchlist/movies"
-    found, page, pages = {}, 1, 1
+    found, others, page, pages = {}, [], 1, 1
     while page <= pages:
         try:
             items, info = ask("Trakt", f"{base}?page={page}&limit=100", headers)
         except Missing:
             raise Down("Trakt: no such name") from None
         for item in items:
-            movie = item["movie"]
-            if movie["ids"].get("tmdb"):
+            # Under "movie", or the entry itself when the list has one kind only.
+            movie = item.get("movie") or (item if item.get("ids") and "show" not in item else {})
+            if movie.get("ids", {}).get("tmdb"):
                 found[str(movie["ids"]["tmdb"])] = movie
+            else:
+                others.append(sorted(item))
         # Without the header, a full page means there may be another one.
         pages = min(int(info.get("X-Pagination-Page-Count") or page + (len(items) >= 100)), 50)
         page += 1
+    if others:   # names of fields, nothing of what is in them
+        print(f"Entries that aren't a movie TMDB has: {len(others)}, like {others[0]}.")
     return found
 
 

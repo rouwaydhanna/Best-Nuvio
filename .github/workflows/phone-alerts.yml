@@ -49,8 +49,7 @@ jobs:
           skip() { echo "GitHub didn't give the last state. The next run tries again."; exit 0; }
           id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=phone-alerts&per_page=100" --jq '
             [.artifacts[] | select(.expired | not)
-             | select(.workflow_run.head_branch == "main"
-                      and .workflow_run.head_repository_id == .workflow_run.repository_id)]
+             | select(.workflow_run.head_repository_id == .workflow_run.repository_id)]
             | sort_by(.created_at) | last | .id // empty') || skip
           if [ -n "$id" ]; then
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > before.zip || skip

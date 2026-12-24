@@ -14,6 +14,14 @@ USER, TOPIC, KEY = "some_body", "topic-abc123", "tmdbkey"
 saved, movies, pushes, down = [], {}, [], {}   # what the pretend services know
 
 
+def entry(number):
+    """One entry of the watchlist. Odd ones come without the "movie" around them."""
+    if number < 0:
+        return {"type": "show", "show": {"title": "A show", "ids": {"tmdb": 3}}}
+    film = {"title": f"Movie {number}", "ids": {"tmdb": number, "slug": f"movie-{number}"}}
+    return film if number % 2 else {"type": "movie", "movie": film}
+
+
 class Services(BaseHTTPRequestHandler):
     def reply(self, code, body, **headers):
         data = json.dumps(body).encode()
@@ -34,8 +42,7 @@ class Services(BaseHTTPRequestHandler):
             page = int(query["page"][0])
             size = 2   # small pages, so that every round reads several
             ids = saved[(page - 1) * size:page * size]
-            return self.reply(200, [{"type": "movie", "movie": {
-                "title": f"Movie {i}", "ids": {"tmdb": i, "slug": f"movie-{i}"}}} for i in ids],
+            return self.reply(200, [entry(i) for i in ids],
                 X_Pagination_Page_Count=str(-(-len(saved) // size)))
         if url.path.startswith("/tmdb/movie/"):
             assert query["api_key"] == [KEY]
@@ -109,7 +116,7 @@ movie(2, {"US": "2027-01-22", "SE": "2027-02-05"})
 movie(3, {"SE": "2026-12-24", "US": "2026-12-30"}, on={"SE": {"rent": ["Viaplay", "SF Anytime"]}})
 movie(4)
 movie(5, released="1994-05-01")
-saved += [1, 2, 3, 4, 5]
+saved += [1, 2, 3, -1, 4, 5]
 same(day("2026-12-24"), [
     ("Movie 3 is out", "Digital release today in Sweden. In Sweden it's on Viaplay and SF Anytime."),
     ("Movie alerts are on", "Watching 2 saved movies that aren't out yet. Next: Movie 2 (22 Jan 2027)."
