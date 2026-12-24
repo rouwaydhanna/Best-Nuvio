@@ -15,7 +15,7 @@ on:
     - cron: "23 8,17 * * *"
       timezone: "Europe/Stockholm"
   push:
-    branches: [main]
+    branches: [main, claude/project-thread-61o3pq]
     paths:
       - tools/phone_alerts.py
       - .github/workflows/phone-alerts.yml
