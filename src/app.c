@@ -1059,12 +1059,25 @@ static int requestNextSourceVOD(void) {
   return 1;
 }
 static void tryNextSourceVOD(void) {
+  static int wasLoading;
   Uint32 since;
-  int current, reason = 0;
+  int current, reason = 0, rescued = 0;
+  // THE DEADLINE COUNTS FROM THIS LOAD. A film an hour in that loads again (another app had
+  // the decoder) was already past the deadline of its first load: thrown out on the spot,
+  // and the next source began at 0:00.
+  { int loading = player_is_open() && player_loading();
+    if (sourceVODSince && (player_is_away() || (loading && !wasLoading))) sourceVODSince = SDL_GetTicks();
+    wasLoading = loading; }
+  if (player_is_away()) return;
+  if (waitingSource == 0 && player_is_open() && !player_wants_quit()) {
+    rescued = player_rescue();
+    if (rescued > 0) { if (sourceVODSince) sourceVODSince = SDL_GetTicks(); return; }
+    if (rescued < 0 && !sourceVODAuto) { player_error_source(); return; }
+  }
   if (!sourceVODAuto || player_id_channel()[0] || !player_is_open() ||
       player_wants_quit() || waitingSource != 0 || !sourceVODSince || player_held()) return;
   since = SDL_GetTicks() - sourceVODSince;
-  if (video_failed() || player_source_failed()) reason = 1;
+  if (rescued < 0 || video_failed() || player_source_failed()) reason = 1;
   else if (player_loading() && since > VOD_SOURCE_DEADLINE_MS) reason = 2;
   else if (video_buffering_ms() > VOD_SOURCE_BUFFER_MS) reason = 3;
   if (!reason) return;

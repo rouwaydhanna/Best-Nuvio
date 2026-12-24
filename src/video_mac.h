@@ -22,6 +22,7 @@ int mac_video_playing(void);
 int mac_video_ready(void);
 int mac_video_active(void);
 int mac_video_failed(void);
+void mac_video_break(void);
 int mac_video_finished(void);
 int mac_video_width(void);
 int mac_video_height(void);

@@ -67,6 +67,18 @@ void player_clear_error_source(void);   // "dead" source that went back to deliv
 int  player_source_failed(void);
 int  player_has_video(void);   // this session opened a video (not the trailer)
 
+// THE APP LEFT THE SCREEN AND CAME BACK (main.c, from the window's events). Away saves the
+// place everywhere Back would, pauses, and remembers whether it was playing; back goes on
+// from there, loading the source again when the TV may have taken it. A key means the app
+// is in front whatever the window said: it calls player_back too. Both can be repeated.
+void player_away(void);
+void player_back(void);
+void player_glance(void);     // only the focus went: the place is saved, the film goes on
+int  player_is_away(void);
+// A film whose source died in the middle goes back to the same place on the same source.
+// 1 = loading again, 0 = nothing to do, -1 = it died again right after: try another one.
+int  player_rescue(void);
+
 // 1 when there is a real video behind this session. The drawing uses this so
 // as not to paint the key art over the video plane.
 int  player_with_video(void);

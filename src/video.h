@@ -44,6 +44,14 @@ int  video_play_em(const char *url, double seconds);
 // there yet. For the card that comes before an episode (recap.c). Whoever asks for 1
 // has to ask for 0, also when the source was closed in between.
 void video_hold(int hold);
+// THE SAME SOURCE ON A NEW PIPELINE, from the beginning of the file, with the audio and the
+// subtitle it had; `paused` = it loads and stands still. For the player, when the TV took
+// the video away (another app in front needs the decoder) or the pipeline died. 0 = refused.
+int  video_reload(int paused);
+// 1 = whoever plays reloads what died: video_lost() turns 1 and nothing else happens. With 0
+// (trailers, and a film that has not begun) video_pump reloads by itself.
+void video_recover_by_app(int yes);
+int  video_lost(void);
 // 1 while the TV is still binding the last load to its video plane (ACB,
 // ~1.5 s). The trailer waits for 0 before loading again.
 int  video_bind_active(void);

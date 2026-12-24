@@ -13,6 +13,8 @@ __attribute__((weak)) double prog_fraction(const ProgLog *r){
  return x<0?0:x>1?1:x;
 }
 __attribute__((weak)) int prog_write_log_local(const ProgLog *r){(void)r;return 0;}
+__attribute__((weak)) void prog_key(char *dst,unsigned n,const char *id,int s,int e){(void)id;(void)s;(void)e;if(n)dst[0]=0;}
+__attribute__((weak)) int prog_by_key(const char *key,ProgLog *out){(void)key;(void)out;return 0;}
 /* The Home's Schedule row reads the Agenda list (schedule.c); Home tests run with
  * an empty agenda. */
 #include "schedule.h"

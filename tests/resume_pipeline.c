@@ -285,6 +285,41 @@ static void fewSeconds(void) {
   puts("ok few seconds: an episode barely started keeps its show in the row");
 }
 
+// A FILM WATCHED TO THE END ON THIS TV says so on its own page, whose item is the Continue
+// Watching card (or the copy of it kept by the page once the row has dropped the film). It
+// kept "47 min left", the place the last session had started from (Roro, 2026-12-24).
+static void finishedFilm(void) {
+  CatItem v[CONT_MAX], copy;
+  const CatItem *c;
+  int n, at;
+  sourceTest = AJ_CWF_ACCOUNT; modeTest = CWO_DEFAULT; notShownTest = 1;
+  prog_forget_all(); cw_service_reset();
+  playedHere("ttFilm", 0, 0, 3300, 6120);
+  playedHere("ttShow", 1, 2, 600, 1290);
+  n = cw_service_build(v, CONT_MAX, NULL);
+  assert(n == 2 && (c = cardOf(v, n, "ttFilm")) && c->resumeManaged && c->remainingMin == 47);
+  copy = *c;
+  cat_set(v, n);
+  nowMs += 60000;
+  playedHere("ttShow", 1, 2, 900, 1290);
+  playedHere("ttFilm", 0, 0, 6120, 6120);
+  cat_reapply_progress();
+  at = cat_index_by_imdb("ttFilm");
+  assert(at >= 0 && cat_item(at)->progress == 100 && cat_item(at)->remainingMin == 0 && cat_item_watched(cat_item(at)));
+  // A show's card stays the watch service's: which episode it points to is not only a matter of time.
+  assert(cat_item(cat_index_by_imdb("ttShow"))->posSec == 600);
+  at = cat_append(&copy);
+  assert(at >= 0 && cat_item(at)->progress == 100 && cat_item(at)->remainingMin == 0);
+  // A card from another device, newer than anything here, keeps its place.
+  copy.resumedMs = nowMs + 1000;
+  at = cat_append(&copy);
+  assert(at >= 0 && cat_item(at)->remainingMin == 47);
+  cat_reapply_progress();
+  assert(cat_item(at)->remainingMin == 47);
+  prog_forget_all(); cw_service_reset();
+  puts("ok finished film: its page forgets the minutes that were left");
+}
+
 int watched_ep_state(const char *id,int season,int episode){(void)id;(void)season;(void)episode;return 0;}
 int main(void) {
   CatItem canonical;
@@ -303,6 +338,7 @@ int main(void) {
   assert(cat_item(0)->progress==cards[0].progress);
   assert(cat_item(1)->season==cards[1].season);
   fewSeconds();
+  finishedFilm();
   prog_forget_all();sourceTest=AJ_CWF_ACCOUNT;modeTest=CWO_DEFAULT;notShownTest=1;
   // Full account history must survive selection, sorting, worker and publisher.
   {

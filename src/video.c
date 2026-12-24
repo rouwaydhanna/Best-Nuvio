@@ -113,6 +113,12 @@ const char *video_url_current(void) { return urlCurrent; }
 // executed on the main thread (video_pump), because reloading from inside the
 // event handler re-enters the same path that just failed.
 static int    recovering;
+// 1 = the player reloads by itself what died (video_recover_by_app): video_pump leaves
+// `recovering` standing for it to see (video_lost).
+static int    recoverByApp;
+// The reload was asked for with the film paused (video_reload): the new pipeline loads and
+// stands still, as with video_hold, and "play" goes out when the person asks for it.
+static int    keepPaused;
 // Reloads since the last time the clock moved. A source whose pipeline dies
 // before its first frame dies again on every reload (Roro, 09/12, 1.6.18:
 // The Dark Knight's 4K HEVC Apple trailer reloaded 25 times, black screen,
@@ -218,6 +224,20 @@ int video_play_em(const char *u, double s) {
   int r = video_play(u);
   if (r && s > 0.5) video_fetch(s);
   return r;
+}
+void video_recover_by_app(int yes) { (void)yes; }
+int  video_lost(void) { return 0; }
+int  video_reload(int paused) {
+#ifdef NV_MAC_VIDEO
+  int ok;
+  if (!urlCurrent[0]) return 0;
+  ok = mac_video_play(urlCurrent, headersMac);
+  if (ok && (paused || holdAsked)) mac_video_pause(1);
+  return ok;
+#else
+  (void)paused;
+  return 0;
+#endif
 }
 // No second pipeline here: the trailer falls back to its playlist swap.
 int  video_bind_active(void) { return 0; }
@@ -1236,6 +1256,8 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
     applyStyle();
     ready = 1;
     if (heldNow && heldPlayed) video_pause(1);
+    // From here on it is a paused film like any other.
+    if (keepPaused) { keepPaused = 0; if (!holdAsked) heldNow = 0; }
     volumeSend();
     if (cronAsked && !cronLoad) {
       cronLoad = 1;
@@ -1357,7 +1379,9 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
     if (strstr(p, "is not running") && urlCurrent[0] && !recovering) {
       recovering = 1;
       recoverNoAdvance++;
-      resumeEm = posSec;
+      // Dead again before the last reload got to its place: that place still counts, the
+      // clock of a pipeline that never started says 0.
+      resumeEm = posToLoad > 1.0 ? posToLoad : posSec;
       // SAVES THE CHOICES. The position alone isn't enough: the new pipeline is
       // born with track 0 and subtitles off.
       audioToLoad = audioCurrent;
@@ -1485,7 +1509,7 @@ static int toLoad(LSHandle *h, LSMessage *m, void *u) {
   callCtx("subscribe", b, toEvent, (void *)(uintptr_t)mySession);
   snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"type\":\"video\",\"index\":0}", media);
   call("selectTrack", b, soLog);
-  if (holdAsked) { heldNow = 1; heldPlayed = 0; heldEm = SDL_GetTicks(); pauseRequested = 1; return 1; }
+  if (holdAsked || keepPaused) { heldNow = 1; heldPlayed = 0; heldEm = SDL_GetTicks(); pauseRequested = 1; return 1; }
   // With a start position, play waits for loadCompleted (seek first).
   if (startLoad > 0.5) { startRetainedEm = SDL_GetTicks(); if (!startRetainedEm) startRetainedEm = 1u; return 1; }
   snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", media);
@@ -1905,6 +1929,7 @@ static long nowMs(void) {
 static int playInner(const char *url, int withDV);
 
 int video_play(const char *url) {
+  keepPaused = 0;
   tvMuteWants = 0;   // a new source plays with sound unless the trailer asks again
   startLoad = startRequest; startRequest = 0.0; startRetainedEm = 0;
   vidRateReceived = 0;
@@ -1922,6 +1947,31 @@ int video_play(const char *url) {
   creditsNamed = creditsLast = 0.0;
   snprintf(urlCurrent, sizeof urlCurrent, "%s", url ? url : "");
   return playInner(url, 1);
+}
+
+// The same source on a new pipeline, with the tracks and the speed it had. The choices are
+// kept here because video_stop, inside, forgets them (every reload came back with track 0).
+static int reloadInner(int paused) {
+  int audio = audioCurrent, sub = subCurrent;
+  char subUrl[sizeof subUrlToLoad];
+  int ok;
+  snprintf(subUrl, sizeof subUrl, "%s", subUrlCurrent);
+  finished = 0;
+  keepPaused = paused;
+  ok = playInner(urlCurrent, !noDVForced);
+  if (!ok) { keepPaused = 0; return 0; }
+  audioToLoad = audio;
+  subToLoad = sub;
+  snprintf(subUrlToLoad, sizeof subUrlToLoad, "%s", subUrl);
+  velSent = 1.0;
+  return 1;
+}
+void video_recover_by_app(int yes) { recoverByApp = yes; }
+int  video_lost(void) { return recovering; }
+int  video_reload(int paused) {
+  if (!urlCurrent[0]) return 0;
+  milestone(paused ? "source reloaded, paused" : "source reloaded");
+  return reloadInner(paused);
 }
 
 // Called once per frame. Exists only for the deadline above: without it the
@@ -1955,7 +2005,7 @@ void video_pump(void) {
       (bufferSec - posSec >= 20.0))
     video_probe_mkv_now();
   // Released in the very moment the load answered, on the other thread.
-  if (heldNow && !holdAsked) video_hold(0);
+  if (heldNow && !holdAsked && !keepPaused) video_hold(0);
   if (heldNow && !heldPlayed && !ready && media[0] && SDL_GetTicks() - heldEm >= HOLD_WAIT_MS) {
     char b[128];
     heldPlayed = 1;
@@ -1979,12 +2029,12 @@ void video_pump(void) {
     seekNow(seekTarget);
   }
   // RECUPERACAO DO PIPELINE, no fio principal. Ver a nota em `recuperando`.
-  if (recovering) {
+  if (recovering && !recoverByApp) {
     double target = resumeEm;
     recovering = 0;
     int attempts = recoverNoAdvance;   // video_stop inside zeroes it
     milestone("recarregando a fonte");
-    int ok = playInner(urlCurrent, !noDVForced);
+    int ok = reloadInner(pauseRequested);
     recoverNoAdvance = attempts;
     if (ok && target > 1.0) {
       // The seek only applies after the load; saving the target and letting
@@ -2249,6 +2299,8 @@ void video_stop(void) {
 
 void video_pause(int paused) {
   char b[128];
+  // OK while it still loads after a paused reload: video_pump lets it go.
+  if (!paused) keepPaused = 0;
   if (!on || !media[0]) return;
   snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", media);
   call(paused ? "pause" : "play", b, soLog);

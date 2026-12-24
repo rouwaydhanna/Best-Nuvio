@@ -15,12 +15,16 @@
 #   wait:MS       wait (app time)
 #   expect:COND   wait up to 20 s for it, or fail. COND: screen=home, open=player,
 #                 !open=detail, corner=1, pos>5, title=tt9900000, log=REGEX,
-#                 audio=eng (the track that plays), sub~REGEX (the subtitle that is on)
+#                 audio=eng (the track that plays), sub~REGEX (the subtitle that is on),
+#                 playing=0 (paused), and of the open title page: watched=1, left=0 (minutes)
 #   until:KEY:COND  press KEY until COND, four times at most, not at all if it already is
 #   controls      after a film starts: the player's buttons, with Play in focus
 #                 (without them on screen, Right skips 10 seconds)
 #   shot:NAME     a picture (fails when the screen is black)
 #   home          Back until Home, or fail
+#   hidden        another app is in front; shown: this one again
+#   break         the video dies in the middle
+#   again         the TV closes the app without a word, and it is opened again
 # Options: fresh (empty data folder), logged-out, no-addon, no-film,
 #          look:1.6, look:classic (Interface style), set:KEY=VALUE (a line of
 #          ajustes.txt; for a switch 0 is on and 1 is off), only:2.0 (left
@@ -212,3 +216,14 @@ tplayer  | only:2.0 trailers | expect:log=in.the.background wait:2500 fast:ChUp,
 tpage    | only:2.0 trailers | Down*2 OK expect:open=detail expect:open=trailer wait:1500 shot:behind fast:ChUp,shot=full OK Left wait:900 shot:paused Back wait:900 expect:!open=trailer expect:open=detail shot:page Right*6 fast:OK,shot=button expect:open=trailer burst:Right,Back wait:900 expect:!open=trailer expect:open=detail home
 # The older look: the trailer of a card grows out of it and goes back into it.
 tcard    | look:1.6 trailers | Down*2 wait:6000 expect:open=trailer wait:1800 fast:ChUp wait:400 fast:Right,shot=grown OK shot:paused Back wait:1500 shot:back expect:screen=home expect:open=trailer home
+# Another app in front of a paused film, for a moment and then with the TV taking the video
+# away: the same place both times, still paused, on the same source.
+leftapp  | only:2.0 | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*30 wait:3000 OK wait:800 expect:playing=0 hidden wait:500 expect:log=another.app.in.front shown wait:1500 expect:playing=0 expect:!log=same.source.again hidden break wait:500 shown expect:log=same.source.again.*paused wait:2500 expect:pos>250 expect:playing=0 shot:back OK wait:1500 expect:playing=1 expect:pos>250 expect:!log=discarded
+# In front of a film that plays: it waits, and goes on by itself.
+leftplaying | only:2.0 | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*30 wait:3000 expect:playing=1 hidden wait:500 expect:playing=0 shown wait:800 expect:playing=1 hidden break wait:500 shown wait:2500 expect:playing=1 expect:pos>250 expect:!log=discarded
+# The source dies in the middle: the same one at the same place, and when it dies again the
+# next one at the same place.
+dies     | only:2.0 | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*30 wait:3000 break expect:log=same.source.again expect:pos>250 wait:1500 expect:playing=1 expect:!log=discarded break expect:log=discarded wait:4000 expect:pos>250 expect:playing=1
+# Closed by the TV while paused, resumed from Continue Watching and watched to the end: its
+# page says Watched, and not the minutes that were left when it was resumed.
+ended    | only:2.0 | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*30 wait:3000 OK wait:800 again Down wait:500 OK expect:open=player expect:pos>250 wait:1500 until:Back:controls=0 fast:Right*42 wait:6500 until:Back:!open=player wait:1500 expect:open=detail shot:page expect:watched=1 expect:left=0

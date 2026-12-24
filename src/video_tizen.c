@@ -825,8 +825,23 @@ void video_hold(int hold) {
   if (holdAsked && !hold && active && ready) video_pause(0);
   holdAsked = hold;
 }
+// video.h. AVPlay never says that it lost the source, so the player only asks for a reload
+// when the app comes back from the background.
+static int keepPaused;
+void video_recover_by_app(int yes) { (void)yes; }
+int  video_lost(void) { return 0; }
+int  video_reload(int paused) {
+  static char again[sizeof urlCurrent];
+  if (!urlCurrent[0]) return 0;
+  snprintf(again, sizeof again, "%s", urlCurrent);
+  video_stop();
+  if (!video_play(again)) return 0;
+  keepPaused = paused;
+  return 1;
+}
 
 int video_play(const char *url) {
+  keepPaused = 0;
   if (!url || !*url) return 0;
   if (!on) video_start();
   if (!hasAvplay) return 0;
@@ -1118,7 +1133,8 @@ void video_pump(void) {
 
   if (ready && !wasReady) {
     milestone("avplay prepared");
-    if (holdAsked) video_pause(1);
+    if (holdAsked || keepPaused) video_pause(1);
+    keepPaused = 0;
     readTracks();
     readInfoFlow();
   }

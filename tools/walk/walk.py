@@ -153,7 +153,11 @@ class App:
             if x.startswith("hitch:"): env["NV_PROBE_HITCH"] = x[6:]
             if x.startswith("env:"): env.update([x[4:].split("=", 1)])
         for k in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "all_proxy"): env.pop(k, None)
-        self.app = subprocess.Popen([a.bin, art], env=env, stdout=open(self.dir + "/out.txt", "w"), stderr=subprocess.STDOUT,
+        self.launch([a.bin, art], env)
+
+    def launch(self, cmd, env):
+        self.cmd, self.env = cmd, env
+        self.app = subprocess.Popen(cmd, env=env, stdout=open(self.dir + "/out.txt", "a"), stderr=subprocess.STDOUT,
                                     preexec_fn=with_me)
         t = time.time() + 40
         while time.time() < t:
@@ -162,6 +166,15 @@ class App:
             try: s.connect(self.tmp + "/s"); s.settimeout(30); self.sock = s; self.buf = b""; return
             except OSError: s.close(); time.sleep(0.05)
         raise Broken("the app never drew a frame")
+
+    def again(self):
+        """The TV closes the app without a word, as it does behind another one, and it is opened again."""
+        self.keys.append("again"); self.sock.close(); self.sock = None
+        self.app.kill(); self.app.wait()
+        for f in ("/s", "/data/sessao-viva.txt"):   # the second one asks about a crash, over everything
+            if os.path.exists(self.tmp + f): os.unlink(self.tmp + f)
+        if os.path.exists(self.dir + "/app.log"): os.replace(self.dir + "/app.log", self.dir + "/app-before.log")
+        self.launch(self.cmd, self.env)
 
     def relink(self, p, port):
         os.unlink(p); open(p, "w").write("Mock\thttp://127.0.0.1:%d/manifest.json\t1\t1\t0\n" % port)
@@ -293,7 +306,7 @@ def go_home(app, tries=14):
 
 
 def check(app, cond, s=None):
-    """screen=home  open=player  !open=detail  corner=1  log=REGEX  title  pos>5  audio=eng  sub~REGEX"""
+    """screen=home  open=player  !open=detail  corner=1  log=REGEX  title  pos>5  playing=0  watched=1  left=0  audio=eng  sub~REGEX"""
     s = s or app.state()
     neg = cond.startswith("!"); c = cond[1:] if neg else cond
     if c.startswith("log="): ok = re.search(c[4:], open(app.dir + "/app.log", errors="replace").read()) is not None
@@ -341,7 +354,7 @@ def journey(app, todo):
 def steps(app, todo):
     for st in todo:
         m = re.match(r"(\w+):(.*)", st)
-        k, v = (m[1], m[2]) if m else (st, "") if st in ("home", "controls", "keyboard-cut") else ("press", st)
+        k, v = (m[1], m[2]) if m else (st, "") if st in ("home", "controls", "keyboard-cut", "again", "hidden", "shown", "break") else ("press", st)
         if k == "press":
             mm = re.match(r"(.+)\*(\d+)$", v); v, n = (mm[1], int(mm[2])) if mm else (v, 1)
             for _ in range(n): app.press(v)
@@ -363,6 +376,9 @@ def steps(app, todo):
         elif k == "controls":   # hidden, OK pauses and shows them with Play in focus; the second one goes on
             until(app, "controls=0"); app.press("OK"); app.press("OK")
         elif k == "wait": app.ask("wait " + v)
+        elif k == "again": app.again(); boot(app)
+        elif k in ("hidden", "shown"): app.ask("window " + k); app.ask("settle 900")
+        elif k == "break": app.ask("break"); app.ask("settle 900")
         elif k == "type": app.ask("text " + v); app.ask("settle 900")
         elif k == "phone":   # what the phone sends to the page behind the QR code, and what it hears back
             # A pretend Seekr key, put together here: a whole one in the file looks like a leak.

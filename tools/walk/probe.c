@@ -22,6 +22,8 @@
 //   key NAME [holdMs]   a press of the remote, with the TV's own scancodes
 //   text WORDS          typed text (search fields)
 //   phone               the address of the page for a phone (src/phone_link.c)
+//   window hidden       another app is in front (window shown: this one again)
+//   break               the video dies in the middle
 //   state               where the app is, what is open, the worst frame since
 //   settle MAXMS        answers when two frames look the same (or after MAXMS)
 //   wait MS             answers MS of app time later
@@ -45,10 +47,13 @@
 #include "layout.h"
 #include "tracks.h"
 #include "video.h"
+#include "video_mac.h"
+#include "catalog.h"
 
 extern Screen_ nv_app_screen;   // app.c's static `screen`, renamed by objcopy
 void tex_stats(int *items, int *pending, long *bytes, int *hot, long *bytesHot);
 const char *detail_imdb(void) __attribute__((weak));
+int detail_index(void) __attribute__((weak));
 const char *phone_link_address(void) __attribute__((weak));
 int player_mini_active(void);
 int player_controls_visible(void);
@@ -270,14 +275,15 @@ static void sayState(void) {
   if (video_active()) tracks_sub_name(sub, sizeof sub); else sub[0] = 0;
   for (char *c = sub; *c; c++) if (*c == '"' || *c == '\\') *c = ' ';
   tex_stats(&items, &pend, &bytes, &hot, &bytesHot);
+  const CatItem *page = detail_imdb && detail_index && detail_imdb()[0] ? cat_item(detail_index()) : NULL;
   n = snprintf(b, sizeof b, "{\"screen\":\"%s\",\"open\":[",
                (size_t)nv_app_screen < sizeof SCREENS / sizeof *SCREENS ? SCREENS[nv_app_screen] : "?");
   for (int i = 0; OPEN[i].name; i++)
     if (OPEN[i].fn()) { n += snprintf(b + n, sizeof b - (size_t)n, "%s\"%s\"", first ? "" : ",", OPEN[i].name); first = 0; }
   n += snprintf(b + n, sizeof b - (size_t)n,
-    "],\"title\":\"%s\",\"audio\":\"%s\",\"sub\":\"%s\",\"corner\":%d,\"controls\":%d,\"video\":%d,\"pos\":%.1f,\"pending\":%d,\"texMB\":%.1f,\"rssMB\":%.0f,"
+    "],\"title\":\"%s\",\"audio\":\"%s\",\"sub\":\"%s\",\"corner\":%d,\"controls\":%d,\"video\":%d,\"pos\":%.1f,\"playing\":%d,\"watched\":%d,\"left\":%d,\"pending\":%d,\"texMB\":%.1f,\"rssMB\":%.0f,"
     "\"frames\":%ld,\"draws\":%d,\"cpu\":%.1f,\"cpuWall\":%.1f,\"wall\":%.1f,\"ms\":%u,\"stacks\":[",
-    detail_imdb ? detail_imdb() : "", au ? au->lang : "", sub, player_mini_active(), player_is_open() && player_controls_visible(), video_active(), player_pos_sec(), pend,
+    detail_imdb ? detail_imdb() : "", au ? au->lang : "", sub, player_mini_active(), player_is_open() && player_controls_visible(), video_active(), player_pos_sec(), video_playing(), page && cat_item_watched(page), page ? page->remainingMin : 0, pend,
     bytes / 1048576.0, res * 4096.0 / 1048576.0, nFramesSince, lastDraws, worstCpu, worstCpuWall, worstWall,
     SDL_GetTicks());
   if (worstCpu > 4)
@@ -349,6 +355,17 @@ static void command(char *l) {
     SDL_Event e; SDL_zero(e); e.type = SDL_TEXTINPUT;
     snprintf(e.text.text, sizeof e.text.text, "%s", arg);
     SDL_PushEvent(&e); say("ok\n");
+  } else if (!strcmp(l, "break")) {
+    mac_video_break(); say("ok\n");
+  } else if (!strcmp(l, "window")) {   // another app comes to the front, and leaves again
+    int away = !strcmp(arg, "hidden");
+    const Uint8 what[2] = { away ? SDL_WINDOWEVENT_FOCUS_LOST : SDL_WINDOWEVENT_SHOWN,
+                            away ? SDL_WINDOWEVENT_HIDDEN : SDL_WINDOWEVENT_FOCUS_GAINED };
+    for (int i = 0; i < 2; i++) {
+      SDL_Event e; SDL_zero(e); e.type = SDL_WINDOWEVENT; e.window.event = what[i];
+      SDL_PushEvent(&e);
+    }
+    say("ok\n");
   } else if (!strcmp(l, "phone")) { say(phone_link_address ? phone_link_address() : ""); say("\n"); }
   else if (!strcmp(l, "state")) sayState();
   else if (!strcmp(l, "settle") || !strcmp(l, "wait")) {

@@ -384,6 +384,7 @@ static int    miniTop, miniCovered, miniEnded;
 static float  miniFocus, miniFocusTo;
 static float  miniHint;   // seconds the "Full screen" hint has been on screen
 static void togglePlaying(void);
+static void resumeStep(double d);
 // MINI IN THE GUIDE (25/09/2026): the same "mini" session, but the target is
 // the guide's 800x450 PREVIEW and not the screen corner, and with no frame, tag
 // or hint — whoever punches the surface and draws around it is the guide. It's
@@ -457,15 +458,43 @@ static int recapHeld;       // the source was asked to wait for the "Where were 
 static double resumeFrom(double sec) {
   return sec > PLR_RESUME_BACK_SEC * 2.0 ? sec - PLR_RESUME_BACK_SEC : sec;
 }
-static void playerSeek(double position) { ass_render_gen(subtitle_gen()); video_fetch(position); }
+// A new load still counts its first seconds while it goes to its place: those are not where
+// the film is.
+static double landsAt;
+static Uint32 landsUntil;
+static void playerSeek(double position) { landsUntil = 0; ass_render_gen(subtitle_gen()); video_fetch(position); }
+static void playerLand(double position) {
+  playerSeek(position);
+  landsAt = position; landsUntil = SDL_GetTicks() + 15000u; if (!landsUntil) landsUntil = 1;
+}
 static ProgLog watchSession;
 static Uint32 watchSavedAt;
 static int watchPlaying;
+// THE PLACE OUTLIVES THE PIPELINE. The TV takes the video away when another app is in
+// front, and a source can die in the middle: whatever is loaded next in this session (the
+// same source again, or another one) goes back to seenPos, and leaving saves it even with
+// nothing loaded. It used to start over at 0:00 (Ray Gunn, 2026-12-24).
+#define PLR_AWAY_MS   20000u   // away longer than this: the source is loaded again on return
+#define PLR_RESCUE_MS 60000u   // dead twice within this: the source is not worth a third load
+#define PLR_STUCK_MS   8000u   // Play after a pause and nothing moves: the source is gone
+static double seenPos, seenDur;   // the last real place of this session, and its length
+static double comeBack;           // where the load on its way goes to
+static int    wantsPlay;          // playing or paused as the person left it
+static int    away;               // another app is in front
+static Uint32 awaySince, rescuedAt, playAskedAt;
+static double playAskedPos;
+static double toldPos;            // the last place Trakt was told
+static int    toldFinished;
 static void watchCheckpoint(int force) {
   if (recap_holds()) return;      // nothing of it was watched yet
   if (!withVideo || !video_ready() || scrubbing || !watchSession.contentId[0] || ehChannel() || watchSession.profile != profiles_active()) return;
   double pos=video_pos(),dur=video_duration();
-  if (pos<1 || (dur>0&&dur<60) || (!resumedApplied&&!noResumed)) return;
+  if (pos<1 || (dur>0&&dur<60) || (!resumedApplied&&!noResumed) || comeBack>0) return;
+  if (landsUntil) {
+    if ((Sint32)(SDL_GetTicks()-landsUntil)<0 && pos<landsAt-30.0) return;
+    landsUntil=0;
+  }
+  if (dur>=60) { seenPos=pos; seenDur=dur; video_recover_by_app(1); }
   Uint32 now=SDL_GetTicks();
   if (!force&&now-watchSavedAt<5000) return;
   if (fabs(pos-watchSession.posSec)<.05 && fabs(dur-watchSession.durSec)<.05) return;
@@ -660,6 +689,7 @@ void player_set_episode(int t, int e) {
   // called repeatedly for the SAME episode while the data arrives.
   if (!openingSession && (epT != episodePrevT || epE != episodePrevE)) {
     resetDelaySubtitle();
+    seenPos = seenDur = comeBack = 0.0; toldPos = 0.0; toldFinished = 0;
   }
   // THE SOURCES ARE THIS EPISODE'S, AND ONLY ITS — issue #101.
   //
@@ -1360,6 +1390,9 @@ void player_open(int indexCatalog, const char *url) {
   errorTitle[0] = errorHint[0] = 0;
   pedGuide = pedZap = 0;
   resumedApplied=0; noResumed=0;
+  seenPos = seenDur = comeBack = toldPos = 0.0; toldFinished = 0;
+  wantsPlay = 1; away = 0; rescuedAt = playAskedAt = landsUntil = 0;
+  video_recover_by_app(0);
   button = buttonTransport = PLR_PLAY;
   moreActions = statsVisible = 0;
   panelSide = PNL_NONE; sheetIsOpen = sheetPaused = 0; endSince = 0; endHandled = 0;
@@ -1480,6 +1513,8 @@ void player_set_source(const char *url) {
   waitingSource = 0;
   errorSource = 0;
   if (withVideo && !channelSession) tracks_new_source();   // not the first one
+  if (!channelSession && seenPos >= 1.0) { comeBack = resumeFrom(seenPos); resumedApplied = 0; }
+  watchPlaying = 0;
   playSource(url);
 }
 
@@ -1512,8 +1547,97 @@ int   player_so_bar(void) { return soBar && visible; }
 float player_pos_sec(void) { return posSec; }
 double player_pos_subtitle_sec(void) { return posSubtitle(); }
 
+// WHERE THIS SESSION IS, TO EVERYONE WHO KEEPS IT: Home, Trakt, Simkl, the account and the
+// watched checks. On the way out, and when another app takes the screen: the system may
+// close this one there without another word.
+static void tellPlace(double pos, double dur) {
+  // A CHANNEL doesn't save progress: a live broadcast has no "where it
+  // stopped" — saving posSec against the fallback duration would put "Globo
+  // 68%" in Continue watching, which is exactly what can't happen. THE END IS
+  // THE SAME FOR BOTH SIDES OF THE HOUSE — issue #100.
+  //
+  // It was `posSec >= durationSec - 60`: only the last 60 s rounded to the
+  // end, and only with rounding does trakt.c send /scrobble/stop (it requires
+  // >= 90%; below that it becomes /scrobble/pause, which marks nothing). But
+  // the "next episode" card declares the episode finished 120 s before the
+  // end, or at the credits marker — and on an 18 min episode that gives
+  // 88.9%. Whoever accepted the next episode the APP ITSELF offered came out
+  // below 90% and nothing was marked: report #100, "I have to mark it by
+  // hand".
+  //
+  // Now there's a single number, and it's the card's (player_rule_finished).
+  // The two marker sources are read in the same order as offerNext: the
+  // Matroska chapter describes THIS copy, TheIntroDB describes the release.
+  double cred = video_credits();
+  int finished, nearEnd = pos >= dur * 0.75;
+  if (cred <= 1.0) cred = intro_credits_sec();
+  finished = player_rule_finished(pos, dur, cred);
+  if (finished) pos = dur;
+  // By the title's CURRENT index, not the stored one: after a republish the
+  // stored one saves progress on the wrong title.
+  int would = idxCurrent();
+  const CatItem *ci = item();
+  home_register_ret(would, pos, dur);
+  // THE LOCAL RECORD SAYS THE SAME. watchCheckpoint left it at the credits: a film left
+  // there was finished for Trakt and "5 min left" on its own page. Not in a clip of three
+  // minutes, where the rule's two last ones are nearly all of it.
+  if (finished && nearEnd && watchSession.contentId[0] && watchSession.profile == profiles_active()) {
+    watchSession.posSec = watchSession.durSec = dur; watchSession.percent = -1;
+    if (prog_write_log_local(&watchSession)) cat_reapply_progress();
+  }
+  // And also to Trakt, which is where "continue watching" comes from: saving
+  // only here would leave this app disagreeing with the owner's other
+  // devices.
+  if (ci && ci->imdb[0]) {
+    char id[64];
+    if (epT > 0 && epE > 0) snprintf(id, sizeof id, "%s:%d:%d", cat_id_source(ci), epT, epE);
+    else snprintf(id, sizeof id, "%s", cat_id_source(ci));
+    // Once is enough for a film that ended while the app was away and is closed later.
+    if (!finished || !toldFinished) trakt_mark(id, pos, dur);
+    toldPos = pos; toldFinished = finished;
+    // THE CHECK IN THE LIST, LOCALLY AND NOW — the other half of #100.
+    //
+    // The report is precise: "shows the progress bar but doesn't get the
+    // check". They're two different pieces of data and the player only wrote
+    // ONE. The bar comes from cat_save_progress_ep, just above; the check
+    // comes from vistoep, and until here NOTHING in the player touched that
+    // map — it was only filled by reading /shows/<id>/progress/watched, which
+    // happens when opening the detail page. That is: even with Trakt
+    // accepting the scrobble, the check only appeared on the next visit.
+    //
+    // Optimistic on purpose, as the sheet's manual gesture already is ("the
+    // LOCAL effect already happened before the thread is born", episodes.c):
+    // the next Trakt read corrects it if the server refused.
+    // FINISHED ALSO MEANS "WATCHED" ON SIMKL AND THE ACCOUNT, and only when
+    // finished:
+    // an episode dropped at 0.8% produces `[trakt] pause ... 0.8%` (scrobble,
+    // "stopped here") and can't become history anywhere. Trakt stays out of
+    // the mask because the scrobble above already closes the watched there.
+    // One request per completion, and only when the local check didn't exist
+    // yet — rewatching an already watched episode doesn't rewrite history.
+    if (finished) {
+      int dest = watched_dests() & ~WATCHED_TRAKT;
+      if (epT > 0 && epE > 0) {
+        if (watched_ep_state(cat_id_source(ci), epT, epE) != 1) {
+          WatchedPair pair = { (short)epT, (short)epE };
+          watched_episodes(cat_id_source(ci), "series", &pair, 1, 1, dest);
+        }
+      } else if (strcmp(ci->kind, "series")) {
+        watched_title(ci->imdb, ci->kind, NULL, 0, 1, dest);
+        cat_item_set_watched(ci, 1);   // its page says so at once, as the episodes' checks do
+      }
+    }
+    if (finished && epT > 0 && epE > 0) watched_ep_set(cat_id_source(ci), epT, epE, 1);
+    // And to the ACCOUNT. Trakt and account are two different destinations:
+    // not every user turns on Trakt, and the official app's progress comes
+    // from the account.
+    sync_dirty_progress();
+  }
+}
+
 void player_end(void) {
   watchCheckpoint(1);
+  away = 0;
   previewUntil = 0;
   seekr_close(); scene_cast_reset();
   // Save BEFORE stopping: video_stop flushes the pipeline and the position goes
@@ -1536,86 +1660,16 @@ void player_end(void) {
   // plays: movies and series episodes. A live channel already leaves through
   // ehChannel() just below, and its duration isn't even comparable.
   const int neverSeen = recap_holds();      // left from the "Where were we?" card
+  // With the source dead, or loading again, the place is the last one that was seen.
+  const int live = withVideo && video_ready() && video_duration() >= 60.0 && comeBack <= 0.0;
   if (!neverSeen && withVideo && video_ready() && durationSec > 1.0f && durationSec < 120.0f &&
       !ehChannel()) {
     printf("[player] %.0f s stream: too short to be the title, "
            "progress NOT saved (provider error clip?)\n", durationSec);
     fflush(stdout);
   }
-  if (!neverSeen && withVideo && video_ready() && video_duration() >= 60.0 && !ehChannel()) {
-    // A CHANNEL doesn't save progress: a live broadcast has no "where it
-    // stopped" — saving posSec against the fallback duration would put "Globo
-    // 68%" in Continue watching, which is exactly what can't happen. THE END IS
-    // THE SAME FOR BOTH SIDES OF THE HOUSE — issue #100.
-    //
-    // It was `posSec >= durationSec - 60`: only the last 60 s rounded to the
-    // end, and only with rounding does trakt.c send /scrobble/stop (it requires
-    // >= 90%; below that it becomes /scrobble/pause, which marks nothing). But
-    // the "next episode" card declares the episode finished 120 s before the
-    // end, or at the credits marker — and on an 18 min episode that gives
-    // 88.9%. Whoever accepted the next episode the APP ITSELF offered came out
-    // below 90% and nothing was marked: report #100, "I have to mark it by
-    // hand".
-    //
-    // Now there's a single number, and it's the card's (player_rule_finished).
-    // The two marker sources are read in the same order as offerNext: the
-    // Matroska chapter describes THIS copy, TheIntroDB describes the release.
-    double cred = video_credits();
-    int finished;
-    if (cred <= 1.0) cred = intro_credits_sec();
-    finished = player_rule_finished(posSec, durationSec, cred);
-    float pos = finished ? durationSec : posSec;
-    // By the title's CURRENT index, not the stored one: after a republish the
-    // stored one saves progress on the wrong title.
-    int would = idxCurrent();
-    const CatItem *ci = item();
-    home_register_ret(would, pos, durationSec);
-    /* Durable progress was saved from the media clock above. */
-    // And also to Trakt, which is where "continue watching" comes from: saving
-    // only here would leave this app disagreeing with the owner's other
-    // devices.
-    if (ci && ci->imdb[0]) {
-      char id[64];
-      if (epT > 0 && epE > 0) snprintf(id, sizeof id, "%s:%d:%d", cat_id_source(ci), epT, epE);
-      else snprintf(id, sizeof id, "%s", cat_id_source(ci));
-      trakt_mark(id, pos, durationSec);
-      // THE CHECK IN THE LIST, LOCALLY AND NOW — the other half of #100.
-      //
-      // The report is precise: "shows the progress bar but doesn't get the
-      // check". They're two different pieces of data and the player only wrote
-      // ONE. The bar comes from cat_save_progress_ep, just above; the check
-      // comes from vistoep, and until here NOTHING in the player touched that
-      // map — it was only filled by reading /shows/<id>/progress/watched, which
-      // happens when opening the detail page. That is: even with Trakt
-      // accepting the scrobble, the check only appeared on the next visit.
-      //
-      // Optimistic on purpose, as the sheet's manual gesture already is ("the
-      // LOCAL effect already happened before the thread is born", episodes.c):
-      // the next Trakt read corrects it if the server refused.
-      // FINISHED ALSO MEANS "WATCHED" ON SIMKL AND THE ACCOUNT, and only when
-      // finished:
-      // an episode dropped at 0.8% produces `[trakt] pause ... 0.8%` (scrobble,
-      // "stopped here") and can't become history anywhere. Trakt stays out of
-      // the mask because the scrobble above already closes the watched there.
-      // One request per completion, and only when the local check didn't exist
-      // yet — rewatching an already watched episode doesn't rewrite history.
-      if (finished) {
-        int dest = watched_dests() & ~WATCHED_TRAKT;
-        if (epT > 0 && epE > 0) {
-          if (watched_ep_state(cat_id_source(ci), epT, epE) != 1) {
-            WatchedPair pair = { (short)epT, (short)epE };
-            watched_episodes(cat_id_source(ci), "series", &pair, 1, 1, dest);
-          }
-        } else if (strcmp(ci->kind, "series")) {
-          watched_title(ci->imdb, ci->kind, NULL, 0, 1, dest);
-        }
-      }
-      if (finished && epT > 0 && epE > 0) watched_ep_set(cat_id_source(ci), epT, epE, 1);
-      // And to the ACCOUNT. Trakt and account are two different destinations:
-      // not every user turns on Trakt, and the official app's progress comes
-      // from the account.
-      sync_dirty_progress();
-    }
+  if (!neverSeen && !ehChannel() && (live || (seenPos >= 1.0 && seenDur >= 60.0))) {
+    tellPlace(live ? posSec : seenPos, live ? durationSec : seenDur);
     // The "Continue watching" row was only rebuilt in the full discovery cycle
     // (issue #38): without this the finished title stayed in it and the one
     // just started didn't enter until the next round.
@@ -1637,6 +1691,8 @@ void player_end(void) {
   // looking frozen. Measure before choosing.
   { Uint32 t0 = SDL_GetTicks(), tv;
     if (withVideo) video_stop();
+    video_recover_by_app(0);
+    seenPos = seenDur = comeBack = 0.0;
     recap_close(); recapHeld = 0; video_hold(0);
     tv = SDL_GetTicks();
     // A film that ends by itself does not wait for its panels to be closed, and
@@ -1791,10 +1847,13 @@ void player_mini_place(int top) {
 static void miniFilmStep(Uint32 now) {
   double d = video_duration();
   int playing;
-  if (video_failed()) { miniEnded = 1; return; }
+  { int r = player_rescue();
+    if (r > 0) return;
+    if (r < 0 || video_failed()) { miniEnded = 1; return; } }
   if (!video_active()) return;
-  posSec = (float)video_pos();
   if (d > 1.0) durationSec = (float)d;
+  resumeStep(d);
+  if (resumedApplied || noResumed) posSec = (float)video_pos();
   playing = is_playing = video_playing();
   if (video_ready()) { watchCheckpoint(watchPlaying && !playing); watchPlaying = playing; }
   if (video_ready() && video_finished()) {
@@ -2433,7 +2492,93 @@ static float fracChannel(void) {
 
 static void togglePlaying(void) {
   is_playing = !is_playing;
+  wantsPlay = is_playing;
+  playAskedAt = is_playing && withVideo ? SDL_GetTicks() : 0;
+  playAskedPos = posSec;
   if (withVideo) video_pause(!is_playing);
+}
+
+// --- WHEN THE VIDEO IS TAKEN AWAY ----------------------------------------------
+// The first frames of whatever was loaded: go to the saved place, or back to where this
+// session was.
+static void resumeStep(double d) {
+  if (resumedApplied || !video_ready()) return;
+  if (comeBack <= 0.0 && !(resumeSec > 0 || d > 1.0 || resumePct <= 0)) return;
+  resumedApplied = 1;
+  if (comeBack > 0.0) {
+    playerLand(d > 1 ? fmin(comeBack, d) : comeBack);
+    comeBack = 0.0;
+    if (!wantsPlay && video_playing()) video_pause(1);
+  }
+  else if (resumeSec > 0) playerLand(resumeFrom(d > 1 ? fmin(resumeSec, d) : resumeSec));
+  else if (resumePct > 0) playerLand(resumeFrom(d * resumePct / 100.0));
+}
+// The same source again, at the same place.
+static int reloadHere(int paused) {
+  comeBack = seenPos >= 1.0 ? resumeFrom(seenPos) : 0.0;
+  resumedApplied = 0; watchPlaying = 0; playAskedAt = 0; endSince = 0;
+  if (!video_reload(paused)) return 0;
+  printf("[player] same source again at %.0f s%s\n", comeBack, paused ? ", paused" : ""); fflush(stdout);
+  if (mini) windowSend(miniDest()); else applyAspect();
+  return 1;
+}
+// Play was pressed after a pause and the picture never moved: the TV let go of the source
+// without a word.
+static int stuckAfterPlay(void) {
+  Uint32 now = SDL_GetTicks();
+  if (!playAskedAt) return 0;
+  if (!wantsPlay || fabs(video_pos() - playAskedPos) > 0.4 || video_finished()) { playAskedAt = 0; return 0; }
+  if (scrubbing || !video_ready() || video_buffering_ms() > 0) { playAskedAt = now; playAskedPos = video_pos(); return 0; }
+  return now - playAskedAt >= PLR_STUCK_MS;
+}
+int player_rescue(void) {
+  Uint32 now = SDL_GetTicks();
+  if (!(is_open || mini) || !withVideo || channelSession || away || leaving || errorSource ||
+      waitingSource || seenPos < 1.0 || recap_holds()) return 0;
+  if (video_finished() || !(video_failed() || video_lost() || stuckAfterPlay())) return 0;
+  playAskedAt = 0;
+  if (rescuedAt && now - rescuedAt < PLR_RESCUE_MS) return -1;
+  rescuedAt = now;
+  return reloadHere(!wantsPlay) ? 1 : -1;
+}
+int player_is_away(void) { return away; }
+// ANOTHER APP TOOK THE SCREEN. The system may take the decoder and may close this app too,
+// so everything Back would have saved is saved now, and the film waits paused.
+void player_away(void) {
+  if (away || channelSession || !(is_open || mini) || leaving) return;
+  if (scrubbing) finishJump();
+  watchCheckpoint(1);
+  away = 1; awaySince = SDL_GetTicks();
+  // The focus goes first (player_glance) and may have said it a moment ago.
+  if (seenPos >= 1.0 && !recap_holds() && fabs(seenPos - toldPos) > 1.0) tellPlace(seenPos, seenDur);
+  printf("[player] another app in front at %.0f s: saved\n", seenPos); fflush(stdout);
+}
+// The focus alone went (a system panel over the film): it plays on, but the place is kept.
+void player_glance(void) {
+  if (away || channelSession || !(is_open || mini) || leaving) return;
+  watchCheckpoint(1);
+  if (seenPos >= 1.0 && !recap_holds() && !toldFinished && fabs(seenPos - toldPos) > 30.0) tellPlace(seenPos, seenDur);
+}
+void player_back(void) {
+  Uint32 now = SDL_GetTicks(), gone = now - awaySince;
+  if (!away) return;
+  away = 0;
+  if (!(is_open || mini) || !withVideo || errorSource || waitingSource) return;
+  lastInput = now;
+  if (is_open && !recap_holds()) wake();
+  if (video_finished()) return;
+  if (video_failed() || video_lost() || gone >= PLR_AWAY_MS) {
+    rescuedAt = 0;   // coming back is not the source's fault
+    if (reloadHere(!wantsPlay)) return;
+  }
+  if (wantsPlay && video_ready() && !recap_holds()) {
+    video_pause(0);
+    playAskedAt = now; playAskedPos = video_pos();
+  }
+}
+// While it is away nothing here moves; a source that only opens now waits too.
+static void awayStep(void) {
+  if (withVideo && video_ready() && video_playing()) video_pause(1);
 }
 
 static void enableButton(int id) {
@@ -2964,6 +3109,7 @@ static void recapStep(float dt, Uint32 now) {
 }
 
 void player_update(float dt, Uint32 now) {
+  if (away) { awayStep(); return; }
   // Nobody is changing the episode any more (Back in the middle of it): light again.
   if (!darkAsked && darkK > 0.0f) darkK = is_open ? anim_clamp(darkK - dt / 0.18f, 0.0f, 1.0f) : 0.0f;
   darkAsked = 0;
@@ -3108,11 +3254,7 @@ void player_update(float dt, Uint32 now) {
       seekr_duration(d);
       if (!scrubbing) seekr_prefetch(posSec);
     }
-    if (!resumedApplied && video_ready() && (resumeSec > 0 || d > 1.0 || resumePct <= 0)) {
-      resumedApplied=1;
-      if (resumeSec > 0) playerSeek(resumeFrom(d>1?fmin(resumeSec,d):resumeSec));
-      else if(resumePct>0) playerSeek(resumeFrom(d*resumePct/100.0));
-    }
+    resumeStep(d);
     is_playing = video_playing();
   } else if (is_playing && !waitingSource && !errorSource) {
     posSec += dt;

@@ -1117,7 +1117,9 @@ void cat_apply_progress(int idx_,double pos,double dur,int season,int episode) {
 static int applyRecordsLocked(const ProgLog *records,int total) {
   int applied=0;
   for(int j=0;j<n;j++) {
-    if(items[j].resumeManaged)continue;
+    // A Continue Watching card keeps what the watch service gave it, except a film that this
+    // TV has watched since: its page said "47 min left" after the end (Ray Gunn, 2026-12-24).
+    if(items[j].resumeManaged&&!strcmp(items[j].kind,"series"))continue;
     char id[64];prog_content_id(id,sizeof id,items[j].imdb,NULL,NULL);
     if(!*id)continue;
     int found=0;
@@ -1125,12 +1127,13 @@ static int applyRecordsLocked(const ProgLog *records,int total) {
       if(strcmp(id,records[i].contentId))continue;
       found=1;
       if(items[j].resumedMs>records[i].lastWatchedMs)break;
+      if(items[j].resumeManaged&&items[j].resumedMs==records[i].lastWatchedMs)break;
       applyProgressLocked(j,records[i].posSec,records[i].durSec,records[i].season,records[i].episode2);
       items[j].progress=(int)(100*prog_fraction(&records[i]));
       items[j].resumedMs=records[i].lastWatchedMs;applied++;
       break;
     }
-    if(!found&&items[j].resumedMs>0&&!items[j].resumeFollowing) {
+    if(!found&&!items[j].resumeManaged&&items[j].resumedMs>0&&!items[j].resumeFollowing) {
       items[j].posSec=items[j].durationSec=0;items[j].progress=items[j].remainingMin=0;items[j].resumedMs=0;changed();
     }
   }
@@ -1539,8 +1542,16 @@ int cat_merge_lists(const CatItem *v, int count) {
 
 int cat_append(const CatItem *item) {
   CatItem *new_one;
-  int newN;
+  ProgLog last;
+  char key2[96];
+  int newN, fresh = 0;
   if (!item) return -1;
+  // A FILM'S PAGE KEEPS A COPY of the card it was opened from, and that copy is as old as the
+  // page: what this TV has watched since comes from the disk.
+  if (item->imdb[0] && !strcmp(item->kind, "movie")) {
+    prog_key(key2, sizeof key2, item->imdb, 0, 0);
+    fresh = prog_by_key(key2, &last) && last.lastWatchedMs > item->resumedMs;
+  }
   // Sized under the lock: see cat_append_batch.
   pthread_mutex_lock(&pubLock);
   if (n < 1 || n >= CAT_MAX) { pthread_mutex_unlock(&pubLock); return -1; }
@@ -1554,6 +1565,11 @@ int cat_append(const CatItem *item) {
   nAllocated = newN;
   __atomic_store_n(&n, newN, __ATOMIC_RELEASE);
   ensureTracks(nAllocated);
+  if (fresh) {
+    applyProgressLocked(newN - 1, last.posSec, last.durSec, 0, 0);
+    new_one[newN - 1].progress = (int)(100 * prog_fraction(&last));
+    new_one[newN - 1].resumedMs = last.lastWatchedMs;
+  }
   changed();
   if (new_one[newN - 1].poster[0]) art_fallback_register(new_one[newN - 1].poster, new_one[newN - 1].imdb, 1);
   if (new_one[newN - 1].backdrop[0]) art_fallback_register(new_one[newN - 1].backdrop, new_one[newN - 1].imdb, 0);

@@ -1618,22 +1618,28 @@ int trakt_profile(ProfileData *d) {
 static char brandId[64];
 static double brandPos, brandDur;
 static pthread_t threadBrand;
-static int threadBrandLive;
+// One mark at a time, and the newest one waits for its turn: leaving the app and leaving the
+// film can come seconds apart, and the second one was dropped.
+static pthread_mutex_t lockBrand = PTHREAD_MUTEX_INITIALIZER;
+static int threadBrandLive, brandWaits;
 
-static void *sendBrand(void *u) {
+static void sendOneBrand(const char *brand, double pos, double dur) {
   const char *cab[4];
-  char aut[200], key2[140], body_text[400], *r;
+  char aut[200], key2[140], body_text[400], ids[48], *r;
   char id[24];
   int t = 0, e = 0;
-  const char *dp;
+  char *dp;
   double pct;
-  (void)u;
-  snprintf(id, sizeof id, "%s", brandId);
+  snprintf(id, sizeof id, "%s", brand);
+  // "tt123:1:2", and "tmdb:123:1:2" for a title that has no IMDb id: its own colon comes first.
   dp = strchr(id, ':');
-  if (dp) { sscanf(dp + 1, "%d:%d", &t, &e); *(char *)dp = 0; }
+  if (dp && !strncmp(id, "tmdb:", 5)) dp = strchr(dp + 1, ':');
+  if (dp) { sscanf(dp + 1, "%d:%d", &t, &e); *dp = 0; }
   // The player speaks the addon's numbering; Trakt wants its own (anime).
   { int ms, me; if (t > 0 && e > 0 && trakt_map_to_trakt(id, t, e, &ms, &me)) { t = ms; e = me; } }
-  pct = 100.0 * brandPos / brandDur;
+  if (!strncmp(id, "tmdb:", 5)) snprintf(ids, sizeof ids, "{\"tmdb\":%ld}", atol(id + 5));
+  else snprintf(ids, sizeof ids, "{\"imdb\":\"%s\"}", id);
+  pct = 100.0 * pos / dur;
   if (pct < 0.0) pct = 0.0;
   if (pct > 100.0) pct = 100.0;
 
@@ -1645,30 +1651,45 @@ static void *sendBrand(void *u) {
   // conservative 90% threshold. Pause alone never completes the episode.
   if (t > 0 && e > 0)
     snprintf(body_text, sizeof body_text,
-             "{\"show\":{\"ids\":{\"imdb\":\"%s\"}},"
+             "{\"show\":{\"ids\":%s},"
              "\"episode\":{\"season\":%d,\"number\":%d},\"progress\":%.2f}",
-             id, t, e, pct);
+             ids, t, e, pct);
   else
     snprintf(body_text, sizeof body_text,
-             "{\"movie\":{\"ids\":{\"imdb\":\"%s\"}},\"progress\":%.2f}",
-             id, pct);
+             "{\"movie\":{\"ids\":%s},\"progress\":%.2f}",
+             ids, pct);
 
   r = net_post(pct >= 90 ? "https://api.trakt.tv/scrobble/stop" :
                              "https://api.trakt.tv/scrobble/pause", 20, cab, body_text);
-  printf("[trakt] %s %s %.1f%% -> %s\n", pct>=90?"stop":"pause",brandId,pct,r?"ok":"failed");
+  printf("[trakt] %s %s %.1f%% -> %s\n", pct>=90?"stop":"pause",brand,pct,r?"ok":"failed");
   fflush(stdout);
   free(r);
-  threadBrandLive = 0;
-  return NULL;
+}
+static void *sendBrand(void *u) {
+  (void)u;
+  for (;;) {
+    char brand[sizeof brandId];
+    double pos, dur;
+    pthread_mutex_lock(&lockBrand);
+    if (!brandWaits) { threadBrandLive = 0; pthread_mutex_unlock(&lockBrand); return NULL; }
+    brandWaits = 0;
+    snprintf(brand, sizeof brand, "%s", brandId); pos = brandPos; dur = brandDur;
+    pthread_mutex_unlock(&lockBrand);
+    sendOneBrand(brand, pos, dur);
+  }
 }
 
 void trakt_mark(const char *imdb, double posSec, double durSec) {
-  if (!on || !imdb || !*imdb || durSec <= 1.0 || threadBrandLive) return;
+  if (!on || !imdb || !*imdb || durSec <= 1.0) return;
+  pthread_mutex_lock(&lockBrand);
   snprintf(brandId, sizeof brandId, "%s", imdb);
-  brandPos = posSec; brandDur = durSec;
-  threadBrandLive = 1;
-  if (pthread_create(&threadBrand, NULL, sendBrand, NULL) != 0) threadBrandLive = 0;
-  else pthread_detach(threadBrand);
+  brandPos = posSec; brandDur = durSec; brandWaits = 1;
+  if (!threadBrandLive) {
+    threadBrandLive = 1;
+    if (pthread_create(&threadBrand, NULL, sendBrand, NULL) != 0) threadBrandLive = brandWaits = 0;
+    else pthread_detach(threadBrand);
+  }
+  pthread_mutex_unlock(&lockBrand);
 }
 
 // --- WATCHLIST: write and read ------------------------------------------------

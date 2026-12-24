@@ -913,8 +913,17 @@ int main(int argc, char **argv) {
         if ((e.window.event == SDL_WINDOWEVENT_HIDDEN || e.window.event == SDL_WINDOWEVENT_MINIMIZED) &&
             trailer_is_open())
           trailer_close();
+        // A film: what Back would have saved is saved now (player_away).
+        switch (e.window.event) {
+          case SDL_WINDOWEVENT_HIDDEN: case SDL_WINDOWEVENT_MINIMIZED: player_away(); break;
+          case SDL_WINDOWEVENT_SHOWN: case SDL_WINDOWEVENT_RESTORED:
+          case SDL_WINDOWEVENT_FOCUS_GAINED: player_back(); break;
+          case SDL_WINDOWEVENT_FOCUS_LOST: player_glance(); break;
+          default: break;
+        }
         continue;
       }
+      if (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN) player_back();
       // POINTER (Magic Remote, issue #99): mouse, wheel and webOS's 484/485
       // cursor notices live there; what it translates into a key reaches
       // app_event as if it came from the D-pad.

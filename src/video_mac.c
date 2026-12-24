@@ -692,6 +692,12 @@ void mac_video_draw_alpha(float a) {
            0, 0, 0, 0, 0, 0, 0, a);
 }
 
+// tools/walk: the source dies in the middle, as when the TV gives the decoder to another app.
+void mac_video_break(void) {
+  pthread_mutex_lock(&mu);
+  if (active) { baseSec = clock_(); paused = 1; failed = 1; }
+  pthread_mutex_unlock(&mu);
+}
 double mac_video_pos(void) { pthread_mutex_lock(&mu); double v=clock_(); pthread_mutex_unlock(&mu); return v; }
 double mac_video_duration(void) { pthread_mutex_lock(&mu); double v=duration; pthread_mutex_unlock(&mu); return v; }
 int mac_video_playing(void) { pthread_mutex_lock(&mu); int v=ready&&!paused&&!failed&&!finished; pthread_mutex_unlock(&mu); return v; }

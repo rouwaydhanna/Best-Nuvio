@@ -293,6 +293,15 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
 - The letters are never under 28 px: styles `TXT_DK_*` in `text.h`.
 - In the corner a film keeps its thumbnails. The catalog may be replaced meanwhile, which
   drops its cast and episodes: `playerDetails()` in `app.c` asks for them again.
+- `player.c`, when the video is taken away: the place outlives the pipeline. `seenPos` is the
+  last real place of the session, and whatever is loaded next in it goes back there. The
+  window's events call `player_away` (saves to disk, Trakt and the account as Back would, and
+  pauses) and `player_back` (goes on, or loads the same source again after 20 s away or when
+  it died, paused if it was). `player_rescue` does the same for a source that dies in the
+  middle; twice in a minute and `tryNextSourceVOD` (app.c) takes the next one, at the same
+  place. `tellPlace` is the one spot that tells Home, Trakt, Simkl and the account. In
+  `video.c`, `video_reload(paused)` keeps the tracks. Walks: `leftapp`, `leftplaying`, `dies`,
+  `ended` (steps `hidden`, `shown`, `break`, `again`).
 - `recap.c`: "Where were we?", the card before an episode of a show nobody watched for a
   while (Settings > Playback, two weeks by default). `recap_open()` asks this TV's records,
   the Continue Watching card and Trakt (`trakt_watched_last_ms()`) when that was;
