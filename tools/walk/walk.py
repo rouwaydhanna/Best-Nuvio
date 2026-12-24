@@ -91,11 +91,14 @@ class App:
         if "queue" in o:       # lined up to watch next: three titles of the catalog and one that is on no row
             open(self.data + "/fila-p1.txt", "w").write("maratona 0\n" + "".join("tt99%05d\t%s\t%s\n" % t for t in (
                 (12, "movie", "The Martian"), (39, "series", "Game of Thrones"), (45, "movie", "Prisoners: Part 2"), (99999, "movie", "A Film Nobody Has a Picture Of"))))
-        if "trailers" in o:    # every title has one, already looked up (src/trailer_imdb.c readDisk)
+        if "trailers" in o:    # every title has one, already looked up (src/trailer_imdb.c readDisk), and
+            # Apple has none (src/trailer_apple.c readDisk): on a machine with internet the real
+            # Apple answers for a real film's name, with an address that this build can't play.
             os.makedirs(self.data + "/trailer", exist_ok=True)
             open(self.data + "/trailer/.limpo-v4", "w").close()   # the one-time clean-up is done
             for i in range(60):
                 open(self.data + "/trailer/tt99%05d" % i, "w").write("9999999999 Trailer\n720 %s\n" % film(a, still=a.film))
+                open(self.data + "/trailer/tt99%05d-apple" % i, "w").write("9999999999\n-\n-\n")
         sets = dict(x[4:].split("=", 1) for x in o if x.startswith("set:"))
         look = [x[5:] for x in o if x.startswith("look:")]
         if sets or look: sets = {**LOOKS[look[-1] if look else "2.0"], **sets}
