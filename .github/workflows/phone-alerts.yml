@@ -1,0 +1,89 @@
+# Sends a push to the owner's phone when a saved movie gets its digital release
+# (tools/phone_alerts.py says how). In the morning, and once more in the
+# afternoon for what GitHub skipped or a service didn't answer.
+#
+# Secrets: PHONE_ALERTS ("trakt-name ntfy-topic"; without it nothing happens)
+# and TMDB_API_KEY, the one the releases use.
+#
+# What was already told travels from run to run as an artifact, not in the
+# Actions cache, which the builds of a busy day can empty. It is encrypted with
+# the secret because the repository, its logs and its artifacts are public.
+name: Phone alerts
+
+on:
+  schedule:
+    - cron: "23 8,17 * * *"
+      timezone: "Europe/Stockholm"
+  push:
+    branches: [main]
+    paths:
+      - tools/phone_alerts.py
+      - .github/workflows/phone-alerts.yml
+  workflow_dispatch:
+
+concurrency:
+  group: phone-alerts
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PHONE_ALERTS: ${{ secrets.PHONE_ALERTS }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
+
+      # Not reaching it is not a first run: then this round is skipped.
+      - name: What was already told
+        id: before
+        if: env.PHONE_ALERTS != ''
+        run: |
+          skip() { echo "GitHub didn't give the last state. The next run tries again."; exit 0; }
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=phone-alerts&per_page=100" --jq '
+            [.artifacts[] | select(.expired | not)
+             | select(.workflow_run.head_branch == "main"
+                      and .workflow_run.head_repository_id == .workflow_run.repository_id)]
+            | sort_by(.created_at) | last | .id // empty') || skip
+          if [ -n "$id" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > before.zip || skip
+            unzip -q before.zip -d before || skip
+            # Another secret since then: a new start.
+            openssl enc -d -aes-256-cbc -pbkdf2 -pass env:PHONE_ALERTS \
+              -in before/state.enc -out state.json 2>/dev/null || rm -f state.json
+          fi
+          echo "ok=yes" >> "$GITHUB_OUTPUT"
+
+      - name: Check the saved movies
+        if: steps.before.outputs.ok == 'yes' || env.PHONE_ALERTS == ''
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: python3 tools/phone_alerts.py state.json
+
+      - name: Lock what was told
+        if: always() && steps.before.outputs.ok == 'yes'
+        run: |
+          [ ! -f state.json ] || openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:PHONE_ALERTS \
+            -in state.json -out state.enc
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.before.outputs.ok == 'yes'
+        continue-on-error: true
+        with:
+          name: phone-alerts
+          path: state.enc
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 40
+
+      # GitHub stops the schedule of a public repository after 60 quiet days.
+      - name: Stay switched on
+        if: github.event_name == 'schedule'
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/phone-alerts.yml/enable" || true
