@@ -18,6 +18,7 @@
 #include "settings.h"
 #include "catalog.h"
 #include "streams.h"
+#include "film_light.h"
 #include "subtitle_match.h"
 #include "subtitle_catalog.h"
 #include "langs.h"
@@ -1333,12 +1334,57 @@ static void updateTime(float dt) {
   timeAnim = anim_spring(timeAnim, timeIsOpen ? 1.0f : 0.0f, dt, NV_SPRING_SCREEN);
 }
 
+// The same card in film light: two lines, the chosen one full of the scene's color.
+static void drawTimeLight(float a) {
+  static RevealFocus on[2];
+  const VideoSubtitleStyle *e = player_sub_style();
+  const float *lit = film_light(FILM_LIT);
+  GfxRect c = { (NV_SCREEN_W - 1060) * .5f, 44 - 20 * (1 - a), 1060, 300 };
+  int active = subtitleActive();
+  const char *brand = NULL, *name = active >= 0 ? labelSubtitle(active, &brand) : "";
+  char value[32], sub[128];
+  a = anim_clamp(a, 0, 1);
+  film_card(c, 36, 1, a);
+  film_frame(c, 36, 0, a);
+  snprintf(value, sizeof value, e->delayMs % 100 ? "%+.2f s" : e->delayMs ? "%+.1f s" : "0.0 s", e->delayMs / 1000.0);
+  for (int i = 0; i < 2; i++) {
+    GfxRect r = { c.x + 20, c.y + 20 + i * 110, c.w - 40, 102 };
+    float f = reveal_focus(&on[i], timeLine == i, SDL_GetTicks()), ink[3], soft[3], x = r.x + 28;
+    TxtLine hint = film_line(TXT_DK_SUB, i ? i18n("◀ ▶  switch") : "◀ ▶  0.1 s", 0), l;
+    film_fill(r, 24, f, a);
+    film_between(ink, i ? FILM_WHITE : lit, FILM_INK, f);
+    film_between(soft, FILM_SOFT, FILM_INK, f);
+    if (i) {
+      snprintf(sub, sizeof sub, "%s%s%s", i18n("Subtitle"), brand && *brand ? " · " : "", brand ? brand : "");
+      film_ink_on(film_line(TXT_DK_SUB, sub, 700), x, r.y + 46, 34, soft, a);
+      film_ink_on(film_line(TXT_DK_CARD, name, 700), x, r.y + 90, 44, ink, a);
+    } else {
+      l = film_line(TXT_DK_VALUE, value, 0);
+      film_ink(l, x, r.y + (r.h - l.h) * .5f, ink, a);
+      snprintf(sub, sizeof sub, "%s%s", i18n(!e->delayMs ? "Original timing" : e->delayMs > 0 ? "Subtitles later" : "Subtitles earlier"),
+               player_sub_scale() != 1.0 ? i18n(" · frame rate fixed") : "");
+      x += fmaxf(l.w, 190) + 28;
+      film_ink_on(film_line(TXT_DK_SUB, i18n("Subtitle timing"), 520), x, r.y + 48, 34, soft, a);
+      film_ink_on(film_line(TXT_DK_LABEL, sub, 520), x, r.y + 88, 38, soft, a);
+    }
+    film_ink(hint, r.x + r.w - 28 - hint.w, r.y + (r.h - hint.h) * .5f, ink, a * f);
+  }
+  { const char *hints[3] = { i18n("▲ ▼ pick a row"), "CH + / CH −  0.1 s", i18n("OK done") };
+    float x = c.x + 48;
+    for (int i = 0; i < 3; i++) {
+      TxtLine l = film_line(TXT_DK_SUB, hints[i], 0);
+      film_ink_on(l, x, c.y + 286, 38, FILM_SOFT, a);
+      x += l.w + 48;
+    } }
+}
+
 void tracks_time_draw(Uint32 now) {
   const VideoSubtitleStyle *e = player_sub_style();
   float a = timeAnim, fr, fg, fb;
   char value[32], sub[96], name_str[200];
   (void)now;
   if (a < .01f) return;
+  if (player_light()) { drawTimeLight(a); return; }
   colorFocusTrack(&fr, &fg, &fb);
   GfxRect c = { (NV_SCREEN_W - 760) * .5f, 48.0f - 16.0f * (1.0f - a), 760.0f, 262.0f };
   gfx_color(c, .12f, .045f, .048f, .056f, .97f * a);
@@ -1554,6 +1600,16 @@ static void header16(int col, const char *rot, float a) {
                      F16_X[col] + 6.0f, F16_CAB_Y, a);
 }
 
+// Where a subtitle comes from, and what is known of it.
+static void subOfTrack(int i, const char *brand, char *sub, size_t size) {
+  if (!brand) brand = i < video_n_subtitle() ? i18n("Embedded") : "OpenSubtitles";
+  if (i >= video_n_subtitle()) {
+    const Subtitle *l = addons_subtitle(i - video_n_subtitle());
+    const char *meta = l ? subtitle_metadata(l) : "";
+    snprintf(sub, size, "%s%s%s", brand, meta && *meta ? " · " : "", meta ? meta : "");
+  } else snprintf(sub, size, "%s", brand);
+}
+
 static int optLang; static float optK; static Uint32 optAt;   // the column of tracks
 static void drawSheet16(float a) {
   int vis = (int)((F16_END - F16_LIN_Y) / F16_LIN_H);
@@ -1631,17 +1687,254 @@ static void drawSheet16(float a) {
       int i = trackDaOption(optLang, o);
       const char *brand = NULL, *rot = labelSubtitle(i, &brand);
       char sub[200];
-      if (!brand) brand = i < video_n_subtitle() ? i18n("Embedded") : "OpenSubtitles";
-      if (i >= video_n_subtitle()) {
-        const Subtitle *l = addons_subtitle(i - video_n_subtitle());
-        const char *meta = l ? subtitle_metadata(l) : "";
-        snprintf(sub, sizeof sub, "%s%s%s", brand, meta && *meta ? " · " : "", meta ? meta : "");
-      } else snprintf(sub, sizeof sub, "%s", brand);
+      subOfTrack(i, brand, sub, sizeof sub);
       line16(&line16K[2][o % FX_FOCUS_N], F16_X[2], F16_LIN_Y + (o - scrollOption) * F16_LIN_H, F16_W[2], rot, sub, NULL,
               !focusHeader && !inAudio && focusOptions && focusOption == o, i == subtitleActive(),
               i == best, a);
     }
     gfx_no_crop(); }
+}
+
+// --- THE SAME SHEET IN "FILM LIGHT" ------------------------------------------
+//
+// The look of the player since 2.1 (film_light.h): the same columns, lines and keys, in
+// letters that read from the sofa and in the color of the scene.
+#define FL_TITLE 404.0f       // the bottom of its box, as on the design page
+#define FL_HEAD  478.0f
+#define FL_LIST  492.0f
+#define FL_STEP   94.0f
+#define FL_END  1060.0f
+#define FL_ROUND  24.0f
+static const float FL_X[3] = { 96.0f, 560.0f, 1024.0f };
+static const float FL_W[3] = { 436.0f, 436.0f, 800.0f };
+static float lightStyle, lightSpeech;                 // how much of the style page, and of the box over it
+static float flDt;                                    // seconds since the last frame, 0 = it just opened
+static float flAt[4], flV[4];                         // how far each list is scrolled, in lines: 3 = the style
+static RevealFocus flCol[3], flPill[3], flLine[FX_FOCUS_N];
+
+static void lightClock(void) {
+  static Uint32 at;
+  Uint32 now = SDL_GetTicks(), ms = now - at;
+  flDt = !at || ms > 400u ? 0.0f : (ms > 33u ? 33u : ms ? ms : 1u) / 1000.0f;
+  at = now;
+}
+// The first line of a list, on its way there.
+static float glide(int list, int to) {
+  if (flDt <= 0.0f || anim_policy_reduced) { flV[list] = 0.0f; flAt[list] = (float)to; }
+  else flAt[list] = anim_spring2(&flV[list], flAt[list], (float)to, flDt, NV_SPRING2_SCROLL);
+  if (fabsf(flAt[list] - to) < .003f) flAt[list] = (float)to;
+  return flAt[list];
+}
+
+// One line: its name, what comes with it below, how many at the right, a dot when it is on.
+static void lineLight(RevealFocus *k, float x, float y, float w, const char *name, const char *sub,
+                      const char *count, int focused, int active, int best, float a) {
+  static const float MATCH[3] = { .56f, .93f, .66f };
+  const float *lit = film_light(FILM_LIT);
+  GfxRect r = { x, y, w, FL_STEP - 10.0f };
+  float f = reveal_focus(k, focused, SDL_GetTicks()), ink[3], soft[3], right = x + w - 26.0f, room;
+  TxtLine l;
+  film_fill(r, FL_ROUND, f, a);
+  if (active) {
+    GfxRect dot = { right - 22.0f, y + (r.h - 22.0f) * .5f, 22, 22 };
+    film_between(ink, lit, FILM_INK, f);
+    film_glow(dot, 11, 22, .6f * (1 - f) * a);
+    gfx_color(dot, .5f, ink[0], ink[1], ink[2], a);
+    right -= 44.0f;
+  }
+  film_between(soft, FILM_SOFT, FILM_INK, f);
+  if (count && *count) {
+    l = film_line(TXT_DK_LABEL, count, 0);
+    film_ink(l, right - l.w, y + (r.h - l.h) * .5f, soft, a);
+    right -= l.w + 18.0f;
+  }
+  if (best) {
+    l = film_line(TXT_DK_SUB, i18n("Matches video"), 0);
+    film_between(ink, MATCH, FILM_INK, f);
+    film_ink(l, right - l.w, y + (r.h - l.h) * .5f, ink, a);
+    right -= l.w + 18.0f;
+  }
+  room = right - (x + 26.0f);
+  film_between(ink, active ? lit : FILM_WHITE, FILM_INK, f);
+  if (sub && *sub) {
+    l = film_line(TXT_DK_CARD, name ? name : "", room);
+    film_ink_on(l, x + 26.0f, y + 47.0f, 42, ink, a);
+    film_ink_on(film_line(TXT_DK_SUB, sub, room), x + 26.0f, y + 78.0f, 34, soft, a);
+  } else {
+    l = film_line(TXT_DK_TEXT, name ? name : "", room);
+    film_ink(l, x + 26.0f, y + (r.h - l.h) * .5f, ink, a);
+  }
+}
+static void headLight(int col, const char *text, float a) {
+  film_ink_on(film_line(TXT_DK_LABEL, text, FL_W[col] - 30), FL_X[col] + 26, FL_HEAD, 38, film_light(FILM_LIT), a);
+}
+
+static void drawSheetLight(float a) {
+  int vis = (int)((FL_END - FL_LIST) / FL_STEP), nA = video_n_audio();
+  int activeGroup = groupDaTrack(subtitleActive());
+  float at, col[3];
+  film_shade(a);
+  film_ink_on(film_line(TXT_DK_NAME, i18n("Audio and subtitles"), 1000), FL_X[0], FL_TITLE, 92, FILM_WHITE, a);
+  { const char *label[3] = { NULL, i18n("Subtitle settings"), i18n("Subtitle timing") };
+    float x = NV_SCREEN_W - 96.0f;
+    for (int q = 1; q <= 2; q++) {
+      const char *icon = q == 2 ? "plr_timer" : "plr_sliders-horizontal";
+      x -= film_pill_w(icon, label[q]);
+      film_pill(x, FL_TITLE - 82, icon, label[q], reveal_focus(&flPill[q], focusHeader == q, SDL_GetTicks()), 0, a);
+      x -= 16.0f;
+    } }
+  // The column one is in stands out from the others.
+  for (int c = 0; c < 3; c++) {
+    int in = !focusHeader && (c == 0 ? inAudio : !inAudio && (c == 2) == (focusOptions != 0));
+    col[c] = a * (.62f + .38f * reveal_focus(&flCol[c], in || focusHeader, SDL_GetTicks()));
+  }
+
+  headLight(0, i18n("Audio"), col[0]);
+  if (!nA)
+    txt_block(TXT_DK_SUB, i18n("No audio tracks available for this source."),
+              207, 207, 212, FL_X[0] + 26, FL_LIST + 20, FL_W[0] - 52, 38, col[0], 3);
+  scroll[0] = scrollTo(focus[0] < nA ? focus[0] : nA - 1, nA, vis, scroll[0]);
+  at = glide(0, scroll[0]);
+  // Nothing is cut off: a line fades on its way in and out, and the light around the one
+  // in focus reaches out of the list.
+  for (int i = 0; i < nA; i++) {
+    const VideoTrack *f = video_audio(i);
+    if (i < at - 1.0f || i > at + vis) continue;
+    lineLight(&line16K[0][i % FX_FOCUS_N], FL_X[0], FL_LIST + (i - at) * FL_STEP, FL_W[0], f ? f->label2 : "",
+              f ? i18n(lang_name(f->lang)) : "", NULL, !focusHeader && inAudio && focus[0] == i,
+              i == video_audio_current(), 0, col[0] * anim_clamp(at + vis + 1 - i, 0, 1) * anim_clamp(i - at + 1, 0, 1));
+  }
+
+  headLight(1, i18n("Subtitles"), col[1]);
+  scrollLang = scrollTo(focusLang, nGroups, vis, scrollLang);
+  at = glide(1, scrollLang);
+  for (int g = 0; g < nGroups; g++) {
+    char n[16] = "";
+    if (g < at - 1.0f || g > at + vis) continue;
+    if (g) snprintf(n, sizeof n, "%d", groups[g].total);
+    lineLight(&line16K[1][g % FX_FOCUS_N], FL_X[1], FL_LIST + (g - at) * FL_STEP, FL_W[1], groups[g].name_str, NULL, n,
+              !focusHeader && !inAudio && !focusOptions && focusLang == g, g == activeGroup, 0,
+              col[1] * anim_clamp(at + vis + 1 - g, 0, 1) * anim_clamp(g - at + 1, 0, 1));
+  }
+
+  // The tracks of the language in focus: the old ones out, then the new ones in.
+  if (focusOptions || anim_policy_reduced || flDt <= 0.0f) { optLang = focusLang; optK = 1.0f; }
+  else if (optLang != focusLang) { optK -= flDt / .09f; if (optK <= 0.0f) { optK = 0.0f; optLang = focusLang; flAt[2] = 0.0f; } }
+  else optK = anim_clamp(optK + flDt / .14f, 0.0f, 1.0f);
+  if (optLang <= 0 || optLang >= nGroups || !groups[optLang].total) return;
+  col[2] *= optK;
+  headLight(2, groups[optLang].name_str, col[2]);
+  if (optLang == focusLang) {
+    if (focusOption >= groups[optLang].total) focusOption = groups[optLang].total - 1;
+    if (focusOption < 0) focusOption = 0;
+  }
+  scrollOption = scrollTo(focusOption, groups[optLang].total, vis, scrollOption);
+  at = glide(2, scrollOption);
+  { int best = bestSubtitleGroup(optLang);
+    for (int o = 0; o < groups[optLang].total; o++) {
+      const char *brand = NULL, *name;
+      char sub[200];
+      int i;
+      if (o < at - 1.0f || o > at + vis) continue;
+      i = trackDaOption(optLang, o);
+      name = labelSubtitle(i, &brand);
+      subOfTrack(i, brand, sub, sizeof sub);
+      lineLight(&line16K[2][o % FX_FOCUS_N], FL_X[2], FL_LIST + (o - at) * FL_STEP, FL_W[2], name, sub, NULL,
+                !focusHeader && !inAudio && focusOptions && focusOption == o, i == subtitleActive(), i == best,
+                col[2] * anim_clamp(at + vis + 1 - o, 0, 1) * anim_clamp(o - at + 1, 0, 1));
+    } }
+}
+
+// The style of the subtitles, at the right: the film and the subtitle on it stay in view.
+#define FL_BOX_X 1128.0f
+#define FL_BOX_W  728.0f
+#define FL_BOX_Y   56.0f
+static void drawStyleLight(float a) {
+  const float *lit = film_light(FILM_LIT);
+  GfxRect box = { FL_BOX_X + (1.0f - a) * 60.0f, FL_BOX_Y, FL_BOX_W, NV_SCREEN_H - 2 * FL_BOX_Y };
+  float x = box.x + 28, w = box.w - 56, top = box.y + 116, step = (box.y + box.h - 24 - top) / FX_N_STYLE;
+  const char *back = i18n("Subtitles");
+  gfx_rect((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0, GFX_FILM_VEIL, .64f, 0, 0, 0, 0, 0, 0, .6f * a);
+  film_card(box, 32, 1, a);
+  film_frame(box, 32, 0, a);
+  film_ink_on(film_line(TXT_DK_TITLE, i18n("Subtitle style"), w - film_pill_w(NULL, back) - 40), x + 20, box.y + 88, 56, FILM_WHITE, a);
+  film_pill(box.x + box.w - 28 - film_pill_w(NULL, back), box.y + 28, NULL, back,
+            reveal_focus(&flPill[0], focusHeader != 0, SDL_GetTicks()), 0, a);
+  visible_ones = FX_N_STYLE; column = FX_COL_STYLE; adjustScroll();
+  for (int i = 0; i < FX_N_STYLE; i++) {
+    GfxRect r = { x, top + i * step, w, step - 6 };
+    float f = reveal_focus(&flLine[i], !focusHeader && !syncSpeech && focus[FX_COL_STYLE] == i, SDL_GetTicks());
+    float ink[3], soft[3], cy = r.y + r.h * .5f, right = r.x + r.w - 20;
+    int steps = i != FX_EST_SYNC && i != FX_EST_AUTO && i != FX_N_STYLE - 1;
+    char value[64];
+    TxtLine l;
+    valueStyle(i, value, sizeof value);
+    // What it does and "Apply" say nothing the name has not said.
+    if (i == FX_EST_AUTO && !autosync_working()) value[0] = 0;
+    if (i == FX_N_STYLE - 1 || i == FX_EST_SYNC) value[0] = 0;
+    film_fill(r, 20, f, a);
+    film_between(ink, FILM_WHITE, FILM_INK, f);
+    film_between(soft, lit, FILM_INK, f);
+    l = film_line(TXT_DK_LABEL, i18n(EST_ROT[i]), 340);
+    film_ink(l, r.x + 20, cy - l.h * .5f, ink, a);
+    if (steps) {
+      // Two round buttons with the value between them; the side one is on is full.
+      float mid = right - 156;
+      for (int j = 0; j < 2; j++) {
+        GfxRect b = { j ? right - 44 : right - 312, cy - 22, 44, 44 };
+        float on = f * reveal_focus(&stepFocus[i % FX_FOCUS_N][j], j ? styleSide > 0 : styleSide < 0, SDL_GetTicks()), mark[3];
+        gfx_color(b, .5f, ink[0], ink[1], ink[2], .12f * a);
+        gfx_color(b, .5f, FILM_INK[0], FILM_INK[1], FILM_INK[2], on * a);
+        film_between(mark, ink, lit, on);
+        gfx_color((GfxRect){ b.x + 13, cy - 2, 18, 4 }, .5f, mark[0], mark[1], mark[2], a);
+        if (j) gfx_color((GfxRect){ b.x + 20, cy - 9, 4, 18 }, 2.0f / 18, mark[0], mark[1], mark[2], a);
+      }
+      l = film_line(TXT_DK_SUB, value, 212);
+      film_ink(l, mid - l.w * .5f, cy - l.h * .5f, soft, a);
+    } else if (value[0]) {
+      l = film_line(TXT_DK_SUB, value, 300);
+      film_ink(l, right - l.w, cy - l.h * .5f, soft, a);
+    }
+  }
+}
+
+// "Sync by speech": OK when a line is heard, then which line it was.
+static void drawSpeechLight(float a) {
+  static RevealFocus on[7];
+  GfxRect box = { 300, 130, 1320, 820 };
+  float x = box.x + 56, w = box.w - 112;
+  gfx_color((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0, 0, 0, 0, .72f * a);
+  film_card(box, 36, 1, a);
+  film_frame(box, 36, 0, a);
+  film_ink_on(film_line(TXT_DK_TITLE, i18n("Sync by speech"), w), x, box.y + 100, 56, FILM_WHITE, a);
+  if (!syncCaptured)
+    txt_block(TXT_DK_TEXT, syncNotice ? i18n("No lines available. Choose a subtitle rendered by the app.")
+                                      : i18n("Press OK when the line starts and pick the matching line."),
+              255, 255, 255, x, box.y + 200, w, 52, a, 3);
+  else {
+    char counter[48];
+    TxtLine l;
+    snprintf(counter, sizeof counter, "%d / %d", syncStart + syncFocus + 1, syncTotal);
+    l = film_line(TXT_DK_LABEL, counter, 0);
+    film_ink_on(film_line(TXT_DK_LABEL, i18n("Select the line you heard:"), w - 220), x, box.y + 156, 38, FILM_SOFT, a);
+    film_ink_on(l, x + w - l.w, box.y + 156, 38, film_light(FILM_LIT), a);
+    for (int i = 0; i < syncN; i++) {
+      GfxRect r = { x - 20, box.y + 178 + i * 76, w + 40, 70 };
+      float f = reveal_focus(&on[i], i == syncFocus, SDL_GetTicks()), ink[3];
+      int min = (int)syncCues[i].start / 60;
+      char text[890];
+      snprintf(text, sizeof text, "%02d:%05.2f  %s", min, syncCues[i].start - min * 60, syncCues[i].text);
+      for (char *p = text; *p; p++) if (*p == '\n' || *p == '\r') *p = ' ';
+      film_fill(r, 20, f, a);
+      film_between(ink, FILM_WHITE, FILM_INK, f);
+      l = film_line(TXT_DK_CARD, text, r.w - 40);
+      film_ink(l, r.x + 20, r.y + (r.h - l.h) * .5f, ink, a);
+    }
+  }
+  film_ink_on(film_line(TXT_DK_SUB, syncNotice == 3
+                ? i18n("Lines don't match or the initial offset is over 3 min. Try another line.")
+                : i18n("↑↓ lines · ←→ skip 7 · OK confirm · Back cancel"), w),
+              x, box.y + box.h - 36, 36, syncNotice == 3 ? film_light(FILM_LIT) : FILM_SOFT, a);
 }
 
 void tracks_draw(Uint32 now) {
@@ -1652,6 +1945,16 @@ void tracks_draw(Uint32 now) {
   int nAudio = video_n_audio();
   buildGroups();
   if (focusLang >= nGroups) focusLang = nGroups - 1;
+  if (player_light() && !pageMix) {
+    // One leaves while the other comes in.
+    lightClock();
+    lightStyle = flDt <= 0.0f ? (float)pageStyle : anim_ramp(lightStyle, pageStyle ? 1.0f : 0.0f, flDt, 200.0f);
+    lightSpeech = flDt <= 0.0f ? (float)syncSpeech : anim_ramp(lightSpeech, syncSpeech ? 1.0f : 0.0f, flDt, 180.0f);
+    if (lightStyle < 1.0f) drawSheetLight(a * (1.0f - lightStyle));
+    if (lightStyle > 0.0f) drawStyleLight(a * lightStyle);
+    if (lightSpeech > 0.0f) drawSpeechLight(a * lightSpeech);
+    return;
+  }
   if (!pageStyle && !pageMix && !syncSpeech) { drawSheet16(a); return; }
   if (mode) h = pageStyle || focusLang > 0 ? 850 : 152 + nGroups*FX_LINE;
   else h = pageMix ? 340 : fmaxf(260,152+nAudio*FX_LINE);

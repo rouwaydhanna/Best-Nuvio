@@ -786,6 +786,7 @@
   { "Fetches episode data from TMDB to complement what the add-on provides.", "Busca dados de episódios no TMDB para complementar os que vêm do addon." },
   { "Fetching your add-ons and what you were watching.", "Buscando seus addons e o que você estava assistindo." },
   { "Fewer resources with no clear gain in the retest", "Menos recursos sem ganho claro no reteste" },
+  { "File", "Arquivo" },
   { "File size that plays without stopping on this TV", "Tamanho de arquivo que toca sem parar nesta TV" },
   { "Files up to %s Mbps play without stopping, even on the worst stretches.", "Arquivos de até %s Mbps tocam sem parar, mesmo nos piores trechos." },
   { "Fills in the title page details (status, runtime, countries).", "Preenche a ficha técnica da página do título (status, duração, países)." },

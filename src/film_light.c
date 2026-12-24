@@ -1,5 +1,6 @@
 #include "film_light.h"
 #include "anim.h"
+#include "layout.h"
 #include "live_color.h"
 #include "seekr.h"
 #include "settings.h"
@@ -150,6 +151,47 @@ void film_glow(GfxRect r, float round_, float reach, float strength) {
   if (strength <= .004f) return;
   // GFX_SHADOW is at its full only in the middle, which the piece covers.
   gfx_rect(o, 0, GFX_SHADOW, 1, 0, 0, fminf((round_ + reach) / o.h, .5f), c[0], c[1], c[2], .5f * strength / (edge * edge));
+}
+
+void film_between(float out[3], const float from[3], const float to[3], float t) {
+  for (int i = 0; i < 3; i++) out[i] = anim_mix(from[i], to[i], t);
+}
+void film_card(GfxRect r, float round_, float dim, float a) {
+  const float *acc = film_light(FILM_ACC);
+  gfx_color(r, round_ / r.h, (.094f * .8f + acc[0] * .2f) * dim, (.094f * .8f + acc[1] * .2f) * dim, (.11f * .8f + acc[2] * .2f) * dim, .95f * a);
+}
+void film_frame(GfxRect r, float round_, float f, float a) {
+  const float *lit = film_light(FILM_LIT);
+  gfx_ring(r, round_ / r.h, 2, 1, 1, 1, .10f * (1 - f) * a);
+  if (f > .01f) gfx_ring(r, round_ / r.h, 7 * f, lit[0], lit[1], lit[2], f * a);
+}
+void film_fill(GfxRect r, float round_, float f, float a) {
+  const float *lit = film_light(FILM_LIT);
+  if (f <= .01f) return;
+  film_glow(r, round_, 60, .7f * f * a);
+  gfx_color(r, round_ / r.h, lit[0], lit[1], lit[2], f * a);
+  gfx_rect(r, 0, GFX_GLOW_TOP, 0, .85f, 0, round_ / r.h, 1, 1, 1, .7f * f * a);
+}
+void film_shade(float a) {
+  const float *deep = film_light(FILM_DEEP);
+  gfx_color((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0, deep[0] * .5f, deep[1] * .5f, deep[2] * .5f, .62f * a);
+  gfx_rect((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0, GFX_FILM_VEIL, .90f, 1, 0, 0, 0, 0, 0, a);
+}
+#define PILL_SIDE 28.0f
+#define PILL_ICON 30.0f
+float film_pill_w(const char *icon, const char *label) {
+  return film_line(TXT_DK_LABEL, label, 0).w + 2 * PILL_SIDE + (icon ? PILL_ICON + 12 : 0);
+}
+void film_pill(float x, float y, const char *icon, const char *label, float f, float on, float a) {
+  TxtLine l = film_line(TXT_DK_LABEL, label, 0);
+  GfxRect r = { x, y, film_pill_w(icon, label), 64 };
+  float ink[3], at = x + PILL_SIDE;
+  gfx_color(r, .5f, 1, 1, 1, (.10f + .10f * on) * (1 - f) * a);
+  film_fill(r, 32, f, a);
+  film_between(ink, FILM_WHITE, film_light(FILM_LIT), on);
+  film_between(ink, ink, FILM_INK, f);
+  if (icon) { gfx_icon((GfxRect){ at, y + 17, PILL_ICON, PILL_ICON }, icon, ink[0], ink[1], ink[2], a); at += PILL_ICON + 12; }
+  film_ink(l, at, y + (64 - l.h) * .5f, ink, a);
 }
 
 TxtLine film_line(TxtStyle style, const char *s, float maxW) {

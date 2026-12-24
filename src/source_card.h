@@ -19,6 +19,8 @@ typedef struct {
 } SourceCard;
 
 void source_card(const Stream *s, SourceCard *c);
+// The same for source `i` of the list, worked out once: it reads through the whole text.
+const SourceCard *source_card_of(int i);
 // Takes off the last part of a list. 0 when only one is left.
 int  source_card_shorten(char *list);
 // Who made the release: "Film.2024.2160p.WEB-DL.H.265-FLUX.mkv" is by FLUX. "" when the

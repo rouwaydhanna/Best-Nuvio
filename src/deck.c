@@ -167,7 +167,7 @@ static void wordValue(int w, const DeckNow *n, char *d, size_t size) {
 
 static float cardW(const Row *r, int i) {
   if (r->key[i] > 100000 && r->key[i] < K_GUEST) return 348.0f;
-  return r->word == W_EPISODES ? 440.0f : r->word == W_SOURCE ? SOURCE_W : r->word == W_CAST ? (r->person ? 516.0f : 304.0f) : 348.0f;
+  return r->word == W_EPISODES || r->word == W_QUEUE ? 440.0f : r->word == W_SOURCE ? SOURCE_W : r->word == W_CAST ? (r->person ? 516.0f : 304.0f) : 348.0f;
 }
 // Only the first card and the last can be of another width.
 static float cardX(const Row *r, int i) {
@@ -429,9 +429,6 @@ float deck_subtitle_top(void) { return 636.0f - 68.0f * kRow; }
 
 static float mix3(float ctl, float row, float seek) { return ctl + (row - ctl) * kRow + (seek - ctl) * kSeek; }
 static float ramp(float t) { return anim_smooth(anim_clamp(t, 0.0f, 1.0f)); }
-static void color3(float out[3], const float a[3], const float b[3], float t) {
-  for (int i = 0; i < 3; i++) out[i] = anim_mix(a[i], b[i], t);
-}
 static void hms(char *b, size_t n, double sec) {
   int t = sec > 0 ? (int)(sec + .5) : 0;
   if (t >= 3600) snprintf(b, n, "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60);
@@ -550,16 +547,11 @@ static void drawWords(Uint32 now, const DeckNow *n, float a, float y) {
     wordValue(w, n, value, sizeof value);
     v = film_line(TXT_DK_SUB, value, wide - 60);
     r = (GfxRect){ x, top, (l.w > v.w ? l.w : v.w) + 60.0f, 96 };
-    if (f > .01f) film_glow(r, 28, 60, .7f * f * a);
     if (at > .01f) gfx_color(r, 28.0f / 96, 1, 1, 1, .13f * at * (1 - f) * a);
-    if (f > .01f) {
-      const float *lit = film_light(FILM_LIT);
-      gfx_color(r, 28.0f / 96, lit[0], lit[1], lit[2], f * a);
-      gfx_rect(r, 0, GFX_GLOW_TOP, 0, .85f, 0, 28.0f / 96, 1, 1, 1, .7f * f * a);
-    }
-    color3(ink, FILM_WHITE, FILM_INK, f);
+    film_fill(r, 28, f, a);
+    film_between(ink, FILM_WHITE, FILM_INK, f);
     film_ink_on(l, x + 30, top + 54, 50, ink, aw);
-    color3(ink, film_light(FILM_LIT), FILM_INK, f);
+    film_between(ink, film_light(FILM_LIT), FILM_INK, f);
     film_ink_on(v, x + 30, top + 89, 36, ink, aw);
     if (pointer_active() && a > .3f) pointer_target(x, top, wide - 10, 96, stayUp, clickWord, w, 0);
   }
@@ -584,17 +576,6 @@ static void cardText(GfxRect r, const char *em, const char *big, const char *sub
     film_glow((GfxRect){ r.x + r.w - 48, r.y + 32, 22, 22 }, 11, 22, .6f * a * dim);
     gfx_color((GfxRect){ r.x + r.w - 48, r.y + 32, 22, 22 }, .5f, lit[0], lit[1], lit[2], a * dim);
   }
-}
-// What a source card says, worked out once: it reads through the add-on's whole text.
-static const SourceCard *sourceWords(int i) {
-  static SourceCard kept[12];
-  static int of[12], n;
-  static unsigned gen;
-  if (gen != stream_list_gen()) { gen = stream_list_gen(); n = 0; }
-  for (int k = 0; k < n; k++) if (of[k] == i) return &kept[k];
-  if (n == 12) n = 0;
-  source_card(stream_item(i), &kept[n]); of[n] = i;
-  return &kept[n++];
 }
 // A source: whose it is, the picture's size and the file's, and what tells it from the next.
 static void cardSource(GfxRect r, const Stream *st, const SourceCard *c, const char *em, int on, float dim, float a) {
@@ -630,24 +611,15 @@ static void cardSource(GfxRect r, const Stream *st, const SourceCard *c, const c
     gfx_color(dot, .5f, lit[0], lit[1], lit[2], a * dim);
   }
 }
-static void cardPlain(GfxRect r, float dim, float a) {
-  const float *acc = film_light(FILM_ACC);
-  gfx_color(r, 20 / r.h, (.094f * .8f + acc[0] * .2f) * dim, (.094f * .8f + acc[1] * .2f) * dim, (.11f * .8f + acc[2] * .2f) * dim, .95f * a);
-}
 static void cardPicture(GfxRect r, const char *url, RevealArt *art, Uint32 now, float dim, float a, int blur) {
   GLuint t = url && *url ? tex_get_larg(url, r.w) : 0;
   float in = reveal_art(art, t != 0, now), k = dim * 1.25f;
   if (t && blur) t = gfx_blurred(t, url);
-  if (in < 1 || !t) cardPlain(r, dim, a);
+  if (in < 1 || !t) film_card(r, 20, dim, a);
   if (!t) return;
   gfx_tex_aspect_current = tex_aspect(url); gfx_card_force_cover_current = 1;
   gfx_rect(r, t, GFX_CARD, 0, 0, 0, 20 / r.h, k, k, k, a * in);      // it shows art at 80%: 1.25 is as it is
   gfx_tex_aspect_current = 0; gfx_card_force_cover_current = 0;
-}
-static void cardFrame(GfxRect r, float f, float a) {
-  const float *lit = film_light(FILM_LIT);
-  gfx_ring(r, 20 / r.h, 2, 1, 1, 1, .10f * (1 - f) * a);
-  if (f > .01f) gfx_ring(r, 20 / r.h, 7 * f, lit[0], lit[1], lit[2], f * a);
 }
 // The words of a card with a picture stand on its lower part, over a shade.
 static void over(GfxRect r, float scale, const char *name, const char *sub, int on, float dim, float a, float lift) {
@@ -665,7 +637,7 @@ static void cardCredit(GfxRect r, float s, int i, RevealArt *art, Uint32 now, fl
   GfxRect p = { r.x + 14 * s, r.y + 14 * s, 160 * s, 240 * s };
   float x = p.x + p.w + 24 * s, w = r.x + r.w - 22 * s - x;
   TxtLine l;
-  cardPlain(r, dim, a);
+  film_card(r, 20, dim, a);
   gfx_color(p, 20 / p.h, 1, 1, 1, .06f * a);
   if (url[0] && !tex_failed(url)) cardPicture(p, url, art, now, dim, a, 0);
   else film_initials(title, p.x + p.w * .5f, p.y + p.h * .5f, .5f * s, a * dim);
@@ -674,6 +646,18 @@ static void cardCredit(GfxRect r, float s, int i, RevealArt *art, Uint32 now, fl
   txt_block(TXT_DK_CARD, title, 255, 255, 255, x, r.y + 66 * s, w, 40, a * dim, 3);
   l = film_line(TXT_DK_SUB, person_credit_role(i), w);
   film_ink(l, x, r.y + r.h - 20 * s - (36 + l.h) * .5f, FILM_SOFT, a * dim);
+}
+// The picture of a title in the queue, which only keeps its name: the catalog's, or for
+// one that is on none of the rows the picture kept under its IMDb number.
+static const char *queuePicture(const QueueItem *q) {
+  static char far[96];
+  const char *pic = hero_art_url_card(cat_item(cat_index_by_imdb(q->imdb)));
+  if (pic && pic[0] && !tex_failed(pic)) return pic;
+  for (int i = 0; i < 2 && !strncmp(q->imdb, "tt", 2); i++) {
+    snprintf(far, sizeof far, "https://images.metahub.space/%s/medium/%s/img", i ? "poster" : "background", q->imdb);
+    if (!tex_failed(far)) return far;
+  }
+  return "";
 }
 static void drawCard(const Row *r, int slot, int i, float x, float y, Uint32 now, const DeckNow *n, float a) {
   int k = r->key[i], current = slot == live, on = 0;
@@ -712,7 +696,7 @@ static void drawCard(const Row *r, int slot, int i, float x, float y, Uint32 now
     }
     over(c, s, big, sub, on, dim, a, on ? 26 * s : 0);
     if (on) film_bar((GfxRect){ c.x + 18 * s, c.y + c.h - 30 * s, c.w - 36 * s, 12 * s }, n->dur > 1 ? (float)(n->pos / n->dur) : 0, 7 * s, a);
-    cardFrame(c, f, a);
+    film_frame(c, 20, f, a);
     return;
   }
   if (face || guest) {
@@ -726,17 +710,30 @@ static void drawCard(const Row *r, int slot, int i, float x, float y, Uint32 now
     cardPicture(c, photo, art, now, dim, a, 0);
     over(c, s, name, role[0] ? role : guest ? i18n("Guest star") : "", 0, dim, a, 0);
     if (!photo[0] || tex_failed(photo)) film_initials(name, c.x + c.w * .5f, c.y + c.h * .38f, .6f * s, a * dim);
-    cardFrame(c, f, a);
+    film_frame(c, 20, f, a);
+    return;
+  }
+  if (r->word == W_QUEUE && k < 100000) {
+    const QueueItem *q = queue_item(k - 1);
+    const char *pic, *kind;
+    if (!q) return;
+    pic = queuePicture(q);
+    kind = i18n(!strcmp(q->kind, "series") ? "TV Show" : "Movie");
+    if (i == 0) snprintf(sub, sizeof sub, "%s, %s", i18n("Up next"), kind); else snprintf(sub, sizeof sub, "%s", kind);
+    cardPicture(c, pic, art, now, dim, a, 0);
+    over(c, s, q->title_text, sub, i == 0, dim, a, 0);
+    if (!pic[0]) film_initials(q->title_text, c.x + c.w * .5f, c.y + c.h * .38f, .6f * s, a * dim);
+    film_frame(c, 20, f, a);
     return;
   }
   if (r->person && k < 100000) {
     if (k > person_n_credits()) return;
     cardCredit(c, s, k - 1, art, now, dim, a);
-    cardFrame(c, f, a);
+    film_frame(c, 20, f, a);
     return;
   }
 
-  cardPlain(c, dim, a);
+  film_card(c, 20, dim, a);
   if (k >= K_PICK) {
     const TracksPick *p = &picks[k - K_PICK];
     if (k - K_PICK >= nPicks) return;
@@ -753,15 +750,10 @@ static void drawCard(const Row *r, int slot, int i, float x, float y, Uint32 now
     const SourceCard *words;
     if (!st) return;
     on = k - 1 == stream_current();
-    words = sourceWords(k - 1);
+    words = source_card_of(k - 1);
     cardSource(c, st, words, on ? i18n("Playing") : i == 0 ? i18n("Best for this TV") : words->addon, on, dim, a);
-    cardFrame(c, f, a);
+    film_frame(c, 20, f, a);
     return;
-  } else if (r->word == W_QUEUE && k < 100000) {
-    const QueueItem *q = queue_item(k - 1);
-    if (!q) return;
-    snprintf(em, sizeof em, "%s", i == 0 ? i18n("Up next") : i18n("In your queue"));
-    snprintf(big, sizeof big, "%s", q->title_text);
   } else switch (k) {
     case K_BEFORE: case K_AFTER: {
       int to = 0, eps = 0;
@@ -816,7 +808,7 @@ static void drawCard(const Row *r, int slot, int i, float x, float y, Uint32 now
       else snprintf(big, sizeof big, "%s", i18n("Nothing found"));
       break;
   }
-  cardFrame(c, f, a);
+  film_frame(c, 20, f, a);
   cardText(c, em, big, sub, on, dim, a);
 }
 

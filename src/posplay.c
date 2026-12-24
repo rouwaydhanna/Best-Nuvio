@@ -51,6 +51,11 @@
 #define PP_CARD_H  318.0f
 #define PP_GAP      24.0f
 #define PP_MAX       5
+// The same row in "film light" (drawRelatedInLight): it fills the width.
+#define PP_LIT_MAX   7
+#define PP_LIT_W   222.0f
+#define PP_LIT_H   333.0f
+#define PP_LIT_Y   690.0f
 #define PP_PAD      32.0f
 #define PP_LABEL_H 44.0f
 // UP NEXT CARD (series). Bottom-right over a full-screen video, like Max,
@@ -119,6 +124,10 @@ static int    nextT, nextE;          // next episode, when there is one
 static char   nextName[120];
 
 int posplay_visible(void) { return visible; }
+static int nRelated(void) {
+  int n = extras_n_related(), max = player_light() ? PP_LIT_MAX : PP_MAX;
+  return n < max ? n : max;
+}
 
 // LEAVING THE SCREEN PRESERVING THE CHOICE, and the difference from
 // posplay_close is the whole of issue #14.
@@ -462,8 +471,7 @@ int posplay_event(const SDL_Event *e) {
     if (k == SDLK_UP) return 1;
     return 0;
   }
-  { int n = extras_n_related();
-    if (n > PP_MAX) n = PP_MAX;
+  { int n = nRelated();
     if (k == SDLK_RIGHT && focus + 1 < n) { focus++; return 1; }
     if (k == SDLK_LEFT  && focus > 0)     { focus--; return 1; }
     if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
@@ -566,9 +574,53 @@ static void drawNextInLight(Uint32 now, float a) {
   }
 }
 
+// "MORE LIKE THIS" AFTER A FILM, in the same light: posters across the screen, and over
+// them in large letters the name of the one in focus.
+static void drawRelatedInLight(Uint32 now, float a) {
+  static RevealArt art[PP_LIT_MAX];
+  static RevealFocus foc[PP_LIT_MAX];
+  const float *lit = film_light(FILM_LIT);
+  float y = PP_LIT_Y + (1.0f - a) * 60.0f, f[PP_LIT_MAX], step;
+  int n = nRelated();
+  a = anim_clamp(a, 0, 1);
+  if (a < .99f) txt_boost(10);
+  step = (NV_SCREEN_W - 2 * 96.0f - PP_LIT_W) / (PP_LIT_MAX - 1);
+  gfx_rect((GfxRect){ 0, 200, NV_SCREEN_W, NV_SCREEN_H - 200 }, 0, GFX_FILM_VEIL, .86f, 1, 0, 0, 0, 0, 0, a);
+  film_ink_on(film_line(TXT_DK_TEXT, i18n("More like this"), 0), 96, y - 126, 48, lit, a);
+  for (int i = 0; i < n; i++) {
+    TxtLine name = film_line(TXT_DK_NAME, extras_related_title(i), 1500);
+    f[i] = reveal_focus(&foc[i], i == focus, now);
+    // The names change places under a fade that never shows two at full strength.
+    { float k = a * anim_smooth(anim_clamp(f[i] * 2 - 1, 0, 1));
+      film_ink_on(name, 96, y - 30, 92, FILM_WHITE, k);
+      film_ink_on(film_line(TXT_DK_TITLE, extras_related_year(i), 0), 96 + name.w + 24, y - 34, 70, lit, k); }
+  }
+  // The poster in focus goes last, over its neighbors.
+  for (int pass = 0; pass < 2; pass++)
+    for (int i = 0; i < n; i++) {
+      float s = 1 + .06f * f[i], in, k = (1.0f - .3f * (1 - f[i])) * 1.25f;
+      GfxRect r = { 96 + i * step - PP_LIT_W * (s - 1) * .5f, y - PP_LIT_H * (s - 1) * .5f, PP_LIT_W * s, PP_LIT_H * s };
+      const char *po = extras_related_poster(i);
+      GLuint t;
+      if ((i == focus) != pass) continue;
+      t = po[0] ? tex_get_larg(po, PP_LIT_W) : 0;
+      in = reveal_art(&art[i], t != 0, now);
+      if (f[i] > .01f) film_glow(r, 20, 70, .75f * f[i] * a);
+      if (in < 1 || !t) film_card(r, 20, 1.0f - .3f * (1 - f[i]), a);
+      if (t) {
+        gfx_tex_aspect_current = tex_aspect(po); gfx_card_force_cover_current = 1;
+        gfx_rect(r, t, GFX_CARD, 0, 0, 0, 20 / r.h, k, k, k, a * in);
+        gfx_tex_aspect_current = 0; gfx_card_force_cover_current = 0;
+      } else if (!po[0] || tex_failed(po))
+        film_initials(extras_related_title(i), r.x + r.w * .5f, r.y + r.h * .45f, .5f * s, a);
+      film_frame(r, 20, f[i], a);
+    }
+}
+
 void posplay_draw(Uint32 now, float baseY) {
   float a = anim, x = NV_DETP_X;
   if (a < 0.01f) return;
+  if (!series2 && player_light()) { drawRelatedInLight(now, a); return; }
   if (series2 && player_light()) { drawNextInLight(now, a); return; }
 
   if (series2) {
@@ -714,10 +766,9 @@ void posplay_draw(Uint32 now, float baseY) {
   }
 
   // MOVIE: the related titles that Trakt already gave when the title opened.
-  { int n = extras_n_related(), i;
+  { int n = nRelated(), i;
     float y, up = (1.0f - a) * 20.0f;
     TxtLine cab;
-    if (n > PP_MAX) n = PP_MAX;
     cab = txt_line(TXT_ROW_TITLE, "More like this", 255, 255, 255, 255);
     y = baseY - PP_CARD_H - PP_LABEL_H - (float)cab.h - 18.0f + up;
 

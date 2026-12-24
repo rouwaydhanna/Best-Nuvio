@@ -255,7 +255,14 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   or web, release group, sound, languages (`source_languages()` in `source_pref.c`), seeders.
   Each line is a list with the most important first; drawing takes parts off its end until
   it fits. Test: `source_card`; walk: `torrents`.
-- `pause_screen.c` and `posplay.c` have a second drawing each, chosen by `player_light()`.
+- `pause_screen.c`, `posplay.c` ("More like this"), `tracks.c` (all audio and subtitles, their
+  style, the timing card) and `streams.c` (all sources and their filters) have a second
+  drawing each, the functions named `...Light`, chosen by `player_light()`. The keys and
+  the state are the same for both. The source list also opens from the title page, without
+  a player, so it asks the setting instead (`inLight()`).
+- What those screens share is in `film_light.c` too: `film_shade` (the film under a long
+  list), `film_card` and `film_frame` (a card, and the light around the one in focus),
+  `film_fill` (the lit line of a list) and `film_pill` (a round button with words).
 - `title_facts.c`: what the pause screen tells under the time left. The player asks TMDB once
   per title for its director (for a series who created it), genres, age rating and composer;
   an episode's own director comes with its guest stars (`guests.c`). Only what is known gets
@@ -276,8 +283,9 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
 - The letters are never under 28 px: styles `TXT_DK_*` in `text.h`.
 - In the corner a film keeps its thumbnails. The catalog may be replaced meanwhile, which
   drops its cast and episodes: `playerDetails()` in `app.c` asks for them again.
-- Walks: `words`, `nextep`, `scenes`, `cornerdeck`, `film`, `still`, `facts`; the option `seekr` gives every title
-  thumbnails, an intro and credits. The round buttons have `upnext`, `cast`, `sources2`.
+- Walks: `words`, `nextep`, `scenes`, `cornerdeck`, `film`, `still`, `facts`, `allsubs`,
+  `allsrc`, `srctitle`, `related`, `queued`; the option `seekr` gives every title thumbnails, an
+  intro and credits, `queue` lines up four titles. The round buttons have `upnext`, `cast`, `sources2`.
 
 ## Translations
 

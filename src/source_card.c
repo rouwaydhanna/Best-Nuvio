@@ -107,3 +107,15 @@ void source_card(const Stream *s, SourceCard *c) {
   }
   snprintf(c->addon, sizeof c->addon, "%.47s", s->provider[0] ? s->provider : s->addonName);
 }
+
+const SourceCard *source_card_of(int i) {
+  static SourceCard kept[48];
+  static int of[48];                 // the index + 1, 0 = free
+  static unsigned gen;
+  const Stream *s = stream_item(i);
+  int k = i >= 0 ? i % 48 : 0;
+  if (gen != stream_list_gen()) { gen = stream_list_gen(); memset(of, 0, sizeof of); }
+  if (!s) { memset(&kept[k], 0, sizeof kept[k]); of[k] = 0; }
+  else if (of[k] != i + 1) { source_card(s, &kept[k]); of[k] = i + 1; }
+  return &kept[k];
+}

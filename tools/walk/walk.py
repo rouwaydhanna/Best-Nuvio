@@ -87,6 +87,9 @@ class App:
             open(self.data + "/sessao.txt", "w").write("eyJhbGciOiJub25lIn0.%s.x\nrefresh\n0\n" % load)
         if "fresh" not in o and "logged-out" not in o and os.path.exists(prev + "/seed.py"):
             subprocess.run([sys.executable, prev + "/seed.py", self.data], check=True, stdout=subprocess.DEVNULL)
+        if "queue" in o:       # lined up to watch next: three titles of the catalog and one that is on no row
+            open(self.data + "/fila-p1.txt", "w").write("maratona 0\n" + "".join("tt99%05d\t%s\t%s\n" % t for t in (
+                (12, "movie", "The Martian"), (39, "series", "Game of Thrones"), (45, "movie", "Prisoners: Part 2"), (99999, "movie", "A Film Nobody Has a Picture Of"))))
         if "trailers" in o:    # every title has one, already looked up (src/trailer_imdb.c readDisk)
             os.makedirs(self.data + "/trailer", exist_ok=True)
             open(self.data + "/trailer/.limpo-v4", "w").close()   # the one-time clean-up is done

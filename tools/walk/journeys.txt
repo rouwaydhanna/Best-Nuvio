@@ -32,6 +32,7 @@
 #          dub (every film starts with a Czech dub, English second, and has the signs
 #          alone in English before the whole subtitle), dub-signs (without that whole one),
 #          torrents (every title has the same seven sources, written as Torrentio writes),
+#          queue (four titles are lined up to watch next),
 #          net:subs (an add-on with subtitles, for who asks with the file's name),
 #          net:flaky, net:strange (see addon.py), tmdb (TMDB and Trakt answer
 #          too, from mock_addon.py: Find has all of its rows), seekr (thumbnails, an
@@ -154,3 +155,10 @@ facts    | only:2.0 tmdb | Down OK expect:open=player expect:pos>1 expect:log=fa
 facts2   | only:2.0 tmdb | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 expect:log=facts.*:.ok until:Back:controls=0 Up expect:open=pause_screen wait:1200 shot:film home
 # The player's source cards, as Torrentio describes them, and another one picked there.
 torrents | only:2.0 torrents | Down OK expect:open=player expect:pos>1 until:Down:open=deck_row Right*4 Down wait:500 shot:cards Right*2 wait:400 shot:more Right*3 shot:last Left*4 OK wait:2500 expect:open=player expect:pos>1 until:Down:open=deck_row Right*4 wait:500 shot:other home
+# The player's long lists: every subtitle and its style, every source with the filters.
+allsubs  | only:2.0 seekr dub net:subs | Down OK expect:open=player expect:pos>1 wait:1500 until:Down:open=deck_row Down Right*12 wait:300 OK wait:900 Down wait:400 shot:list Right OK wait:600 shot:on Left*3 wait:400 shot:audio Right Up*9 wait:300 OK wait:700 shot:style Down*3 Right wait:300 Down*6 OK wait:600 shot:speech Back*3 wait:600 ChUp wait:900 shot:timing Down wait:300 Back home
+allsrc   | only:2.0 seekr torrents | Down OK expect:open=player expect:pos>1 until:Down:open=deck_row Right*4 Down Right*8 OK wait:900 shot:list Down*3 wait:400 shot:down Down*3 wait:400 shot:last Up*9 OK wait:600 shot:filters Down Right*2 OK wait:600 Back wait:600 shot:filtered OK wait:2500 expect:open=player expect:pos>1 until:Back:controls=0 shot:other home
+srctitle | only:2.0 torrents | Down*2 OK expect:open=detail wait:800 Right*4 OK wait:900 shot:list Up*2 OK wait:600 shot:filters Back wait:500 Down*2 OK expect:open=player expect:pos>1 home
+# After a film: more like it, in posters. And what is lined up next, with its pictures.
+related  | only:2.0 tmdb | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*41 expect:pos>2762 wait:3500 shot:posters Right*2 wait:500 shot:third fast:Right*6 wait:500 Down wait:800 shot:controls until:Back:controls=0 home
+queued   | only:2.0 queue tmdb | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Down:open=deck_row Right*2 Down wait:1500 shot:row Right*3 wait:600 shot:end Left*2 OK expect:open=player expect:pos>1 home

@@ -6,7 +6,8 @@
 // color), `acc` what glows, `deep` the shadow under the text. Without thumbnails the
 // bar takes the colors of the title's picture; Settings can ask for that, or for white.
 //
-// Used by deck.c (the controls), pause_screen.c and posplay.c.
+// Used by deck.c (the controls), pause_screen.c, posplay.c and, for the player's long
+// lists, tracks.c and streams.c.
 #ifndef NV_FILM_LIGHT_H
 #define NV_FILM_LIGHT_H
 #include "catalog.h"
@@ -23,6 +24,16 @@ const float *film_light(int which);             // sRGB 0..1; also sets gfx_ligh
 void film_bar(GfxRect r, float played, float round_, float a);
 // Light around a piece, `reach` pixels far; `strength` as at its edge in a CSS shadow.
 void film_glow(GfxRect r, float round_, float reach, float strength);
+
+// THE PIECES the player's screens share. `round_` in pixels, `f` = how much it is focused.
+void film_card(GfxRect r, float round_, float dim, float a);        // the ground of a card
+void film_frame(GfxRect r, float round_, float f, float a);         // its edge: focus lights it
+void film_fill(GfxRect r, float round_, float f, float a);          // a word or a line in focus
+void film_shade(float a);                                           // the film under a long list
+// A round button of a list, 64 high: `icon` may be NULL, `on` = chosen. film_pill_w measures it.
+float film_pill_w(const char *icon, const char *label);
+void film_pill(float x, float y, const char *icon, const char *label, float f, float on, float a);
+void film_between(float out[3], const float from[3], const float to[3], float t);
 
 // TEXT IN THE LIGHT'S COLOR. The letters are kept in white and take the color when they
 // are drawn: a color that changes every frame would fill the text cache.

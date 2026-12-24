@@ -109,6 +109,7 @@ static void notifyShellIsOpen(int v) { (void)v; }
 // How long the controls stay up without receiving a key. Measured by eye on the
 // device: close to 4s. Less than that and the user loses the bar mid-read; much
 // more and the interface disappears too late and gets in the way of the scene.
+#define PLR_POSTERS_TOP 510.0f // film light: "More like this" starts here, and the subtitles stay above
 #define PLR_HIDES_MS   5000u   // after the LAST key, never counted from when they appeared
 // 10s jump of forward/rewind. It's the Apple remote's step, and it only applies
 // with the controls up: blindly, an arrow would be an invisible jump.
@@ -2939,7 +2940,7 @@ void player_update(float dt, Uint32 now) {
     for (int i = 0; i < 2; i++)
       errorBtnA[i] = settings_animations_reduced() ? (float)(errorButton == i)
                    : anim_spring(errorBtnA[i], errorButton == i ? 1.0f : 0.0f, dt, NV_SPRING_FOCUS);
-  if (panelSide || deck_row_is_open()) lastInput = now;   // what was opened keeps the controls up
+  if (panelSide || deck_row_is_open() || stream_sheet_is_open()) lastInput = now;   // what was opened keeps the controls up
   if (deck_row_is_open() && (!deckOn() || !visible || errorSource)) deck_row_close();
   if (is_open && deckOn()) deckDo(deck_clicked());
   // 1.6: the Audio and subtitles sheet pauses the film while it is open and
@@ -3029,10 +3030,10 @@ void player_update(float dt, Uint32 now) {
   // would become one pipeline call per frame.
   // Series no longer shrink (Roro, 2026-12-07): the Up Next card sits over the
   // full-screen credits, like Max and Disney+. The movie's related row still
-  // needs the room.
+  // needs the room, except in film light, where the posters stand on the film.
   { const CatItem *ciE = item();
     int seriesE = ciE && !strcmp(ciE->kind, "series");
-    shrinksTarget = (posplay_visible() && withVideo && !seriesE) ? 1.0f : 0.0f; }
+    shrinksTarget = (posplay_visible() && withVideo && !seriesE && !deckOn()) ? 1.0f : 0.0f; }
   if (shrinksT != shrinksTarget && now >= shrinksEm) {
     float step = 1.0f / (float)PLR_ENC_STEPS;
     if (shrinksT < shrinksTarget) {
@@ -3175,7 +3176,9 @@ void player_update(float dt, Uint32 now) {
   // the controls (posplay_event answers 2), which is the documented way out.
   if (posplay_visible()) visible = 0;
 
-  anim = anim_spring(anim, visible && !sheetIsOpen ? 1.0f : 0.0f, dt,
+  // In film light the list of sources lets the film through too, like the one of tracks.
+  int covered = sheetIsOpen || (deckOn() && stream_sheet_is_open());
+  anim = anim_spring(anim, visible && !covered ? 1.0f : 0.0f, dt,
                    visible ? NV_SPRING_FOCUS : NV_SPRING_BLUR);
   // With the controls fading, `cheio` does NOT go back to 1: the rest can't
   // reappear in the middle of the bar's fade-out. It only rises when someone
@@ -3186,11 +3189,12 @@ void player_update(float dt, Uint32 now) {
   if (deckOn()) {
     DeckNow n = deckNow();
     const CatItem *c = item();
-    int hush = n.seeking || pause_screen_visible() || (posplay_visible() && epT > 0);
+    int hush = n.seeking || pause_screen_visible() || posplay_visible();
     film_light_step(dt, c ? hero_art_url(c) : "", posSec, durationSec);
     deck_update(dt, now, &n);
     deckHush = anim_spring(deckHush, hush ? 1.0f : 0.0f, dt, NV_SPRING_FOCUS);
-    { float missing = NV_SCREEN_H * .92f - (subStyle.pos2 - 5) * 4.32f - (deck_subtitle_top() - 24.0f);
+    { float top = posplay_visible() ? PLR_POSTERS_TOP : deck_subtitle_top();
+      float missing = NV_SCREEN_H * .92f - (subStyle.pos2 - 5) * 4.32f - (top - 24.0f);
       subUpTarget = missing > 0.0f ? missing : 0.0f; }
   } else deckHush = 0.0f;
   for (int i = 0; i < PLR_NBTNS; i++) {
@@ -3198,7 +3202,8 @@ void player_update(float dt, Uint32 now) {
     focusB[i] = anim_spring(focusB[i], target, dt,
                          target > focusB[i] ? NV_SPRING_FOCUS : NV_SPRING_BLUR);
   }
-  { float target = (visible && !sheetIsOpen) ? subUpTarget : 0.0f;
+  { int posters = deckOn() && posplay_visible() && epT <= 0;
+    float target = (visible || posters) && !covered ? subUpTarget : 0.0f;
     subUpA = anim_spring(subUpA, target, dt,
                          target > subUpA ? NV_SPRING_FOCUS : NV_SPRING_BLUR);
     if (subUpA < 0.25f && target <= 0.0f) subUpA = 0.0f; }

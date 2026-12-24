@@ -160,6 +160,12 @@ STILL = (480, 270)   # size of deploy/app/art/ep/*.jpg
 def clock(s): return "%02d:%02d:%02d" % (s // 3600, s // 60 % 60, s % 60)
 
 
+def more_like(j, tv):
+    r = [i for i in range(80) if (title(i)[1] == "series") == tv and i != j]
+    random.Random(j).shuffle(r)
+    return {"results": [t_item(i) for i in r[:20]]}
+
+
 def tmdb(path, q):
     """The answer to /3/<path>, or None."""
     at = path.strip("/").split("/")
@@ -193,10 +199,7 @@ def tmdb(path, q):
     tv, j = at[0] == "tv", int(at[1]) - 1000
     if not 0 <= j < 240: return None
     if at[2:] == ["external_ids"]: return {"imdb_id": "tt99%05d" % j}
-    if at[2:] == ["recommendations"]:
-        r = [i for i in range(80) if (title(i)[1] == "series") == tv and i != j]
-        random.Random(j).shuffle(r)
-        return {"results": [t_item(i) for i in r[:20]]}
+    if at[2:] == ["recommendations"]: return more_like(j, tv)
     if at[2:] in (["credits"], ["aggregate_credits"]): return {"id": 1000 + j, "cast": people(j)}
     if len(at) == 7 and at[6] == "credits":          # tv/<id>/season/<s>/episode/<e>/credits
         return {"id": 1, "cast": people(j), "crew": [{"job": "Writer", "name": "Somebody Else"}, {"job": "Director", "name": CAST[(j + 2) % 6]}],
@@ -207,6 +210,7 @@ def tmdb(path, q):
     d = dict(t_item(j), tagline=LINE[j % 5], genres=[{"id": 1, "name": GENRES[title(j)[3]][2]}] + [{"id": 2, "name": "Drama"}] * (title(j)[3] != "Drama"),
              credits={"cast": people(j), "crew": [{"job": "Director", "name": CAST[(j + 5) % 6]}, {"job": "Original Music Composer", "name": "Ramin Djawadi"}]},
              created_by=[{"id": 1, "name": CAST[(j + 4) % 6]}])
+    if "recommendations" in q.get("append_to_response", [""])[0]: d["recommendations"] = more_like(j, tv)
     if at[0] == "movie" and title(j)[2] == "2026": d["overview"] = "What the film is about, now that it is out. " + d["overview"]
     d["watch/providers"] = {"results": {"US": {"link": "x", "flatrate": [
         {"provider_id": i, "provider_name": n, "logo_path": "/logo-%s.png" % c} for i, n, c in s]}}}
