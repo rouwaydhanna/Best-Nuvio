@@ -1343,6 +1343,7 @@ void video_window_source(int sx, int sy, int sw, int sh,
 
 const char *video_url_current(void) { return urlCurrent; }
 double video_pos(void)        { return posSec; }
+int    video_seeking(void)    { return seekEm != 0; }
 double video_duration(void)    { return durSec; }
 // AVPlay only reports a buffering PERCENTAGE (onbufferingprogress), never an
 // instant. 0 is what video.h defines as "unknown"; the caller already handles it.

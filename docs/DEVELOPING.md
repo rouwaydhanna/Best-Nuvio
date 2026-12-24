@@ -324,6 +324,11 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   five or six people in the scene the pause screen has no room for the line. The log says
   `[known] person ...`. Test: `known_from`; walks: `known`, `known2`, `knownold`, with the
   option `seen`, which gives the pretend Trakt a history.
+- A seek: the TV needs a second or more to jump and reports the old place meanwhile, so
+  `media_clock.c` stands on the chosen place until a report comes from there (or the TV
+  says `seekDone`, or the film runs somewhere else for three seconds). `video_seeking()`
+  says it is on its way. Everything that asks `video_pos()` gets this for free. Test:
+  `media_clock`; walk: `seeklag` (`env:NV_SEEK_LAG=ms` makes the simulator as slow as the TV).
 - Walks: `words`, `nextep`, `scenes`, `cornerdeck`, `film`, `still`, `facts`, `allsubs`,
   `allsrc`, `srctitle`, `related`, `saga`, `cornerrel`, `queued`; the option `seekr` gives every title thumbnails, an
   intro and credits, `queue` lines up four titles. The round buttons have `upnext`, `cast`, `sources2`.

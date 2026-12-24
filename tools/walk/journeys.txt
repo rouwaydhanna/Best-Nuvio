@@ -17,6 +17,7 @@
 #                 !open=detail, corner=1, pos>5, title=tt9900000, log=REGEX,
 #                 audio=eng (the track that plays), sub~REGEX (the subtitle that is on),
 #                 playing=0 (paused), and of the open title page: watched=1, left=0 (minutes)
+#   stays:COND    it holds now and for the next three seconds, or fail
 #   until:KEY:COND  press KEY until COND, four times at most, not at all if it already is
 #   controls      after a film starts: the player's buttons, with Play in focus
 #                 (without them on screen, Right skips 10 seconds)
@@ -54,6 +55,9 @@ movie    | | Down*2 OK expect:open=detail shot:title Down shot:t1 Right shot:t2 
 series   | | Down*3 OK expect:open=detail shot:title Down shot:s1 Down shot:s2 Right*2 shot:ep hold:OK shot:held Back Down shot:s3 Up*6 home
 play     | | Down OK expect:open=player expect:pos>1 wait:1500 shot:play OK shot:controls Right*2 OK shot:c2 Back*2 shot:afterback home
 seek     | | Down OK expect:open=player expect:pos>1 Right*6 OK wait:1500 Left*3 OK wait:1000 shot:seeked Down shot:tracks Down*2 OK Back shot:after home
+# A TV that needs four seconds for a jump and reports the old place meanwhile: the bar
+# stays where it was put, forward and back, and a second press counts on from there.
+seeklag  | only:2.0 seekr env:NV_SEEK_LAG=4000 | Down OK expect:open=player expect:pos>1 until:Down:open=deck_row wait:600 Right*5 Down Right*3 wait:300 OK expect:!pos>60 wait:4500 until:Back:controls=0 fast:Right*6 stays:pos>55 shot:forward wait:2500 fast:Right*2 fast:Right*2 stays:pos>95 wait:2500 fast:Left*3 stays:pos<100 shot:back wait:3000 home
 # The season picked with OK stays picked after Back and Down.
 season   | | Down*3 OK expect:open=detail wait:1500 Down Right OK wait:800 shot:s2 Back wait:800 Down wait:800 shot:again Down OK expect:log=guests.*S2E home
 # The player's words, one by one: a row stays open and holds back the pause screen, and

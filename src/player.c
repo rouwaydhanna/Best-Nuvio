@@ -477,6 +477,7 @@ static int watchPlaying;
 #define PLR_AWAY_MS   20000u   // away longer than this: the source is loaded again on return
 #define PLR_RESCUE_MS 60000u   // dead twice within this: the source is not worth a third load
 #define PLR_STUCK_MS   8000u   // Play after a pause and nothing moves: the source is gone
+#define PLR_STUCK_SEEK_MS 20000u   // the same in the middle of a jump, which may be slow
 static double seenPos, seenDur;   // the last real place of this session, and its length
 static double comeBack;           // where the load on its way goes to
 static int    wantsPlay;          // playing or paused as the person left it
@@ -491,7 +492,8 @@ static void watchCheckpoint(int force) {
   double pos=video_pos(),dur=video_duration();
   if (pos<1 || (dur>0&&dur<60) || (!resumedApplied&&!noResumed) || comeBack>0) return;
   if (landsUntil) {
-    if ((Sint32)(SDL_GetTicks()-landsUntil)<0 && pos<landsAt-30.0) return;
+    // On its way the clock already says the place it goes to: that is not being there.
+    if ((Sint32)(SDL_GetTicks()-landsUntil)<0 && (video_seeking() || pos<landsAt-30.0)) return;
     landsUntil=0;
   }
   if (dur>=60) { seenPos=pos; seenDur=dur; video_recover_by_app(1); }
@@ -2529,7 +2531,7 @@ static int stuckAfterPlay(void) {
   if (!playAskedAt) return 0;
   if (!wantsPlay || fabs(video_pos() - playAskedPos) > 0.4 || video_finished()) { playAskedAt = 0; return 0; }
   if (scrubbing || !video_ready() || video_buffering_ms() > 0) { playAskedAt = now; playAskedPos = video_pos(); return 0; }
-  return now - playAskedAt >= PLR_STUCK_MS;
+  return now - playAskedAt >= (video_seeking() ? PLR_STUCK_SEEK_MS : PLR_STUCK_MS);
 }
 int player_rescue(void) {
   Uint32 now = SDL_GetTicks();
@@ -3055,6 +3057,7 @@ static void coverStep(float dt, Uint32 now) {
   if (coverA <= 0.0f) { coverLine = 0.0f; recap_seen(); return; }
   if (!coverSince) { coverSince = now ? now : 1; coverPos = video_pos(); }
   coverLine = anim_spring(coverLine, 1.0f, dt, 14.0f);
+  if (video_seeking()) coverPos = video_pos();   // on its way to where it was left: not moving yet
   if (now - coverSince < 200u || app_snap_active()) return;
   if (now - coverSince < 2000u && fabs(video_pos() - coverPos) < 0.08) return;
   coverA = anim_policy_reduced ? 0.0f : coverA - dt / 0.45f;

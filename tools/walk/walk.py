@@ -367,6 +367,11 @@ def steps(app, todo):
             app.ask("settle 1500")
         elif k == "hold": app.press(v, hold=1100)
         elif k == "expect": until(app, v)
+        elif k == "stays":   # stays:pos>60 - true now, and at every look for the next three seconds
+            for _ in range(30):
+                ok, s = check(app, v)
+                if not ok: raise Broken("%s did not stay so: pos=%s screen=%s open=%s" % (v, s["pos"], s["screen"], s["open"]))
+                app.ask("wait 100")
         elif k == "until":   # until:Back:corner=1 - as often as it takes, four at most
             key, cond = v.split(":", 1)
             for _ in range(4):

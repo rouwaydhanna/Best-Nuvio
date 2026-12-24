@@ -213,6 +213,7 @@ int video_play(const char *u) {
 #ifdef NV_MAC_VIDEO
   mac_video_prefer_audio(lang_audio());
   if (video_before_load) video_before_load();   // as on the TV, so the walks see what it cuts off
+  media_clock_sample(0, (double)SDL_GetTicks64() / 1000.0, 0);
   int ok = mac_video_play(u, headersMac);
   if (ok && holdAsked) mac_video_pause(1);
   return ok;
@@ -231,6 +232,7 @@ int  video_reload(int paused) {
 #ifdef NV_MAC_VIDEO
   int ok;
   if (!urlCurrent[0]) return 0;
+  media_clock_sample(0, (double)SDL_GetTicks64() / 1000.0, 0);
   ok = mac_video_play(urlCurrent, headersMac);
   if (ok && (paused || holdAsked)) mac_video_pause(1);
   return ok;
@@ -270,8 +272,23 @@ void video_volume(int pct) {
   (void)pct;
 #endif
 }
+// THE TV'S SEEK, in the simulator. Here the film is at the new place at once; the TV
+// needs a second or more and reports the old one meanwhile. NV_SEEK_LAG=ms pretends
+// that, so a walk can see what the bar does in between (journey "seeklag").
+#ifdef NV_MAC_VIDEO
+static double lagPos;
+static Uint64 lagUntil;
+static double simNow(void) { return (double)SDL_GetTicks64() / 1000.0; }
+static double simReport(void) { return SDL_GetTicks64() < lagUntil ? lagPos : mac_video_pos(); }
+#endif
 void video_fetch(double s) {
 #ifdef NV_MAC_VIDEO
+  const char *lag = getenv("NV_SEEK_LAG");
+  lagPos = simReport();
+  if (lag) lagUntil = SDL_GetTicks64() + (Uint64)atoi(lag);
+  media_clock_report(lagPos, simNow(), 0);
+  media_clock_seek(s, simNow());
+  media_clock_seek_sent();
   mac_video_fetch(s);
 #else
   (void)s;
@@ -303,11 +320,14 @@ void video_window_source(int sx,int sy,int sw,int sh,int dx,int dy,int dw,int dh
 void video_crop_reapply(void) {}
 double video_pos(void) {
 #ifdef NV_MAC_VIDEO
-  return mac_video_pos();
+  double now = simNow();
+  media_clock_report(simReport(), now, 0);
+  return media_clock_read(now);
 #else
   return 0;
 #endif
 }
+int video_seeking(void) { return media_clock_seeking(); }
 double video_duration(void) {
 #ifdef NV_MAC_VIDEO
   return mac_video_duration();
@@ -1240,7 +1260,7 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
       double target = startLoad;
       startLoad = 0.0; startRetainedEm = 0;
       posSec = target;
-      media_clock_sample(target, mediaNow(), 0);
+      media_clock_seek(target, mediaNow());
       seekNow(target);
       snprintf(bi, sizeof bi, "{\"mediaId\":\"%s\"}", media);
       call("play", bi, soLog);
@@ -1390,13 +1410,17 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
       milestone("pipeline morreu: recarregando");
     } else failed = 1;
   }
+  // Before the position: the same message could carry both.
+  if (strstr(p, "seekDone")) { milestone("seekDone"); media_clock_seek_done(mediaNow()); }
   { double v = numberOf(p, "\"currentTime\":");
     if (v >= 0) {
-      posSec = v / 1000.0;
-      if (posSec > 0.0) recoverNoAdvance = 0;
-      media_clock_sample(posSec,mediaNow(),is_playing&&!bufferingSince&&!seekEm);
+      double at = v / 1000.0;
+      if (at > 0.0) recoverNoAdvance = 0;
+      // Not while a seek is on its way: the TV still reports the place the film
+      // left, and the bar would jump back there. See media_clock.h.
+      if (media_clock_report(at,mediaNow(),is_playing&&!bufferingSince)) posSec = at;
       // First frame with progress: the real start number.
-      if (cronAsked && !cronFrame && posSec > 0.0) {
+      if (cronAsked && !cronFrame && at > 0.0) {
         cronFrame = 1;
         printf("[video] load->first frame %lums\n", msSinceRequest());
         // #111 (LG 50UA73006LA, webOS 25): "starts with a black screen; changing
@@ -2041,6 +2065,9 @@ void video_pump(void) {
       // loadCompleted apply it avoids sending a position to a pipeline that
       // doesn't exist yet.
       posToLoad = target;
+      // Meanwhile the bar stands where the film goes back to, not at zero.
+      posSec = target;
+      media_clock_seek(target, mediaNow());
     }
   }
   // The deadline fallback was REMOVED for not working: the trigger was "the
@@ -2302,6 +2329,9 @@ void video_pause(int paused) {
   // OK while it still loads after a paused reload: video_pump lets it go.
   if (!paused) keepPaused = 0;
   if (!on || !media[0]) return;
+  // A seek waiting for its rest goes out before "play", as at loadCompleted. The other
+  // way round, the film played on from the old place until the rest was over.
+  if (!paused && seekEm) { seekEm = 0; seekNow(seekTarget); }
   snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", media);
   call(paused ? "pause" : "play", b, soLog);
   media_clock_running(mediaNow(),!paused&&!bufferingSince);
@@ -2565,7 +2595,7 @@ void video_fetch(double seconds) {
   if (!on || !media[0]) return;
   if (seconds < 0) seconds = 0;
   posSec = seconds;
-  media_clock_sample(seconds,mediaNow(),0);
+  media_clock_seek(seconds,mediaNow());
   seekTarget = seconds;
   seekEm = SDL_GetTicks() + SEEK_REST_MS;
 }
@@ -2576,6 +2606,7 @@ static void seekNow(double seconds) {
   if (!on || !media[0]) return;
   snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"position\":%d}",
            media, (int)(seconds * 1000.0));
+  media_clock_seek_sent();
   call("seek", b, soLog);
   { char m[48]; snprintf(m, sizeof m, "seek para %ds", (int)seconds); milestone(m); }
 }
@@ -2751,6 +2782,7 @@ void video_window_source(int sx, int sy, int sw, int sh,
 }
 
 double video_pos(void)      { return media_clock_read(mediaNow()); }
+int    video_seeking(void)  { return media_clock_seeking(); }
 double video_duration(void)  { return durSec; }
 double video_buffer_end(void) { return bufferSec; }
 int    video_playing(void)  { return is_playing; }

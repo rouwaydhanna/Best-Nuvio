@@ -123,7 +123,8 @@ void video_crop_reapply(void);
 // that's playing — it's the only thing that identifies the file, on both
 // targets.
 const char *video_url_current(void);
-double video_pos(void);      // segundos decorridos
+double video_pos(void);      // seconds; during a seek, the place it goes to
+int    video_seeking(void);  // 1 from video_fetch until the film is really there
 double video_duration(void);  // 0 enquanto desconhecida
 
 // Second at which the CREDITS start, or 0 when the file doesn't say. Comes from
