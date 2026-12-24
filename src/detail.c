@@ -350,11 +350,12 @@ static void noTrailerReason(const char *yt) {
   printf("[trailer] detail: no trailer for %s: %s\n", id, noTrailerBecause);
   fflush(stdout);
 }
-// autoplay LADDER WITH A DEADLINE on Samsung: the open source (TRF_APPLE,
+// autoplay LADDER WITH A DEADLINE: the open source (TRF_APPLE,
 // TRF_YOUTUBE from trailer_source.h), 0 = nothing open, -1 = ladder exhausted. Before, the page opened Apple and waited
 // forever — log 1646 shows the HLS requested and no line after it. Now,
 // without `playing` within NV_TRAILER_PREPARES_MS (or on error), it closes,
-// logs and tries the next rung once.
+// logs and tries the next rung once. The LG has one step only, from Apple to
+// the iTunes preview (trailer_imdb.c), as Home's spotlight does.
 static int    trailerStage = 0;
 static Uint32 trailerDeadline = 0;
 static float  trailerFade = 0.0f;
@@ -362,6 +363,7 @@ static float  trailerFade = 0.0f;
 // the video and back, instead of being cut.
 static float  fullK = 0.0f;
 #define DET_FULL_MS 320.0f       // as Home's and Find's
+#define DET_NEXT_SOURCE_MS 500u  // from a trailer that died to the next source's (as trailer.c's sound swap)
 static int   fullBack;           // Back was pressed: the page returns over the video, then it closes
 static int pageFull(void) { return trailer_full() && fullK >= 1.0f; }
 // TRAILER CINEMA MODE (owner, 21/09/2026, with the photo of the other app:
@@ -3176,6 +3178,9 @@ void detail_update(float dt, Uint32 now) {
         }
       }
     }
+#ifndef __EMSCRIPTEN__
+    int refused = 0;      // the player didn't even take it
+#endif
     if (!trailer_is_open() && !trailerTried && trailerSince && top &&
         now - trailerSince >= NV_TRAILER_WAIT_MS &&
         settings_trailer_auto()) {
@@ -3186,11 +3191,12 @@ void detail_update(float dt, Uint32 now) {
         GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
         trailerTried = 1;
         trailer_open(u, screen, 0, 0);
-#ifdef __EMSCRIPTEN__
         // The stage is the open SOURCE (TRF_*), so the deadline knows which one is
         // next in the setting's order (trailer_source_after).
         trailerStage = which;
         trailerDeadline = now + NV_TRAILER_PREPARES_MS;
+#ifndef __EMSCRIPTEN__
+        refused = !trailer_is_open();
 #endif
       }
     }
@@ -3232,6 +3238,28 @@ void detail_update(float dt, Uint32 now) {
       } else if (!trailer_is_open() && !missed) {
         trailerStage = 0; trailerDeadline = 0;   // fechou por fim ou por navegacao
       }
+    }
+#else
+    // APPLE'S TRAILER DIED, OR NEVER STARTED: the title's next source gets its
+    // turn, as on Home, in Find and with the Trailer button. Before, the art
+    // stayed for the whole visit. The next one opens through the same door as the
+    // first (above), a moment later: the TV must not load a video in the frame in
+    // which it unloads another.
+    if (trailerStage) {
+      int isOpen = trailer_is_open(), error = !isOpen && (refused || trailer_failed());
+      if (isOpen && trailer_playing()) trailerDeadline = 0;
+      int late = isOpen && trailerDeadline && (Sint32)(now - trailerDeadline) >= 0;
+      if (trailerStage == TRF_APPLE && (error || late)) {
+        printf("[trailer] detail: apple %s, %s\n", error ? "gave an error" : "is not playing in time",
+               trailer_source_after(trailer_source_setting(), trailer_source_tizen(), TRF_APPLE)
+                 ? "tries the next source" : "fixed source, art stays");
+        fflush(stdout);
+        if (isOpen) trailer_close();
+        appleDeadIdx = idx;
+        trailerTried = 0;
+        if (trailerSince) trailerSince = now - NV_TRAILER_WAIT_MS + DET_NEXT_SOURCE_MS;
+      }
+      if (!trailer_is_open()) { trailerStage = 0; trailerDeadline = 0; }
     }
 #endif
     { float target = (trailer_is_open() && trailer_playing()) ? 1.0f : 0.0f;
