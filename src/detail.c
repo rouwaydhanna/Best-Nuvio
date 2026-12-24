@@ -112,7 +112,16 @@ static int   onePg(void) { return settings_one_row(); }
 #define ONE_PG_PITCH   NV_ONE_PITCH   // at least this much from one group to the next
 #define ONE_PG_BOTTOM 1056.0f   // a taller group starts higher so it ends here
 #define ONE_PG_LOGO    NV_ONE_LOGO_BASE   // the logo stands on this line, as on Home
-#define ONE_PG_BTN     (NV_ONE_TOP - 92.0f)
+#define ONE_PG_BTN     (NV_ONE_TOP - 76.0f)
+// AT REST, with the buttons in focus, all of it stands lower (Roro, 2026-12-24: "a bit
+// too high up everything is. Maybe the tabs below play could be moved down"): the
+// picture has the screen, the title's text its lower part, and the names of the
+// seasons or of the tabs wait at the foot. Down brings the page up to the places
+// above, in one movement. These are the places on the screen, for any card size.
+#define ONE_PG_REST_BTN 822.0f                          // the buttons
+#define ONE_PG_REST_BAR (ehSeries() ? 928.0f : 988.0f)  // the names; episodes peek under them
+#define ONE_PG_DROP     (ONE_PG_REST_BAR - ONE_PG_TOP)
+#define ONE_PG_NEAR     64.0f   // the text over the tabs, once the buttons are gone
 // Card size (Settings > Home): episodes and recommendations follow it.
 #define ONE_PG_K       (NV_ONE_CARD_H / 276.0f)
 // The page's left edge. In 2.0 it is Home's, so the logo does not step sideways
@@ -242,6 +251,15 @@ static int drawT, drawE;
 static float focusBtnA[DET_NBTN_ANIM];
 // 1.6 info tabs: how much each tab is the chosen one (accent underline).
 static float tabSelA[8];
+// THE NAMES OF A GROUP on the 2.0 page: the seasons, the tabs. Quiet and small while the
+// focus is elsewhere; in their group they grow, and the one in focus is the brightest
+// thing on the page. barK = how awake; checkK = a season's watched mark, which makes room.
+#define BAR_H      56.0f
+#define BAR_PAD    24.0f
+#define BAR_GAP    10.0f
+#define BAR_SMALL  0.82f
+#define BAR_CHECKS 40
+static float barK[N_SECTIONS], checkK[BAR_CHECKS];
 // 1.6: how much each section row is THE focused row (rows not in focus dim).
 static float lineFocusA[16];
 static float btnScaleF = -1.0f;
@@ -547,6 +565,7 @@ typedef enum { SEC_SEASONS, SEC_EPISODES, SEC_TABS_INFO, SEC_CAST,
                SEC_AUD_ARC, SEC_AUD_RADAR, SEC_AUD_DIGITAL,
                SEC_TRAILERS, SEC_RELATED, SEC_COMMENTS,
                SEC_STUDIOS, SEC_PHRASES, SEC_DETAILS } KindSection;
+static int isBar(int r) { return onePg() && (r == SEC_SEASONS || r == SEC_TABS_INFO); }
 // Defined further on, together with the rest of the catalog queries; declared
 // here because recomputeLayout, headerOf and nRatable, all above it,
 // need to tell series from movie.
@@ -564,7 +583,7 @@ static float epW(void)         { return epClean() ? (onePg() ? 400.0f * ONE_PG_K
 static float epThumbH(void)    { return epClean() ? (onePg() ? 225.0f * ONE_PG_K : 270.0f) : NV_DETP_EP_THUMB_H; }
 static float epH(void)         { return epClean() ? (onePg() ? 225.0f * ONE_PG_K + 86.0f : 366.0f) : NV_DETP_EP_H; }
 static float epStep(void)     { return epClean() ? (onePg() ? 400.0f * ONE_PG_K + 26.0f : 508.0f) : NV_DETP_EP_STEP; }
-static float seasonH(void)    { return onePg() ? 54.0f : NV_DETP_TEMP_H; }
+static float seasonH(void)    { return onePg() ? BAR_H : NV_DETP_TEMP_H; }
 static float heightCabComments(void);
 static int seasonEm(int c);
 static int epAbsolute(int c);
@@ -808,7 +827,18 @@ static int relatedLoading(void) {
 // the tabs does not make it jump with each one's height.
 static float groupTop[N_SECTIONS], rowWin[N_SECTIONS];
 static float winTop = 652.0f, velWin;
+static float buttonsK = 1.0f;    // the buttons are on the screen: they leave for a row in focus
+static float tabsK;              // and the text comes down to the names, into their place
+static int   dropNow;            // the page opens in its place at rest, without gliding there
+// How much of the way down the title's text is: 1 = at rest, 0 = a row has the focus.
+static float heroDrop(void) {
+  float low = onePg() ? anim_clamp(-scrollY / ONE_PG_DROP, 0.0f, 1.2f) : 0.0f;
+  return low * (ONE_PG_REST_BTN - ONE_PG_BTN) + tabsK * ONE_PG_NEAR * (1.0f - fminf(low, 1.0f));
+}
 
+static float barAwake(int r) {
+  return level >= 1 && focus.row >= 0 && focus.row < N_SECTIONS && groupTop[focus.row] == groupTop[r] ? 1.0f : 0.0f;
+}
 static int tabWithoutSlot(void);   // Details: its sections stack below the bar
 static int sectionHere(int r) {   // takes a place, even if it is still loading
   if (sectionN(r) > 0) return 1;
@@ -1093,6 +1123,8 @@ static int  sectionColumns(int r);
 static int  seasonEm(int c);
 static float widthSeason(int c);
 static float widthTabInfo(int i);
+static float barWide(int r, int c);
+static int   epSpotWanted(void);
 
 // NULL when unknown — not a fallback list. The fixed lists that used to be here
 // existed so the app could run with just a loose folder of images, but the
@@ -1388,7 +1420,9 @@ static int trailPop(void) {
     const CatEp *ep;
     level = p.level; focus.row = p.row; focus.column = c; pg = 1.0f;
     memcpy(scrollSec, p.scrollSec, sizeof p.scrollSec);
-    scrollY = p.scrollY; winTop = p.winTop;
+    scrollY = p.scrollY; winTop = p.winTop; dropNow = 0;
+    buttonsK = 0.0f; tabsK = !epSpotWanted();
+    barK[SEC_SEASONS] = barAwake(SEC_SEASONS); barK[SEC_TABS_INFO] = barAwake(SEC_TABS_INFO);
     if (c < N_ITEMS) animFocus[p.row][c] = 1.0f;
     ep = p.row == SEC_EPISODES ? cat_episode(idx, epAbsolute(c)) : NULL;
     if (ep) { withEpT = ep->season; withEpE = ep->episode2; }
@@ -1456,6 +1490,9 @@ void detail_open(const HomeItem *it) {
   epBorn = 4;
   pg = 0.0f; scrollY = 0.0f; velY = 0.0f; winTop = ONE_PG_TOP; velWin = 0.0f; epSpotA = 0.0f; tabInfo = 0;
   restK = logoK = 1.0f; spotK = 0.0f; glideSettle = 4; personIsOpen = 0;
+  dropNow = chain || popping;      // from Home the logo starts where Home had it
+  buttonsK = 1.0f; tabsK = 0.0f;
+  memset(barK, 0, sizeof barK);
   for (int k = 0; k < 16; k++) lineFocusA[k] = 1.0f;
   relFocus = 0; pedOpen = -1; ratTemp = 0; ratSync = 0;
   trailer_close(); trailerSince = 0; trailerTried = 0; trailerFade = 0.0f; fullK = 0.0f;
@@ -1923,7 +1960,7 @@ static float heightSection(int r) {
   switch (r) {
     case SEC_SEASONS: return seasonH();
     case SEC_EPISODES:  return epH();
-    case SEC_TABS_INFO:  return NV_DETP_TAB_H;
+    case SEC_TABS_INFO:  return onePg() ? BAR_H : NV_DETP_TAB_H;
     case SEC_CAST:     return NV_DETF_EL_ALT;
     case SEC_TRAILERS:     return NV_DETF_TR_ALT;
     case SEC_RELATED: return 318.0f + 46.0f;   // cartaz + titulo/ano
@@ -2781,9 +2818,9 @@ void detail_event(const SDL_Event *e) {
 // constant like the episode's.
 static float widthItem(int r, int c) {
   switch (r) {
-    case SEC_SEASONS:  return widthSeason(c);
+    case SEC_SEASONS:  return onePg() ? barWide(r, c) : widthSeason(c);
     case SEC_EPISODES:   return epW();
-    case SEC_TABS_INFO:   return widthTabInfo(c);
+    case SEC_TABS_INFO:   return onePg() ? barWide(r, c) : widthTabInfo(c);
     case SEC_TRAILERS:     return NV_DETF_TR_W;
     case SEC_RELATED: return REL_CARD_W;
     case SEC_COMMENTS:
@@ -2829,6 +2866,7 @@ static float xItem(int r, int c) {
     // All start at NV_DETP_X, and what marks the chosen one is
     // series_audio_select. Quotes likewise, with the single column.
     if (EH_AUD(r) || r == SEC_PHRASES) continue;
+    if (isBar(r)) { x += barWide(r, k) + BAR_GAP; continue; }
     if (r == SEC_SEASONS) x += widthSeason(k) + NV_DETP_TEMP_GAP;
     else x += widthTabInfo(k) + NV_DETP_TAB_SEP * 2 + 9.0f;  // 9 = largura do "|"
   }
@@ -3401,6 +3439,14 @@ void detail_update(float dt, Uint32 now) {
     float target = (level >= 1 && focus.row != r) ? 0.0f : 1.0f;
     lineFocusA[r] = anim_spring(lineFocusA[r], target, dt, NV_SPRING_FOCUS);
   }
+  if (onePg()) {
+    barK[SEC_SEASONS] = anim_spring(barK[SEC_SEASONS], barAwake(SEC_SEASONS), dt, NV_SPRING_BLUR);
+    barK[SEC_TABS_INFO] = anim_spring(barK[SEC_TABS_INFO], barAwake(SEC_TABS_INFO), dt, NV_SPRING_BLUR);
+    for (int c = 0; c < BAR_CHECKS; c++) {
+      float on = c < sectionN(SEC_SEASONS) && episodes_season_watched(idx, seasonEm(c));
+      checkK[c] = glideSettle > 0 ? on : anim_spring(checkK[c], on, dt, NV_SPRING_BLUR);
+    }
+  }
   { for (int k = 0; k < 8; k++)
       tabSelA[k] = anim_spring(tabSelA[k], k == tabInfo ? 1.0f : 0.0f, dt, NV_SPRING_FOCUS);
   }
@@ -3469,7 +3515,12 @@ void detail_update(float dt, Uint32 now) {
   if (onePg()) {
     int r = level >= 1 && focus.row >= 0 && focus.row < N_SECTIONS ? focus.row : -1;
     float w = r >= 0 ? rowWin[r] : ONE_PG_TOP;
-    targetY = r >= 0 ? groupTop[r] - w : 0.0f;
+    targetY = r >= 0 ? groupTop[r] - w : leaving ? 0.0f : -ONE_PG_DROP;
+    { float words = r < 0, near_ = r >= 0 && !epSpot;
+      if (dropNow || anim_policy_reduced) { buttonsK = words; tabsK = near_; }
+      buttonsK = anim_spring(buttonsK, words, dt, NV_SPRING_BLUR);
+      tabsK = anim_spring(tabsK, near_, dt, NV_SPRING_SCREEN); }
+    if (dropNow) { scrollY = targetY; velY = 0.0f; dropNow = 0; }
     if (r == SEC_PHRASES && series_quotes_n() > 1 && phrasesAlt > ONE_PG_BOTTOM - w)
       targetY += (phrasesAlt - (ONE_PG_BOTTOM - w)) * (float)series_quotes_selected()
                      / (float)(series_quotes_n() - 1);
@@ -4119,8 +4170,6 @@ static void wordSource(const CatItem *ci, TitleWord *w) {
         k += (size_t)snprintf(d + k, size - k, "%s%.*s", k ? " " : "", more ? (int)(more - hdr) : 23, hdr);
       }
       if (s->dolbyAtmos && k < size) k += (size_t)snprintf(d + k, size - k, "%sAtmos", k ? ", " : "");
-      if (s->sizeMB >= 1024 && k < size) k += (size_t)snprintf(d + k, size - k, "%s%.1f GB", k ? ", " : "", s->sizeMB / 1024.0);
-      else if (s->sizeMB > 0 && k < size) k += (size_t)snprintf(d + k, size - k, "%s%ld MB", k ? ", " : "", s->sizeMB);
       if (!k) snprintf(d, size, "%s", i18n("Ready to play"));
     } else snprintf(got.value, sizeof got.value, "%s", i18n(busy ? "Searching" : ci && stream_none_for(id) ? "No sources" : "Choose"));
   }
@@ -4453,7 +4502,7 @@ static void heroWeb(float a, float offset) {
   // (first unwatched) and "Reproduzir" (never opened). The third state was
   // taken as impossible here; it is possible since extras_ep_watched exists.
   char rot[48];
-  if (onePg()) drawWords(ci, dur, yActions + 2.0f, a);
+  if (onePg()) drawWords(ci, dur, yActions + 2.0f, a * anim_clamp(buttonsK, 0.0f, 1.0f));
   else { int t = 0, e = 0, of = 0;
     if (ehSeries() && episodeTarget(&t, &e, &of) && t > 0 && e > 0 && of >= 2)
       // i18n IN THE FORMAT AND IN THE WORD. The assembled phrase never matches a
@@ -5051,27 +5100,50 @@ static void summarySeason(float x, float yPills, float a) {
 // Without the middle state, the user loses track of which season they are in as
 // soon as the focus goes down to the list.
 #define SEASON_CHECK 26.0f
-// On the 2.0 page a season is one of the player's round buttons (film_pill), at the size
-// the row has here. The check takes room in the side padding: the pill keeps its width.
-static void drawSeasonWord(GfxRect r, const char *name, int sel, int watched2, float f, float a) {
-  float accent[3], ink[3], ck = watched2 ? SEASON_CHECK + 10.0f : 0.0f, x;
-  TxtLine l = film_line(TXT_COND_PLR_BODY, name, 0);
+static TxtLine barLine(int r, int c) {
+  char name[48];
+  if (r == SEC_SEASONS) labelSeason(c, name, sizeof name);
+  else snprintf(name, sizeof name, "%s", i18n(TAB_LABEL[tabIdOf(c)]));
+  return film_line(TXT_DK_END, name, 0);
+}
+static float barCheck(int r, int c) {
+  return r == SEC_SEASONS && c >= 0 && c < BAR_CHECKS ? (SEASON_CHECK + 10.0f) * checkK[c] : 0.0f;
+}
+static float barWide(int r, int c) { return barLine(r, c).w + barCheck(r, c) + 2.0f * BAR_PAD; }
+// Where a name is drawn: awake each has a pill around it, quiet they are plain text that
+// starts at the page's edge.
+static GfxRect barBox(int r, int c, float y) {
+  float k = barK[r], s = BAR_SMALL + (1.0f - BAR_SMALL) * k, x = NV_DETP_X - BAR_PAD * (1.0f - k) - scrollSec[r];
+  for (int i = 0; i < c; i++) x += (barWide(r, i) - 2.0f * BAR_PAD) * s + 38.0f + (2.0f * BAR_PAD + BAR_GAP - 38.0f) * k;
+  return (GfxRect){ x, y, (barWide(r, c) - 2.0f * BAR_PAD) * s + 2.0f * BAR_PAD, BAR_H };
+}
+static void drawBarWord(int r, int c, GfxRect b, int sel, float f, float a) {
+  float k = anim_clamp(barK[r], 0.0f, 1.0f), s = BAR_SMALL + (1.0f - BAR_SMALL) * k, ck = barCheck(r, c) * s;
+  float accent[3], ink[3], on[3], x = b.x + BAR_PAD;
+  TxtLine l = barLine(r, c);
   settings_accent(&accent[0], &accent[1], &accent[2]);
   film_light_lend(accent);
-  gfx_color(r, 0.5f, 1, 1, 1, (sel ? 0.20f : 0.08f) * (1.0f - f) * a);
-  film_fill(r, r.h * 0.5f, f, a);
-  film_between(ink, sel ? film_light(FILM_LIT) : FILM_SOFT, FILM_INK, f);
-  x = r.x + (r.w - l.w - ck) * 0.5f;
-  if (watched2)
-    gfx_icon((GfxRect){ x, r.y + (r.h - SEASON_CHECK) * 0.5f, SEASON_CHECK, SEASON_CHECK }, "check", ink[0], ink[1], ink[2], a);
-  film_ink(l, x + ck, r.y + (r.h - l.h) * 0.5f, ink, a);
+  gfx_color(b, 0.5f, 1, 1, 1, (sel ? 0.20f : 0.07f) * k * (1.0f - f) * a);
+  film_fill(b, b.h * 0.5f, f, a);
+  film_between(on, FILM_WHITE, film_light(FILM_LIT), sel ? k : 0.0f);
+  film_between(ink, sel ? FILM_WHITE : FILM_SOFT, on, k);
+  film_between(ink, ink, FILM_INK, f);
+  if (ck > 1.0f) {
+    float d = SEASON_CHECK * s;
+    gfx_icon((GfxRect){ x, b.y + (b.h - d) * 0.5f, d, d }, "check", ink[0], ink[1], ink[2], a * checkK[c]);
+  }
+  if (l.tex && a > 0.003f) {
+    GfxRect t = { x + ck, b.y + (b.h - l.h * s) * 0.5f, l.w * s, l.h * s };
+    if (k < 0.004f || k > 0.996f) { t.x = roundf(t.x); t.y = roundf(t.y); }
+    gfx_tex_aspect_current = 0;
+    gfx_rect(t, l.tex, GFX_BRAND, 0, 0, 0, 0, ink[0], ink[1], ink[2], a);
+  }
   film_light_back();
 }
 static void drawSeason(GfxRect r, int c, float f, float a) {
   char rot[32]; labelSeason(c, rot, sizeof rot);
   int sel = (c == season);
   float radius = NV_RADIUS_PILL;
-  if (onePg()) { drawSeasonWord(r, rot, sel, episodes_season_watched(idx, seasonEm(c)), f, a); return; }
   // EVERY season is a CHIP, chosen or not. Before, only the chosen one had a
   // container and the others were loose text over the background — they did not
   // read as a group of buttons, and there was no way to guess they were
@@ -5602,16 +5674,8 @@ static void drawTabInfo(float x, float y, int i, float f, float a) {
     // the merely CHOSEN tab never has: it keeps only the accent underline.
     if (f > 0.01f) {
       GfxRect pil = { x - 20.0f, y + (NV_DETP_TAB_H - 50.0f) * 0.5f, lb.w + 40.0f, 50.0f };
-      if (onePg()) {      // the same light as the words above
-        float accent[3];
-        settings_accent(&accent[0], &accent[1], &accent[2]);
-        film_light_lend(accent);
-        film_fill(pil, pil.h * 0.5f, f, a);
-        film_light_back();
-      } else {
-        button_light(pil, f, a);
-        gfx_color(pil, 0.5f, 1, 1, 1, 0.96f * f * a);
-      }
+      button_light(pil, f, a);
+      gfx_color(pil, 0.5f, 1, 1, 1, 0.96f * f * a);
     }
     bright *= 1.0f - f;
     if (bright < 0.999f && f < 0.999f) txt_weight(lc, x, ty, a * (1.0f - bright) * (1.0f - f), 0.5f);
@@ -6686,7 +6750,7 @@ static float heightTarget(int r) {
   switch (r) {
     case SEC_SEASONS: return seasonH();
     case SEC_EPISODES:  return epH();
-    case SEC_TABS_INFO:  return NV_DETP_TAB_H;
+    case SEC_TABS_INFO:  return onePg() ? BAR_H : NV_DETP_TAB_H;
     case SEC_TRAILERS:   return NV_DETF_TR_VIDEO_H;
     case SEC_STUDIOS:   return EST_CARD_H;
     case SEC_CAST:     return NV_DETP_EL_AVATAR + 90.0f;
@@ -6704,7 +6768,7 @@ static void drawSection(int r, float a, Uint32 now) {
   // 1.6: WHICH ROW HAS THE FOCUS must read from across the room (Roro: the
   // cast row and the tab row looked alike). Rows other than the focused one
   // step back to 55%, on a spring; nothing dims while the hero has focus.
-  if (settings_style16() && r < 16) {
+  if (settings_style16() && r < 16 && !isBar(r)) {
     float k = lineFocusA[r] < 0.0f ? 0.0f : lineFocusA[r] > 1.0f ? 1.0f : lineFocusA[r];
     a *= 0.55f + 0.45f * k;
   }
@@ -6712,6 +6776,8 @@ static void drawSection(int r, float a, Uint32 now) {
     // Steps back while the buttons have the focus, and a group that leaves
     // through the top fades within its first 90 px instead of crossing the text.
     a *= groupAlpha(r);
+    // At rest only the names of a film's tabs show, not the tops of what is under them.
+    if (!ehSeries() && r != SEC_TABS_INFO && groupTop[r] == groupTop[SEC_TABS_INFO]) a *= anim_clamp(barK[SEC_TABS_INFO], 0.0f, 1.0f);
     if (a <= 0.005f) return;
   }
   // Info tab other than "Criador e elenco": the web SWAPS the section's
@@ -6805,7 +6871,8 @@ static void drawSection(int r, float a, Uint32 now) {
   // sectionN(SEC_SEASONS) already returned 0 and we never get here.
   if (r == SEC_SEASONS && onePg()) {
     // No line of its own here: it closes the seasons' line on the right.
-    float end = xItem(r, n - 1) + widthItem(r, n - 1) + 48.0f;
+    GfxRect b = barBox(r, n - 1, y);
+    float end = b.x + b.w + 14.0f;
     summarySeason(end, y + NV_DETP_TEMP_SUMMARY_DY + seasonH() * 0.5f + 14.0f, a);
   } else if (r == SEC_SEASONS) summarySeason(NV_DETP_X, y, a);
 
@@ -6821,6 +6888,7 @@ static void drawSection(int r, float a, Uint32 now) {
     float f = animFocus[r][c];
     float x = xItem(r, c) - scrollSec[r];
     float w = widthItem(r, c);
+    if (isBar(r)) { GfxRect b = barBox(r, c, y); x = b.x; w = b.w; }
     if (x > NV_SCREEN_W || x + w < -w) continue;
     if (pointer_active() && a > 0.3f && c < sectionColumns(r) && heightTarget(r) > 0.0f)
       pointer_target(x, r == SEC_STUDIOS && ehSeries() ? y + EST_TITLE_H : y,
@@ -6828,7 +6896,8 @@ static void drawSection(int r, float a, Uint32 now) {
     switch (r) {
       case SEC_SEASONS: {
         GfxRect b = { x, y, w, seasonH() };
-        drawSeason(b, c, f, a);
+        if (isBar(r)) drawBarWord(r, c, b, c == season, f, a);
+        else drawSeason(b, c, f, a);
         if (focus.row == r && focus.column == c) drawHold(b, a);
         break;
       }
@@ -6842,6 +6911,7 @@ static void drawSection(int r, float a, Uint32 now) {
         break;
       }
       case SEC_TABS_INFO: {
+        if (isBar(r)) { drawBarWord(r, c, (GfxRect){ x, y, w, BAR_H }, c == tabInfo, f, a); break; }
         drawTabInfo(x, y, c, f, a);
         if (c + 1 < n && !settings_style16()) {
           TxtLine d = txt_line(TXT_COND_PLR_BODY, "|", 128, 128, 128, 255);
@@ -6902,6 +6972,7 @@ static void drawSkeletonEpisodes(float a) {
     for (c = 0; c < 3; c++) {
       float w = c == 0 ? 238.0f : 214.0f;
       GfxRect p = { NV_DETP_X + c * 276.0f, yt, w, seasonH() };
+      if (onePg()) p = (GfxRect){ NV_DETP_X + c * 156.0f, yt + BAR_H * 0.5f - 12.0f, 116.0f, 24.0f };
       gfx_color(p, 0.5f, 0.17f, 0.18f, 0.20f, a * 0.62f);
     }
   }
@@ -7087,7 +7158,7 @@ static const CatEp *episodeOf(int s, int e) {
 }
 static void drawEpWords(const CatItem *ci, const CatEp *ep, float a) {
   char line[200];
-  float x = NV_DETP_X, y = onePg() ? NV_ONE_TEXT_Y - 4.0f : 172.0f;
+  float x = NV_DETP_X, y = onePg() ? NV_ONE_TEXT_Y - 4.0f + heroDrop() : 172.0f;
   snprintf(line, sizeof line, i18n("Season %d  \xc2\xb7  Episode %d"), ep->season, ep->episode2);
   txt_draw_alpha(txt_line(TXT_COND_DET_META2, line, 196, 199, 206, 255), x, y, a);
   y += 34.0f;
@@ -7314,7 +7385,7 @@ static void drawDetail(Uint32 now) {
     if (onePg()) {
       copyRest = shown(restK);
       copyLogo = shown(logoK);
-      heroWeb(a2 * (1.0f - c) * (1.0f - ta), c * 220.0f);
+      heroWeb(a2 * (1.0f - c) * (1.0f - ta), heroDrop() + c * 220.0f);
     } else
     heroWeb(a2 * (1.0f - c) * (1.0f - ta) * shown(restK), -scrollY + (1.0f - a2) * NV_SCREEN_H * 0.05f + c * 220.0f);
     if (c > 0.005f) logoCinema(c * a2);

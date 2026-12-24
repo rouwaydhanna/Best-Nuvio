@@ -5,20 +5,20 @@
 #include <SDL2/SDL.h>
 #include <string.h>
 
-#define ROUND  28.0f       // the corners of the player's words
-#define PAD    24.0f
-#define PLAY_X 92.0f       // where the words of the first one begin, after its ring
-#define SIGN   26.0f
+#define ROUND  22.0f
+#define PAD    20.0f
+#define PLAY_X 72.0f       // where the words of the first one begin, after its ring
+#define SIGN   22.0f
 #define WORDS  16
 
 typedef struct { char s[128]; int sign; float ink; } Said;
 static struct { Said line[2]; Uint32 seen; } said[WORDS];
 
 static float valueW(const char *s, int sign) {
-  return (s[0] ? film_line(TXT_DK_SUB, s, 0).w : 0) + (sign ? SIGN + 10.0f : 0.0f);
+  return (s[0] ? film_line(TXT_TW_SUB, s, 0).w : 0) + (sign ? SIGN + 8.0f : 0.0f);
 }
 float title_word_w(const TitleWord *w, int plays) {
-  float one = (float)film_line(plays ? TXT_DK_TIME : TXT_DK_CARD, w->word, 0).w, two = valueW(w->value, w->sign);
+  float one = (float)film_line(TXT_TW_WORD, w->word, 0).w, two = valueW(w->value, w->sign);
   return (one > two ? one : two) + (plays ? PLAY_X + PAD + 6.0f : 2.0f * PAD);
 }
 
@@ -48,31 +48,31 @@ void title_word_draw(int id, const TitleWord *w, GfxRect r, float focus, float w
 
   if (plays) {     // the only one with a ground of its own at rest
     const float *deep = film_light(FILM_DEEP);
-    float cx = r.x + 47.0f, cy = r.y + r.h * 0.5f, g = 26.0f;
+    float cx = r.x + 37.0f, cy = r.y + r.h * 0.5f, g = 20.0f;
     gfx_color(r, ROUND / r.h, deep[0], deep[1], deep[2], 0.55f * (1.0f - f) * a);
     gfx_color(r, ROUND / r.h, 1, 1, 1, 0.15f * (1.0f - f) * a);
     film_fill(r, ROUND, f, a);
-    gfx_color((GfxRect){ cx - 33.0f, cy - 33.0f, 66.0f, 66.0f }, 0.5f, 0, 0, 0, f * a);
-    if (watched > 0.0f) gfx_film_ring(cx, cy, 27.0f, watched, a);
-    else gfx_film_eye(cx, cy, 28.0f, 0.0f, 1.0f, a);
+    gfx_color((GfxRect){ cx - 26.0f, cy - 26.0f, 52.0f, 52.0f }, 0.5f, 0, 0, 0, f * a);
+    if (watched > 0.0f) gfx_film_ring(cx, cy, 21.0f, watched, a);
+    else gfx_film_eye(cx, cy, 22.0f, 0.0f, 1.0f, a);
     gfx_icon((GfxRect){ cx - g * 0.5f + 1.0f, cy - g * 0.5f, g, g }, "plr_play_fill", 1, 1, 1, a);
   } else film_fill(r, ROUND, f, a);
 
   // Without anything under it the word stands in the middle.
-  alone = l[1].s[0] ? 0.0f : 16.0f;
+  alone = l[1].s[0] ? 0.0f : 14.0f;
   film_between(ink, FILM_WHITE, FILM_INK, f);
-  film_ink_on(film_line(plays ? TXT_DK_TIME : TXT_DK_CARD, l[0].s, 0), x, r.y + 46.0f + alone, 42, ink, a * l[0].ink);
+  film_ink_on(film_line(TXT_TW_WORD, l[0].s, 0), x, r.y + 36.0f + alone, 34, ink, a * l[0].ink);
   if (l[1].sign) {
-    float d = SIGN, y = r.y + 62.0f - d * 0.5f, k = a * l[1].ink;
+    float d = SIGN, y = r.y + 47.0f - d * 0.5f, k = a * l[1].ink;
     if (l[1].sign == WORD_READY) {
       gfx_color((GfxRect){ x, y, d, d }, 0.5f, 0.18f * (1 - .35f * f), 0.72f * (1 - .35f * f), 0.42f * (1 - .35f * f), k);
-      gfx_icon((GfxRect){ x + 5.0f, y + 5.0f, d - 10.0f, d - 10.0f }, "check", 1, 1, 1, k);
+      gfx_icon((GfxRect){ x + 4.0f, y + 4.0f, d - 8.0f, d - 8.0f }, "check", 1, 1, 1, k);
     } else {
       film_between(ink, FILM_SOFT, FILM_INK, f);
       gfx_ring((GfxRect){ x + 2.0f, y + 2.0f, d - 4.0f, d - 4.0f }, 0.5f, 3.0f, ink[0], ink[1], ink[2], k);
     }
-    x += d + 10.0f;
+    x += d + 8.0f;
   }
   film_between(ink, film_light(FILM_LIT), FILM_INK, f);
-  if (l[1].s[0]) film_ink_on(film_line(TXT_DK_SUB, l[1].s, 0), x, r.y + 79.0f, 34, ink, a * l[1].ink);
+  if (l[1].s[0]) film_ink_on(film_line(TXT_TW_SUB, l[1].s, 0), x, r.y + 61.0f, 28, ink, a * l[1].ink);
 }

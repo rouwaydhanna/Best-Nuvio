@@ -52,6 +52,7 @@ typedef enum {
   TXT_DK_HUGE,      // the minutes left and the time while seeking: digit by digit
   TXT_DK_NAME, TXT_DK_VALUE, TXT_DK_TITLE, TXT_DK_WORD, TXT_DK_TIME, TXT_DK_CARD,
   TXT_DK_TEXT, TXT_DK_END, TXT_DK_LABEL, TXT_DK_SUB,
+  TXT_TW_WORD, TXT_TW_SUB,   // the buttons of the title page (title_word.c), a step smaller
   // Roboto Condensed on the content surfaces: Home, details, collections,
   // Explore, Library and Schedule. Own IDs prevent the menus' font from
   // altering these texts or reusing cache textures with another face.
