@@ -15,16 +15,15 @@ int  faces_ready(void);                 // 1 once both are open (opens them the 
 // `px` is R, G, B, A per pixel. `zoom` 2 looks at the picture twice as large, which small
 // faces need. Largest first; returns how many.
 int  faces_find(const unsigned char *px, int w, int h, int pitch, int zoom, Face *out, int max);
+// 1 = seen from the side or from behind, or hardly a face: its numbers would say little, and
+// such faces are more like each other than like the person they belong to.
+int  faces_turned_away(const Face *f);
 // The face as FACE_NUMBERS numbers of length 1. 0 on failure.
 int  faces_describe(const unsigned char *px, int w, int h, int pitch, const Face *f, float out[FACE_NUMBERS]);
-// -1 to 1: how much two faces are the same person's. SFace's makers say from 0.363; the
-// app asks for more (scene_cast.c).
+// The same face as it would look in a preview, FACE_TINY pixels tall: a photo made that
+// small is more like a small face than the photo itself is.
+#define FACE_TINY 26
+int  faces_describe_small(const unsigned char *px, int w, int h, int pitch, const Face *f, float out[FACE_NUMBERS]);
+// -1 to 1: how much two faces are the same person's. Who it is, is decided in face_groups.c.
 float faces_alike(const float a[FACE_NUMBERS], const float b[FACE_NUMBERS]);
-
-// WHO IS THERE. `score` has `people` numbers for each of `faces` faces, how much that face
-// is like each person; `picture[f]` says which picture face f is in (0 = the nearest).
-// Writes who was surely recognized, the nearest picture first, and returns how many.
-#define FACES_PEOPLE 32
-#define FACES_SEEN   48
-int faces_decide(const float *score, const int *picture, int faces, int people, int *who, int max);
 #endif

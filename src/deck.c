@@ -17,6 +17,7 @@
 #include "pointer.h"
 #include "queue.h"
 #include "reveal.h"
+#include "scene_cast.h"
 #include "seekr.h"
 #include "settings.h"
 #include "sleep.h"
@@ -29,6 +30,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 
 // Everything is placed on the 1920 x 1080 page Roro approved: what a number says there
@@ -67,13 +69,19 @@ static RevealArt artC[2][32], fromC[2][32];
 static TracksPick picks[10]; static int nPicks;
 static int order[9], nOrder, orderOf = -1;
 static Guest guests[GUESTS_MAX]; static int nGuests;
+// Who of the cast is in the scene (scene_cast.c): they stand first and have a ring in the
+// film's color, the others are dimmer. The order is made when the row opens; whoever is
+// recognized later gets the ring where they are.
+static SceneFace there[SCENE_CAST_MAX]; static int nThere;
+static int firstKey[SCENE_CAST_MAX], nFirst;
+static float ringC[2][32], anyThere; static int ringFresh;
 static DeckAsk asked;
 static DeckNow seen;                   // of this frame, for the clicks
 
 void deck_reset(void) {
   isOpen = inRow = edit = hover = 0; fresh = 1; word = 0;
   kRow = vRow = kSeek = vSeek = kShown = kSkip = kLook = kIn = 0.0f;
-  swapK = 1.0f; rows[0].n = rows[1].n = 0; orderOf = -1; nGuests = 0;
+  swapK = 1.0f; rows[0].n = rows[1].n = 0; orderOf = -1; nGuests = nThere = nFirst = 0; anyThere = 0.0f;
   memset(&asked, 0, sizeof asked);
 }
 int deck_row_is_open(void) { return isOpen; }
@@ -88,6 +96,27 @@ static const CatItem *people(const DeckNow *n) {
   const CatItem *c = cat_item(n->idx);
   return c && n->c && !strcmp(c->imdb, n->c->imdb) && c->nCast > 0 ? c : n->c;
 }
+
+static const char *castName(const DeckNow *n, int k) {
+  if (k >= K_GUEST) return k - K_GUEST < nGuests ? guests[k - K_GUEST].name_str : "";
+  return n->c && k >= 1 && k <= people(n)->nCast ? people(n)->cast[k - 1].name_str : "";
+}
+static int isThere(const DeckNow *n, int k) {
+  const char *name = castName(n, k);
+  for (int i = 0; i < nThere && name[0]; i++) if (!strcasecmp(there[i].name_str, name)) return 1;
+  return 0;
+}
+static void whoFirst(const DeckNow *n) {
+  nFirst = 0;
+  for (int t = 0; t < nThere; t++) {
+    int all = n->c ? people(n)->nCast : 0;
+    for (int i = 0; i < all + nGuests; i++) {
+      int k = i < all ? i + 1 : K_GUEST + i - all;
+      if (!strcasecmp(there[t].name_str, castName(n, k))) { firstKey[nFirst++] = k; break; }
+    }
+  }
+}
+static int isFirst(int k) { for (int i = 0; i < nFirst; i++) if (firstKey[i] == k) return 1; return 0; }
 
 static int queueOf(const CatItem *c, int *out, int max) {
   int n = 0;
@@ -145,6 +174,7 @@ static void wordValue(int w, const DeckNow *n, char *d, size_t size) {
       snprintf(d, size, q == 1 ? i18n("%d title") : i18n("%d titles"), q); break; }
     case W_CAST:
       if (isOpen && word == w && rows[live].person) snprintf(d, size, "%s", personName);
+      else if (nThere) snprintf(d, size, i18n("%d in this scene"), nThere);
       else snprintf(d, size, i18n("%d people"), (n->c ? people(n)->nCast : 0) + nGuests);
       break;
     case W_SUBS: tracks_sub_name(d, size); break;
@@ -208,8 +238,9 @@ static void fill(Row *r, const DeckNow *n) {
     case W_CAST:
       if (r->person) for (i = 0; i < person_n_credits(); i++) add(r, i + 1);
       else {
-        for (i = 0; n->c && i < people(n)->nCast; i++) add(r, i + 1);
-        for (i = 0; i < nGuests; i++) add(r, K_GUEST + i);
+        for (i = 0; i < nFirst; i++) if (castName(n, firstKey[i])[0]) add(r, firstKey[i]);
+        for (i = 0; n->c && i < people(n)->nCast; i++) if (!isFirst(i + 1)) add(r, i + 1);
+        for (i = 0; i < nGuests; i++) if (!isFirst(K_GUEST + i)) add(r, K_GUEST + i);
       }
       break;
     case W_SUBS:
@@ -242,11 +273,13 @@ static Row *change(int w, int dir, const DeckNow *n) {
   edit = 0; hover = 0;
   if (w == W_SOURCE) orderOf = -1;
   memset(focC[live], 0, sizeof focC[live]); memset(artC[live], 0, sizeof artC[live]); memset(fromC[live], 0, sizeof fromC[live]);
+  ringFresh = 1;
   return r;
 }
 static void settle(Row *r) { r->x = rowTo(r); r->v = 0; }
 static void openWord(int w, int dir, const DeckNow *n) {
   Row *r = change(w, dir, n);
+  if (w == W_CAST) whoFirst(n);
   fill(r, n);
   // It opens on what is on now.
   for (int i = 0; i < r->n; i++) {
@@ -418,9 +451,16 @@ void deck_update(float dt, Uint32 now, const DeckNow *n) {
   kSkip = anim_spring(kSkip, n->skip && !isOpen && !n->seeking ? 1.0f : 0.0f, dt, 10.0f);
   if (kSkip < .004f) kSkip = 0;
   if (swapK < 1.0f) swapK = anim_clamp(swapK + dt / .30f, 0.0f, 1.0f);
+  nThere = scene_cast_found(there);
+  anyThere = kShown <= .01f ? nThere > 0 : anim_spring(anyThere, nThere ? 1.0f : 0.0f, dt, NV_SPRING_BLUR);
   if (isOpen) {
     Row *r = &rows[live];
     fill(r, n);
+    for (int i = 0; r->word == W_CAST && !r->person && i < r->n && i < 32; i++) {
+      float to = isThere(n, r->key[i]) ? 1.0f : 0.0f;
+      ringC[live][i] = ringFresh ? to : anim_spring(ringC[live][i], to, dt, NV_SPRING_BLUR);
+    }
+    ringFresh = 0;
     if (!hover) r->x = go(&r->v, r->x, rowTo(r), dt, NV_SPRING2_SCROLL);
   }
 }
@@ -712,12 +752,15 @@ static void drawCard(const Row *r, int slot, int i, float x, float y, Uint32 now
     int g = k - K_GUEST;
     const char *name, *role, *photo;
     KnownFrom from;
-    float more;
+    float more, ring;
     const CatItem *who = n->c ? people(n) : NULL;
     if (guest ? g >= nGuests : !who || k > who->nCast) return;
     name = guest ? guests[g].name_str : who->cast[k - 1].name_str;
     role = guest ? guests[g].role : who->cast[k - 1].role;
     photo = guest ? guests[g].photo : who->cast[k - 1].photo;
+    ring = ringC[slot][i % 32];
+    dim *= 1.0f - .45f * anyThere * (1 - ring) * (1 - f);
+    if (ring > .01f) film_glow(c, 20, 34, .45f * ring * (1 - f) * a);
     more = reveal_art(&fromC[slot][i % 32], known_from(guest ? guests[g].tmdb : who->cast[k - 1].tmdb, who ? who : n->c, role, &from), now);
     cardPicture(c, photo, art, now, dim, a, 0);
     // What they have been seen in stands under the character, and lifts the two lines above
@@ -730,6 +773,7 @@ static void drawCard(const Row *r, int slot, int i, float x, float y, Uint32 now
     }
     if (!photo[0] || tex_failed(photo)) film_initials(name, c.x + c.w * .5f, c.y + c.h * .38f, .6f * s, a * dim);
     film_frame(c, 20, f, a);
+    if (ring > .01f) { const float *lit = film_light(FILM_LIT); gfx_ring(c, 20 / c.h, 4, lit[0], lit[1], lit[2], ring * (1 - f) * a); }
     return;
   }
   if (r->word == W_QUEUE && k < 100000) {

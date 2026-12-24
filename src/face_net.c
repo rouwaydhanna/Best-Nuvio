@@ -89,13 +89,18 @@ FaceNet *face_net_open(const char *file) {
 }
 void face_net_close(FaceNet *n) { if (n) { munmap(n->file, n->size); free(n); } }
 
-static void activate(const FaceNet *n, const Step *s, float *v, int count) {
-  const float *slope = at(n, s->slope);
+// Right after the sums, while they are still in the processor.
+static inline float slopeOf(const FaceNet *n, const Step *s, int c) { return s->act == PRELU ? ((const float *)at(n, s->slope))[c] : 0; }
+static void activate(const Step *s, float k, float *v, int count) {
+  int i = 0;
   if (s->act == NONE) return;
-  for (int c = 0; c < s->cout; c++, v += count) {
-    float k = s->act == PRELU ? slope[c] : 0;
-    for (int i = 0; i < count; i++) v[i] = v[i] > 0 ? v[i] : v[i] * k;
+#if defined(__arm__)
+  for (; i + 4 <= count; i += 4) {
+    float32x4_t x = vld1q_f32(v + i);
+    vst1q_f32(v + i, vbslq_f32(vcgtq_f32(x, vdupq_n_f32(0)), x, vmulq_n_f32(x, k)));
   }
+#endif
+  for (; i < count; i++) v[i] = v[i] > 0 ? v[i] : v[i] * k;
 }
 
 // WHERE THE TIME GOES. Four outputs for eight places at once: `in` has the inputs of those
@@ -118,54 +123,62 @@ static void fourByEight(const float *in, const float *w, int cin, const float *b
   for (int k = 0; k < 4; k++) { V4_STORE(o[k], r[k * 2]); V4_STORE(o[k] + 4, r[k * 2 + 1]); }
 }
 
-// Each output is a weighted sum of all inputs of the same place. The weights unfold from
-// their bytes four outputs at a time, so a layer never needs more than a sliver of memory.
-static int mix(const FaceNet *n, const Step *s, const float *in, int cin, int count, float *out) {
+// The inputs of eight places side by side, from planes of w x h. For a 3x3 layer the nine
+// neighbours of a place count as nine inputs each; outside the picture there is nothing.
+typedef struct { const float *in; int cin, k, stride, w, h, ow, count; } Source;
+static void pack(const Source *s, int b, float *p) {
+  int many = s->count - b * 8 < 8 ? s->count - b * 8 : 8;
+  if (many < 8 || s->k == 3) memset(p, 0, (size_t)s->cin * s->k * s->k * 8 * sizeof(float));
+  if (s->k == 1) { for (int i = 0; i < s->cin; i++, p += 8) memcpy(p, s->in + (size_t)i * s->count + b * 8, (size_t)many * sizeof(float)); return; }
+  for (int j = 0; j < many; j++) {
+    int x = (b * 8 + j) % s->ow * s->stride, y = (b * 8 + j) / s->ow * s->stride;
+    for (int c = 0; c < s->cin; c++) {
+      const float *plane = s->in + (size_t)c * s->w * s->h;
+      for (int k = 0; k < 9; k++) {
+        int fx = x + k % 3 - 1, fy = y + k / 3 - 1;
+        if (fx >= 0 && fy >= 0 && fx < s->w && fy < s->h) p[(c * 9 + k) * 8 + j] = plane[fy * s->w + fx];
+      }
+    }
+  }
+}
+
+// Each output is a weighted sum of all inputs of the same place. What the TV waits for is
+// its memory, not the sums: so a layer goes through the picture once, in chunks that stay
+// in the processor, unless its weights are the larger part (the last layers of the second
+// model); then four outputs go through all places at a time.
+#define NEAR (96 * 1024)         // bytes that stay close at hand
+static int mix(const FaceNet *n, const Step *s, const Source *src, float *out) {
   const float *bias = at(n, s->bias), *scale = at(n, s->scale), *fw = scale ? NULL : at(n, s->w);
   const int8_t *bw = scale ? at(n, s->w) : NULL;
-  int blocks = (count + 7) / 8;
-  float *packed = malloc((size_t)blocks * cin * 8 * sizeof(float)), *w = malloc((size_t)cin * 4 * sizeof(float));
+  int cin = src->cin * src->k * src->k, count = src->count, blocks = (count + 7) / 8, fours = (s->cout + 3) / 4;
+  size_t place = (size_t)cin * 8 * sizeof(float), sliver = (size_t)cin * 4 * sizeof(float);
+  int once = sliver * fours <= NEAR * 2u;
+  int chunk = !once ? blocks : place * blocks <= NEAR ? blocks : (int)(NEAR / place) > 0 ? (int)(NEAR / place) : 1;
+  float *packed = malloc(place * chunk), *w = malloc(sliver * (once ? fours : 1));
   if (!packed || !w) { free(packed); free(w); return 0; }
-  for (int b = 0; b < blocks; b++) {
-    int many = count - b * 8 < 8 ? count - b * 8 : 8;
-    float *p = packed + (size_t)b * cin * 8;
-    if (many < 8) memset(p, 0, (size_t)cin * 8 * sizeof(float));
-    for (int i = 0; i < cin; i++, p += 8) memcpy(p, in + (size_t)i * count + b * 8, (size_t)many * sizeof(float));
-  }
-  for (int o = 0; o < s->cout; o += 4) {
-    float four[4] = { 0, 0, 0, 0 }, spare[8];
-    for (int k = 0; k < 4; k++) {
-      if (o + k >= s->cout) { for (int i = 0; i < cin; i++) w[i * 4 + k] = 0; continue; }
-      four[k] = bias[o + k];
-      if (bw) { const int8_t *from = bw + (size_t)(o + k) * cin; float by = scale[o + k]; for (int i = 0; i < cin; i++) w[i * 4 + k] = from[i] * by; }
-      else { const float *from = fw + (size_t)(o + k) * cin; for (int i = 0; i < cin; i++) w[i * 4 + k] = from[i]; }
-    }
-    for (int b = 0; b < blocks; b++) {
-      float edge[4][8], *to[4];
-      int many = count - b * 8 < 8 ? count - b * 8 : 8;
-      for (int k = 0; k < 4; k++) to[k] = o + k >= s->cout ? spare : many < 8 ? edge[k] : out + (size_t)(o + k) * count + b * 8;
-      fourByEight(packed + (size_t)b * cin * 8, w, cin, four, to);
-      if (many < 8) for (int k = 0; k < 4 && o + k < s->cout; k++) memcpy(out + (size_t)(o + k) * count + b * 8, edge[k], (size_t)many * sizeof(float));
+  for (int from = 0; from < blocks; from += chunk) {
+    int to = from + chunk < blocks ? from + chunk : blocks;
+    for (int b = from; b < to; b++) pack(src, b, packed + (size_t)(b - from) * cin * 8);
+    for (int o = 0; o < s->cout; o += 4) {
+      float four[4] = { 0, 0, 0, 0 }, spare[8], *v = once ? w + (size_t)o * cin : w;
+      for (int k = 0; k < 4 && o + k < s->cout; k++) four[k] = bias[o + k];
+      for (int k = 0; k < 4 && (!once || !from); k++) {
+        if (o + k >= s->cout) { for (int i = 0; i < cin; i++) v[i * 4 + k] = 0; continue; }
+        if (bw) { const int8_t *x = bw + (size_t)(o + k) * cin; float by = scale[o + k]; for (int i = 0; i < cin; i++) v[i * 4 + k] = x[i] * by; }
+        else { const float *x = fw + (size_t)(o + k) * cin; for (int i = 0; i < cin; i++) v[i * 4 + k] = x[i]; }
+      }
+      for (int b = from; b < to; b++) {
+        float edge[4][8], *put[4];
+        int many = count - b * 8 < 8 ? count - b * 8 : 8;
+        for (int k = 0; k < 4; k++) put[k] = o + k >= s->cout ? spare : many < 8 ? edge[k] : out + (size_t)(o + k) * count + b * 8;
+        fourByEight(packed + (size_t)(b - from) * cin * 8, v, cin, four, put);
+        if (many < 8) for (int k = 0; k < 4 && o + k < s->cout; k++) memcpy(out + (size_t)(o + k) * count + b * 8, edge[k], (size_t)many * sizeof(float));
+      }
+      for (int k = 0; k < 4 && o + k < s->cout; k++) activate(s, slopeOf(n, s, o + k), out + (size_t)(o + k) * count + from * 8, (to * 8 < count ? to * 8 : count) - from * 8);
     }
   }
   free(packed); free(w);
   return 1;
-}
-
-// A 3x3 layer is a 1x1 one over nine shifted copies of each input.
-static float *shifted(const float *in, int cin, int w, int h, int stride, int ow, int oh) {
-  float *all = calloc((size_t)cin * 9 * ow * oh, sizeof(float)), *to = all;
-  if (!all) return NULL;
-  for (int c = 0; c < cin; c++) for (int k = 0; k < 9; k++, to += (size_t)ow * oh)
-    for (int y = 0; y < oh; y++) {
-      int fy = y * stride + k / 3 - 1;
-      if (fy < 0 || fy >= h) continue;
-      for (int x = 0; x < ow; x++) {
-        int fx = x * stride + k % 3 - 1;
-        if (fx >= 0 && fx < w) to[y * ow + x] = in[(size_t)c * w * h + fy * w + fx];
-      }
-    }
-  return all;
 }
 
 static inline float three(const float *const r[3], int c, int w, const float *k, float sum) {
@@ -176,7 +189,8 @@ static inline float three(const float *const r[3], int c, int w, const float *k,
   }
   return sum;
 }
-static void depth(const float *in, int w, int h, int stride, const float *k, float bias, float *out, int ow, int oh, const float *zero) {
+static void depth(const Step *s, float slope, const float *in, int w, int h, const float *k, float bias, float *out, int ow, int oh, const float *zero) {
+  int stride = s->stride;
   for (int y = 0; y < oh; y++, out += ow) {
     int fy = y * stride, x = 0;
     const float *const r[3] = { fy > 0 ? in + (fy - 1) * w : zero, in + fy * w, fy + 1 < h ? in + (fy + 1) * w : zero };
@@ -192,6 +206,7 @@ static void depth(const float *in, int w, int h, int stride, const float *k, flo
         V4_STORE(out + x, v);
       }
     for (; x < ow; x++) out[x] = three(r, x * stride, w, k, bias);
+    activate(s, slope, out, ow);
   }
 }
 
@@ -224,19 +239,16 @@ static int one(const FaceNet *n, const Step *s, const FacePlanes *a, const FaceP
   count = o->w * o->h;
   if (count < 1 || !(o->v = malloc((size_t)o->c * count * sizeof(float)))) return 0;
   switch (s->kind) {
-    case CONV:
-      if (s->k == 1) ok = mix(n, s, a->v, s->cin, count, o->v);
-      else {
-        float *all = shifted(a->v, s->cin, a->w, a->h, s->stride, o->w, o->h);
-        ok = all && mix(n, s, all, s->cin * 9, count, o->v);
-        free(all);
-      }
+    case CONV: {
+      Source src = { a->v, s->cin, s->k, s->stride, a->w, a->h, o->w, count };
+      ok = mix(n, s, &src, o->v);
       break;
+    }
     case DEPTH: {
       const float *k = at(n, s->w), *bias = at(n, s->bias);
       float *zero = calloc((size_t)a->w, sizeof(float));
       ok = zero != NULL;
-      for (int c = 0; ok && c < s->cout; c++) depth(a->v + (size_t)c * a->w * a->h, a->w, a->h, s->stride, k + c * 9, bias[c], o->v + (size_t)c * count, o->w, o->h, zero);
+      for (int c = 0; ok && c < s->cout; c++) depth(s, slopeOf(n, s, c), a->v + (size_t)c * a->w * a->h, a->w, a->h, k + c * 9, bias[c], o->v + (size_t)c * count, o->w, o->h, zero);
       free(zero);
       break;
     }
@@ -260,11 +272,13 @@ static int one(const FaceNet *n, const Step *s, const FacePlanes *a, const FaceP
     case FULL: {
       const int8_t *w = at(n, s->w);
       const float *scale = at(n, s->scale), *bias = at(n, s->bias);
-      for (int c = 0; c < s->cout; c++) o->v[c] = dot(a->v, w + (size_t)c * s->cin, s->cin) * scale[c] + bias[c];
+      for (int c = 0; c < s->cout; c++) {
+        o->v[c] = dot(a->v, w + (size_t)c * s->cin, s->cin) * scale[c] + bias[c];
+        activate(s, slopeOf(n, s, c), o->v + c, 1);
+      }
       break;
     }
   }
-  if (ok && s->kind != POOL && s->kind != TWICE && s->kind != ADD && s->kind != SCALE) activate(n, s, o->v, count);
   if (!ok) { free(o->v); o->v = NULL; }
   return ok;
 }

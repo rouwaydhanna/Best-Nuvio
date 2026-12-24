@@ -220,6 +220,7 @@ def tmdb(path, q):
             c.update(credit_id="%04x%020x" % (n, c["id"]), order=k)
             if c["media_type"] == "tv": c["episode_count"] = 1 if k % 2 else 12
         crew = [dict(c, job="Director", vote_count=9000 + k) for k, c in enumerate(cr[3:12:4])] if n == 5 else []
+        if at[2:] == ["images"]: return {"id": 500 + n, "profiles": [{"file_path": "/%sface-%d.jpg" % (k, n)} for k in ("", "another-", "third-")]}
         if at[2:] == ["combined_credits"]: return {"id": 500 + n, "cast": cr, "crew": crew}
         return {"id": 500 + n, "name": CAST[n], "known_for_department": "Acting", "biography": "", "combined_credits": {"cast": cr}}
     if at[0] == "credit":        # a guest of S1E7, or one of the show in its first season
@@ -297,7 +298,7 @@ class H(BaseHTTPRequestHandler):
             return self.out(json.dumps(seen(p[12:])).encode(), "application/json")
         if p.startswith("/trakt/"): return self.out(json.dumps(history() if p == "/trakt/sync/history" else []).encode(), "application/json")
         if p.startswith("/seekr/") or p.startswith("/introdb/"): return self.scenes(p, parse_qs(urlsplit(self.path).query))
-        m = re.match(r"/t/p/\w+/face-(\d)\.jpg$", p)
+        m = re.match(r"/t/p/\w+/(?:\w+-)?face-(\d)\.jpg$", p)
         if m: return self.out(open(ART + "/elenco/00_%s.jpg" % m[1], "rb").read(), "image/jpeg")
         m = re.match(r"/t/p/\w+/(poster|bg|logo)-(\w+)\.\w+$|/metahub/(poster|background|logo)/\w+/tt99(\d{5})/img$", p)
         if m and m[1] == "logo": return self.out(png(m[2]), "image/png")
@@ -328,7 +329,8 @@ class H(BaseHTTPRequestHandler):
 
     def scenes(self, p, q):
         """Seekr's thumbnails, cut out of the bundled episode stills, and one intro and credits.
-        From 17:00 to 28:00 they show two of the cast, for src/scene_cast.c."""
+        From 17:00 to 28:00 they show two of the cast, one until 22:30 and then
+        the other somewhere else, for src/scene_cast.c."""
         n = int(q.get("episode", ["1"])[0])
         if p.startswith("/introdb/"):
             r = {"intro": [{"start_ms": 150000, "end_ms": 210000}], "credits": [{"start_ms": 2760000, "end_ms": None}]}
@@ -341,7 +343,7 @@ class H(BaseHTTPRequestHandler):
                 for _ in range(some.randint(3, 8)):
                     w, h = int(STILL[0] / z / 1.4), int(STILL[1] / z / 1.4)
                     if 1020 <= t < 1680:
-                        vtt += "%s.000 --> %s.000\nhttps://sprites.seekr.tv/face-%d.jpg#xywh=0,20,220,200\n\n" % (clock(t), clock(t + 10), 1 + t // 10 % 2)
+                        vtt += "%s.000 --> %s.000\nhttps://sprites.seekr.tv/face-%d.jpg#xywh=%d,20,200,200\n\n" % (clock(t), clock(t + 10), 1 if t < 1350 else 2, t // 10 % 3 * 6)
                         t += 10
                         continue
                     vtt += "%s.000 --> %s.000\nhttps://sprites.seekr.tv/%d.jpg#xywh=%d,%d,%d,%d\n\n" % (

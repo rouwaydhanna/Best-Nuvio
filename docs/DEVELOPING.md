@@ -279,17 +279,30 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   off. Walks: `saga`, `related`.
 - Nothing hides by itself while a row is open, and the pause screen waits.
 - `scene_cast.c`: who is in the paused scene. The app cannot read the film's picture (LG
-  draws it on its own plane), so it takes Seekr's thumbnails of the last half minute,
-  320 x 180 each, and compares the faces with the TMDB photos of the cast and the guest
-  stars. The photos are learned once, twenty seconds into the film; a pause looks at the
-  thumbnails, and the pause screen shows "In this scene" instead of the usual cast. A
-  drawn film (genre Animation) shows its voices instead. Every step is in the log as
-  `[scene] ...`, with how long it took and how sure it was of each face.
-- `faces.c` finds a face and says how much two of them are alike; `faces_decide()` holds
-  the rules for naming somebody, strict on purpose: nobody is better than the wrong name.
-  Faces under about 35 px (a wide shot) are mostly not recognized. `face_net.c` runs the
-  two models in `deploy/app/art/faces`, which `tools/faces/make-model.py` makes. Tests:
-  `faces`; walk: `whois`.
+  draws it on its own plane), so it takes Seekr's thumbnails, one every ten seconds, 320 x
+  180 each, and compares the faces with the TMDB photos of the cast and the guest stars. A
+  worker starts eight seconds into the film with the thumbnails around the place that plays
+  and goes on through the whole episode (of a long film every second or third), resting a
+  third of the time while it plays and not at all in a pause. The pause screen
+  (`updatePeople`) and the player's Cast row (`deck.c`) put whoever is in the scene first,
+  with a ring in the film's color, and the rest of the cast after them, dimmer; recognized
+  later, a ring comes to where they are. A drawn film (genre Animation) shows its voices.
+  Every step is in the log as `[scene] ...`. What it is made of:
+  - `scene_book.c`: what is known of the film, picture by picture: its colors and its faces.
+  - `face_groups.c`: puts the faces of all the pictures together by likeness first, then
+    compares each group with the photos. The more faces a group has, the less alike they
+    need to be. Strict on purpose: nobody is better than the wrong name.
+  - `same_scene.c`: which pictures around a moment are the same scene, by their colors, and
+    by somebody wearing the same clothes. Only people from those are named.
+  - `face_memory.c`: keeps, on this TV, the numbers of the photos (`face-photos.txt`) and
+    what people looked like in the last two episodes of a show (`face-looks.txt`), so that
+    the next episode starts with them.
+  - `faces.c` finds a face and says how much two of them are alike, `face_net.c` runs the
+    two models in `deploy/app/art/faces`, which `tools/faces/make-model.py` makes.
+  Tried on the previews of two real sitcom episodes, at 251 pauses: of the people in the
+  scene within half a minute 82 of 100 are named (49 before 2.7), and nobody from another
+  scene (before, at 24 of 100 pauses). Under about 25 px a face is mostly nobody's. Tests:
+  `face_groups`, `scene_book`, `faces`; walk: `whois`.
 - The letters are never under 28 px: styles `TXT_DK_*` in `text.h`.
 - In the corner a film keeps its thumbnails. The catalog may be replaced meanwhile, which
   drops its cast and episodes: `playerDetails()` in `app.c` asks for them again.

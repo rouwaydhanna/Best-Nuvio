@@ -30,12 +30,21 @@ typedef struct {
 // invalid, without repeating the first/last frame to fill the queue.
 int seekr_track(double seconds, SeekrPreview frames[SEEKR_PREVIEWS]);
 void seekr_close(void);
-// The pictures of the last `back` seconds before a moment, and the next one if it is less
-// than `ahead` away, the nearest first: for finding out who is in the scene
-// (scene_cast.c). Downloads, so from a worker. Free each with SDL_FreeSurface.
-#define SEEKR_PICTURES 6
-typedef struct { struct SDL_Surface *picture; double seconds; } SeekrPicture;   // R, G, B, A
-int seekr_pictures(double seconds, double back, double ahead, SeekrPicture *out, int max);
+// ALL THE PICTURES OF THE FILM, for finding out who is in the scene (scene_cast.c). For a
+// worker: a picture may first have to come down with the sheet it is on, and that sheet
+// (18 MB once open) stays open for the next one until seekr_reel_rest.
+typedef struct SeekrReel SeekrReel;
+SeekrReel *seekr_reel(void);                          // of the film that plays; NULL without pictures
+void   seekr_reel_close(SeekrReel *r);
+int    seekr_reel_current(const SeekrReel *r);        // 0 = another film plays by now
+unsigned seekr_reel_film(const SeekrReel *r);         // the same number for the same pictures
+int    seekr_reel_count(const SeekrReel *r);
+double seekr_reel_second(const SeekrReel *r, int i);  // of the film
+int    seekr_reel_at(const SeekrReel *r, double seconds);   // the picture nearest to a moment
+int    seekr_reel_open(const SeekrReel *r, int i);    // 1 = its sheet is open: it costs next to nothing
+int    seekr_reel_together(const SeekrReel *r, int i, int j);     // 1 = on one sheet
+struct SDL_Surface *seekr_reel_picture(SeekrReel *r, int i);      // R, G, B, A; free it. NULL = no luck
+void   seekr_reel_rest(SeekrReel *r);
 int seekr_has_pictures(void);
 // PICTURES OF ANOTHER EPISODE than the one that plays (recap_scenes.c). seekr_ask is for
 // the draw thread and gives NULL without a key; seekr_ask_pictures is for a worker, takes

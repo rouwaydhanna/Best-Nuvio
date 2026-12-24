@@ -164,8 +164,10 @@ eyes     | only:2.0 net:slow | wait:27000 shot:sleepy Right shot:awake Up OK Up 
 still    | only:2.0 env:NV_STILL_ASK=4000 | Down OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*32 wait:26000 expect:pos>2874 wait:6000 shot:asked wait:8000 Down shot:woken OK expect:open=player expect:log=guests.*S1E5 expect:pos>1 home
 nightclk | only:2.0 set:protetorAtrasoLocal=1 set:protetorFonteLocal=5 | wait:25000 wait:25000 wait:14000 shot:clock Down shot:back Right home
 # Who is in the paused scene: from 17:00 to 28:00 the pretend thumbnails show two of the
-# cast, and the pause screen names those two. Elsewhere nobody is in them: the usual cast.
-whois    | only:2.0 seekr tmdb | Down OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*13 wait:2500 OK expect:log=in.this.scene:.2 until:Back:controls=0 expect:open=pause_screen wait:1500 shot:scene OK wait:600 home
+# cast, and a cut to elsewhere in between, at 22:30. Just after it the pause screen names the
+# one who is there and not the other, and so does the player's Cast: first, with a ring.
+# Elsewhere nobody is in them: the usual cast.
+whois    | only:2.0 seekr tmdb | Down OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*13 wait:2500 OK expect:log=in.this.scene:.1...Theo.Marsh expect:!log=in.this.scene.*Iris until:Back:controls=0 expect:open=pause_screen wait:1500 shot:scene OK wait:600 until:Back:controls=0 Down wait:1500 until:Down:open=deck_row Right*3 wait:600 shot:cast Down wait:600 shot:first Right*2 wait:400 Back*2 home
 # What the pause screen tells: an episode with its own director and guest stars, a film with
 # its director and composer.
 facts    | only:2.0 tmdb | Down OK expect:open=player expect:pos>1 expect:log=facts.*:.ok expect:log=guests.*S1E4:.3 until:Back:controls=0 Up expect:open=pause_screen wait:1200 shot:episode home

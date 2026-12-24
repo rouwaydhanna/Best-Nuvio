@@ -459,28 +459,42 @@ static SDL_Surface *openSheet(const char *jpeg, long n) {
   return rw?IMG_Load_RW(rw,1):NULL;
 }
 int seekr_has_pictures(void) { int n; pthread_mutex_lock(&lock); n=nCues; pthread_mutex_unlock(&lock); return n>0; }
-int seekr_pictures(double seconds, double back, double ahead, SeekrPicture *out, int max) {
-  SeekrCue mine[SEEKR_PICTURES]; double sc; unsigned g; int n=0, got=0;
-  char url[768]=""; SDL_Surface *sheet=NULL;
-  if (max>SEEKR_PICTURES) max=SEEKR_PICTURES;
+
+struct SeekrReel { unsigned gen; int n; double scale; SeekrCue *cue; SDL_Surface *sheet; char url[768]; };
+SeekrReel *seekr_reel(void) {
+  SeekrReel *r=calloc(1,sizeof *r);
+  if (!r) return NULL;
   pthread_mutex_lock(&lock);
-  g=gen; sc=scale;
-  // The one on screen first, then the ones before it; one that is about to come last.
-  int here=seekr_choose_cue(cues,nCues,seconds/sc);
-  for (int i=here;i>=0 && n<max && cues[i].start*sc>=seconds-back;i--) mine[n++]=cues[i];
-  if (here>=0 && here+1<nCues && n<max && cues[here+1].start*sc<=seconds+ahead) mine[n++]=cues[here+1];
-  pthread_mutex_unlock(&lock);
-  for (int i=0;i<n;i++) {
-    if (strcmp(url,mine[i].url)) {
-      long bytes=0; char *jpeg=sheetOf(g,mine[i].url,&bytes);
-      if (sheet) SDL_FreeSurface(sheet);
-      sheet=openSheet(jpeg,bytes); free(jpeg);
-      snprintf(url,sizeof url,"%s",mine[i].url);
-    }
-    if ((out[got].picture=cutOf(sheet,&mine[i]))) out[got++].seconds=mine[i].start*sc;
+  if (nCues>0 && (r->cue=malloc((size_t)nCues*sizeof *r->cue))) {
+    memcpy(r->cue,cues,(size_t)nCues*sizeof *r->cue);
+    r->n=nCues; r->scale=scale; r->gen=gen;
   }
-  if (sheet) SDL_FreeSurface(sheet);
-  return got;
+  pthread_mutex_unlock(&lock);
+  if (!r->n) { free(r); return NULL; }
+  return r;
+}
+void seekr_reel_rest(SeekrReel *r) { if (r && r->sheet) { SDL_FreeSurface(r->sheet); r->sheet=NULL; } if (r) r->url[0]=0; }
+void seekr_reel_close(SeekrReel *r) { if (!r) return; seekr_reel_rest(r); free(r->cue); free(r); }
+int seekr_reel_current(const SeekrReel *r) { int same; pthread_mutex_lock(&lock); same=r->gen==gen; pthread_mutex_unlock(&lock); return same; }
+unsigned seekr_reel_film(const SeekrReel *r) {
+  unsigned h=2166136261u+(unsigned)r->n;
+  for (int i=0;i<r->n;i+=r->n>1?r->n-1:1) for (const char *p=r->cue[i].url;*p && *p!='?';p++) { h^=(unsigned char)*p; h*=16777619u; }
+  return h ? h : 1u;
+}
+int seekr_reel_count(const SeekrReel *r) { return r->n; }
+double seekr_reel_second(const SeekrReel *r, int i) { return r->cue[i].start*r->scale; }
+int seekr_reel_at(const SeekrReel *r, double seconds) { return seekr_choose_cue(r->cue,r->n,seconds/r->scale); }
+int seekr_reel_open(const SeekrReel *r, int i) { return r->sheet && !strcmp(r->url,r->cue[i].url); }
+int seekr_reel_together(const SeekrReel *r, int i, int j) { return !strcmp(r->cue[i].url,r->cue[j].url); }
+SDL_Surface *seekr_reel_picture(SeekrReel *r, int i) {
+  if (!seekr_reel_open(r,i)) {
+    long n=0; char *jpeg;
+    seekr_reel_rest(r);
+    jpeg=sheetOf(r->gen,r->cue[i].url,&n);
+    r->sheet=openSheet(jpeg,n); free(jpeg);
+    snprintf(r->url,sizeof r->url,"%s",r->cue[i].url);
+  }
+  return cutOf(r->sheet,&r->cue[i]);
 }
 
 // --- pictures of another episode ------------------------------------------------

@@ -3344,7 +3344,7 @@ void player_update(float dt, Uint32 now) {
                 !episodes_is_open() && !stream_sheet_is_open() &&
                 !tracks_is_open() && !tracks_time_is_open() && !panelSide && !deck_row_is_open() &&
                 !offerNext() && !posplay_visible();
-    scene_cast_step(now, withVideo && is_open && !mini && !ehChannel(), still, idx, epT, epE, player_pos_sec());
+    scene_cast_step(now, withVideo && is_open && !mini && !ehChannel(), still, visible, idx, epT, epE, player_pos_sec());
     pause_screen_update(dt, now, still, idx, lineEp); }
   // With the panel up the controls LEAVE the scene. This point has been both
   // ways: with the controls visible the owner found it worse and asked for the

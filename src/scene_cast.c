@@ -2,12 +2,17 @@
 #include "scene_cast.h"
 #include "catalog.h"
 #include "data.h"
+#include "discovery.h"
+#include "face_memory.h"
 #include "faces.h"
 #include "guests.h"
+#include "js.h"
 #include "net.h"
+#include "scene_book.h"
 #include "seekr.h"
 #include "settings.h"
 #include <SDL2/SDL_image.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,36 +20,62 @@
 #include <strings.h>
 #include <sys/resource.h>
 
-#define LEARN_AFTER_MS 20000u   // the film first: it is still filling its buffer
-#define LOOK_AFTER_MS    500u   // paused this long: not just a slip of the thumb
-#define LOOK_BACK       32.0    // seconds of the scene that count
-#define LOOK_AHEAD       3.0
-#define FACE_LEAST        20    // pixels: smaller ones look like anybody
-#define FACES_PER_PICTURE  5       // the largest
+#define LEARN_AFTER_MS  8000u   // the film first: it is still filling its buffer
+#define LOOK_AFTER_MS    300u   // paused this long: not just a slip of the thumb
+#define PLAY_BACK          2    // pictures around the place that plays, always looked at...
+#define PLAY_AHEAD         4
+#define PLAY_SOON          1    // ...and it is time again when this one has not been
+#define PICTURES_LEARNED 240    // of a long film every second or third, spread out
+#define TRY_AGAIN_MS   60000u
+#define TRIES              3
+#define REST_MOST_MS     400u
+#define LOOKS_FROM        40    // new faces: then it is worth keeping what people look like
 #define PEOPLE_MAX (CAT_CAST_MAX + GUESTS_MAX)
-_Static_assert(PEOPLE_MAX <= FACES_PEOPLE && SEEKR_PICTURES * FACES_PER_PICTURE <= FACES_SEEN, "faces_decide has no room");
-#define KNOWN_MAX  96
-#define TRY_AGAIN_MS 60000u
-
-enum { UNKNOWN, KNOWN, NO_FACE, NO_PHOTO };
-typedef struct { unsigned photo, use; int state; Uint32 when; float v[FACE_NUMBERS]; } Known;
+#define KNOWN_MAX  (PEOPLE_MAX * (FACE_PHOTOS * 2 + FACE_LOOKS))
+_Static_assert(PEOPLE_MAX <= FACE_GROUPS_PEOPLE, "face_groups has no room");
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-static SceneFace people[PEOPLE_MAX];         // of the title that plays
-static int nPeople, working, lookWanted;
-static double lookAt;
-static unsigned gen;                         // which title
-static unsigned looks;                       // which pause
-static Known known[KNOWN_MAX];
-static unsigned uses;
+// What the draw thread wants, and what the worker found. Under the lock.
+static struct {
+  SceneFace people[PEOPLE_MAX];              // of the title that plays
+  int nPeople;
+  unsigned list;                             // changes with them
+  unsigned show;                             // 0 = a film
+  unsigned gen;                              // which title
+  unsigned pause;                            // which question of who is there; 0 = nobody asks
+  int still;                                 // the film stands still
+  double pos, at;                            // now, and when it was asked
+  int on, working;
+} want;
 static SceneFace found[SCENE_CAST_MAX];
 static int nFound;
+static unsigned foundFor;                    // the question it answers
+static struct { double from, to; unsigned list, pause; Uint32 again; } rest;    // nothing to do in between
 // Of the draw thread alone.
 static struct { int idx, season, episode2; } title = { -1, 0, 0 };
 static Uint32 onSince, stillSince, listAt;
-static double lookedAt = -1;
+static unsigned pauses;
+#define SAME_PLACE 6.0          // seconds: so close by, whoever was there stays until the answer comes
 
-static unsigned hashOf(const char *s) { unsigned h = 2166136261u; for (; *s; s++) { h ^= (unsigned char)*s; h *= 16777619u; } return h ? h : 1u; }
+// --- the worker -------------------------------------------------------------------
+
+// Of the worker alone, and kept from one to the next: the same film may come back.
+static struct {
+  SeekrReel *reel;
+  SceneBook *book;
+  Uint32 *bad;                               // of each picture: no luck with it before this
+  unsigned film, show;
+  int n, every, faces, keptAt;
+  SceneFace people[PEOPLE_MAX];
+  unsigned key[PEOPLE_MAX];
+  int nPeople;
+  unsigned list, gen, bookGen;               // bookGen: the title the book is about
+  FaceKnown known[KNOWN_MAX];
+  int nKnown, stale;                         // stale: the names are to be made again
+  unsigned heard, told;                      // the question that has an answer, and one that has all of it
+  Uint32 busy;
+  int photos;
+} my;
 
 static SDL_Surface *readable(SDL_Surface *s) {
   SDL_Surface *c;
@@ -54,150 +85,266 @@ static SDL_Surface *readable(SDL_Surface *s) {
   return c;
 }
 
-// With the lock held. The slot of a photo, or the one to put it in.
-static Known *slotOf(unsigned photo) {
-  Known *old = &known[0];
-  for (int i = 0; i < KNOWN_MAX; i++) {
-    if (known[i].photo == photo) { known[i].use = ++uses; return &known[i]; }
-    if (known[i].use < old->use) old = &known[i];
-  }
-  *old = (Known){ .photo = photo, .use = ++uses };
-  return old;
-}
-static int missing(const Known *k) { return k->state == UNKNOWN || (k->state == NO_PHOTO && SDL_GetTicks() - k->when > TRY_AGAIN_MS); }
-
-// One person of the cast, from the photo. 0 = everybody has been looked at.
-static int learnOne(unsigned g) {
-  char url[512] = "", name[64];
-  unsigned photo = 0;
-  float v[FACE_NUMBERS];
-  int state = NO_PHOTO;
+// One photo onto somebody's card. 0 = it could not be had.
+static int learnPhoto(FaceCard *c, const char *url) {
   long n = 0;
-  char *jpg;
-  pthread_mutex_lock(&lock);
-  for (int i = 0; g == gen && i < nPeople && !url[0]; i++) {
-    unsigned h = hashOf(people[i].photo);
-    if (!missing(slotOf(h))) continue;
-    photo = h; snprintf(url, sizeof url, "%s", people[i].photo); snprintf(name, sizeof name, "%s", people[i].name_str);
-  }
-  pthread_mutex_unlock(&lock);
-  if (!url[0]) return 0;
-  if ((jpg = net_download_bin(url, 10, &n))) {
-    SDL_RWops *rw = SDL_RWFromConstMem(jpg, (int)n);
-    SDL_Surface *s = readable(rw ? IMG_Load_RW(rw, 1) : NULL);
-    Face f;
-    if (s) {
-      state = faces_find(s->pixels, s->w, s->h, s->pitch, 1, &f, 1) && faces_describe(s->pixels, s->w, s->h, s->pitch, &f, v) ? KNOWN : NO_FACE;
-      if (state == NO_FACE) { printf("[scene] no face in the photo of %s\n", name); fflush(stdout); }
-      SDL_FreeSurface(s);
+  char *jpg = net_download_bin(url, 10, &n);
+  SDL_RWops *rw = jpg ? SDL_RWFromConstMem(jpg, (int)n) : NULL;
+  SDL_Surface *s = readable(rw ? IMG_Load_RW(rw, 1) : NULL);
+  int ok = s != NULL;
+  Face f;
+  if (s && c->n < FACE_PHOTOS && faces_find(s->pixels, s->w, s->h, s->pitch, 1, &f, 1)) {
+    float large[FACE_NUMBERS], small[FACE_NUMBERS];
+    if (faces_describe(s->pixels, s->w, s->h, s->pitch, &f, large) && faces_describe_small(s->pixels, s->w, s->h, s->pitch, &f, small)) {
+      face_code(large, c->photo[c->n]); face_code(small, c->small[c->n]); c->n++;
     }
-    free(jpg);
   }
+  if (s) SDL_FreeSurface(s);
+  free(jpg);
+  my.photos++;
+  return ok;
+}
+static int waiting(const FaceCard *c, int more) {
+  return !(more ? c->more : c->main) && c->tries < TRIES && (!c->again || SDL_TICKS_PASSED(SDL_GetTicks(), c->again));
+}
+static void failed(FaceCard *c) { c->again = SDL_GetTicks() + TRY_AGAIN_MS; if (!c->again) c->again = 1; c->tries++; }
+
+// Somebody's photo from the cast list, or all of the others TMDB has. 0 = nobody is waiting.
+static int learnPerson(int more) {
+  for (int i = 0; i < my.nPeople; i++) {
+    FaceCard *c = face_memory_card(my.key[i]);
+    const SceneFace *p = &my.people[i];
+    if ((more && !c->main) || !waiting(c, more)) continue;
+    if (!more) {
+      if (learnPhoto(c, p->photo)) { c->main = 1; c->tries = 0; c->again = 0; } else failed(c);
+      if (p->tmdb <= 0 || !desc_key_tmdb_fallback()[0]) c->more = 1;
+    } else {
+      char url[256], *body;
+      snprintf(url, sizeof url, "https://api.themoviedb.org/3/person/%ld/images?api_key=%s", p->tmdb, desc_key_tmdb_fallback());
+      if (!(body = net_download(url, 10))) failed(c);
+      else {
+        // In TMDB's order, which is what most people like best; the one we have is among them.
+        const char *o = js_array(body, NULL, "profiles");
+        for (int k = 1; o && k < FACE_PHOTOS && c->n < FACE_PHOTOS; ) {
+          const char *end = js_end(o);
+          char path[128] = "";
+          if (js_text(o, end, "file_path", path, sizeof path) && path[0] == '/' && !strstr(p->photo, path)) {
+            snprintf(url, sizeof url, "https://image.tmdb.org/t/p/w185%s", path);
+            learnPhoto(c, url); k++;
+          }
+          o = js_next(end);
+        }
+        c->more = 1;
+        free(body);
+      }
+    }
+    my.stale = 1;
+    return 1;
+  }
+  return 0;
+}
+
+static void keepLooks(void) {
+  int kept = 0;
+  if (!my.show || scene_book_faces(my.book) < my.keptAt + LOOKS_FROM) return;
+  my.keptAt = scene_book_faces(my.book);
+  for (int p = 0; p < my.nPeople; p++) {
+    FaceCode v;
+    if (!scene_book_remember(my.book, my.known, my.nKnown, my.nPeople, p, v)) continue;
+    face_memory_put_look(my.show, my.film, my.key[p], v); kept++;
+  }
+  if (kept) { printf("[scene] remembers what %d of the people look like for the next episode\n", kept); fflush(stdout); }
+}
+
+static void nameAgain(void) {
+  if (!my.stale || !my.book) return;
+  my.stale = 0; my.nKnown = 0;
+  for (int p = 0; p < my.nPeople; p++) {
+    const FaceCard *c = face_memory_card(my.key[p]);
+    FaceCode look[FACE_LOOKS];
+    int n = face_memory_looks(my.show, my.key[p], look);
+    for (int k = 0; k < c->n; k++) for (int small = 0; small < 2; small++) {
+      FaceKnown *f = &my.known[my.nKnown++];
+      memcpy(f->v, small ? c->small[k] : c->photo[k], sizeof f->v);
+      f->person = (unsigned char)p; f->kind = small ? FACE_PHOTO_SMALL : FACE_PHOTO;
+    }
+    for (int k = 0; k < n; k++) {
+      FaceKnown *f = &my.known[my.nKnown++];
+      memcpy(f->v, look[k], sizeof f->v); f->person = (unsigned char)p; f->kind = FACE_LOOK;
+    }
+  }
+  scene_book_name(my.book, my.known, my.nKnown, my.nPeople);
+}
+
+// The pictures of the film that plays. 0 = there are none.
+static int openFilm(void) {
+  unsigned film;
+  int n;
+  if (my.reel && seekr_reel_current(my.reel) && my.book) { my.bookGen = my.gen; return 1; }
+  seekr_reel_close(my.reel);
+  if (!(my.reel = seekr_reel())) return 0;
+  film = seekr_reel_film(my.reel); n = seekr_reel_count(my.reel);
+  if (my.book && film == my.film) { my.bookGen = my.gen; return 1; }
+  scene_book_close(my.book); free(my.bad);
+  my.book = scene_book_open(n); my.bad = calloc((size_t)n, sizeof *my.bad);
+  my.film = film; my.n = n; my.every = (n + PICTURES_LEARNED - 1) / PICTURES_LEARNED; my.faces = 0; my.keptAt = 0; my.stale = 1; my.busy = 0;
+  if (my.book && my.bad) { my.bookGen = my.gen; return 1; }
+  scene_book_close(my.book); my.book = NULL;
+  return 0;
+}
+
+static int badNow(int i) { return my.bad[i] && !SDL_TICKS_PASSED(SDL_GetTicks(), my.bad[i]); }
+
+// The next picture worth a look: of the ones around the place first, a sheet that is open
+// before one that is not, and the nearer the better; what is to come counts as nearer.
+// `all` = also the rest of the film. -1 = none.
+static int nextPicture(int here, int back, int ahead, int all) {
+  int best = -1, least = 0;
+  for (int i = 0; i < my.n; i++) {
+    int away = i > here ? i - here : here - i, near = i >= here - back && i <= here + ahead, cost;
+    if ((!near && (!all || i % my.every)) || scene_book_looked(my.book, i) || badNow(i)) continue;
+    cost = (near ? 0 : 100000) + (seekr_reel_open(my.reel, i) ? 0 : near ? 5 : 10000) + (!near && i < here ? 2 * away : away);
+    if (best < 0 || cost < least) { best = i; least = cost; }
+  }
+  return best;
+}
+static void lookAt(int i, int here) {
+  SDL_Surface *s = seekr_reel_picture(my.reel, i);
+  int todo = 12;
+  if (!s) {
+    for (int j = 0; j < my.n; j++) if (seekr_reel_together(my.reel, i, j)) { my.bad[j] = SDL_GetTicks() + TRY_AGAIN_MS; if (!my.bad[j]) my.bad[j] = 1; }
+    seekr_reel_rest(my.reel);
+    return;
+  }
+  // While the sheet is open: the colors of the pictures nearest to the place.
+  for (int away = 0; todo > 0 && away < my.n; away++) for (int side = 0; side < 2; side++) {
+    int j = side ? here + away : here - away;
+    SDL_Surface *t;
+    if (j < 0 || j >= my.n || scene_book_has_colors(my.book, j) || !seekr_reel_open(my.reel, j)) continue;
+    if (!(t = seekr_reel_picture(my.reel, j))) continue;
+    scene_book_colors(my.book, j, t->pixels, t->w, t->h, t->pitch); todo--;
+    SDL_FreeSurface(t);
+  }
+  scene_book_colors(my.book, i, s->pixels, s->w, s->h, s->pitch);
+  my.faces += scene_book_look(my.book, i, s->pixels, s->w, s->h, s->pitch);
+  my.stale = 1;
+  SDL_FreeSurface(s);
+}
+
+// Hands the names to the screen. Whoever was in the last answer comes first, and nobody is
+// taken back while the question is the same: a face just sure enough can be just not sure
+// enough with a few more to compare it with.
+static void tell(unsigned pause, int here, int last) {     // last: nothing more to look at in this scene
+  int who[PEOPLE_MAX], n, pictures = 0, m = 0, changed;
+  SceneFace out[SCENE_CAST_MAX];
+  nameAgain();
+  n = scene_book_who(my.book, here, who, PEOPLE_MAX, &pictures);
   pthread_mutex_lock(&lock);
-  { Known *k = slotOf(photo);
-    k->state = state; k->when = SDL_GetTicks();
-    if (state == KNOWN) memcpy(k->v, v, sizeof v); }
+  if (pause != want.pause || my.gen != want.gen) { pthread_mutex_unlock(&lock); return; }
+  for (int k = 0; k < nFound; k++) {
+    int i = 0;
+    while (i < n && (who[i] < 0 || strcmp(found[k].name_str, my.people[who[i]].name_str))) i++;
+    if (i < n) who[i] = -1;
+    if (i < n || foundFor == pause) out[m++] = found[k];
+  }
+  for (int i = 0; i < n && m < SCENE_CAST_MAX; i++) if (who[i] >= 0) out[m++] = my.people[who[i]];
+  changed = m != nFound;
+  for (int i = 0; i < m && !changed; i++) changed = strcmp(out[i].name_str, found[i].name_str) != 0;
+  memcpy(found, out, (size_t)m * sizeof *out); nFound = m; foundFor = pause;
   pthread_mutex_unlock(&lock);
+  if (!changed && !last) return;
+  printf("[scene] picture %d of %d, %d of them one scene, %d faces so far, in this scene: %d", here, my.n, pictures, scene_book_faces(my.book), m);
+  for (int i = 0; i < m; i++) printf("%s%s", i ? ", " : " · ", out[i].name_str);
+  printf("\n"); fflush(stdout);
+}
+
+// One thing at a time, the most urgent first. 0 = nothing is left to do.
+static int doNext(unsigned pause, int still, double pos) {
+  int here = seekr_reel_at(my.reel, pos), i;
+  if (here < 0) return 0;
+  if (pause && !scene_book_looked(my.book, here) && !badNow(here)) { lookAt(here, here); return 1; }
+  if (learnPerson(0)) return 1;
+  i = pause ? nextPicture(here, SCENE_BACK, SCENE_AHEAD, 0) : nextPicture(here, PLAY_BACK, PLAY_AHEAD, 0);
+  if (i >= 0) { lookAt(i, here); return 1; }
+  if (pause && my.told != pause) { my.told = pause; tell(pause, here, still); }
+  if (learnPerson(1)) return 1;
+  if ((i = nextPicture(here, 0, 0, 1)) < 0) return 0;
+  lookAt(i, here);
   return 1;
 }
 
-typedef struct { float v[FACE_NUMBERS]; int picture, tall; } Seen;
-
-// Compares what was seen with whoever is known by now, and hands it to the pause screen.
-static void tell(unsigned g, unsigned look, const Seen *seen, int nSeen, int log) {
-  float *score = malloc((size_t)(nSeen ? nSeen : 1) * PEOPLE_MAX * sizeof *score);
-  int in[SEEKR_PICTURES * FACES_PER_PICTURE], who[SCENE_CAST_MAX], n = 0;
-  if (!score) return;
-  pthread_mutex_lock(&lock);
-  if (g == gen && look == looks) {
-    for (int f = 0; f < nSeen; f++) {
-      in[f] = seen[f].picture;
-      for (int p = 0; p < nPeople; p++) {
-        const Known *k = slotOf(hashOf(people[p].photo));
-        score[f * nPeople + p] = k->state == KNOWN ? faces_alike(seen[f].v, k->v) : -1;
-      }
-    }
-    n = nPeople ? faces_decide(score, in, nSeen, nPeople, who, SCENE_CAST_MAX) : 0;
-    for (int i = 0; i < n; i++) found[i] = people[who[i]];
-    nFound = n;
-    for (int f = 0; log && f < nSeen; f++) {
-      int b = 0;
-      for (int p = 1; p < nPeople; p++) if (score[f * nPeople + p] > score[f * nPeople + b]) b = p;
-      if (nPeople) printf("[scene] picture %d, face of %d px: most like %s, %.2f\n", seen[f].picture, seen[f].tall, people[b].name_str, score[f * nPeople + b]);
-    }
-    if (log) { printf("[scene] in this scene: %d", n); for (int i = 0; i < n; i++) printf("%s%s", i ? ", " : " · ", found[i].name_str); printf("\n"); fflush(stdout); }
+// From where to where the film can play on without anything to do.
+static void nothingToDo(unsigned pause, double pos) {
+  int here = my.reel && my.book ? seekr_reel_at(my.reel, pos) : -1, a = here, b = here, left = 0;
+  Uint32 now = SDL_GetTicks(), again = 0;
+  if (here >= 0) {
+    while (a > 0 && scene_book_looked(my.book, a - 1)) a--;
+    while (b < my.n - 1 && scene_book_looked(my.book, b + 1)) b++;
+    for (int i = 0; i < my.n; i++) left |= badNow(i);
   }
-  pthread_mutex_unlock(&lock);
-  free(score);
-}
-
-static int stillThis(unsigned g, unsigned look) {
-  int same;
-  pthread_mutex_lock(&lock); same = g == gen && look == looks; pthread_mutex_unlock(&lock);
-  return same;
-}
-
-static void lookNow(unsigned g, unsigned look, double pos) {
-  SeekrPicture pic[SEEKR_PICTURES];
-  Uint32 t0 = SDL_GetTicks(), t1, t2;
-  int n = seekr_pictures(pos, LOOK_BACK, LOOK_AHEAD, pic, SEEKR_PICTURES), nSeen = 0, all = 0;
-  Seen *seen = malloc(SEEKR_PICTURES * FACES_PER_PICTURE * sizeof *seen);
-  t1 = SDL_GetTicks();
-  for (int i = 0; i < n; i++) {
-    Face f[FACES_PER_PICTURE];
-    SDL_Surface *s = pic[i].picture;
-    int m = seen && stillThis(g, look) ? faces_find(s->pixels, s->w, s->h, s->pitch, s->w < 480 ? 2 : 1, f, FACES_PER_PICTURE) : 0;
-    all += m;
-    for (int k = 0; k < m; k++) {
-      if (f[k].h < FACE_LEAST || !faces_describe(s->pixels, s->w, s->h, s->pitch, &f[k], seen[nSeen].v)) continue;
-      seen[nSeen].picture = i; seen[nSeen++].tall = (int)f[k].h;
-    }
-    SDL_FreeSurface(s);
-    if (m) tell(g, look, seen, nSeen, 0);      // whoever is known already, without waiting for the rest
-  }
-  t2 = SDL_GetTicks();
-  printf("[scene] at %.0f s: %d pictures in %u ms, %d faces (%d large enough) in %u ms\n", pos, n, t1 - t0, all, nSeen, t2 - t1); fflush(stdout);
-  if (nSeen) {
-    // Paused before the cast was learned: a name appears as soon as its photo is known.
-    while (stillThis(g, look) && learnOne(g)) tell(g, look, seen, nSeen, 0);
-    tell(g, look, seen, nSeen, 1);
-  }
-  free(seen);
+  for (int i = 0; i < my.nPeople; i++) { const FaceCard *c = face_memory_card(my.key[i]); left |= !(c->main && c->more) && c->tries < TRIES; }
+  if (left && !(again = now + TRY_AGAIN_MS)) again = 1;
+  rest.from = here < 0 || a == 0 ? -1e9 : seekr_reel_second(my.reel, a);
+  rest.to = here < 0 || b == my.n - 1 ? 1e9 : seekr_reel_second(my.reel, b - PLAY_SOON > here ? b - PLAY_SOON : here) + 1;
+  rest.list = my.list; rest.pause = pause; rest.again = again;
 }
 
 static void *work(void *arg) {
-  Uint32 t = SDL_GetTicks();
-  int learned = 0;
+  Uint32 began = SDL_GetTicks();
+  int did = 0;
   (void)arg;
 #ifdef __linux__
   setpriority(PRIO_PROCESS, 0, 10);          // of this thread alone on Linux: the film and the screen first
 #endif
+  my.photos = my.faces = 0; my.busy = 0;
   for (;;) {
-    unsigned g, look;
+    unsigned pause;
     double pos;
-    int wanted;
+    Uint32 t = SDL_GetTicks();
+    int busy = 0, on, still;
     pthread_mutex_lock(&lock);
-    g = gen; look = looks; wanted = lookWanted; pos = lookAt; lookWanted = 0;
+    on = want.on; pause = want.pause; pos = pause ? want.at : want.pos; still = want.still;
+    if (on && (my.gen != want.gen || my.list != want.list || my.show != want.show)) {
+      if (my.gen != want.gen) my.heard = my.told = 0;
+      my.gen = want.gen; my.list = want.list; my.show = want.show; my.nPeople = want.nPeople;
+      memcpy(my.people, want.people, sizeof my.people);
+      for (int i = 0; i < my.nPeople; i++) my.key[i] = face_memory_key(my.people[i].tmdb, my.people[i].name_str);
+      my.stale = 1;
+    }
     pthread_mutex_unlock(&lock);
-    if (wanted) { lookNow(g, look, pos); continue; }
-    if (learnOne(g)) { learned++; continue; }
-    pthread_mutex_lock(&lock);
-    if (lookWanted || g != gen) { pthread_mutex_unlock(&lock); continue; }
-    working = 0;
-    pthread_mutex_unlock(&lock);
-    break;
+    if (on && openFilm()) {
+      // A new question first gets the answer that is there already: the next step takes a while.
+      if (pause && my.heard != pause) { my.heard = pause; tell(pause, seekr_reel_at(my.reel, pos), 0); }
+      busy = doNext(pause, still, pos);
+      if (pause) tell(pause, seekr_reel_at(my.reel, pos), 0);
+    }
+    t = SDL_GetTicks() - t; my.busy += t; did += busy;
+    if (!busy) {
+      if (my.book && my.bookGen == my.gen) { nameAgain(); keepLooks(); }
+      face_memory_save();
+      pthread_mutex_lock(&lock);
+      if (want.on && (my.gen != want.gen || my.list != want.list || pause != want.pause)) { pthread_mutex_unlock(&lock); continue; }
+      if (on) nothingToDo(pause, pos);
+      want.working = 0;
+      seekr_reel_rest(my.reel);
+      if (did) { printf("[scene] learned: %d faces in %d pictures' worth of work and %d photos, %u ms of %u\n", my.faces, did, my.photos, my.busy, SDL_GetTicks() - began); fflush(stdout); }
+      pthread_mutex_unlock(&lock);
+      return NULL;
+    }
+    // While it plays the TV has better things to do half of the time.
+    if (!still) SDL_Delay(t / 2 < REST_MOST_MS ? t / 2 + 1 : REST_MOST_MS);
   }
-  if (learned) { printf("[scene] looked at %d photos of the cast in %u ms\n", learned, SDL_GetTicks() - t); fflush(stdout); }
-  return NULL;
 }
 static void startWork(void) {
   pthread_t t;
   int go;
-  pthread_mutex_lock(&lock); go = !working; working = 1; pthread_mutex_unlock(&lock);
+  pthread_mutex_lock(&lock); go = !want.working; want.working = 1; pthread_mutex_unlock(&lock);
   if (!go) return;
   if (!pthread_create(&t, NULL, work, NULL)) pthread_detach(t);
-  else { pthread_mutex_lock(&lock); working = 0; pthread_mutex_unlock(&lock); }
+  else { pthread_mutex_lock(&lock); want.working = 0; pthread_mutex_unlock(&lock); }
 }
+
+// --- the draw thread --------------------------------------------------------------
 
 int scene_cast_drawn_title(int idx) {
   const CatItem *c = cat_item(idx);
@@ -205,67 +352,72 @@ int scene_cast_drawn_title(int idx) {
 }
 
 void scene_cast_reset(void) {
-  title.idx = -1; onSince = stillSince = listAt = 0; lookedAt = -1;
+  title.idx = -1; onSince = stillSince = listAt = 0;
   pthread_mutex_lock(&lock);
-  gen++; looks++; nPeople = nFound = lookWanted = 0;
+  want.gen++; want.list++; want.nPeople = want.on = nFound = 0; want.pause = 0;
+  rest.from = rest.to = 0; rest.list = rest.pause = 0; rest.again = 0;
   pthread_mutex_unlock(&lock);
 }
 
-// Who can be in it: the cast, and the guests of the episode. Both arrive when they
-// arrive, so the list is made again every second. 1 = somebody has not been learned.
-static int listPeople(int idx, int season, int episode2) {
+// Who can be in it: the cast, and the guests of the episode. Both arrive when they arrive,
+// so the list is made again every second.
+static void listPeople(int idx, int season, int episode2) {
   static Guest guest[GUESTS_MAX];
+  static SceneFace list[PEOPLE_MAX];
   const CatItem *c = cat_item(idx);
-  int n = 0, m = c && season > 0 ? guests_copy(c->imdb, season, episode2, guest, GUESTS_MAX) : 0, left = 0;
-  if (!c) return 0;
-  pthread_mutex_lock(&lock);
+  int n = 0, m = c && season > 0 ? guests_copy(c->imdb, season, episode2, guest, GUESTS_MAX) : 0;
+  if (!c) return;
+  memset(list, 0, sizeof list);
   for (int i = 0; i < c->nCast + m && n < PEOPLE_MAX; i++) {
     int own = i < c->nCast, twice = 0;
     const char *photo = own ? c->cast[i].photo : guest[i - c->nCast].photo, *name = own ? c->cast[i].name_str : guest[i - c->nCast].name_str;
     const char *role = own ? c->cast[i].role : guest[i - c->nCast].role;
-    for (int k = 0; k < n && !twice; k++) twice = !strcmp(people[k].photo, photo) || !strcasecmp(people[k].name_str, name);
+    for (int k = 0; k < n && !twice; k++) twice = !strcmp(list[k].photo, photo) || !strcasecmp(list[k].name_str, name);
     if (strncmp(photo, "http", 4) || !name[0] || twice) continue;
-    snprintf(people[n].name_str, sizeof people[n].name_str, "%s", name);
-    snprintf(people[n].role, sizeof people[n].role, "%s", role);
-    snprintf(people[n].photo, sizeof people[n].photo, "%s", photo);
-    people[n].tmdb = own ? c->cast[i].tmdb : guest[i - c->nCast].tmdb;
-    left |= missing(slotOf(hashOf(photo)));
+    snprintf(list[n].name_str, sizeof list[n].name_str, "%s", name);
+    snprintf(list[n].role, sizeof list[n].role, "%s", role);
+    snprintf(list[n].photo, sizeof list[n].photo, "%s", photo);
+    list[n].tmdb = own ? c->cast[i].tmdb : guest[i - c->nCast].tmdb;
     n++;
   }
-  nPeople = n;
+  pthread_mutex_lock(&lock);
+  want.show = season > 0 ? face_memory_key(0, c->imdb) : 0;
+  if (n != want.nPeople || memcmp(list, want.people, sizeof list)) { memcpy(want.people, list, sizeof list); want.nPeople = n; want.list++; }
   pthread_mutex_unlock(&lock);
-  return left;
 }
 
-void scene_cast_step(Uint32 now, int on, int still, int idx, int season, int episode2, double pos) {
-  static int cleaned;
-  if (!cleaned) { cleaned = 1; data_erase("tv-remote-key.txt"); data_erase("scene-test.txt"); }   // left by the test in 2.1.5
+void scene_cast_step(Uint32 now, int on, int still, int asked, int idx, int season, int episode2, double pos) {
+  int due;
   if (idx != title.idx || season != title.season || episode2 != title.episode2) {
     scene_cast_reset();
     title.idx = idx; title.season = season; title.episode2 = episode2;
   }
-  if (!on || !settings_scene_cast() || !settings_pause_overlay() || !seekr_has_pictures() ||
-      scene_cast_drawn_title(idx) || !faces_ready()) { onSince = stillSince = 0; return; }
-  if (!onSince) onSince = now ? now : 1;
-  if (!listAt || now - listAt >= 1000) {
-    int left = listPeople(idx, season, episode2);
-    listAt = now ? now : 1;
-    if (left && now - onSince >= LEARN_AFTER_MS) startWork();
+  if (!on || !settings_scene_cast() || !seekr_has_pictures() ||
+      scene_cast_drawn_title(idx) || !faces_ready()) {
+    if (onSince) { pthread_mutex_lock(&lock); want.on = 0; want.pause = 0; nFound = 0; pthread_mutex_unlock(&lock); }
+    onSince = stillSince = 0;
+    return;
   }
-  if (!still) { stillSince = 0; return; }
-  if (!stillSince) stillSince = now ? now : 1;
-  if (now - stillSince < LOOK_AFTER_MS || (lookedAt >= 0 && pos > lookedAt - 1 && pos < lookedAt + 1)) return;
-  lookedAt = pos;
+  if (!onSince) onSince = now ? now : 1;
+  if (!listAt || now - listAt >= 1000) { listPeople(idx, season, episode2); listAt = now ? now : 1; }
+  if (!still && !asked) stillSince = 0; else if (!stillSince) stillSince = now ? now : 1;
   pthread_mutex_lock(&lock);
-  looks++; nFound = 0; lookAt = pos; lookWanted = 1;
+  want.on = 1; want.pos = pos; want.still = still;
+  if (!stillSince) want.pause = 0;            // nobody asks: what was found waits for the next time
+  else if (now - stillSince >= LOOK_AFTER_MS && (!want.pause || fabs(pos - want.at) > (still ? 1 : 4))) {
+    if (!++pauses) pauses = 1;
+    if (fabs(pos - want.at) > SAME_PLACE) nFound = 0;
+    want.pause = pauses; want.at = pos;
+  }
+  due = (want.pause && want.pause != rest.pause) || pos < rest.from || pos > rest.to || rest.list != want.list || (rest.again && SDL_TICKS_PASSED(now, rest.again));
   pthread_mutex_unlock(&lock);
-  startWork();
+  if (due && (want.pause || now - onSince >= LEARN_AFTER_MS)) startWork();
 }
 
 int scene_cast_found(SceneFace out[SCENE_CAST_MAX]) {
   int n;
   pthread_mutex_lock(&lock);
-  n = nFound; memcpy(out, found, (size_t)n * sizeof *out);
+  n = want.pause ? nFound : 0; memcpy(out, found, (size_t)n * sizeof *out);
   pthread_mutex_unlock(&lock);
   return n;
 }

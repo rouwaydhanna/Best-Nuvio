@@ -9,13 +9,6 @@
 #define FIND_MAX 64
 #define FACE_SIDE 112       // what the second model looks at
 
-// Among 5,112 pairs of strangers (the 72 portraits in art/elenco, one of each pair as
-// small as in a thumbnail) eight were over the 0.363 of the model's makers, and the
-// highest was 0.41. The same person in two photos is mostly between 0.5 and 0.9.
-#define SURE           0.42f    // one picture is enough
-#define LIKELY         0.39f    // it takes two
-#define CLEAR          0.05f    // and nobody else may look nearly as much like it
-
 static char dir[512];
 static FaceNet *finder, *teller;
 static int tried;
@@ -52,6 +45,39 @@ static float shared(const Face *a, const Face *b) {
 }
 static float sigmoid(float v) { return 1 / (1 + expf(-v)); }
 
+// The picture as the first model wants it, blue first, `zoom` times as large. The same as
+// asking between() for each number, row by row.
+static int enlarge(const unsigned char *px, int w, int h, int pitch, int zoom, float *in, int W, int H) {
+  int wide = w * zoom, *from = malloc((size_t)wide * sizeof *from);
+  float *part = malloc((size_t)wide * sizeof *part), *row = malloc((size_t)wide * 6 * sizeof *row);
+  int ok = from && part && row, have[2] = { -1, -1 };
+  if (ok) {
+    for (int x = 0; x < wide; x++) {
+      float at = clampf((x + .5f) / zoom - .5f, 0, w - 1);
+      from[x] = (int)at < w - 1 ? (int)at : w > 1 ? w - 2 : 0; part[x] = at - from[x];
+    }
+    for (int y = 0; y < h * zoom; y++) {
+      float at = clampf((y + .5f) / zoom - .5f, 0, h - 1), low;
+      int y0 = (int)at < h - 1 ? (int)at : h - 2;
+      low = at - y0;
+      for (int i = 0; i < 2; i++) {                 // two rows of the picture, each made wide once
+        int own = (y0 + i) & 1;
+        const unsigned char *p = px + (y0 + i) * pitch;
+        if (have[own] == y0 + i) continue;
+        have[own] = y0 + i;
+        for (int c = 0; c < 3; c++) { float *r = row + (own * 3 + c) * wide; for (int x = 0; x < wide; x++) { const unsigned char *q = p + from[x] * 4 + 2 - c; r[x] = q[0] + (q[4] - q[0]) * part[x]; } }
+      }
+      for (int c = 0; c < 3; c++) {
+        const float *a = row + ((y0 & 1) * 3 + c) * wide, *b = row + (((y0 + 1) & 1) * 3 + c) * wide;
+        float *to = in + ((size_t)c * H + y) * W;
+        for (int x = 0; x < wide; x++) to[x] = a[x] + (b[x] - a[x]) * low;
+      }
+    }
+  }
+  free(from); free(part); free(row);
+  return ok;
+}
+
 int faces_find(const unsigned char *px, int w, int h, int pitch, int zoom, Face *out, int max) {
   int W = (w * zoom + 31) / 32 * 32, H = (h * zoom + 31) / 32 * 32, n = 0, kept = 0;
   Face *all;
@@ -59,10 +85,7 @@ int faces_find(const unsigned char *px, int w, int h, int pitch, int zoom, Face 
   float *in;
   if (!px || w < 16 || h < 16 || zoom < 1 || (long)W * H > 1300 * 1300 || !faces_ready()) return 0;
   in = calloc((size_t)W * H * 3, sizeof(float)); all = malloc(FIND_MAX * sizeof *all);
-  if (in && all) {
-    for (int c = 0; c < 3; c++) for (int y = 0; y < h * zoom; y++) for (int x = 0; x < w * zoom; x++)      // blue first
-      in[((size_t)c * H + y) * W + x] = zoom == 1 ? px[y * pitch + x * 4 + 2 - c]
-        : between(px, w, h, pitch, clampf((x + .5f) / zoom - .5f, 0, w - 1), clampf((y + .5f) / zoom - .5f, 0, h - 1), 2 - c);
+  if (in && all && enlarge(px, w, h, pitch, zoom, in, W, H)) {
     if (face_net_run(finder, in, 3, W, H, r, 12) == 12) {
       for (int s = 0; s < 3; s++) {
         const FacePlanes *cls = &r[s * 4], *obj = cls + 1, *box = cls + 2, *kps = cls + 3;
@@ -128,44 +151,33 @@ int faces_describe(const unsigned char *px, int w, int h, int pitch, const Face 
   free(in);
   return ok;
 }
+int faces_describe_small(const unsigned char *px, int w, int h, int pitch, const Face *f, float out[FACE_NUMBERS]) {
+  float less = f->h > 0 ? FACE_TINY / f->h : 1;
+  int W = (int)(w * less + .5f), H = (int)(h * less + .5f), ok;
+  unsigned char *small;
+  Face g = *f;
+  if (less >= 1) return faces_describe(px, w, h, pitch, f, out);
+  if (W < 8 || H < 8 || !(small = malloc((size_t)W * H * 4))) return 0;
+  for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+    int x0 = x * w / W, x1 = (x + 1) * w / W, y0 = y * h / H, y1 = (y + 1) * h / H, sum[4] = { 0, 0, 0, 0 };
+    for (int j = y0; j < y1; j++) for (int i = x0; i < x1; i++) for (int c = 0; c < 4; c++) sum[c] += px[j * pitch + i * 4 + c];
+    for (int c = 0; c < 4; c++) small[(y * W + x) * 4 + c] = (unsigned char)(sum[c] / ((x1 - x0) * (y1 - y0)));
+  }
+  for (int i = 0; i < 10; i++) g.at[i] = f->at[i] * (i & 1 ? (float)H / h : (float)W / w);
+  ok = faces_describe(small, W, H, W * 4, &g, out);
+  free(small);
+  return ok;
+}
 float faces_alike(const float a[FACE_NUMBERS], const float b[FACE_NUMBERS]) {
   float s = 0;
   for (int i = 0; i < FACE_NUMBERS; i++) s += a[i] * b[i];
   return s;
 }
 
-int faces_decide(const float *score, const int *picture, int faces, int people, int *who, int max) {
-  int n = 0;
-  float top[FACES_PEOPLE] = { 0 };
-  int times[FACES_PEOPLE] = { 0 }, first[FACES_PEOPLE], owner[FACES_SEEN];
-  if (people > FACES_PEOPLE) return 0;
-  if (faces > FACES_SEEN) faces = FACES_SEEN;
-  for (int f = 0; f < faces; f++) {
-    const float *s = score + f * people;
-    int best = -1;
-    float second = -1;
-    for (int p = 0; p < people; p++) if (best < 0 || s[p] > s[best]) { if (best >= 0) second = s[best]; best = p; } else if (s[p] > second) second = s[p];
-    owner[f] = best >= 0 && s[best] >= LIKELY && s[best] - second >= CLEAR ? best : -1;
-  }
-  // Nobody is in one picture twice: the face most like the person is the person.
-  for (int f = 0; f < faces; f++) for (int g = f + 1; g < faces && owner[f] >= 0; g++) {
-    if (owner[g] != owner[f] || picture[g] != picture[f]) continue;
-    if (score[g * people + owner[g]] > score[f * people + owner[f]]) owner[f] = -1; else owner[g] = -1;
-  }
-  for (int f = 0; f < faces; f++) {
-    int p = owner[f];
-    if (p < 0) continue;
-    if (!times[p]++ || picture[f] < first[p]) first[p] = picture[f];
-    if (score[f * people + p] > top[p]) top[p] = score[f * people + p];
-  }
-  // The nearest picture first, and in it the surest.
-  for (;;) {
-    int next = -1;
-    for (int p = 0; p < people; p++) {
-      if (!times[p] || (top[p] < SURE && times[p] < 2)) continue;
-      if (next < 0 || first[p] < first[next] || (first[p] == first[next] && top[p] > top[next])) next = p;
-    }
-    if (next < 0 || n >= max) return n;
-    who[n++] = next; times[next] = 0;
-  }
+// Tried on 414 faces in the previews of two real episodes: the heads from behind and the
+// profiles that ended up together with other people's have their eyes this close to each
+// other and were hardly found; a good profile the finder is still sure of.
+int faces_turned_away(const Face *f) {
+  float eyes = hypotf(f->at[0] - f->at[2], f->at[1] - f->at[3]);
+  return eyes < .13f * f->h && f->score < .85f;
 }

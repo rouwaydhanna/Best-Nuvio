@@ -2426,8 +2426,8 @@ static int hiddenNow(int op) {
     // With the accent itself on "The picture" there is no other color to take.
     case AJ_COLOR_FROM:   return value[AJ_COLOR] == 0 || themeDynamic();
     case AJ_PLAYER_COLOR: return !settings_player_light();
-    // It looks at Seekr's pictures, and the pause screen is where it shows.
-    case AJ_SCENE_CAST:   return !seekr_key_configured() || !settings_pause_overlay();
+    // It looks at Seekr's pictures.
+    case AJ_SCENE_CAST:   return !seekr_key_configured();
     // What you have watched comes from Trakt, with the numbers TMDB knows the titles by.
     case AJ_KNOWN_FROM:   return !traktLinked();
     // Three places have no profile picture, and Find already has Discover.
@@ -2687,7 +2687,7 @@ static const char *helpOption(int op) {
     case AJ_PLAYER_LOOK: return "Film light: large words with a row of pictures under each, a bar made of the film's own colors, and time left you can read from the sofa. Round buttons: the small row of icons under the bar. Live channels always use the buttons.";
     case AJ_RECAP: return "When you come back to a show after this long, a card before the episode reminds you of the last one you watched: its picture, what happened and a few of its scenes. OK starts at once, and it starts by itself once you had time to read it. The arrow keys keep it waiting.";
     case AJ_KNOWN_FROM: return "Under an actor's name you see a film or show you have watched them in, on the title page, on the pause screen and in the player's Cast.";
-    case AJ_SCENE_CAST: return "The pause screen shows which actors are in the scene you paused. This TV compares the faces in Seekr's preview pictures with the photos of the cast. Faces that are far away or turned aside are left out, and when it isn't sure of anyone you see the usual cast.";
+    case AJ_SCENE_CAST: return "The pause screen and the player's Cast put the actors who are in the scene first, with a ring around them. This TV compares the faces in Seekr's preview pictures with photos of the cast while the film plays. Faces that are far away or turned aside are left out, and when it isn't sure of anyone you see the usual cast.";
     case AJ_PLAYER_COLOR: return "The film: each moment of the bar has the color it has on screen, and the scene lights the rest. It needs the Seekr key (Previews on the seek bar, further down); without one, or for a film Seekr doesn't know, the bar takes the title's picture.";
     case AJ_EYES: return "Everything: the eyes sit beside the menu and watch what you select, and the selected card gets their edge of light. Quiet moments: only while a film opens, on empty pages and on Still watching. Never over a film that is playing.";
     case AJ_OPENING: return "The three seconds of Roroflix when the app starts. Any button skips it. Off when Animations is set to Reduced.";

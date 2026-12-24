@@ -1,5 +1,5 @@
 // The two face models as src/face_net.c runs them, against what the original software
-// (OpenCV) says of the same pictures, and who is named and who is not.
+// (OpenCV) says of the same pictures.
 #include "faces.h"
 #include <SDL2/SDL_image.h>
 #include <math.h>
@@ -86,23 +86,9 @@ int main(int argc, char **argv) {
     check(faces_find(s->pixels, s->w, s->h, s->pitch, 2, f, 4) == 0, "nobody in a picture of nothing");
     SDL_FreeSurface(s); }
 
-  { int who[4];
-    //                     Ann   Ben   Cy
-    const float sure[] = { .71f, .10f, .05f,   .12f, .45f, .02f };
-    const int one[] = { 0, 0 }, apart[] = { 1, 0 }, late[] = { 0, 2 };
-    const float once[] = { .40f, .1f, 0 }, twice[] = { .40f, .1f, 0,  .39f, .1f, 0 }, close[] = { .52f, .49f, 0 };
-    const float both[] = { .60f, .1f, 0,  .80f, .2f, 0 }, low[] = { .36f, 0, 0,  .37f, 0, 0,  .36f, 0, 0 };
-    const int three[] = { 0, 1, 2 };
-    check(faces_decide(sure, one, 2, 3, who, 4) == 2 && who[0] == 0 && who[1] == 1, "two in one picture, the surest first");
-    check(faces_decide(sure, apart, 2, 3, who, 4) == 2 && who[0] == 1 && who[1] == 0, "the nearest picture comes first");
-    check(faces_decide(sure, one, 2, 3, who, 1) == 1 && who[0] == 0, "no more than there is room for");
-    check(faces_decide(once, one, 1, 3, who, 4) == 0, "a likely face in one picture is nobody");
-    check(faces_decide(twice, late, 2, 3, who, 4) == 1 && who[0] == 0, "in two pictures it is somebody");
-    check(faces_decide(twice, one, 2, 3, who, 4) == 0, "twice in the same picture does not count");
-    check(faces_decide(close, one, 1, 3, who, 4) == 0, "like two people: nobody");
-    check(faces_decide(both, one, 2, 3, who, 4) == 1, "nobody is in one picture twice");
-    check(faces_decide(low, three, 3, 3, who, 4) == 0, "too little, however often");
-    check(faces_decide(sure, one, 0, 3, who, 4) == 0, "no faces, nobody"); }
+  { Face side = { .h = 40, .score = .8f, .at = { 100, 50, 103, 50 } }, sure = side, front = side;
+    sure.score = .9f; front.at[2] = 116;
+    check(faces_turned_away(&side) && !faces_turned_away(&sure) && !faces_turned_away(&front), "a head turned away is left out, a clear profile is not"); }
   puts(bad ? "FAILED" : "PASS");
   return bad;
 }

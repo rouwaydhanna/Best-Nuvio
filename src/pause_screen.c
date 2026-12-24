@@ -38,8 +38,6 @@
 #define PAUSE_SCREEN_CHIP_PAD   18.0f
 #define PAUSE_SCREEN_CHIP_GAP   10.0f
 
-#define PAUSE_SCREEN_CAST_MAX 8
-
 static int    visible;
 static float  anim;            // 0..1, a entrada por mola
 static Uint32 sinceWhen;     // when the condition started to hold; 0 = it doesn't hold
@@ -48,11 +46,17 @@ static char   epLine[220];
 // QUICK INFO (Roro's pick, 2026-12-07): asked for with a key, so it comes up at
 // once and even with the automatic pause screen switched off.
 static int    alreadyRequest, forced;
-// Who was recognized in the scene (scene_cast.c). `sceneIn` goes from the usual cast (0)
-// to them (1); whoever is on their way out is still drawn from `scene`.
-static SceneFace scene[SCENE_CAST_MAX];
-static int    nScene;
-static float  sceneIn;
+// THE PEOPLE (Roro, 2026-12-24: "the main actors in the screen + the actors in this scene and
+// those actors should be visually marked"). Whoever is in the scene (scene_cast.c) comes first
+// and has a ring in the film's color; the rest of the cast fills the other places, dimmer.
+// Who stands where is decided as the panel comes up. Recognized later: the ring comes to
+// where they are, or they softly take the place of somebody without one. Nobody moves.
+#define PAUSE_PEOPLE_MAX 8
+typedef struct { SceneFace who, next; float ring, in; int leaving; } PausePlace;
+static PausePlace place[PAUSE_PEOPLE_MAX];
+static int    nPlaces, placesWide;       // placesWide: how many there is room for; 0 = not decided yet
+static float  anyRing;                   // 1 = somebody has one: the others step back
+static void updatePeople(float dt);
 
 void pause_screen_already(void) { alreadyRequest = 1; }
 
@@ -63,7 +67,7 @@ void pause_screen_close(void) {
   alreadyRequest = forced = 0;
   idxItem = -1;
   epLine[0] = 0;
-  nScene = 0; sceneIn = 0.0f;
+  nPlaces = placesWide = 0; anyRing = 0.0f;
 }
 
 static void askAhead(void);
@@ -96,16 +100,8 @@ void pause_screen_update(float dt, Uint32 now, int canRaise, int idx,
                    visible ? NV_SPRING_FOCUS : NV_SPRING_BLUR);
   if (!visible && anim < 0.004f) anim = 0.0f;
 
-  // They are usually found before the panel comes up, and then they are simply there.
-  // Found later, they take the place of the cast softly. A panel on its way out keeps
-  // what it shows.
-  if (visible || anim == 0.0f) {
-    SceneFace in[SCENE_CAST_MAX];
-    int n = scene_cast_found(in);
-    if (n) { memcpy(scene, in, (size_t)n * sizeof *in); nScene = n; }
-    sceneIn = anim < 0.05f ? (n ? 1.0f : 0.0f) : anim_spring(sceneIn, n ? 1.0f : 0.0f, dt, NV_SPRING_BLUR);
-    if (!n && sceneIn < 0.004f) nScene = 0;
-  }
+  // A panel on its way out keeps what it shows.
+  if (visible) updatePeople(dt); else if (anim == 0.0f) nPlaces = placesWide = 0;
 }
 
 // While the panel is still leaving it stays drawn, but is already NOT
@@ -147,35 +143,78 @@ int pause_screen_event(const SDL_Event *e) {
   return PAUSE_SCREEN_CONSUMED;
 }
 
-// WHO IS SHOWN. Four fit. On a series the leads are known faces, so up to two of the four
-// are this episode's guests, those with a photo first.
-#define PAUSE_PEOPLE 4
-typedef struct { const char *name, *role, *photo; long tmdb; } PausePerson;
-static int pausePeople(const CatItem *c, int season, int episode2, PausePerson out[PAUSE_PEOPLE]) {
+// WHO IS SHOWN without anybody recognized. On a series the leads are known faces, so up to
+// two of the first four are this episode's guests, those with a photo first.
+static int usualPeople(const CatItem *c, int season, int episode2, SceneFace *out, int max) {
   static Guest g[GUESTS_MAX];
   int nG = season > 0 ? guests_copy(c->imdb, season, episode2, g, GUESTS_MAX) : 0, mine[2], m = 0, n = 0;
   for (int photo = 1; photo >= 0; photo--)
     for (int i = 0; i < nG && m < 2; i++)
       if (!!g[i].photo[0] == photo) mine[m++] = i;
-  for (int i = 0; i < c->nCast && n < PAUSE_PEOPLE - m; i++)
-    out[n++] = (PausePerson){ c->cast[i].name_str, c->cast[i].role, c->cast[i].photo, c->cast[i].tmdb };
-  for (int i = 0; i < m; i++) {
-    const Guest *who = &g[mine[i]];
-    out[n++] = (PausePerson){ who->name_str, who->role[0] ? who->role : i18n("Guest star"), who->photo, who->tmdb };
+  for (int i = 0, k = 0; n < max && (i < c->nCast || k < m); ) {
+    SceneFace *o = &out[n];
+    if (k < m && (n >= 4 - m || i >= c->nCast)) {
+      const Guest *who = &g[mine[k++]];
+      snprintf(o->name_str, sizeof o->name_str, "%s", who->name_str); snprintf(o->photo, sizeof o->photo, "%s", who->photo);
+      snprintf(o->role, sizeof o->role, "%s", who->role[0] ? who->role : i18n("Guest star")); o->tmdb = who->tmdb;
+    } else {
+      snprintf(o->name_str, sizeof o->name_str, "%s", c->cast[i].name_str); snprintf(o->photo, sizeof o->photo, "%s", c->cast[i].photo);
+      snprintf(o->role, sizeof o->role, "%s", c->cast[i].role); o->tmdb = c->cast[i].tmdb; i++;
+    }
+    n++;
   }
   return n;
+}
+static int among(const SceneFace *all, int n, const char *name) {
+  for (int i = 0; i < n; i++) if (!strcasecmp(all[i].name_str, name)) return 1;
+  return 0;
+}
+// Four large faces, or six smaller ones when three or more are in the scene: the rest of
+// the cast keeps some places. The older looks have one line of names.
+static void updatePeople(float dt) {
+  const CatItem *c = cat_item(idxItem);
+  SceneFace there[SCENE_CAST_MAX], usual[PAUSE_PEOPLE_MAX];
+  int n = scene_cast_found(there), season = 0, episode2 = 0, nUsual, rising = !placesWide;
+  if (!c) { nPlaces = 0; return; }
+  player_episode_current(&season, &episode2);
+  if (rising) {
+    placesWide = !player_light() ? PAUSE_PEOPLE_MAX : n >= 3 ? 6 : 4;
+    for (int i = 0; i < n && nPlaces < placesWide; i++) place[nPlaces++] = (PausePlace){ .who = there[i], .ring = 1, .in = 1 };
+    anyRing = n > 0;
+  }
+  // The cast can come later than the panel.
+  nUsual = usualPeople(c, season, episode2, usual, PAUSE_PEOPLE_MAX);
+  for (int i = 0; i < nUsual && nPlaces < placesWide; i++) {
+    int twice = 0;
+    for (int k = 0; k < nPlaces && !twice; k++) twice = !strcasecmp(place[k].who.name_str, usual[i].name_str) || (place[k].leaving && !strcasecmp(place[k].next.name_str, usual[i].name_str));
+    if (!twice) place[nPlaces++] = (PausePlace){ .who = usual[i], .ring = among(there, n, usual[i].name_str), .in = rising };
+  }
+  for (int i = 0; i < n; i++) {
+    int k = 0;
+    while (k < nPlaces && strcasecmp(place[k].leaving ? place[k].next.name_str : place[k].who.name_str, there[i].name_str)) k++;
+    if (k < nPlaces) continue;
+    for (k = nPlaces - 1; k >= 0 && (place[k].leaving || among(there, n, place[k].who.name_str)); k--) { }
+    if (k >= 0) { place[k].leaving = 1; place[k].next = there[i]; }
+  }
+  for (int k = 0; k < nPlaces; k++) {
+    PausePlace *p = &place[k];
+    if (p->leaving && p->in < .03f) { p->who = p->next; p->leaving = 0; p->ring = 1; }
+    p->in = anim_spring(p->in, p->leaving ? 0.0f : 1.0f, dt, NV_SPRING_BLUR);
+    p->ring = anim_spring(p->ring, !p->leaving && among(there, n, p->who.name_str) ? 1.0f : 0.0f, dt, NV_SPRING_BLUR);
+  }
+  anyRing = anim_spring(anyRing, n > 0 ? 1.0f : 0.0f, dt, NV_SPRING_BLUR);
 }
 
 // Where one knows them from is asked for as soon as the film stands still: by the time the
 // panel comes up it is simply there.
 static void askAhead(void) {
   const CatItem *c = cat_item(idxItem);
-  PausePerson who[PAUSE_PEOPLE];
+  SceneFace who[4];
   KnownFrom k;
   int season = 0, episode2 = 0, n;
   if (!c || !player_light()) return;
   player_episode_current(&season, &episode2);
-  n = pausePeople(c, season, episode2, who);
+  n = usualPeople(c, season, episode2, who, 4);
   for (int i = 0; i < n; i++) known_from(who[i].tmdb, c, who[i].role, &k);
 }
 
@@ -218,29 +257,41 @@ static void pauseFacts(const CatItem *c, int season, int episode2, const char *a
 }
 
 // The photo, and beside it the name, the character and what they have been seen in. Place
-// `i` of `n`, two in a row: two rows of large faces, or three of smaller ones when the
-// scene has five or six, and then there is no room for the third line.
-typedef struct { RevealArt photo, from; } PauseFace;
-static void drawPerson(int i, int n, const char *who, const char *role, const char *photo, const char *from, PauseFace *seen, float a, Uint32 now) {
+// `i`, two in a row: two rows of large faces, or three of smaller ones, and then there is no
+// room for the third line.
+static void drawPerson(int i, const PausePlace *p, const CatItem *c, float a, Uint32 now) {
+  static struct { RevealArt photo, from; char name_str[64]; } seen[PAUSE_PEOPLE_MAX];
   const float *lit = film_light(FILM_LIT);
-  GLuint tex = photo[0] ? tex_get_larg(photo, 124) : 0;
-  float in = reveal_art(&seen->photo, tex != 0, now), more = n > 4 ? 0 : reveal_art(&seen->from, from[0] != 0, now);
-  float d = n > 4 ? 76.0f : 116.0f;
-  GfxRect disc = { 100.0f + (i % 2) * 490.0f, 764.0f + (i / 2) * (n > 4 ? 90.0f : 136.0f), d, d };
+  const SceneFace *who = &p->who;
+  int small = placesWide > 4;
+  GLuint tex = who->photo[0] ? tex_get_larg(who->photo, 124) : 0;
+  const char *from = small ? "" : known_from_text(who->tmdb, c, who->role);
+  float in, more, d = small ? 76.0f : 116.0f, ring = p->ring, back = 1.0f - .42f * anyRing * (1 - ring);
+  GfxRect disc = { 100.0f + (i % 2) * 490.0f, 764.0f + (i / 2) * (small ? 90.0f : 136.0f), d, d };
   float x = disc.x + d + 24.0f, mid = disc.y + d * .5f;
-  TxtLine l = film_line(TXT_DK_END, who, 0);
-  gfx_color((GfxRect){ disc.x - 4, disc.y - 4, d + 8, d + 8 }, .5f, lit[0], lit[1], lit[2], a);
+  TxtLine l = film_line(TXT_DK_END, who->name_str, 0);
+  if (strcmp(seen[i].name_str, who->name_str)) { memset(&seen[i], 0, sizeof seen[i]); snprintf(seen[i].name_str, sizeof seen[i].name_str, "%s", who->name_str); }
+  in = reveal_art(&seen[i].photo, tex != 0, now); more = small ? 0 : reveal_art(&seen[i].from, from[0] != 0, now);
+  a *= p->in;
+  // The ring stands a little off the face, with some light around it.
+  if (ring > .01f) {
+    float off = small ? 7.0f : 8.0f;
+    GfxRect r = { disc.x - off, disc.y - off, d + 2 * off, d + 2 * off };
+    film_glow(r, r.h * .5f, 26, .55f * ring * a);
+    gfx_ring(r, .5f, small ? 4.0f : 5.0f, lit[0], lit[1], lit[2], ring * a);
+  }
+  a *= back;
   gfx_color(disc, .5f, .10f, .10f, .11f, a);
   if (tex) {
-    gfx_tex_aspect_current = tex_aspect(photo);
+    gfx_tex_aspect_current = tex_aspect(who->photo);
     gfx_rect(disc, tex, GFX_AVATAR, 0, 0, 0, 0, 0, 0, 0, a * in);
     gfx_tex_aspect_current = 0;
-  } else if (!photo[0] || tex_failed(photo)) film_initials(who, disc.x + d * .5f, mid, d * .0026f, a);
-  if (l.w > 340) l = film_line(TXT_DK_LABEL, who, 340);
+  } else if (!who->photo[0] || tex_failed(who->photo)) film_initials(who->name_str, disc.x + d * .5f, mid, d * .0026f, a);
+  if (l.w > 340) l = film_line(TXT_DK_LABEL, who->name_str, 340);
   mid -= 19.0f * more;                  // the lines make room as the third one arrives
-  film_ink_on(l, x, role[0] ? mid + 1 : mid + 22, 44, FILM_WHITE, a);
-  if (role[0]) film_ink_on(film_line(TXT_DK_LABEL, role, 340), x, mid + 42, 40, lit, a);
-  if (more > 0) film_ink_on(film_line(TXT_DK_SUB, from, i % 2 ? 420 : 344), x, role[0] ? mid + 80 : mid + 61, 38, FILM_WHITE, .8f * a * more);
+  film_ink_on(l, x, who->role[0] ? mid + 1 : mid + 22, 44, FILM_WHITE, a);
+  if (who->role[0]) film_ink_on(film_line(TXT_DK_LABEL, who->role, 340), x, mid + 42, 40, lit, a);
+  if (more > 0) film_ink_on(film_line(TXT_DK_SUB, from, i % 2 ? 420 : 344), x, who->role[0] ? mid + 80 : mid + 61, 38, FILM_WHITE, .8f * a * more);
 }
 
 // THE PAUSE SCREEN OF "FILM LIGHT" (Settings > Playback > Player controls). The same facts
@@ -296,20 +347,15 @@ static void drawInLight(const CatItem *c, float a, Uint32 now) {
   if (facts[0]) film_ink_on(film_line(TXT_DK_TEXT, facts, 1100), 96, 428 - up, 50, film_light(FILM_LIT), a);
   if (story[0]) txt_block(TXT_DK_TEXT, story, 241, 240, 238, 96, 446 - up, 940, 54, a, up > 0 ? 6 : 4);
 
-  // The usual cast, or whoever is in this scene, with the name of the character. A drawn
-  // film has nobody's face in it: there it is the voices, with whom they speak for.
-  { static PauseFace face[PAUSE_PEOPLE], sceneFace[SCENE_CAST_MAX];
-    PausePerson who[PAUSE_PEOPLE];
-    int n = pausePeople(c, season, episode2, who), voices = scene_cast_drawn_title(idxItem);
-    float cast = a * (1 - sceneIn), here = a * sceneIn;
-    if (cast > .004f && n > 0) {
-      film_ink_on(film_line(TXT_DK_LABEL, i18n(voices ? "Voice cast" : "Cast"), 0), 96, 746, 38, film_light(FILM_LIT), cast);
-      for (int i = 0; i < n; i++) drawPerson(i, n, who[i].name, who[i].role, who[i].photo, known_from_text(who[i].tmdb, c, who[i].role), &face[i], cast, now);
-    }
-    if (here > .004f && nScene > 0) {
-      film_ink_on(film_line(TXT_DK_LABEL, i18n("In this scene"), 0), 96, 746, 38, film_light(FILM_LIT), here);
-      for (int i = 0; i < nScene; i++) drawPerson(i, nScene, scene[i].name_str, scene[i].role, scene[i].photo, known_from_text(scene[i].tmdb, c, scene[i].role), &sceneFace[i], here, now);
-    } }
+  // The people, each with the name of the character. A drawn film has nobody's face in it:
+  // there it is the voices, with whom they speak for. The heading says what the ring means.
+  if (nPlaces) {
+    const float *lit = film_light(FILM_LIT);
+    film_ink_on(film_line(TXT_DK_LABEL, i18n(scene_cast_drawn_title(idxItem) ? "Voice cast" : "Cast"), 0), 96, 742, 38, lit, a * (1 - anyRing));
+    gfx_ring((GfxRect){ 98, 710, 24, 24 }, .5f, 4, lit[0], lit[1], lit[2], a * anyRing);
+    film_ink_on(film_line(TXT_DK_LABEL, i18n("In this scene"), 0), 134, 742, 38, lit, a * anyRing);
+    for (int i = 0; i < nPlaces; i++) drawPerson(i, &place[i], c, a, now);
+  }
 
   if (left) {
     float w;
@@ -404,9 +450,9 @@ void pause_screen_draw(Uint32 now, float baseY) {
     }
   }
   if (ratingT > 0 || ratingE > 0) alt += BADGE_H + 14.0f;
-  hasCast = c->nCast > 0 || nScene > 0;
+  hasCast = nPlaces > 0;
   if (hasCast) {
-    lCast = txt_line(TXT_MINI, nScene ? "In this scene" : scene_cast_drawn_title(idxItem) ? "Voice cast" : "Cast", 226, 228, 234, 255);
+    lCast = txt_line(TXT_MINI, anyRing > .5f ? "In this scene" : scene_cast_drawn_title(idxItem) ? "Voice cast" : "Cast", 226, 228, 234, 255);
     alt += 20.0f + (float)lCast.h + 12.0f + PAUSE_SCREEN_CHIP_H;
   }
   y = (NV_SCREEN_H - alt) * 0.5f;
@@ -459,15 +505,16 @@ void pause_screen_draw(Uint32 now, float baseY) {
     y += 20.0f;
     txt_draw_alpha(lCast, PAUSE_SCREEN_X, y, a * 0.58f);
     y += lCast.h + 12.0f;
-    for (i = 0; i < (nScene ? nScene : c->nCast) && i < PAUSE_SCREEN_CAST_MAX; i++) {
-      TxtLine l = txt_line(TXT_MINI, nScene ? scene[i].name_str : c->cast[i].name_str, 240, 241, 246, 255);
+    for (i = 0; i < nPlaces; i++) {
+      TxtLine l = txt_line(TXT_MINI, place[i].who.name_str, 240, 241, 246, 255);
+      float on = a * place[i].in * (1.0f - .5f * anyRing * (1 - place[i].ring));
       float w = (float)l.w + PAUSE_SCREEN_CHIP_PAD * 2.0f;
       GfxRect chip;
       if (x + w > PAUSE_SCREEN_X + larg) break;   // a single row
       chip.x = x; chip.y = y; chip.w = w; chip.h = PAUSE_SCREEN_CHIP_H;
-      gfx_color(chip, 12.0f / PAUSE_SCREEN_CHIP_H, 1, 1, 1, 0.10f * a);
+      gfx_color(chip, 12.0f / PAUSE_SCREEN_CHIP_H, 1, 1, 1, 0.10f * on);
       txt_draw_alpha(l, x + PAUSE_SCREEN_CHIP_PAD,
-                         y + (PAUSE_SCREEN_CHIP_H - (float)l.h) * 0.5f, a * 0.92f);
+                         y + (PAUSE_SCREEN_CHIP_H - (float)l.h) * 0.5f, on * 0.92f);
       x += w + PAUSE_SCREEN_CHIP_GAP;
     }
   }
