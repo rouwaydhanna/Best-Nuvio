@@ -101,6 +101,8 @@ static long  person;                     // whose titles the wall shows, 0 = the
 static int   personAuto;                 // because the name was typed, not picked with OK
 static int   personOff;                  // sent away for this text: does not come back by itself
 static int   personN, personSeen;        // titles in all, and how many were watched
+static int   personLater;                // of those, the ones the wall does not have yet
+static Uint32 seenAt;
 static unsigned seenPeople;
 static int   bestNow = 4;                // how well the best title fits (rankOf), 4 = there is none
 
@@ -125,7 +127,7 @@ static struct {
   int live;
   int want, ready, n;                    // a page of the wall
   long person;                           // of this one's titles, 0 = the popular ones
-  int total, seen;
+  int total, later;
   unsigned gen;                          // of the choice the page belongs to
   ShowcaseAsk ask;
   ShowcaseItem *v;
@@ -141,14 +143,14 @@ static void *worker(void *u) {
       unsigned g = job.gen;
       long p = job.person;
       ShowcaseItem *v = NULL;
-      int n, total = 0, seen = 0;
+      int n, total = 0, later = 0;
       job.want = 0;
       pthread_mutex_unlock(&lock);
-      n = p ? people_titles(p, q.kind, q.page, &v, &total, &seen) : showcase_wall(&q, &v);
+      n = p ? people_titles(p, q.kind, q.page, &v, &total, &later) : showcase_wall(&q, &v);
       pthread_mutex_lock(&lock);
       if (g == job.gen && !job.want) {
         free(job.v);
-        job.v = v; job.n = n; job.ready = 1; job.total = total; job.seen = seen;
+        job.v = v; job.n = n; job.ready = 1; job.total = total; job.later = later;
       }
       else free(v);
     } else pthread_cond_wait(&signal_, &lock);
@@ -274,6 +276,11 @@ static void howItem(const ShowcaseItem *v, CatItem *c) {   // enough for the bad
   snprintf(c->title_text, sizeof c->title_text, "%s", v->title_text);
   snprintf(c->meta, sizeof c->meta, "%s", v->year);
 }
+// 1 = the wall marks it as watched: the whole title, or some episodes of it.
+static int watchedHere(const ShowcaseItem *v, const CatItem *ci, int *episodes) {
+  if (episodes) *episodes = 0;
+  return cat_item_watched(ci) || known_seen(!strcmp(v->kind, "series") ? "tv" : "movie", v->tmdb, episodes);
+}
 static int addItem(const ShowcaseItem *v) {
   if (nItems >= FI_MAX || itemHas(v)) return 0;
   if (!items) items = calloc(FI_MAX, sizeof *items);
@@ -386,7 +393,7 @@ static void changed(void) {              // a choice or the text changed
   emptyWall();
   buildColumn();
   columnFix();
-  personN = personSeen = 0;
+  personN = personSeen = personLater = 0;
   if (results()) refillTyped(); else askPage();
 }
 
@@ -477,6 +484,7 @@ static void searchStart(void) {
   okSince = 0; okDone = 0;
   person = 0; personAuto = personOff = 0; nWho = whoAt = 0; whoK = 0.0f;
   people_ask("");
+  (void)known_seen("tv", 1, NULL);       // so the episodes watched are known by the time a name is typed
   memset(keyA, 0, sizeof keyA); memset(colA, 0, sizeof colA);
   query[0] = term[0] = 0; nQuery = 0;
   if (!started) { started = 1; pageNext = 1; }
@@ -775,10 +783,10 @@ void find_update(float dt, Uint32 now) {
   } else seenRemote = seenGen = -1;
   // What arrived from the worker.
   { ShowcaseItem *v = NULL;
-    int n = 0, got = 0, total = 0, seen = 0;
+    int n = 0, got = 0, total = 0, later = 0;
     pthread_mutex_lock(&lock);
     if (job.ready) {
-      job.ready = 0; total = job.total; seen = job.seen;
+      job.ready = 0; total = job.total; later = job.later;
       if (job.gen == gen) { v = job.v; n = job.n; job.v = NULL; got = 1; }
       else { free(job.v); job.v = NULL; }
     }
@@ -786,7 +794,7 @@ void find_update(float dt, Uint32 now) {
     if (got && !results()) {
       int key2 = person || showcase_has_key();
       waitingPage = 0;
-      if (person && total) { personN = total; personSeen = seen; }
+      if (person && total) { personN = total; personLater = later; seenAt = 0; }
       if (!nItems) snapWall();
       for (i = 0; i < n; i++)
         addItem(&v[i]);
@@ -797,6 +805,13 @@ void find_update(float dt, Uint32 now) {
       if (!key2) seenCatalogs = desc_discover_n("movie") + desc_discover_n("series");
     }
     free(v); }
+  // The number says what the marks say, and the episodes watched may be known only later.
+  if (person && nItems && (!seenAt || now - seenAt > 400u)) {
+    static CatItem ci;
+    int n = personLater;
+    for (i = 0; i < nItems; i++) { howItem(&items[i], &ci); n += watchedHere(&items[i], &ci, NULL); }
+    personSeen = n; seenAt = now ? now : 1u;
+  }
   if (!typed() && !person && endReached && !showcase_has_key() &&
       desc_discover_n("movie") + desc_discover_n("series") > seenCatalogs) {
     seenCatalogs = desc_discover_n("movie") + desc_discover_n("series");
@@ -1069,8 +1084,7 @@ static void drawPartly(const ShowcaseItem *v, const CatItem *ci, GfxRect r, floa
   char s[24];
   TxtLine l;
   GfxRect p;
-  if (!person || cat_item_watched(ci) ||
-      !known_seen(!strcmp(v->kind, "series") ? "tv" : "movie", v->tmdb, &n)) return;
+  if (!person || cat_item_watched(ci) || !watchedHere(v, ci, &n)) return;
   if (n < 1) { card_watched_disc(r.x + r.w - 40.0f, r.y + 12.0f, 28.0f, a); return; }
   snprintf(s, sizeof s, i18n("%d ep"), n);
   l = txt_line(TXT_COND_CAPTION2, s, 235, 235, 240, 255);

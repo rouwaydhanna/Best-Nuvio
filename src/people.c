@@ -232,13 +232,13 @@ int people_found(PersonHit *out, int max) {
 
 // --- What one of them is in ------------------------------------------------------
 // The whole list comes in one answer and is kept: the next pages only look up their ids.
-int people_titles(long tmdb, int kind, int page, ShowcaseItem **out, int *total, int *seen) {
+int people_titles(long tmdb, int kind, int page, ShowcaseItem **out, int *total, int *later) {
   static ShowcaseItem *all;              // of find.c's one worker
   static int nAll;
   static long whose;
   int from = (page - 1) * PEOPLE_PAGE, n = 0, k = 0;
   *out = NULL;
-  *total = *seen = 0;
+  *total = *later = 0;
   if (whose != tmdb) {
     char url[300], *body_text;
     snprintf(url, sizeof url, PE_TMDB "/person/%ld/combined_credits?api_key=%s&language=%s",
@@ -253,8 +253,8 @@ int people_titles(long tmdb, int kind, int page, ShowcaseItem **out, int *total,
   for (int i = 0; i < nAll; i++) {
     int shows = !strcmp(all[i].kind, "series");
     if (kind && shows != (kind == 2)) continue;
-    if (known_seen(shows ? "tv" : "movie", all[i].tmdb, NULL)) ++*seen;
     if (k >= from && n < PEOPLE_PAGE) (*out)[n++] = all[i];
+    else if (k >= from && known_seen(shows ? "tv" : "movie", all[i].tmdb, NULL)) ++*later;
     k++;
   }
   *total = k;

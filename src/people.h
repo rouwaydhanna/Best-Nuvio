@@ -29,9 +29,9 @@ int  people_rank(const char *name, const char *term);
 
 // Page 1, 2, 3... of what the person plays in or made, the best known first, with the IMDb
 // ids. `kind`: 0 both, 1 movies, 2 shows. BLOCKS; returns how many `*out` holds (free() it).
-// `total` and `seen`: how many there are in all, and how many of those were watched here.
+// `total`: how many there are in all. `later`: how many of those after this page were watched here.
 #define PEOPLE_PAGE 30
-int  people_titles(long tmdb, int kind, int page, ShowcaseItem **out, int *total, int *seen);
+int  people_titles(long tmdb, int kind, int page, ShowcaseItem **out, int *total, int *later);
 
 // Pure, for the tests: /search/person and /person/{id}/combined_credits.
 int  people_read(const char *json, PersonHit *out, int max);
