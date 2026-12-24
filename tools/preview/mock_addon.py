@@ -179,6 +179,12 @@ def more_like(j, tv):
     return {"results": [t_item(i) for i in r[:20]]}
 
 
+def saga():
+    """Frequency and its two sequels, in no order: the last one is years away."""
+    part = [dict(t_item(5 + 40 * k), release_date=d, video=False) for k, d in ((2, "2031-05-16"), (0, "2000-04-28"), (1, "2003-06-06"))]
+    return {"id": 9005, "name": "Frequency Collection", "parts": part}
+
+
 def tmdb(path, q):
     """The answer to /3/<path>, or None."""
     at = path.strip("/").split("/")
@@ -216,6 +222,7 @@ def tmdb(path, q):
     if at[0] == "watch":
         return {"results": [{"provider_id": i, "provider_name": n, "logo_path": "/logo-%s.png" % c, "display_priority": k}
                             for k, (i, n, c) in enumerate(SERVICES)]}
+    if at[:2] == ["collection", "9005"]: return saga()
     if at[0] not in ("movie", "tv") or not at[1:2] or not at[1].isdigit(): return None
     tv, j = at[0] == "tv", int(at[1]) - 1000
     if not 0 <= j < 240: return None
@@ -236,6 +243,7 @@ def tmdb(path, q):
     if at[0] == "movie" and title(j)[2] == "2026": d["overview"] = "What the film is about, now that it is out. " + d["overview"]
     d["watch/providers"] = {"results": {"US": {"link": "x", "flatrate": [
         {"provider_id": i, "provider_name": n, "logo_path": "/logo-%s.png" % c} for i, n, c in s]}}}
+    if j in (5, 45, 85): d["belongs_to_collection"] = {"id": 9005, "name": "Frequency Collection"}
     if tv: d.update(number_of_seasons=j % 5 + 1, content_ratings={"results": [{"iso_3166_1": "US", "rating": rate}]})
     else: d.update(runtime=92 + j % 60, release_dates={"results": [{"iso_3166_1": "US", "release_dates": [{"certification": rate}]}]})
     return d

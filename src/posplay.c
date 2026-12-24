@@ -15,6 +15,8 @@
 #include "video.h"
 #include "player.h"
 #include "film_light.h"
+#include "schedule.h"
+#include "title_facts.h"
 #include "reveal.h"
 #include "sleep.h"
 #include <math.h>
@@ -56,6 +58,7 @@
 #define PP_LIT_W   222.0f
 #define PP_LIT_H   333.0f
 #define PP_LIT_Y   690.0f
+#define PP_LIT_GAP  64.0f        // after the next film of the series, so it stands apart
 #define PP_PAD      32.0f
 #define PP_LABEL_H 44.0f
 // UP NEXT CARD (series). Bottom-right over a full-screen video, like Max,
@@ -124,9 +127,50 @@ static int    nextT, nextE;          // next episode, when there is one
 static char   nextName[120];
 
 int posplay_visible(void) { return visible; }
+
+// A FILM'S POSTERS. The next film of the same series comes first, when there is one; after
+// it the related titles, without that film.
+static NextFilm next;
+static int  hasNext, nextSeen, nRow, row[EX_REL_MAX], askedRow;
+static char nextId[32], nextYear[8];
+
+static void gather(void) {
+  const CatItem *ci = cat_item(idx);
+  int had = hasNext;
+  hasNext = ci && title_facts_next(ci->imdb, &next);
+  if (hasNext) {
+    snprintf(nextId, sizeof nextId, "tmdb:%ld", next.tmdb);
+    snprintf(nextYear, sizeof nextYear, "%.4s", next.day);
+    nextSeen = cat_history_state_id(nextId, "movie") == 1;
+  }
+  nRow = 0;
+  for (int i = 0; i < extras_n_related() && i < EX_REL_MAX; i++) {
+    if (ci && extras_stale(cat_id_source(ci))) break;
+    if (hasNext && (!strcmp(extras_related_imdb(i), nextId) ||
+                    (!strcmp(extras_related_title(i), next.title) && !strcmp(extras_related_year(i), nextYear)))) continue;
+    row[nRow++] = i;
+  }
+  if (visible && hasNext && !had) focus++;       // it came late: the focus stays on its poster
+}
 static int nRelated(void) {
-  int n = extras_n_related(), max = player_light() ? PP_LIT_MAX : PP_MAX;
+  int n = hasNext + nRow, max = player_light() ? PP_LIT_MAX : PP_MAX;
   return n < max ? n : max;
+}
+static int isNext(int i) { return hasNext && i == 0; }
+static const char *rowTitle(int i)  { return isNext(i) ? next.title : extras_related_title(row[i - hasNext]); }
+static const char *rowYear(int i)   { return isNext(i) ? nextYear : extras_related_year(row[i - hasNext]); }
+static const char *rowPoster(int i) { return isNext(i) ? next.poster : extras_related_poster(row[i - hasNext]); }
+static const char *rowId(int i)     { return isNext(i) ? nextId : extras_related_imdb(row[i - hasNext]); }
+// What stands over the row while poster `i` is in focus.
+static const char *rowLabel(int i, char *d, size_t size) {
+  char day[48];
+  if (!isNext(i)) return i18n("More like this");
+  if (strcmp(next.day, schedule_today()) > 0) {
+    desc_data_long(next.day, day, sizeof day);
+    snprintf(d, size, i18n("Next in the series, out %s"), day);
+    return d;
+  }
+  return i18n(nextSeen ? "Next in the series, watched" : "Next in the series");
 }
 
 // LEAVING THE SCREEN PRESERVING THE CHOICE, and the difference from
@@ -154,6 +198,7 @@ void posplay_close(void) {
   pedT = pedE = 0; pedTitle = -1;
   dismissed = 0;   // new title: the previous one's dismissal no longer counts
   endReopened = 0; countStop = 0; countMs = 0; question = 0;
+  askedRow = 0;
 }
 
 int posplay_asked_episode(int *t, int *e) {
@@ -170,9 +215,10 @@ int posplay_asked_title(void) { int v = pedTitle; pedTitle = -1; return v; }
 // longer see the related titles on that movie. It clears the dismissal on
 // purpose — the explicit request outweighs the earlier refusal.
 int posplay_open_related(int idxCatalog) {
-  if (extras_n_related() <= 0) return 0;
   idx = idxCatalog;
   series2 = 0;
+  gather();
+  if (nRelated() <= 0) return 0;
   focus = 0;
   closeEm = 0;
   dismissed = 0;
@@ -306,6 +352,13 @@ void posplay_update(float dt, Uint32 now, double posSec, double durSec,
     // enters — see durStable.
     shouldAppear = durStable >= PP_DUR_STABLE_S &&
                    posplay_rule_movie(posSec, durSec, creditsSec);
+    // Back from the corner, the related titles may be those of the page that was open.
+    if (!askedRow && durStable >= PP_DUR_STABLE_S && !player_mini_film()) {
+      const CatItem *ci = cat_item(idxCatalog);
+      askedRow = 1;
+      if (ci && extras_stale(cat_id_source(ci))) extras_request(cat_id_source(ci), 0, ci->imdbSource[0] ? 0 : ci->tmdb);
+    }
+    if (shouldAppear || visible) { idx = idxCatalog; gather(); }
   }
 
   // Left the zone (the owner rewound the movie): the dismissal expires and the
@@ -367,7 +420,7 @@ void posplay_update(float dt, Uint32 now, double posSec, double durSec,
       }
       // No next episode (end of the series): nothing appears. Showing an empty
       // panel on the last episode would be worse than showing nothing.
-    } else if (extras_n_related() > 0) {
+    } else if (nRelated() > 0) {
       closeEm = 0;              // a movie has no countdown: the owner chooses
       visible = 1;
     }
@@ -475,7 +528,7 @@ int posplay_event(const SDL_Event *e) {
     if (k == SDLK_RIGHT && focus + 1 < n) { focus++; return 1; }
     if (k == SDLK_LEFT  && focus > 0)     { focus--; return 1; }
     if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
-      const char *id = extras_related_imdb(focus);
+      const char *id = rowId(focus);
       int target = id[0] ? cat_index_by_imdb(id) : -1;
       if (target >= 0) { pedTitle = target; hide(); }
       // NOT IN THE LOCAL CATALOG, which is the NORMAL case: the related title comes
@@ -483,6 +536,7 @@ int posplay_event(const SDL_Event *e) {
       // simply did nothing — the report's "can't click". desc_request_title is
       // the same path the title page already uses (detail.c:938) to open a
       // related title that we don't have yet.
+      else if (!strncmp(id, "tmdb:", 5)) { desc_request_title_tmdb(atol(id + 5), "movie"); hide(); }
       else if (id[0]) { desc_request_title(id); hide(); }
       return 1;
     } }
@@ -584,23 +638,29 @@ static void drawRelatedInLight(Uint32 now, float a) {
   int n = nRelated();
   a = anim_clamp(a, 0, 1);
   if (a < .99f) txt_boost(10);
-  step = (NV_SCREEN_W - 2 * 96.0f - PP_LIT_W) / (PP_LIT_MAX - 1);
+  step = hasNext ? (NV_SCREEN_W - 2 * 96.0f - 2 * PP_LIT_W - PP_LIT_GAP) / (PP_LIT_MAX - 2)
+                 : (NV_SCREEN_W - 2 * 96.0f - PP_LIT_W) / (PP_LIT_MAX - 1);
   gfx_rect((GfxRect){ 0, 200, NV_SCREEN_W, NV_SCREEN_H - 200 }, 0, GFX_FILM_VEIL, .86f, 1, 0, 0, 0, 0, 0, a);
-  film_ink_on(film_line(TXT_DK_TEXT, i18n("More like this"), 0), 96, y - 126, 48, lit, a);
   for (int i = 0; i < n; i++) {
-    TxtLine name = film_line(TXT_DK_NAME, extras_related_title(i), 1500);
+    TxtLine name = film_line(TXT_DK_NAME, rowTitle(i), 1500);
     f[i] = reveal_focus(&foc[i], i == focus, now);
     // The names change places under a fade that never shows two at full strength.
     { float k = a * anim_smooth(anim_clamp(f[i] * 2 - 1, 0, 1));
       film_ink_on(name, 96, y - 30, 92, FILM_WHITE, k);
-      film_ink_on(film_line(TXT_DK_TITLE, extras_related_year(i), 0), 96 + name.w + 24, y - 34, 70, lit, k); }
+      film_ink_on(film_line(TXT_DK_TITLE, rowYear(i), 0), 96 + name.w + 24, y - 34, 70, lit, k); }
   }
+  // Over the name what it is, changing the same way.
+  { char s[96];
+    float k = hasNext ? f[0] : 0;
+    film_ink_on(film_line(TXT_DK_TEXT, i18n("More like this"), 0), 96, y - 126, 48, lit, a * anim_smooth(anim_clamp(1 - k * 2, 0, 1)));
+    if (k > .5f) film_ink_on(film_line(TXT_DK_TEXT, rowLabel(0, s, sizeof s), 0), 96, y - 126, 48, lit, a * anim_smooth(k * 2 - 1)); }
   // The poster in focus goes last, over its neighbors.
   for (int pass = 0; pass < 2; pass++)
     for (int i = 0; i < n; i++) {
       float s = 1 + .06f * f[i], in, k = (1.0f - .3f * (1 - f[i])) * 1.25f;
-      GfxRect r = { 96 + i * step - PP_LIT_W * (s - 1) * .5f, y - PP_LIT_H * (s - 1) * .5f, PP_LIT_W * s, PP_LIT_H * s };
-      const char *po = extras_related_poster(i);
+      float x = hasNext && i ? 96 + PP_LIT_W + PP_LIT_GAP + (i - 1) * step : 96 + i * step;
+      GfxRect r = { x - PP_LIT_W * (s - 1) * .5f, y - PP_LIT_H * (s - 1) * .5f, PP_LIT_W * s, PP_LIT_H * s };
+      const char *po = rowPoster(i);
       GLuint t;
       if ((i == focus) != pass) continue;
       t = po[0] ? tex_get_larg(po, PP_LIT_W) : 0;
@@ -612,7 +672,7 @@ static void drawRelatedInLight(Uint32 now, float a) {
         gfx_rect(r, t, GFX_CARD, 0, 0, 0, 20 / r.h, k, k, k, a * in);
         gfx_tex_aspect_current = 0; gfx_card_force_cover_current = 0;
       } else if (!po[0] || tex_failed(po))
-        film_initials(extras_related_title(i), r.x + r.w * .5f, r.y + r.h * .45f, .5f * s, a);
+        film_initials(rowTitle(i), r.x + r.w * .5f, r.y + r.h * .45f, .5f * s, a);
       film_frame(r, 20, f[i], a);
     }
 }
@@ -768,8 +828,9 @@ void posplay_draw(Uint32 now, float baseY) {
   // MOVIE: the related titles that Trakt already gave when the title opened.
   { int n = nRelated(), i;
     float y, up = (1.0f - a) * 20.0f;
+    char label[96];
     TxtLine cab;
-    cab = txt_line(TXT_ROW_TITLE, "More like this", 255, 255, 255, 255);
+    cab = txt_line(TXT_ROW_TITLE, rowLabel(focus, label, sizeof label), 255, 255, 255, 255);
     y = baseY - PP_CARD_H - PP_LABEL_H - (float)cab.h - 18.0f + up;
 
     // OWN BACKGROUND. The footer gradient is strong only at the base, and this row
@@ -785,7 +846,7 @@ void posplay_draw(Uint32 now, float baseY) {
     y += (float)cab.h + 18.0f;
     for (i = 0; i < n; i++) {
       float cx = x + (float)i * (PP_CARD_W + PP_GAP);
-      const char *po = extras_related_poster(i);
+      const char *po = rowPoster(i);
       GLuint t = po[0] ? tex_get_larg(po, PP_CARD_W) : 0;
       float radius = settings_radius_poster_px() / PP_CARD_W;
       int sel = (i == focus);
@@ -807,7 +868,7 @@ void posplay_draw(Uint32 now, float baseY) {
         gfx_color(r, radius, .133f, .133f, .133f, a);
       }
       { int c = sel ? 255 : 214;
-        TxtLine l = txt_line_cut(TXT_DET_META2, extras_related_title(i),
+        TxtLine l = txt_line_cut(TXT_DET_META2, rowTitle(i),
                                      c, c, c, 255, PP_CARD_W);
         txt_draw_alpha(l, cx, y + PP_CARD_H + 10.0f, a * (sel ? 1.0f : 0.86f)); }
     }

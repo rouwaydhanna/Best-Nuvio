@@ -1391,6 +1391,17 @@ void extras_request(const char *imdb, int series2, long tmdbId) {
   }
 }
 
+int extras_stale(const char *imdb) {
+  size_t n = strcspn(imdb ? imdb : "", ":");
+  int other;
+  if (n < 3 || strncmp(imdb, "tt", 2)) return 0;
+  if (!trakt_active() && !desc_key_tmdb()[0] && !(mdbKey[0] && settings_mdblist_on())) return 0;
+  pthread_mutex_lock(&lock);
+  other = strncmp(idRequest, imdb, n) != 0 || idRequest[n];
+  pthread_mutex_unlock(&lock);
+  return other;
+}
+
 int extras_rating_trakt(void)  { return ratingTrakt; }
 int extras_votes_trakt(void) { return votesTrakt; }
 

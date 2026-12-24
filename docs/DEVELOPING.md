@@ -267,6 +267,10 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   per title for its director (for a series who created it), genres, age rating and composer;
   an episode's own director comes with its guest stars (`guests.c`). Only what is known gets
   a line, four at most. On a series up to two of the four people are the episode's guests.
+  A film that TMDB counts to a collection also gets the one that came out after it
+  (`title_facts_next`), and `posplay.c` puts that poster before "More like this": with its day
+  when it is not out yet. Both use the app's own TMDB key, so they work with the TMDB setting
+  off. Walks: `saga`, `related`.
 - Nothing hides by itself while a row is open, and the pause screen waits.
 - `scene_cast.c`: who is in the paused scene. The app cannot read the film's picture (LG
   draws it on its own plane), so it takes Seekr's thumbnails of the last half minute,
@@ -306,7 +310,7 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   `[known] person ...`. Test: `known_from`; walks: `known`, `known2`, `knownold`, with the
   option `seen`, which gives the pretend Trakt a history.
 - Walks: `words`, `nextep`, `scenes`, `cornerdeck`, `film`, `still`, `facts`, `allsubs`,
-  `allsrc`, `srctitle`, `related`, `queued`; the option `seekr` gives every title thumbnails, an
+  `allsrc`, `srctitle`, `related`, `saga`, `cornerrel`, `queued`; the option `seekr` gives every title thumbnails, an
   intro and credits, `queue` lines up four titles. The round buttons have `upnext`, `cast`, `sources2`.
 
 ## Translations

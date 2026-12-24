@@ -13,7 +13,8 @@
 //   - SERIES -> the NEXT EPISODE, with a countdown to play by itself. It is
 //     what matters most in a series, and we have the data: the episode list is
 //     now single and covers all seasons.
-//   - MOVIE -> the RELATED titles that extras.c already fetches from Trakt when
+//   - MOVIE -> the NEXT FILM of the same series of films (title_facts.h), when
+//     there is one, and then the RELATED titles that extras.c already fetches when
 //     the title opens. No trailer: there is no YouTube player in this port, and
 //     the web uses a local proxy that we don't have.
 #ifndef NV_POSPLAY_H

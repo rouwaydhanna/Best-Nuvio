@@ -3193,7 +3193,8 @@ void detail_update(float dt, Uint32 now) {
   // (metaCacheGet), so this does not go back to the network. And
   // desc_episodes leaves on its own if the range already exists.
   { const CatItem *ci = cat_item(idx);
-    if (ci && ehSeries() != extrasSeries) {
+    // The film that comes back from the corner over this page asks for its own.
+    if (ci && (ehSeries() != extrasSeries || (!player_is_open() && extras_stale(cat_id_source(ci))))) {
       extrasSeries = ehSeries();
       extras_request(cat_id_source(ci), extrasSeries,
                    ci->imdbSource[0] ? 0 : ci->tmdb);
@@ -3201,8 +3202,9 @@ void detail_update(float dt, Uint32 now) {
   { unsigned rev = cat_revision();
     if (rev != revisedView) {
       revisedView = rev;
-      if (ehSeries() && cat_n_episodes(idx) < 1) {
-        const CatItem *ci = cat_item(idx);
+      const CatItem *ci = cat_item(idx);
+      // A film loses its cast the same way: the page stood there without it.
+      if (ehSeries() ? cat_n_episodes(idx) < 1 : ci && ci->nCast == 0) {
         desc_episodes(idx, ci ? (series_alias_monster_card_season(ci) ? 1 :
                                   ci->seasonSource > 0 ? ci->seasonSource :
                                   ci->season) : 0);

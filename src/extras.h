@@ -18,6 +18,10 @@
 // which TMDB exposes only by its own id — there is no path through IMDb.
 void extras_request(const char *imdb, int series2, long tmdbId);
 
+// 1 when what is published here belongs to another title than `imdb`, so asking again
+// would help: a film can play in the corner while the page of another one is opened.
+int  extras_stale(const char *imdb);
+
 // Trakt rating in 0..100 (0 = hasn't arrived yet or doesn't exist) and how many
 // voted. The web shows the same rating mdbList returns for "trakt".
 int  extras_rating_trakt(void);

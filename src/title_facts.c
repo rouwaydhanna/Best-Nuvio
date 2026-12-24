@@ -17,6 +17,7 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static char asked[24];      // the title asked for last; a late answer for another is dropped
 static int ready;
 static TitleFacts facts;
+static NextFilm next;       // tmdb 0: none, or not known yet
 
 typedef struct { char imdb[24]; long tmdb; int series2; } Request;
 
@@ -75,12 +76,38 @@ int title_facts_read(const char *json, int series2, const char *country, TitleFa
   return 1;
 }
 
+int title_facts_next_read(const char *json, long tmdb, NextFilm *out) {
+  const char *parts;
+  char from[12] = "";
+  memset(out, 0, sizeof *out);
+  if (!json || tmdb <= 0) return 0;
+  parts = js_array(json, NULL, "parts");
+  for (const char *p = parts; p; p = js_next(js_end(p)))
+    if ((long)js_num(p, js_end(p), "id", 0.0) == tmdb) js_text(p, js_end(p), "release_date", from, sizeof from);
+  if (strlen(from) != 10) return 0;
+  for (const char *p = parts; p; p = js_next(js_end(p))) {
+    const char *e = js_end(p);
+    char day[12] = "", clip[8] = "", path[120] = "";
+    js_text(p, e, "release_date", day, sizeof day);
+    js_raw(p, e, "video", clip, sizeof clip);
+    if (strlen(day) != 10 || strcmp(day, from) <= 0 || !strcmp(clip, "true")) continue;
+    if (out->tmdb && strcmp(day, out->day) >= 0) continue;
+    memset(out, 0, sizeof *out);
+    out->tmdb = (long)js_num(p, e, "id", 0.0);
+    snprintf(out->day, sizeof out->day, "%s", day);
+    js_text(p, e, "title", out->title, sizeof out->title);
+    if (js_text(p, e, "poster_path", path, sizeof path) && path[0] == '/')
+      snprintf(out->poster, sizeof out->poster, "https://image.tmdb.org/t/p/w342%s", path);
+  }
+  return out->tmdb > 0 && out->title[0];
+}
+
 static void *fetch(void *arg) {
   Request *q = arg;
   const char *k = desc_key_tmdb_fallback(), *kind = q->series2 ? "tv" : "movie";
   char url[400], reg[3] = "US", *resp;
   TitleFacts f;
-  long id = q->tmdb;
+  long id = q->tmdb, series = 0;
   int ok = 0;
   if (k && *k && id <= 0 && !strncmp(q->imdb, "tt", 2)) {
     snprintf(url, sizeof url, "%s/find/%s?api_key=%s&external_source=imdb_id", TMDB, q->imdb, k);
@@ -96,7 +123,16 @@ static void *fetch(void *arg) {
     snprintf(url, sizeof url, "%s/%s/%ld?api_key=%s&language=%s&append_to_response=%s", TMDB, kind, id, k,
              desc_tmdb_lang(), q->series2 ? "content_ratings" : "credits,release_dates");
     resp = net_download(url, 10);
-    if (resp) { ok = title_facts_read(resp, q->series2, reg, &f); free(resp); }
+    if (resp) {
+      const char *own = q->series2 ? NULL : strstr(resp, "\"belongs_to_collection\"");
+      ok = title_facts_read(resp, q->series2, reg, &f);
+      if (own) {               // null when the film stands alone
+        own += strlen("\"belongs_to_collection\"");
+        own += strspn(own, " :\t\n");
+        if (*own == '{') series = (long)js_num(own, js_end(own), "id", 0.0);
+      }
+      free(resp);
+    }
   }
   printf("[facts] %s: %s (tmdb %ld)\n", q->imdb, ok ? "ok" : "none", id);
   fflush(stdout);
@@ -106,6 +142,21 @@ static void *fetch(void *arg) {
     else asked[0] = 0;         // the network may be back for the next episode
   }
   pthread_mutex_unlock(&lock);
+  // The facts are there already: the pause screen need not wait for this one.
+  if (series > 0) {
+    NextFilm n;
+    snprintf(url, sizeof url, "%s/collection/%ld?api_key=%s&language=%s", TMDB, series, k, desc_tmdb_lang());
+    resp = net_download(url, 10);
+    if (resp) {
+      int have = title_facts_next_read(resp, id, &n);
+      free(resp);
+      printf("[facts] %s: next in the series %s (%s)\n", q->imdb, have ? n.title : "none", have ? n.day : "-");
+      fflush(stdout);
+      pthread_mutex_lock(&lock);
+      if (have && !strcmp(asked, q->imdb)) next = n;
+      pthread_mutex_unlock(&lock);
+    }
+  }
   free(q);
   return NULL;
 }
@@ -119,7 +170,7 @@ void title_facts_request(const char *imdb, long tmdb, int series2) {
   q->tmdb = tmdb; q->series2 = series2;
   pthread_mutex_lock(&lock);
   same = !q->imdb[0] || !strcmp(asked, q->imdb);
-  if (!same) { snprintf(asked, sizeof asked, "%s", q->imdb); ready = 0; }
+  if (!same) { snprintf(asked, sizeof asked, "%s", q->imdb); ready = 0; next.tmdb = 0; }
   pthread_mutex_unlock(&lock);
   if (same || pthread_create(&t, NULL, fetch, q)) { free(q); return; }
   pthread_detach(t);
@@ -132,6 +183,17 @@ int title_facts_copy(const char *imdb, TitleFacts *out) {
   pthread_mutex_lock(&lock);
   ok = strcmp(asked, id) ? 0 : ready ? 1 : -1;
   if (ok > 0) *out = facts;
+  pthread_mutex_unlock(&lock);
+  return ok;
+}
+
+int title_facts_next(const char *imdb, NextFilm *out) {
+  char id[24];
+  int ok;
+  baseId(id, sizeof id, imdb);
+  pthread_mutex_lock(&lock);
+  ok = id[0] && !strcmp(asked, id) && next.tmdb > 0;
+  if (ok) *out = next;
   pthread_mutex_unlock(&lock);
   return ok;
 }

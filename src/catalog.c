@@ -273,7 +273,6 @@ static int history_pos(const char *imdb, const char *kind, int create) {
 
 // Internal read for the modal: -1 = history not queried yet, 0 = confirmed not
 // watched, 1 = confirmed watched.
-int cat_history_state_id(const char *imdb, const char *kind);
 void cat_history_set_id(const char *imdb, const char *kind, int watched);
 int cat_history_state_item(int idx_) {
   const CatItem *it = cat_item(idx_);
