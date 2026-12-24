@@ -97,6 +97,7 @@ static int   nCols = TE_COLS;
 // code in groups of four on four lines with dim slots for what is missing, so
 // the person can check it against the phone or laptop screen group by group.
 static int   modeKey;
+static int   words;      // more than one word: the last row starts with a space key
 static char  prefixKey[24];
 static Uint32 noticeKeyUntil;
 #define TE_CH_LINE  50.0f
@@ -141,9 +142,15 @@ void keyboard_open(const char *title_text, const char *hint, int max) {
   keyboard_open_with(title_text, hint, max, NULL, NULL);
 }
 
+void keyboard_open_words(const char *title_text, const char *hint, int max) {
+  keyboard_open(title_text, hint, max);
+  words = 1;
+}
+
 void keyboard_open_with(const char *title_text, const char *hint, int max,
                        const char *alphabet, const char *initial) {
   int letters;
+  words = 0;
   modeKey = 0; prefixKey[0] = 0; noticeKeyUntil = 0;
   alphabetCurrent = (alphabet && *alphabet) ? alphabet : NULL;
   letters = (int)strlen(alpha());
@@ -188,6 +195,9 @@ void keyboard_open_key(const char *title_text, const char *hint,
 // Typed or pasted text. In key mode a pasted whole key ("sk_live_…") loses its
 // prefix, letters are lowercased and spaces, dashes and line breaks between
 // groups are dropped, so pasting from a password manager just works.
+static void space(void) {   // between words, never twice
+  if (n > 0 && n < maxN && text[n - 1] != ' ') { text[n++] = ' '; text[n] = 0; }
+}
 static void insert(const char *p) {
   if (!p) return;
   if (modeKey && prefixKey[0]) {
@@ -196,14 +206,15 @@ static void insert(const char *p) {
   }
   for (; *p && n < maxN; p++) {
     char ch = modeKey ? (char)tolower((unsigned char)*p) : *p;
-    if (ch && strchr(alpha(), ch)) text[n++] = ch;
+    if (words && ch == ' ') { text[n] = 0; space(); }
+    else if (ch && strchr(alpha(), ch)) text[n++] = ch;
   }
   text[n] = 0;
 }
 
 static int columnsOf(int f) {
   int n;
-  if (f >= nRows - 1) return 3;         // apagar / limpar / pronto
+  if (f >= nRows - 1) return 3 + words; // (space) / delete / clear / done
   // THE LAST CHARACTER ROW MAY BE PARTIAL: a 39-symbol alphabet fills
   // six columns in six rows and leaves three on the seventh. Without this the focus
   // would enter an empty cell and "type" the byte after the end of the string.
@@ -219,25 +230,29 @@ static GfxRect rect(int f, int c) {
     r.x = TE_X + TE_PAD + (float)c * TE_STEP;
     r.w = TE_KEY;
   } else {
-    r.w = (gradeW() - 2.0f * TE_GAP) / 3.0f;
+    r.w = (gradeW() - (float)(2 + words) * TE_GAP) / (float)(3 + words);
     r.x = TE_X + TE_PAD + (float)c * (r.w + TE_GAP);
   }
   return r;
 }
 
-// The label of the last row. The three keys are the only point in the modal with a
-// word instead of a character, and that is why all three are in the i18n table.
+// The label of the last row. Its keys are the only point in the modal with a
+// word instead of a character, and that is why they are in the i18n table.
 static const char *labelExtra(int c) {
+  c -= words;
+  if (c < 0) return "space";
   return c == 0 ? "apagar" : (c == 1 ? "limpar" : "pronto");
 }
 
 static void apply(void) {
+  int extra = column - words;
   if (row < nRows - 1) {
     if (n < maxN) { text[n++] = alpha()[row * nCols + column]; text[n] = 0; }
     return;
   }
-  if (column == 0) { if (n > 0) text[--n] = 0; return; }
-  if (column == 1) { n = 0; text[0] = 0; return; }
+  if (extra < 0) { space(); return; }
+  if (extra == 0) { if (n > 0) text[--n] = 0; return; }
+  if (extra == 1) { n = 0; text[0] = 0; return; }
   // "pronto" (done) with an empty field confirms nothing: whoever gets there
   // without typing wanted to look at the keyboard, and closing the modal with a DONE result
   // would make the friends screen try to link an empty string.
@@ -287,6 +302,7 @@ void keyboard_event(const SDL_Event *e) {
   }
   if (k == SDLK_LEFT)  { if (column > 0) column--; return; }
   if (k == SDLK_RIGHT) { if (column + 1 < columnsOf(row)) column++; return; }
+  if (words && k == SDLK_SPACE) return;   // a real keyboard: it comes as text
   if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
     if (e->key.repeat) return;   // holding OK down does not type the same letter
     apply();
