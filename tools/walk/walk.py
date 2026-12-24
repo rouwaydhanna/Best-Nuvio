@@ -98,7 +98,11 @@ class App:
             open(self.data + "/trailer/.limpo-v4", "w").close()   # the one-time clean-up is done
             for i in range(60):
                 open(self.data + "/trailer/tt99%05d" % i, "w").write("9999999999 Trailer\n720 %s\n" % film(a, still=a.film))
-                open(self.data + "/trailer/tt99%05d-apple" % i, "w").write("9999999999\n-\n-\n")
+                apple = self.data + "/trailer/tt99%05d-apple" % i
+                open(apple, "w").write("9999999999\n%s\n-\n" % ("http://127.0.0.1:9/a.m3u8" if "apple-dies" in o else "-"))
+                if "apple-dies" in o:   # ... or one for every title, which never plays
+                    open(apple + ".m3u8", "w").write("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x800,"
+                                                     'CODECS="avc1.640028"\nhttp://127.0.0.1:9/v.m3u8\n')
         sets = dict(x[4:].split("=", 1) for x in o if x.startswith("set:"))
         look = [x[5:] for x in o if x.startswith("look:")]
         if sets or look: sets = {**LOOKS[look[-1] if look else "2.0"], **sets}

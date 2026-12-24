@@ -33,6 +33,7 @@
 #          net:late, net:slow,
 #          trailers (every title has one and it plays; only the holes and what is
 #          drawn over them can be judged here, the picture is the TV's),
+#          apple-dies (with trailers: Apple has one too, tried first, and it never plays),
 #          away (everything was watched three weeks earlier than usual),
 #          trakt-mute (linked to a Trakt that never answers),
 #          dub (every film starts with a Czech dub, English second, and has the signs
@@ -218,6 +219,8 @@ titlenames2 | only:2.0 tmdb torrents | Down*2 Right*2 OK expect:open=detail wait
 # a title page the page leaves the video too, and Back closes the trailer.
 tplayer  | only:2.0 trailers | expect:log=in.the.background wait:2500 fast:ChUp,shot=line expect:!open=trailer_player fast:Right*6,shot=seek wait:900 fast:Down,shot=muted OK wait:5000 expect:open=trailer_player shot:paused OK expect:!open=trailer_player Up Back wait:900 expect:screen=home expect:open=trailer home
 tpage    | only:2.0 trailers | Down*2 OK expect:open=detail expect:open=trailer wait:1500 shot:behind fast:ChUp,shot=full OK Left wait:900 shot:paused Back wait:900 expect:!open=trailer expect:open=detail shot:page Right*6 fast:OK,shot=button expect:open=trailer burst:Right,Back wait:900 expect:!open=trailer expect:open=detail home
+# Apple's trailer dies: on Home and on the title page the other source's plays instead.
+tapple   | only:2.0 trailers apple-dies | expect:log=hero:.apple.gave.an.error Down*2 OK expect:open=detail expect:log=detail:.apple.gave.an.error wait:2000 expect:open=trailer shot:behind home
 # The older look: the trailer of a card grows out of it and goes back into it.
 tcard    | look:1.6 trailers | Down*2 wait:6000 expect:open=trailer wait:1800 fast:ChUp wait:400 fast:Right,shot=grown OK shot:paused Back wait:1500 shot:back expect:screen=home expect:open=trailer home
 # Another app in front of a paused film, for a moment and then with the TV taking the video
