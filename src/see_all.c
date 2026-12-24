@@ -18,6 +18,8 @@
 #include "settings.h"
 #include "director.h"
 #include "addons.h"
+#include "ctxmenu.h"
+#include "okkey.h"
 #include "cloud.h"
 #include "series_alias.h"
 #include <stdio.h>
@@ -32,7 +34,9 @@
 #define VT_CARD_H  (timeline ? 236.0f : VT_CARD_W * 1.5f)
 #define VT_GAP_X    16.0f                 // .seeall-grid: gap 20px 16px
 #define VT_GAP_Y    (20.0f + 40.0f)       // gap + the title line under the poster
-#define VT_TOP    (collection ? 332.0f : 244.0f)
+// 2.0's top bar starts at the left edge, over where this header was: it goes under it.
+#define VT_BAR     (settings_three_places() ? 68.0f : 0.0f)
+#define VT_TOP    ((collection ? 332.0f : 244.0f) + VT_BAR)
 
 // DETAIL PANEL, on the right. Measurements from the web (.seeall-detail), which anchors it
 // explicitly to the real 1920x1080 screen: top 170, right 104, width 336.
@@ -47,6 +51,8 @@
 #define VT_PAN_ART_W 220.0f
 
 static int   is_open_f, focus, pedOpen = -1;
+static Uint32 okSince;      // OK goes down on a title: released it opens, held it is the menu
+static unsigned okOpened;   // the OK that opened this page (okkey.h)
 static float anim, scrollY, velY;
 static char  title_text[96];
 static const ColFolder *collection;
@@ -189,6 +195,7 @@ static void openSource(void) {
 // from zero flashed an empty background. The old page fades out over it instead.
 static void arrive(void) {
   if (!is_open_f && app_snap_screen()) anim = 1.0f;
+  okSince = 0; okOpened = okkey_opening();
 }
 
 void see_all_collection(const ColFolder *folder) {
@@ -232,10 +239,44 @@ int see_all_asked_open(void) { int v = pedOpen; pedOpen = -1; return v; }
 
 static int nItems(void) { return desc_see_all_n(); }
 
+// The grid item is NOT in the global catalog: it came from a page that only this
+// screen read. It enters via cat_append so that the title screen can open it by
+// index, which is how the whole app works.
+static void openFocused(int menu) {
+  CatItem it;
+  int idx;
+  if (!viewItem(focus, &it)) return;
+  // Different collection sources may deliver the same arc by IMDb or
+  // TMDB. Apply the map before choosing between opening and resolving the ID.
+  series_alias_apply(&it);
+  // TMDB source item (issue #44): the id is "tmdb:<n>", not imdb. What
+  // resolves it is the on-demand path already used by the cast filmography:
+  // external_ids -> imdb -> Cinemeta meta -> cat_append, and the
+  // main loop's desc_title_ready opens the detail.
+  // The anthology already came with card, artwork and the main series' ID. Resolving
+  // the arc's tmdb: again discards that identity and may open nothing.
+  if (!strncmp(it.imdb, "tmdb:", 5) && !it.imdbSource[0]) {
+    desc_request_title_tmdb(atol(it.imdb + 5), !strcmp(it.kind, "series") ? "tv" : "movie");
+    return;
+  }
+  idx = it.imdb[0] ? cat_index_by_imdb(it.imdb) : -1;
+  if (idx < 0) idx = cat_append(&it);
+  if (idx < 0) return;
+  if (menu) ctx_open(idx);
+  else pedOpen = idx;   // keeps the list and the position when going back
+}
+
 void see_all_event(const SDL_Event *e) {
-  int n = nItems(), k;
-  if (!is_open_f || e->type != SDL_KEYDOWN) return;
+  int n = nItems(), k, ok;
+  if (!is_open_f || (e->type != SDL_KEYDOWN && e->type != SDL_KEYUP)) return;
   k = e->key.keysym.sym;
+  ok = k == SDLK_RETURN || k == SDLK_KP_ENTER;
+  if (e->type == SDL_KEYUP) {
+    if (ok && okSince) { okSince = 0; openFocused(0); }
+    return;
+  }
+  if (ok && okkey_is(okOpened)) return;
+  if (!ok) okSince = 0;
   if (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE ||
       e->key.keysym.scancode == NV_SCANCODE_BACK) {
     // Opened from a title page (a studio): Back is that page again.
@@ -259,31 +300,7 @@ void see_all_event(const SDL_Event *e) {
                              // Only INTO a short last row; on it, Down stays put.
                              else if (focus / VT_COLS < (n - 1) / VT_COLS) focus = n - 1; }
   else if (k == SDLK_UP) { if (focus >= VT_COLS) focus -= VT_COLS; }
-  else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
-    // The grid item is NOT in the global catalog — it came from a page that
-    // only this screen read. It enters via cat_append so that the title screen
-    // can open it by index, which is how the whole app works.
-    CatItem it;
-    if (viewItem(focus, &it)) {
-      // Different collection sources may deliver the same arc by IMDb or
-      // TMDB. Apply the map before choosing between opening and resolving the ID.
-      series_alias_apply(&it);
-      // TMDB source item (issue #44): the id is "tmdb:<n>", not imdb. What
-      // resolves it is the on-demand path already used by the cast filmography:
-      // external_ids -> imdb -> Cinemeta meta -> cat_append, and the
-      // main loop's desc_title_ready opens the detail.
-      // The anthology already came with card, artwork and the main series' ID. Resolving
-      // the arc's tmdb: again discards that identity and may open nothing.
-      if (!strncmp(it.imdb, "tmdb:", 5) && !it.imdbSource[0]) {
-        desc_request_title_tmdb(atol(it.imdb + 5),
-                               !strcmp(it.kind, "series") ? "tv" : "movie");
-      } else {
-        int idx = it.imdb[0] ? cat_index_by_imdb(it.imdb) : -1;
-        if (idx < 0) idx = cat_append(&it);
-        if (idx >= 0) pedOpen = idx; // keeps the list and the position when going back
-      }
-    }
-  }
+  else if (ok && !okSince) { okSince = SDL_GetTicks(); if (!okSince) okSince = 1; }
   // Nearing the end, requests the next page. Before the owner sees the emptiness,
   // and not when he is already looking at it.
   if (focus >= n - VT_COLS * 2) desc_see_all_more();
@@ -294,6 +311,7 @@ void see_all_update(float dt, Uint32 now) {
   int n = nItems(), lines;
   anim = anim_spring(anim, is_open_f ? 1.0f : 0.0f, dt, NV_SPRING_SCREEN);
   if (!is_open_f) return;
+  if (okSince && (Sint32)(now - okSince) >= NV_HOLD_MS) { okSince = 0; openFocused(1); }
   // THE PROBE MAY ARRIVE AFTER THE SCREEN. While the source has no address,
   // rechecking per frame costs a scan of a few strings (addons_n is
   // dozens, not thousands) and ONLY happens in the error state — so the collection
@@ -515,27 +533,27 @@ static void focusHeader(float a,float x0) {
     if (tl && ap>0) {
       float w=500,h=w/ap;
       if(h>95){h=95;w=h*ap;}
-      gfx_rect((GfxRect){x0,54,w,h},tl,
+      gfx_rect((GfxRect){x0,54+VT_BAR,w,h},tl,
                tex_brand_dark(it.logo)?GFX_BRAND:GFX_TEXT,
                0,0,0,0,1,1,1,a);
     } else {
       TxtLine t=txt_line_cut(TXT_COND_TITLE1,it.title_text,245,245,247,255,880);
-      txt_draw_alpha(t,x0,52,a);
+      txt_draw_alpha(t,x0,52+VT_BAR,a);
     } }
   { char info[340];
     const char *kind=!strcmp(it.kind,"series")?i18n("TV Show"):i18n("Filme");
     snprintf(info,sizeof info,"%s%s%s",it.genre_name[0]?it.genre_name:kind,
              it.meta[0]?"  ·  ":"",it.meta);
     TxtLine m=txt_line_cut(TXT_COND_HERO_META,info,209,213,220,255,920);
-    txt_draw_alpha(m,x0,158,a); }
+    txt_draw_alpha(m,x0,158+VT_BAR,a); }
   if(it.synopsis[0])
-    txt_block(TXT_COND_DET_META2,it.synopsis,236,238,241,x0,201,900,31,a,3);
+    txt_block(TXT_COND_DET_META2,it.synopsis,236,238,241,x0,201+VT_BAR,900,31,a,3);
 }
 
 static void themeHeader(float a,float x0) {
   float r,g,b;colorCollection(&r,&g,&b);
   TxtLine eyebrow=txt_line(TXT_COND_HERO_META,labelGroup(),197,202,211,255);
-  txt_draw_alpha(eyebrow,x0,40,a);
+  txt_draw_alpha(eyebrow,x0,40+VT_BAR,a);
   int ehDirector=collection&&!strcasecmp(collection->group,"Directors");
   // A director collection's wordmark may contain a head or composed
   // lettering. In the filmography header, the textual name and the clean portrait
@@ -548,8 +566,8 @@ static void themeHeader(float a,float x0) {
     // PNG is imported at up to 800px, so 560px neither interpolates
     // upward nor loses the brand's original silhouette.
     float w=560.0f,h=w/aspect;if(h>108){h=108;w=h*aspect;}
-    gfx_rect((GfxRect){x0,83,w,h},logo,tex_brand_dark(collection->logo)?GFX_BRAND:GFX_TEXT,0,0,0,0,.96f,.97f,.98f,a);
-  } else {TxtLine title=txt_line_cut(TXT_COND_TITLE1,title_text,242,243,247,255,940);txt_draw_alpha(title,x0,80,a);}
+    gfx_rect((GfxRect){x0,83+VT_BAR,w,h},logo,tex_brand_dark(collection->logo)?GFX_BRAND:GFX_TEXT,0,0,0,0,.96f,.97f,.98f,a);
+  } else {TxtLine title=txt_line_cut(TXT_COND_TITLE1,title_text,242,243,247,255,940);txt_draw_alpha(title,x0,80+VT_BAR,a);}
   char caption[180];int n=nItems();
   if(noSource) {
     const char *pv=collection&&source<collection->nSources?collection->sources[source].prov:"";
@@ -561,7 +579,7 @@ static void themeHeader(float a,float x0) {
   else if(desc_see_all_error())snprintf(caption,sizeof caption,"Could not load. OK to try again.");
   else if(!n)snprintf(caption,sizeof caption,"%s",desc_see_all_loading()?"Loading titles…":"No titles in this list.");
   else snprintf(caption,sizeof caption,i18n("%d titles%s  ·  %s"),n,desc_see_all_end()?"":i18n(" loaded"),i18n(subtitleGroup()));
-  TxtLine sub=txt_line_cut(TXT_COND_DET_META2,caption,196,202,213,255,960);txt_draw_alpha(sub,x0,192,a);
+  TxtLine sub=txt_line_cut(TXT_COND_DET_META2,caption,196,202,213,255,960);txt_draw_alpha(sub,x0,192+VT_BAR,a);
   if(collection&&collection->nSources>1) {
     // TABS IN THE APP'S STANDARD (09/19/2026, "make it look more like the rest").
     // Before: a fixed 304x58 pill with ring, underline and scale on focus —
@@ -599,13 +617,13 @@ static void themeHeader(float a,float x0) {
     float ini=pos[target],end_pos=pos[target]+larg[target];
     if(end_pos-rol>W)rol=end_pos-W; if(ini-rol<0)rol=ini;
     if(rol<0)rol=0;
-    gfx_crop(x0-6,244,W+12,H+12);
+    gfx_crop(x0-6,244+VT_BAR,W+12,H+12);
     for(int i=0;i<nTabs;i++) {
       float x=x0+pos[i]-rol;
       if(x+larg[i]<x0-6||x>x0+W+6)continue;
       int selected=source==i;
       float fa=tabAnim[i];
-      GfxRect pill={x,253,larg[i],H};
+      GfxRect pill={x,253+VT_BAR,larg[i],H};
       if (selected) {
         float sr, sg, sb; colorFocusSource(&sr, &sg, &sb);
         gfx_color(pill, NV_RADIUS_PILL, sr, sg, sb,

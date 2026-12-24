@@ -1238,6 +1238,17 @@ float txt_block(TxtStyle style, const char *s, int r, int g, int b,
   return used;
 }
 
+float txt_name(const char *s, float x, float base, float larg, float alpha) {
+  TxtLine l;
+  float h;
+  if (!s || !*s) return 0.0f;
+  l = txt_line(TXT_COND_TITLE1, s, 255, 255, 255, 255);
+  if ((float)l.w <= larg) { txt_draw_alpha(l, x, base - (float)l.h, alpha); return (float)l.h; }
+  h = txt_block(TXT_COND_TITLE2, s, 255, 255, 255, x, 0.0f, larg, 64.0f, 0.0f, 2);
+  if (alpha > 0.0f) txt_block(TXT_COND_TITLE2, s, 255, 255, 255, x, base - h, larg, 64.0f, alpha, 2);
+  return h;
+}
+
 // Breaks the same as txt_block, but positions each line by the RIGHT EDGE. The
 // duplication with txt_block is small and deliberate: unifying the two would
 // require an alignment parameter in all the calls, and only this case needs it.

@@ -197,6 +197,15 @@ void film_pill(float x, float y, const char *icon, const char *label, float f, f
 TxtLine film_line(TxtStyle style, const char *s, float maxW) {
   return maxW > 0 ? txt_line_cut(style, s, 255, 255, 255, 255, maxW) : txt_line(style, s, 255, 255, 255, 255);
 }
+// A name too long for its line gets smaller letters before it gets cut.
+TxtLine film_name(const char *s, float maxW) {
+  static const TxtStyle size[] = { TXT_DK_NAME, TXT_DK_TITLE, TXT_DK_TEXT };
+  for (int i = 0; i < 3; i++) {
+    TxtLine l = film_line(size[i], s, 0);
+    if ((float)l.w <= maxW) return l;
+  }
+  return film_line(TXT_DK_TEXT, s, maxW);
+}
 void film_ink(TxtLine l, float x, float y, const float rgb[3], float a) {
   if (!l.tex || a <= .003f) return;
   gfx_tex_aspect_current = 0;

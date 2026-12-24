@@ -38,6 +38,7 @@ void film_between(float out[3], const float from[3], const float to[3], float t)
 // TEXT IN THE LIGHT'S COLOR. The letters are kept in white and take the color when they
 // are drawn: a color that changes every frame would fill the text cache.
 TxtLine film_line(TxtStyle style, const char *s, float maxW);       // maxW 0 = no limit
+TxtLine film_name(const char *s, float maxW);   // smaller letters before a cut
 void film_ink(TxtLine l, float x, float y, const float rgb[3], float a);
 // The same line, placed by the bottom of its box of `box` pixels (as the design page does).
 void film_ink_on(TxtLine l, float x, float bottom, float box, const float rgb[3], float a);

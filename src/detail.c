@@ -24,6 +24,7 @@
 #include "skeleton.h"
 #include "restriction.h"
 #include "detail.h"
+#include "okkey.h"
 #include "eyes.h"
 #include "app.h"
 #include "episodes.h"
@@ -211,6 +212,7 @@ static int  pedPlay = 0, pedMark = 0, pedSources = 0;
 static int  pedWatched = 0;
 static int  pedOfStart = 0;         // botao "Reproduzir desde o inicio"
 static Uint32 okDownEm = 0;
+static unsigned okOpened;   // the OK that opened this page (okkey.h)
 // HOLD ON AN EPISODE CARD OR SEASON TAB (Roro, 2026-12-07: "you can hold it
 // however long you want and nothing happens until you release"). The menu now
 // opens AT the threshold, like the Home poster, and a ring fills on the card
@@ -824,7 +826,10 @@ static void layoutOne(void) {
     rowWin[r] = ONE_PG_TOP;
     if (!sectionHere(r)) continue;
     if (!joins && prev >= 0) {
-      top += h + 40.0f > ONE_PG_PITCH ? h + 40.0f : ONE_PG_PITCH;
+      // The tab names stand whole at the foot of the screen under the episodes, as
+      // the next row's name does on Home; a full gap left only their tops showing.
+      if (prev == SEC_EPISODES && r == SEC_TABS_INFO) top = fminf(top + h + 10.0f, 1030.0f);
+      else top += h + 40.0f > ONE_PG_PITCH ? h + 40.0f : ONE_PG_PITCH;
       h = 0.0f; first = r;
     } else if (prev < 0) first = r;
     if (joins) h += prev == SEC_SEASONS ? 14.0f : 26.0f;
@@ -1438,6 +1443,7 @@ void detail_open(const HomeItem *it) {
   art_swap_close();
   audIsOpen = 0; audTempIsOpen = -1; audTempView = -1; phrasesIsOpen = 0;
   item = *it;
+  okOpened = okkey_opening(); okDownEm = 0;
   is_open = 1; leaving = 0; level = 0; button = 0;
   // From one title page to another there is no Home to grow out of: starting at
   // zero showed whatever screen is underneath for a few frames in between.
@@ -2301,6 +2307,8 @@ static int actionEm(int n) {
 
 void detail_event(const SDL_Event *e) {
   if (leaving) return;
+  if (e->type == SDL_KEYDOWN && okkey_is(okOpened) &&
+      (e->key.keysym.sym == SDLK_RETURN || e->key.keysym.sym == SDLK_KP_ENTER)) return;
   if (e->type == SDL_KEYDOWN && drawT) drawT = drawE = 0;
   // FULL-SCREEN TRAILER eats the keyboard: OK pauses, Back closes. The
   // background autoplay does not go through here — it has no keyboard, the page
@@ -4256,17 +4264,16 @@ static void heroWeb(float a, float offset) {
     // button row does not jump between a title with a logo and one without.
     const char *name_str = titleOf(idx);
     if (name_str) {
-      TxtLine t2 = txt_line_cut(TXT_COND_TITLE1, name_str, 255, 255, 255, 255,
-                                    NV_DETW_LOGO_MAXW);
       // Same anchor as the logo: above the resume when there is one, otherwise the
       // actions. The BOX height stays the logo's, so that the action row does
       // not jump between a title with a logo and one without.
       float baseLogo = (hasResume > 0.0f || agLine[0] ? yState : yActions)
                        - NV_DETW_LOGO_GAP;
-      if (onePg()) txt_draw_alpha(t2, NV_DETW2_X, ONE_PG_LOGO + offset - t2.h, aWhole * copyLogo * aName);
-      else txt_draw_alpha(t2, NV_DETW2_X,
-                         baseLogo - NV_DETW_LOGO_H
-                                  + (NV_DETW_LOGO_H - t2.h) * 0.5f, a * aName);
+      if (onePg()) txt_name(name_str, NV_DETW2_X, ONE_PG_LOGO + offset, NV_DETW_LOGO_MAXW, aWhole * copyLogo * aName);
+      else {
+        float h = txt_name(name_str, NV_DETW2_X, 0.0f, NV_DETW_LOGO_MAXW, 0.0f);
+        txt_name(name_str, NV_DETW2_X, baseLogo - (NV_DETW_LOGO_H - h) * 0.5f, NV_DETW_LOGO_MAXW, a * aName);
+      }
     }
   }
 
