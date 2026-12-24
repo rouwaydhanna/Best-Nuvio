@@ -204,3 +204,5 @@ favorite | only:2.0 net:channels | Down*2 Right OK expect:screen=guide wait:1500
 titlebar | only:2.0 tmdb torrents | Down hold:OK OK expect:open=detail wait:2500 shot:play Right*2 OK wait:600 shot:saved Right*6 wait:600 shot:last Left*8 Down wait:600 shot:season home
 titlebar2 | only:2.0 tmdb | Down*2 Right*2 OK expect:open=detail wait:1500 Right*2 OK wait:900 shot:watched Right OK expect:open=stream_sheet Back wait:600 shot:back home
 titlebar3 | only:2.0 tmdb torrents trailers set:idioma=0 | Down hold:OK OK expect:open=detail wait:3500 Right*9 wait:900 shot:last Left*9 wait:600 shot:first home
+titlenames | only:2.0 tmdb torrents | Down hold:OK OK expect:open=detail wait:2500 shot:rest Down wait:600 shot:season Down*2 wait:700 shot:tabs Right wait:600 shot:tab2 Up*3 wait:900 shot:back home
+titlenames2 | only:2.0 tmdb torrents | Down*2 Right*2 OK expect:open=detail wait:2000 shot:rest Down wait:600 shot:tabs Right wait:600 shot:tab2 Down Up*2 wait:900 shot:back home

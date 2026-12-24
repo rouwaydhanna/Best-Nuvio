@@ -119,8 +119,9 @@ static int   onePg(void) { return settings_one_row(); }
 // seasons or of the tabs wait at the foot. Down brings the page up to the places
 // above, in one movement. These are the places on the screen, for any card size.
 #define ONE_PG_REST_BTN 822.0f                          // the buttons
-#define ONE_PG_REST_BAR (ehSeries() ? 928.0f : 988.0f)  // the names; episodes peek under them
-#define ONE_PG_DROP     (ONE_PG_REST_BAR - ONE_PG_TOP)
+#define ONE_PG_REST_EPS 928.0f     // the seasons, with their episodes peeking under them
+#define ONE_PG_REST_BAR 988.0f     // the tabs, when they come first (films): names only
+#define ONE_PG_DROP     (restBar - ONE_PG_TOP)
 #define ONE_PG_NEAR     64.0f   // the text over the tabs, once the buttons are gone
 // Card size (Settings > Home): episodes and recommendations follow it.
 #define ONE_PG_K       (NV_ONE_CARD_H / 276.0f)
@@ -827,6 +828,7 @@ static int relatedLoading(void) {
 // the tabs does not make it jump with each one's height.
 static float groupTop[N_SECTIONS], rowWin[N_SECTIONS];
 static float winTop = 652.0f, velWin;
+static float restBar = ONE_PG_REST_EPS;   // where the first names stand at rest, one of the two
 static float buttonsK = 1.0f;    // the buttons are on the screen: they leave for a row in focus
 static float tabsK;              // and the text comes down to the names, into their place
 static int   dropNow;            // the page opens in its place at rest, without gliding there
@@ -849,6 +851,10 @@ static int sectionHere(int r) {   // takes a place, even if it is still loading
     return cat_n_episodes(idx) == 0 && desc_episodes_loading(idx);
   // The tab's own slot: it also says "nothing here" when the tab is empty.
   return r == SEC_CAST && sectionN(SEC_TABS_INFO) > 0 && !tabWithoutSlot();
+}
+// No seasons above them: a film, or a series nobody lists the episodes of.
+static int tabsFirst(void) {
+  return groupTop[SEC_TABS_INFO] <= ONE_PG_TOP + 0.5f && !sectionHere(SEC_SEASONS);
 }
 
 static void layoutOne(void) {
@@ -3514,6 +3520,8 @@ void detail_update(float dt, Uint32 now) {
   epSpotA = anim_spring(epSpotA, epSpot ? 1.0f : 0.0f, dt, NV_SPRING_BLUR);
   if (onePg()) {
     int r = level >= 1 && focus.row >= 0 && focus.row < N_SECTIONS ? focus.row : -1;
+    float rest = tabsFirst() ? ONE_PG_REST_BAR : ONE_PG_REST_EPS;
+    restBar = dropNow || glideSettle > 0 ? rest : anim_spring(restBar, rest, dt, NV_SPRING_SCREEN);
     float w = r >= 0 ? rowWin[r] : ONE_PG_TOP;
     targetY = r >= 0 ? groupTop[r] - w : leaving ? 0.0f : -ONE_PG_DROP;
     { float words = r < 0, near_ = r >= 0 && !epSpot;
@@ -6763,6 +6771,11 @@ static float groupAlpha(int r) {
   if (r == SEC_PHRASES && focus.row == r && level >= 1) gone = 0.0f;
   return (0.72f + 0.28f * anim_clamp(pg, 0.0f, 1.0f)) * (1.0f - anim_clamp(gone, 0.0f, 1.0f));
 }
+// At rest only the names of a film's tabs show, not the tops of what is under them.
+static float underTabs(int r) {
+  if (!tabsFirst() || r == SEC_TABS_INFO || groupTop[r] != groupTop[SEC_TABS_INFO]) return 1.0f;
+  return anim_clamp(barK[SEC_TABS_INFO], 0.0f, 1.0f);
+}
 static void drawSection(int r, float a, Uint32 now) {
   int n = sectionN(r);
   // 1.6: WHICH ROW HAS THE FOCUS must read from across the room (Roro: the
@@ -6776,8 +6789,7 @@ static void drawSection(int r, float a, Uint32 now) {
     // Steps back while the buttons have the focus, and a group that leaves
     // through the top fades within its first 90 px instead of crossing the text.
     a *= groupAlpha(r);
-    // At rest only the names of a film's tabs show, not the tops of what is under them.
-    if (!ehSeries() && r != SEC_TABS_INFO && groupTop[r] == groupTop[SEC_TABS_INFO]) a *= anim_clamp(barK[SEC_TABS_INFO], 0.0f, 1.0f);
+    a *= underTabs(r);
     if (a <= 0.005f) return;
   }
   // Info tab other than "Criador e elenco": the web SWAPS the section's
@@ -7025,7 +7037,10 @@ static void drawSkeletonCast(float a) {
   if (!castLoading()) return;
   float y = contentSec[SEC_CAST] - scrollY;
   if (y > NV_SCREEN_H || y + NV_DETF_EL_ALT < -40.0f) return;
-  { TxtLine lc = txt_line(TXT_COND_HEADLINE, "Cast", 245, 248, 255, 255);
+  if (onePg()) a *= groupAlpha(SEC_CAST) * underTabs(SEC_CAST);
+  if (a <= 0.005f) return;
+  if (headerOf(SEC_CAST)) {
+    TxtLine lc = txt_line(TXT_COND_HEADLINE, headerOf(SEC_CAST), 245, 248, 255, 255);
     txt_draw_alpha(lc, NV_DETP_X, y - lc.h - NV_DETF_CAB_GAP, a); }
   for (int c = 0; c < 6; c++) {
     float x = NV_DETP_X + c * NV_DETP_EL_STEP;
