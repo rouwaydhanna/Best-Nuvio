@@ -7,7 +7,7 @@
 // bar takes the colors of the title's picture; Settings can ask for that, or for white.
 //
 // Used by deck.c (the controls), pause_screen.c, posplay.c and, for the player's long
-// lists, tracks.c and streams.c.
+// lists, tracks.c and streams.c. The title page's words (title_word.c) borrow the pieces.
 #ifndef NV_FILM_LIGHT_H
 #define NV_FILM_LIGHT_H
 #include "catalog.h"
@@ -20,6 +20,10 @@ void film_light_reset(void);                    // another title, or the player 
 void film_light_step(float dt, const char *art, double sec, double dur);
 enum { FILM_LIT, FILM_ACC, FILM_DEEP };
 const float *film_light(int which);             // sRGB 0..1; also sets gfx_light_current
+// Another screen's own color (the title page: the highlight color) as the light of what
+// is drawn until film_light_back(). The player may be playing in the corner meanwhile.
+void film_light_lend(const float rgb[3]);
+void film_light_back(void);
 // The bar, played up to 0..1; `round_` in pixels.
 void film_bar(GfxRect r, float played, float round_, float a);
 // Light around a piece, `reach` pixels far; `strength` as at its edge in a CSS shadow.

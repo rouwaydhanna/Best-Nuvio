@@ -211,6 +211,7 @@ Classic still work: check them when you touch Home, the title page or the player
 | --- | --- | --- |
 | Color taken from the picture | `live_color.c`, `gfx.c` (backdrop), `settings_color*` | Look > Background color |
 | One picture, one row | `home.c` and `detail.c` (`oneRow()`, `onePg()`), positions `NV_ONE_*` in `layout.h` | Look > One row at a time |
+| The title page's buttons are words with what they are set to | `title_word.c` draws one, `drawWords()` in `detail.c` says which and where; the colors are the highlight's, through `film_light_lend()` | with one row at a time |
 | Tonight row | `tonight.c` picks and explains, `home.c` draws | Home > Rows |
 | Home, Find, Yours | `menu.c`, `find.c` (Search) and `browse.c` (Discover), `yours.c` (Library + Schedule) | Look > Three places in the top bar |
 | Find's rows | `browse.c` draws and decides the order (`build()`), `showcase_feed()` in `showcase.c` fetches; themes are the `THEMES` table there | none |

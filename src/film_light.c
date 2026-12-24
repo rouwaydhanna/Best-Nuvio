@@ -105,9 +105,9 @@ static void hueAt(double sec, double dur, float out[2]) {
     out[1] = n < 1e-5f ? 0 : b[best] / n * k; }
 }
 
-static void tone(int which, float light, float most, float part) {
-  float c = hypotf(hue[0], hue[1]), k = part * (c > most ? most / c : 1.0f);
-  float lab[3] = { light, hue[0] * k, hue[1] * k }, *rgb = gfx_light_current[which];
+static void tone(const float of[2], int which, float light, float most, float part) {
+  float c = hypotf(of[0], of[1]), k = part * (c > most ? most / c : 1.0f);
+  float lab[3] = { light, of[0] * k, of[1] * k }, *rgb = gfx_light_current[which];
   live_color_oklab_to_srgb(lab, rgb);
   for (int i = 0; i < 3; i++) rgb[i] = anim_clamp(rgb[i], 0, 1);
 }
@@ -136,11 +136,24 @@ void film_light_step(float dt, const char *art, double sec, double dur) {
   hueAt(sec, dur, to);
   for (int k = 0; k < 2; k++) hue[k] = !hueBorn || anim_policy_reduced ? to[k] : anim_spring(hue[k], to[k], dt, 4.0f);
   hueBorn = 1;
-  tone(FILM_LIT, .88f, .11f, 1.0f);
-  tone(FILM_ACC, .62f, .16f, 1.0f);
-  tone(FILM_DEEP, .13f, .16f, .28f);
+  tone(hue, FILM_LIT, .88f, .11f, 1.0f);
+  tone(hue, FILM_ACC, .62f, .16f, 1.0f);
+  tone(hue, FILM_DEEP, .13f, .16f, .28f);
 }
 const float *film_light(int which) { return gfx_light_current[which]; }
+
+static float kept[3][3];
+void film_light_lend(const float rgb[3]) {
+  float lab[3], of[2], c;
+  memcpy(kept, gfx_light_current, sizeof kept);
+  live_color_srgb_to_oklab(rgb, lab);
+  c = hypotf(lab[1], lab[2]);
+  for (int i = 0; i < 2; i++) of[i] = c < .02f ? 0 : lab[1 + i] / c * anim_clamp(c * 1.5f, 0, .16f);
+  tone(of, FILM_LIT, c < .02f ? .96f : .88f, .11f, 1.0f);      // a white highlight stays white
+  tone(of, FILM_ACC, .62f, .16f, 1.0f);
+  tone(of, FILM_DEEP, .13f, .16f, .28f);
+}
+void film_light_back(void) { memcpy(gfx_light_current, kept, sizeof kept); }
 
 void film_bar(GfxRect r, float played, float round_, float a) {
   if (tex[0] && a > .003f) gfx_rect(r, tex[r.w < MOMENTS * .5f], GFX_FILM_BAR, played, 0, 0, fminf(round_ / r.h, .5f), 1, 1, 1, a);

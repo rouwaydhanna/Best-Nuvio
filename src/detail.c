@@ -58,7 +58,11 @@
 #include "discovery.h"
 #include "director.h"
 #include "gfx.h"
+#include "art_choice.h"
 #include "buttons.h"
+#include "film_light.h"
+#include "source_card.h"
+#include "title_word.h"
 #include "see_all.h"
 #include "text.h"
 #include "tex_cache.h"
@@ -259,7 +263,7 @@ static float towards(float k, int on, float ms) {
 
 // WHAT ARRIVES LATE FADES IN AND THE REST MAKES ROOM (2.0): a rating or a longer
 // button used to push the whole line in one frame. One slot per piece.
-enum { GL_PLAY, GL_START, GL_REMEMBER, GL_READY, GL_BUTTONS, GL_FACTS = GL_BUTTONS + 16, GL_N = GL_FACTS + 24 };
+enum { GL_PLAY, GL_START, GL_REMEMBER, GL_READY, GL_BUTTONS, GL_SHIFT = GL_BUTTONS + 16, GL_SHADE, GL_SYNOPSIS, GL_WATCHED, GL_WIDE, GL_FACTS = GL_WIDE + 16, GL_N = GL_FACTS + 24 };
 static struct { float x, vel, a; Uint32 seen; } glides[GL_N];
 static int glideSettle;     // frames left in which everything is simply there
 static unsigned pageFrame;  // frames of this page: a slow one is not an absence
@@ -4041,6 +4045,161 @@ static void drawReady(const CatItem *ci, float x, float yc, float a) {
     if (spec[0]) txt_draw_alpha(t2, x + d + 12.0f, y + t1.h + 2.0f, a); }
 }
 
+// --- THE 2.0 PAGE'S BUTTONS ARE WORDS (title_word.h) ---------------------------
+// Which words, what each one is set to, and where it stands. What OK does on each is
+// decided by actionEm(), the same as for the older pages' buttons.
+
+static void howLong(char *d, size_t size, int min) {
+  if (min >= 60) snprintf(d, size, i18n("%dh %dmin"), min / 60, min % 60);
+  else if (min > 0) snprintf(d, size, i18n("%d min"), min);
+  else d[0] = 0;
+}
+// The one that plays, how much of it has been watched (0..1), and how long it is from
+// the start. `dur` is the film's runtime.
+static float wordPlay(const CatItem *ci, const char *dur, TitleWord *w, char *whole, size_t nWhole) {
+  int t = 0, e = 0, of = 0, series = ehSeries(), min = series ? 0 : minutesOf(dur), pct = 0, left = 0;
+  char time_[48] = "", code[24] = "";
+  const char *word = "Play";
+  memset(w, 0, sizeof *w);
+  if (series && episodeTarget(&t, &e, &of) && t > 0 && e > 0) {
+    snprintf(code, sizeof code, i18n("S%d E%d"), t, e);
+    for (int k = 0, n = cat_n_episodes(idx); k < n; k++) {
+      const CatEp *ep = cat_episode(idx, k);
+      if (ep && ep->season == t && ep->episode2 == e) { min = minutesOf(ep->duration); break; }
+    }
+    if (of == 2) word = "Resume";
+    else if (of == 3) word = "Play next";
+    if (of == 2) {      // the same two places episodeTarget() took the episode from
+      ProgLog r;
+      if (progLocalDaSeries(ci, &r) && r.season == t && r.episode2 == e && r.durSec > 0) {
+        pct = (int)(prog_fraction(&r) * 100.0 + 0.5); left = (int)((r.durSec - r.posSec) / 60.0 + 0.5);
+      } else if (ci && ci->season == t && ci->episode2 == e) { pct = ci->progress; left = ci->remainingMin; }
+    }
+  } else if (!series && ci && ci->progress > 0 && ci->progress < 90) {
+    word = "Resume"; pct = ci->progress; left = ci->remainingMin;
+  }
+  if (pct < 0 || pct >= 90) pct = left = 0;
+  if (pct > 0 && min > 0 && left <= 0) left = (min * (100 - pct) + 50) / 100;
+  if (pct > 0 && left > 0 && min <= 0) min = (left * 100 + (100 - pct) / 2) / (100 - pct);
+  if (pct > 0 && min > 0 && left < 1) left = 1;
+  howLong(whole, nWhole, min);
+  if (left >= 60) snprintf(time_, sizeof time_, i18n("%dh %dmin left"), left / 60, left % 60);
+  else if (left) snprintf(time_, sizeof time_, i18n("%d min left"), left);
+  else snprintf(time_, sizeof time_, "%s", whole);
+  // Already playing, in the corner: the same word only brings it back.
+  if (ci && player_mini_is(ci->imdb, t, e)) { word = "Full screen"; snprintf(time_, sizeof time_, "%s", i18n("Playing")); }
+  snprintf(w->word, sizeof w->word, "%s", i18n(word));
+  snprintf(w->value, sizeof w->value, "%s%s%s", code, code[0] && time_[0] ? " \xc2\xb7 " : "", time_);
+  return pct / 100.0f;
+}
+// What Play will start, without opening the sources: a tick when it starts at once.
+static void wordSource(const CatItem *ci, TitleWord *w) {
+  static char of[64];
+  static TitleWord got;
+  static Uint32 checked;
+  Uint32 now = SDL_GetTicks();
+  if (!checked || now - checked >= 250u || strcmp(of, ci ? ci->imdb : "")) {
+    const char *id = ci ? cat_id_source(ci) : "";
+    int busy = addons_busy();
+    const Stream *s = busy || !ci ? NULL : stream_item(stream_would_play(id));
+    checked = now ? now : 1u;
+    snprintf(of, sizeof of, "%s", ci ? ci->imdb : "");
+    memset(&got, 0, sizeof got);
+    if (!settings_ready_line()) snprintf(got.value, sizeof got.value, "%s", i18n("Choose"));
+    else if (s) {
+      const char *hdr = s->dolbyVision ? "Dolby Vision" : badges_source_hdr(s->badges);
+      char *d = got.value;
+      size_t k = 0, size = sizeof got.value;
+      got.sign = s->outsideCache ? WORD_WAIT : WORD_READY;
+      if (s->outsideCache) k = (size_t)snprintf(d, size, "%s", i18n("Not cached yet"));
+      if (s->height_px > 0 && k < size)
+        k += (size_t)snprintf(d + k, size - k, s->height_px >= 2160 ? "%s4K" : "%s%dp", k ? ", " : "", s->height_px);
+      if (hdr && hdr[0] && strcasecmp(hdr, "SDR") && k < size) {
+        const char *more = strstr(hdr, " source");
+        k += (size_t)snprintf(d + k, size - k, "%s%.*s", k ? " " : "", more ? (int)(more - hdr) : 23, hdr);
+      }
+      if (s->dolbyAtmos && k < size) k += (size_t)snprintf(d + k, size - k, "%sAtmos", k ? ", " : "");
+      if (s->sizeMB >= 1024 && k < size) k += (size_t)snprintf(d + k, size - k, "%s%.1f GB", k ? ", " : "", s->sizeMB / 1024.0);
+      else if (s->sizeMB > 0 && k < size) k += (size_t)snprintf(d + k, size - k, "%s%ld MB", k ? ", " : "", s->sizeMB);
+      if (!k) snprintf(d, size, "%s", i18n("Ready to play"));
+    } else snprintf(got.value, sizeof got.value, "%s", i18n(busy ? "Searching" : ci && stream_none_for(id) ? "No sources" : "Choose"));
+  }
+  *w = got;
+}
+static void wordOf(int action, const CatItem *ci, const char *whole, TitleWord *w) {
+  const char *word = "", *value = "";
+  memset(w, 0, sizeof *w);
+  switch (action) {
+    case ACTION_START:     word = "Start over";  value = whole[0] ? whole : "From the beginning"; break;
+    case ACTION_REMEMBER:  word = "Reminder";    value = ci && schedule_reminder(ci->imdb) ? "On" : "Off"; break;
+    case ACTION_LIST:      word = "Library";     value = ci && ci->inList ? "Saved" : "Not saved"; break;
+    case ACTION_WATCHED:   word = "Watched";     value = cat_item_watched(ci) ? "Yes" : "Not yet"; break;
+    case ACTION_SOURCES:   wordSource(ci, w);    word = "Source"; break;
+    case ACTION_RECOMMEND: word = "Recommend";   value = "To a friend"; break;
+    case ACTION_ART:       word = "Artwork";
+      value = ci && (art_pick_bg(ci->imdb) || art_pick_logo(ci->imdb)) ? "Your pick" : "Automatic"; break;
+    case ACTION_TRAILER:   word = "Trailer";     value = hasSound() ? "Full screen" : "Watch"; break;
+    case ACTION_DRAW:      word = "Shuffle";     value = "Any episode"; break;
+    case ACTION_SOUND:     word = "Sound";       value = trailer_sound() ? "On" : "Off"; break;
+  }
+  snprintf(w->word, sizeof w->word, "%s", i18n(word));
+  if (!w->value[0]) snprintf(w->value, sizeof w->value, "%s", value == whole ? value : i18n(value));
+}
+#define WORDS_END (NV_SCREEN_W - 64.0f)   // the box of the last word may end here
+static void drawWords(const CatItem *ci, const char *dur, float y, float a) {
+  static int of = -1;
+  TitleWord w[DET_NBTN_ANIM];
+  float wide[DET_NBTN_ANIM], x0 = NV_DETW2_X, end_ = x0, x, shift = 0.0f, shade, watched, accent[3], ga;
+  char whole[48];
+  int n = nButtons(), src = -1, still = of != idx || glideSettle > 0 || app_snap_held_whole();
+  if (n > DET_NBTN_ANIM) n = DET_NBTN_ANIM;
+  if (button >= n) button = n - 1;     // another title, with fewer of them
+  of = idx;
+  drawingButtons = 1;
+  watched = wordPlay(ci, dur, &w[0], whole, sizeof whole);
+  for (int i = 0; i < n; i++) {
+    if (i) wordOf(actionEm(i), ci, whole, &w[i]);
+    if (i && actionEm(i) == ACTION_SOURCES) src = i;
+    wide[i] = title_word_w(&w[i], i == 0);
+    end_ += wide[i] + (i ? TITLE_WORD_GAP : 0.0f);
+  }
+  // Too many for the screen: the source says less, and after that the row moves along.
+  while (end_ > WORDS_END && src >= 0) {
+    float before = wide[src];
+    char *space = strchr(w[src].value, ' ');
+    if (!source_card_shorten(w[src].value)) {
+      if (w[src].sign != WORD_READY || !space) break;
+      *space = 0;
+    }
+    wide[src] = title_word_w(&w[src], 0);
+    end_ += wide[src] - before;
+  }
+  x = x0;
+  for (int i = 0; i <= button; i++) x += wide[i] + (i ? TITLE_WORD_GAP : 0.0f);
+  if (x > WORDS_END) shift = x - WORDS_END;
+  shift = glide(GL_SHIFT, shift, &ga);
+  settings_accent(&accent[0], &accent[1], &accent[2]);
+  film_light_lend(accent);
+  // The art can be bright here, past the page's own shade on the left.
+  shade = glide(GL_SHADE, end_, &ga) - x0;
+  gfx_rect((GfxRect){ x0 - shift, y - 150.0f, shade + 260.0f, TITLE_WORD_H + 300.0f }, 0,
+           GFX_SHADOW, 1.0f, 0, 0, 0.5f, 0, 0, 0, 0.66f * a);
+  x = x0;
+  for (int i = 0; i < n; i++) {
+    int action = actionEm(i);
+    GfxRect r = { x, y, wide[i], TITLE_WORD_H };
+    ga = 1.0f;
+    if (i) r.x = glide(action == ACTION_START ? GL_START : action == ACTION_REMEMBER ? GL_REMEMBER : GL_BUTTONS + action, x, &ga);
+    r.x -= shift;
+    { float seenA; r.w = glide(GL_WIDE + action, wide[i], &seenA); }
+    title_word_draw(action, &w[i], r, focusBtnA[i], i ? -1.0f : watched, a * ga, still);
+    if (a > 0.3f) pointer_target(r.x, r.y, r.w, r.h, pointerDetail, NULL, -1, i);
+    x += wide[i] + TITLE_WORD_GAP;
+  }
+  film_light_back();
+  drawingButtons = 0;
+}
+
 // 2.0: how much of the text BESIDES the logo is on screen (the episode spotlight
 // takes its place, and a tall group climbs over it) and how much of the logo.
 static float copyRest = 1.0f, copyLogo = 1.0f;
@@ -4167,6 +4326,7 @@ static void heroWeb(float a, float offset) {
     { const char *st = extras_sheet_status();
       if (!titleWatched(ci) && !(ci && (ci->age_rating[0] || ci->country[0])) && !agFact[0] &&
           !(ehSeries() && st && st[0])) ySin = yMeta1 + 46.0f; }   // no second line of facts
+    { float ga; ySin = glide(GL_SYNOPSIS, ySin, &ga); }   // makes room for that line
     yActions = ONE_PG_BTN; yResume = ySchedule = yState = yActions;
     up = offset;
   }
@@ -4293,8 +4453,8 @@ static void heroWeb(float a, float offset) {
   // (first unwatched) and "Reproduzir" (never opened). The third state was
   // taken as impossible here; it is possible since extras_ep_watched exists.
   char rot[48];
-  drawingButtons = onePg();
-  { int t = 0, e = 0, of = 0;
+  if (onePg()) drawWords(ci, dur, yActions + 2.0f, a);
+  else { int t = 0, e = 0, of = 0;
     if (ehSeries() && episodeTarget(&t, &e, &of) && t > 0 && e > 0 && of >= 2)
       // i18n IN THE FORMAT AND IN THE WORD. The assembled phrase never matches a
       // key (see lang.h), so translating only in the drawing left "Retomar
@@ -4335,7 +4495,7 @@ static void heroWeb(float a, float offset) {
     if (ci && player_mini_is(ci->imdb, t, e)) snprintf(rot, sizeof rot, "Full screen"); }
 
   float centerBtn[DET_NBTN_ANIM] = { 0 };   // where each button's caption goes
-  { float cyBtn = yActions + NV_DETW2_BTN_H * 0.5f;
+  if (!onePg()) { float cyBtn = yActions + NV_DETW2_BTN_H * 0.5f;
     int nb = 0, n = nButtons();
     // Switching title with the focus on the last circular of a MOVIE and landing
     // on a series would leave `botao` = 3 on a row of 3 buttons: none would
@@ -4388,15 +4548,14 @@ static void heroWeb(float a, float offset) {
       if (a > 0.3f) pointer_target(rc.x, rc.y, rc.w, rc.h, pointerDetail, NULL, -1, nb);
       bx += NV_DETW2_CIRC + NV_DETW2_BTN_GAP;
     }
-    drawReady(ci, bx + 8.0f, cyBtn, a);
-    drawingButtons = 0; }
+    drawReady(ci, bx + 8.0f, cyBtn, a); }
 
   // How much of the 1.6 circular caption is showing (see labelCircular). The
   // SUM of the springs and not the largest: they share one stiffness, so between
   // two circulars the sum stays at 1 while the largest dips to 0.5, and that dip
   // flashed the state line underneath on every step (Roro, 2026-12-22).
   float aSub = 0.0f;
-  if (settings_style16() && level == 0) {
+  if (settings_style16() && level == 0 && !onePg()) {   // the words say it themselves
     int n = nButtons();
     for (int nb = 1; nb < n && nb < DET_NBTN_ANIM; nb++)
       if (labelCircular(actionEm(nb))) aSub += focusBtnA[nb];
@@ -4690,7 +4849,9 @@ static void heroWeb(float a, float offset) {
     // WATCHED: the movie, or every aired episode of the show (Roro,
     // 2026-12-22). First on the line, where the eye lands under the synopsis.
     if (titleWatched(ci)) {
-      x += drawWatched(x, yc, a);
+      float ga = 1.0f;
+      if (onePg()) glide(GL_WATCHED, x, &ga);
+      x += drawWatched(x, yc, a * ga);
       something = 1;
     }
     if(ehSeries()) {
@@ -4890,10 +5051,27 @@ static void summarySeason(float x, float yPills, float a) {
 // Without the middle state, the user loses track of which season they are in as
 // soon as the focus goes down to the list.
 #define SEASON_CHECK 26.0f
+// On the 2.0 page a season is one of the player's round buttons (film_pill), at the size
+// the row has here. The check takes room in the side padding: the pill keeps its width.
+static void drawSeasonWord(GfxRect r, const char *name, int sel, int watched2, float f, float a) {
+  float accent[3], ink[3], ck = watched2 ? SEASON_CHECK + 10.0f : 0.0f, x;
+  TxtLine l = film_line(TXT_COND_PLR_BODY, name, 0);
+  settings_accent(&accent[0], &accent[1], &accent[2]);
+  film_light_lend(accent);
+  gfx_color(r, 0.5f, 1, 1, 1, (sel ? 0.20f : 0.08f) * (1.0f - f) * a);
+  film_fill(r, r.h * 0.5f, f, a);
+  film_between(ink, sel ? film_light(FILM_LIT) : FILM_SOFT, FILM_INK, f);
+  x = r.x + (r.w - l.w - ck) * 0.5f;
+  if (watched2)
+    gfx_icon((GfxRect){ x, r.y + (r.h - SEASON_CHECK) * 0.5f, SEASON_CHECK, SEASON_CHECK }, "check", ink[0], ink[1], ink[2], a);
+  film_ink(l, x + ck, r.y + (r.h - l.h) * 0.5f, ink, a);
+  film_light_back();
+}
 static void drawSeason(GfxRect r, int c, float f, float a) {
   char rot[32]; labelSeason(c, rot, sizeof rot);
   int sel = (c == season);
   float radius = NV_RADIUS_PILL;
+  if (onePg()) { drawSeasonWord(r, rot, sel, episodes_season_watched(idx, seasonEm(c)), f, a); return; }
   // EVERY season is a CHIP, chosen or not. Before, only the chosen one had a
   // container and the others were loose text over the background — they did not
   // read as a group of buttons, and there was no way to guess they were
@@ -5424,8 +5602,16 @@ static void drawTabInfo(float x, float y, int i, float f, float a) {
     // the merely CHOSEN tab never has: it keeps only the accent underline.
     if (f > 0.01f) {
       GfxRect pil = { x - 20.0f, y + (NV_DETP_TAB_H - 50.0f) * 0.5f, lb.w + 40.0f, 50.0f };
-      button_light(pil, f, a);
-      gfx_color(pil, 0.5f, 1, 1, 1, 0.96f * f * a);
+      if (onePg()) {      // the same light as the words above
+        float accent[3];
+        settings_accent(&accent[0], &accent[1], &accent[2]);
+        film_light_lend(accent);
+        film_fill(pil, pil.h * 0.5f, f, a);
+        film_light_back();
+      } else {
+        button_light(pil, f, a);
+        gfx_color(pil, 0.5f, 1, 1, 1, 0.96f * f * a);
+      }
     }
     bright *= 1.0f - f;
     if (bright < 0.999f && f < 0.999f) txt_weight(lc, x, ty, a * (1.0f - bright) * (1.0f - f), 0.5f);

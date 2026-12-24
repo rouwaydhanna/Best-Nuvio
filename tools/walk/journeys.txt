@@ -198,3 +198,9 @@ holdlib  | only:2.0 tmdb seen | Up Right*2 OK expect:screen=yours wait:1500 Down
 twowords | only:2.0 tmdb seen | Up Right*2 OK expect:screen=yours wait:1500 Down*4 OK expect:screen=library wait:1200 Right wait:1000 Down Right*2 OK wait:800 type:ab Down*6 OK type:cd shot:typed Back wait:600 shot:givenup home
 # The first favorite channel and the last one taken away: the focus stays on its channel.
 favorite | only:2.0 net:channels | Down*2 Right OK expect:screen=guide wait:1500 Right*3 hold:OK wait:600 shot:first Up shot:row hold:OK wait:600 shot:gone Back home
+
+# The words of a title page (title_word.h): each says what it is set to, and says the new
+# thing after OK; the last ones when they do not all fit; and a film's.
+titlebar | only:2.0 tmdb torrents | Down hold:OK OK expect:open=detail wait:2500 shot:play Right*2 OK wait:600 shot:saved Right*6 wait:600 shot:last Left*8 Down wait:600 shot:season home
+titlebar2 | only:2.0 tmdb | Down*2 Right*2 OK expect:open=detail wait:1500 Right*2 OK wait:900 shot:watched Right OK expect:open=stream_sheet Back wait:600 shot:back home
+titlebar3 | only:2.0 tmdb torrents trailers set:idioma=0 | Down hold:OK OK expect:open=detail wait:3500 Right*9 wait:900 shot:last Left*9 wait:600 shot:first home

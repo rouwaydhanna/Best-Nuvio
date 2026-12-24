@@ -130,6 +130,8 @@ int  stream_list_of_target(const char *id);
 // also matches the list of "tt123:1:2"), or -1 while there is no finished list
 // for the target last asked. No network: nothing here is checked.
 int  stream_would_play(const char *idBase);
+// 1 = that title's finished list has nothing in it.
+int  stream_none_for(const char *idBase);
 // Discards the list because it's for another target. `porque` only goes to the
 // log.
 void stream_invalidate(const char *because);

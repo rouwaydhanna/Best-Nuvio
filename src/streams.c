@@ -865,11 +865,15 @@ int stream_channel_deadline_long(int idx) {
   return 1;
 }
 
-int stream_would_play(const char *idBase) {
+static int listIsOf(const char *idBase) {
   size_t l = idBase ? strlen(idBase) : 0;
+  if (!l || strcmp(targetList, targetRequest)) return 0;
+  return !strncmp(targetList, idBase, l) && (!targetList[l] || targetList[l] == ':');
+}
+int stream_none_for(const char *idBase) { return n < 1 && listIsOf(idBase); }
+int stream_would_play(const char *idBase) {
   int i;
-  if (!l || n < 1 || strcmp(targetList, targetRequest)) return -1;
-  if (strncmp(targetList, idBase, l) || (targetList[l] && targetList[l] != ':')) return -1;
+  if (n < 1 || !listIsOf(idBase)) return -1;
   i = stream_preferred();
   if (i >= 0 && i < n) return i;
   if (settings_source_first()) return 0;
