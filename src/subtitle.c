@@ -63,15 +63,49 @@ static int append(SubtitleCue **v,int *n,int *cap,const SubtitleCue *c){
   if(*n>=CUE_LIMIT)return 0;if(c->start<0||c->end_pos<=c->start||!c->text[0])return 1;
   if(*n==*cap){int size=*cap?*cap*2:128;if(size>CUE_LIMIT)size=CUE_LIMIT;void *p=realloc(*v,(size_t)size*sizeof **v);if(!p)return 0;*v=p;*cap=size;}(*v)[(*n)++]=*c;return 1;
 }
-static void cleanText(const char *s,char *out,size_t cap,int ass){
+/* Where a line goes: \an1 to \an9 as on a number pad, or SSA's older \a1 to \a11. */
+static int placeNumber(const char *p,const char **after){
+  if(*p!='a'&&*p!='A')return 0;
+  int modern=p[1]=='n'||p[1]=='N';const char *d=p+1+modern;if(!isdigit((unsigned char)*d))return 0;
+  int v=0;const char *e=d;while(isdigit((unsigned char)*e)&&e-d<2)v=v*10+(*e++-'0');
+  if(isdigit((unsigned char)*e))return 0;
+  if(!modern)v=v>=9?v-5:v>=5?v+2:v;
+  if(v<1||v>9)return 0;
+  *after=e;return v;
+}
+/* An ASS code left inside an SRT line: how many bytes it takes, 0 = it is text.
+ * Files that went through many hands also spell it wrong ({/an8}, {an8}, {8an},
+ * \an8}, {\an8 without the end), and a player that knows only the right spelling
+ * shows the rest on screen. *an gets the place when the code gives one. */
+static size_t strayCode(const char *s,int lineStart,int *an){
+  const char *p=s,*e,*after=NULL;int slash=0,brace=*p=='{',place;
+  if(brace)p++;else if(!lineStart||(*p!='\\'&&*p!='/'))return 0;
+  while(*p==' '||*p=='\\'||*p=='/'){if(*p!=' ')slash=*p;p++;}
+  place=placeNumber(p,&after);
+  if(!place&&*p>='1'&&*p<='9'&&(p[1]=='a'||p[1]=='A')&&(p[2]=='n'||p[2]=='N')){place=*p-'0';after=p+3;}
+  if(brace&&(e=strchr(s,'}'))){
+    /* "{\" opens a code whatever follows; without it only a place alone counts. */
+    if(slash!='\\'){if(!place)return 0;while(*after==' ')after++;if(after!=e)return 0;}
+    else if(!place)for(const char *t=p;t<e;t++)if(*t=='\\'&&(place=placeNumber(t+1,&after))!=0)break;
+    if(place&&!*an)*an=place;
+    return (size_t)(e+1-s);
+  }
+  if(!place||!slash)return 0;
+  while(*after==' ')after++;
+  if(!brace&&*after!='}'&&slash!='\\')return 0;
+  if(*after=='}')after++;
+  if(!*an)*an=place;
+  return (size_t)(after-s);
+}
+static void cleanText(const char *s,char *out,size_t cap,int ass,int *an){
   size_t n=0;int drawing=0;
   for(;*s&&n+1<cap;s++){
     if(ass&&*s=='{'){const char *e=strchr(s,'}');if(e){const char *p=s;while((p=strstr(p,"\\p"))&&p<e){if(isdigit((unsigned char)p[2]))drawing=atoi(p+2);p+=2;}s=e;continue;}}
     if(ass&&*s=='\\'&&(s[1]=='N'||s[1]=='n'||s[1]=='h')){out[n++]=s[1]=='h'?' ':'\n';s++;continue;}
     if(drawing)continue;
     /* SRT files often carry ASS override blocks such as {\an8}: they are
-     * markup, never text (the position is read in parseSrt). */
-    if(!ass&&*s=='{'&&s[1]=='\\'){const char *e=strchr(s,'}');if(e){s=e;continue;}}
+     * markup, never text. */
+    if(!ass){size_t code=strayCode(s,!n,an);if(code){s+=code-1;continue;}}
     if(!ass&&*s=='<'){const char *e=strchr(s,'>');if(e){if(!strncasecmp(s,"<br",3))out[n++]='\n';s=e;continue;}}
     if(!ass&&*s=='&'){static const struct {const char *from,*to;} entities[]={{"&amp;","&"},{"&lt;","<"},{"&gt;",">"},{"&quot;","\""},{"&apos;","'"},{"&#39;","'"},{"&nbsp;"," "}};int found=0;
       for(unsigned i=0;i<sizeof entities/sizeof *entities;i++){size_t m=strlen(entities[i].from);if(!strncmp(s,entities[i].from,m)){out[n++]=*entities[i].to;s+=m-1;found=1;break;}}if(found)continue;}
@@ -86,7 +120,7 @@ static int parseSrt(char *body,SubtitleCue **v){
     if(!*t){if(inCue&&!append(v,&n,&cap,&c))break;inCue=0;skip=0;continue;}
     if(!strncmp(t,"NOTE",4)||!strcmp(t,"STYLE")||!strcmp(t,"REGION")){skip=1;continue;}if(skip)continue;
     char *arrow=strstr(t,"-->");if(arrow){if(inCue&&!append(v,&n,&cap,&c))break;initCue(&c,order++);*arrow=0;c.start=timestamp(t);c.end_pos=timestamp(arrow+3);inCue=1;continue;}
-    if(inCue){char text[768];{const char *an=strstr(t,"{\\an");if(an&&an[4]>='1'&&an[4]<='9')c.an=(short)(an[4]-'0');}cleanText(t,text,sizeof text,0);size_t used=strlen(c.text);if(used&&used+1<sizeof c.text)c.text[used++]='\n';snprintf(c.text+used,sizeof c.text-used,"%s",text);}
+    if(inCue){char text[768];int an=c.an;cleanText(t,text,sizeof text,0,&an);c.an=(short)an;size_t used=strlen(c.text);if(used&&used+1<sizeof c.text)c.text[used++]='\n';snprintf(c.text+used,sizeof c.text-used,"%s",text);}
   }if(inCue)append(v,&n,&cap,&c);return n;
 }
 typedef struct { char name[80]; short alignment,bold,italic; int color; } AssStyle;
@@ -117,7 +151,7 @@ static int parseAss(char *body,SubtitleCue **v){
     if((tag=strstr(over,"\\b"))&&isdigit((unsigned char)tag[2]))c.bold_on=(short)(atoi(tag+2)!=0);
     if((tag=strstr(over,"\\i"))&&isdigit((unsigned char)tag[2]))c.italic_on=(short)(atoi(tag+2)!=0);
     if((tag=strstr(over,"\\c&H"))||(tag=strstr(over,"\\1c&H"))){const char *h=strstr(tag,"&H");unsigned bgr=(unsigned)strtoul(h+2,NULL,16);c.color=(int)(((bgr&255)<<16)|(bgr&0xff00)|((bgr>>16)&255));}
-    cleanText(over,c.text,sizeof c.text,1);if(!append(v,&n,&cap,&c))break;
+    cleanText(over,c.text,sizeof c.text,1,NULL);if(!append(v,&n,&cap,&c))break;
   }return n;
 }
 int subtitle_eh_ass(const char *body){

@@ -1,9 +1,15 @@
 const fs=require('fs');const path=require('path');const http=require('http');
 const root=process.argv[2];
 require(process.argv[3]||'../plugin-service').start();
+// The service asks as a browser; the player (FFmpeg) says so in its own name.
+let busy=0;
 const server=http.createServer((req,res)=>{
   const name=path.basename(new URL(req.url,'http://localhost').pathname);
   const file=path.join(root,name);if(!fs.existsSync(file)){res.writeHead(404).end();return;}
+  if(/^Mozilla/.test(req.headers['user-agent']||'')){
+    if(name==='busy.mkv'&&++busy<=4){res.writeHead(429).end();return;}
+    if(name==='refused.mkv'){res.writeHead(403).end();return;}
+  }
   const size=fs.statSync(file).size;let start=0,end=size-1;
   const range=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||'');
   if(range){start=Number(range[1]);end=range[2]?Math.min(end,Number(range[2])):end;}

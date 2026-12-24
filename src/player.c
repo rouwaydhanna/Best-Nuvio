@@ -3890,9 +3890,8 @@ static double scaleSourceAss(void) {
 }
 
 static void drawSubtitleExternal(void){
-  // The embedded track only appears through the overlay when the extracted
-  // window covers the scene. During read/seek the TV still draws it, without
-  // duplicating lines.
+  // The embedded track is drawn here from its extracted windows. Only when the
+  // app cannot get them, or is late, the TV draws it instead, never both.
   subtitle_pump();
   // PGS (Blu-ray image subtitles): the TV does not list them, the app decodes
   // them (subtitle_engine.c -> imgsub) and draws the bitmaps over the picture.

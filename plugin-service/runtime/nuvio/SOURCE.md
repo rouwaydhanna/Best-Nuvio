@@ -8,5 +8,9 @@ Local compatibility change: requestRange uses url.parse(url) and
 http(s).request(options, callback), supported by webOS Node 0.12/8. The
 extraction algorithm remains the upstream implementation.
 
+Local additions, each marked "Best Nuvio" in the file: the source's request
+headers, waiting and asking again when the host is busy, and the place of a
+SubRip line ({\an8}) kept in the text for the app.
+
 Used directly for getEmbeddedTextSubtitleWindow. It replaces Better Nuvio's
 mkvass extractor, prefetch scheduler and sidecar caches.

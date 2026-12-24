@@ -18,6 +18,10 @@
 #define WINDOW_SECONDS 120.0
 #define PREFETCH_SECONDS 30.0
 #define BODY_LIMIT (4 * 1024 * 1024)
+/* How long the TV stays quiet while the app fetches the track, and how many
+ * refusals of the file's host in a row before the app gives up on it. */
+#define TV_WAIT_MS 6000u
+#define REFUSALS_MAX 4
 typedef struct {
   unsigned selection, request;
   int ordinal, ass, pgs, trackNumber;
@@ -28,7 +32,7 @@ typedef struct {
   unsigned selection, request;
   char *body;
   double start, end;
-  int failed, permanent;
+  int failed, permanent, refused;
   char code[48];
 } WindowResult;
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
@@ -39,6 +43,11 @@ static int selected = -1, nativeOwner, loading, extracting, started, errorNotice
 /* The selected embedded track is an image track (PGS): windows go to imgsub,
  * not to the text renderer, and the TV never draws it (it does not list it). */
 static int imageTrack;
+/* The TV draws a track worse than the app: its own letters, and codes such as
+ * {\an8} shown as text. So it only gets the track when the app cannot draw it, or
+ * is late. waitingSince = the app is being waited for (0 = no wait). */
+static Uint32 waitingSince;
+static int refusals;
 static unsigned documentOwner;
 static double windowStart, windowEnd, loadingStart;
 static Uint32 failedAt;
@@ -49,6 +58,13 @@ static Uint32 stamp(void) { Uint32 t = SDL_GetTicks(); return t ? t : 1u; }
 static char sourceUrl[4096];
 /* Why the app could not draw the embedded track itself (shown in the sheet). */
 static char reason[48];
+static void giveToTv(const char *why) {
+  waitingSince=0;
+  if(nativeOwner || imageTrack)return;
+  if(!reason[0])snprintf(reason,sizeof reason,"%s",why);
+  nativeOwner=1;video_choose_subtitle(selected);
+  printf("[subtitles] the TV draws track %d: %s\n",selected,reason);
+}
 
 /* The source's request headers (addon proxyHeaders), as a JSON object, so the
  * extractor fetches the file the way the TV does. */
@@ -155,7 +171,9 @@ static void *loadWindow(void *arg) {
     { int http=(int)js_num(response,js_end(response),"statusCode",0);
       if(http>0)snprintf(r->code,sizeof r->code,"%s %d",code[0]?code:"HTTP_ERROR",http);
       else snprintf(r->code,sizeof r->code,"%s",code[0]?code:"HTTP_ERROR"); }
-    r->permanent=!strcmp(code,"RANGE_UNAVAILABLE") || !strcmp(code,"TRACK_NOT_FOUND") || !strcmp(code,"INVALID_TRACK");
+    /* A host that ignores Range (200) never will; one that refuses may be busy. */
+    r->refused=!strcmp(code,"RANGE_UNAVAILABLE");
+    r->permanent=(r->refused && js_num(response,js_end(response),"statusCode",0)<300) || !strcmp(code,"TRACK_NOT_FOUND") || !strcmp(code,"INVALID_TRACK");
     fprintf(stderr,"[subtitles] official extractor: %s\n",code);
   }
   if(!response)snprintf(r->code,sizeof r->code,"SERVICE_UNREACHABLE");
@@ -170,7 +188,8 @@ static void *loadWindow(void *arg) {
 }
 void subtitle_engine_reset(void) {
   pthread_mutex_lock(&mu);selection++;request++;freeResult(result);result=NULL;pthread_mutex_unlock(&mu);
-  selected=-1;nativeOwner=loading=extracting=started=errorNotice=imageTrack=0;
+  selected=-1;nativeOwner=loading=extracting=started=errorNotice=imageTrack=refusals=0;
+  waitingSince=0;
   pthread_mutex_lock(&mu);imageOwner=0;pthread_mutex_unlock(&mu);
   imgsub_clear();
   windowStart=windowEnd=0;failedAt=0;sourceUrl[0]=0;reason[0]=0;
@@ -179,18 +198,19 @@ void subtitle_engine_reset(void) {
 void subtitle_engine_select(int embedded,const char *externalUrl) {subtitle_engine_select_headers(embedded,externalUrl,NULL);}
 void subtitle_engine_select_headers(int embedded,const char *externalUrl,const char *headers) {
   subtitle_engine_reset();selected=embedded;ass_render_prewarm();
-  video_choose_subtitle(embedded);
   if(externalUrl && *externalUrl) { selected=-2;video_choose_subtitle(-1);subtitle_load_headers(externalUrl,headers);return; }
-  nativeOwner=embedded>=0;
   { const VideoTrack *track=embedded>=0?video_subtitle(embedded):NULL;
     /* PGS: the TV does not list it, so it never draws it either. */
     if(track && !strcmp(track->codec,"S_HDMV/PGS")) {
-      imageTrack=1;nativeOwner=0;
+      imageTrack=1;
       pthread_mutex_lock(&mu);imageOwner=selection;pthread_mutex_unlock(&mu);
     } }
 #if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
   if(embedded>=0) { snprintf(sourceUrl,sizeof sourceUrl,"%s",video_url_current()); extracting=1; }
+  if(extracting && !imageTrack) { waitingSince=stamp();video_choose_subtitle(-1);return; }
 #endif
+  nativeOwner=embedded>=0 && !imageTrack;
+  video_choose_subtitle(embedded);
 }
 static void requestWindow(double time,int ordinal) {
   WindowRequest *q=calloc(1,sizeof *q);if(!q)return;
@@ -220,38 +240,48 @@ void subtitle_engine_tick(double media,int delay) {
       /* Installation precedes hiding the platform track. Empty windows remain
        * successful windows: silence never causes renderer toggling. */
       if(imageTrack) {
-        windowStart=r->start;windowEnd=r->end;failedAt=0;reason[0]=0;
+        windowStart=r->start;windowEnd=r->end;failedAt=0;reason[0]=0;refusals=0;
       } else if(subtitle_install_window(r->body,documentOwner)) {
-        windowStart=r->start;windowEnd=r->end;failedAt=0;reason[0]=0;
+        windowStart=r->start;windowEnd=r->end;failedAt=0;reason[0]=0;refusals=0;waitingSince=0;
         subtitle_pump();
         if(nativeOwner){video_choose_subtitle(-1);nativeOwner=0;}
         printf("[subtitles] official window %.0f..%.0f, media %.3f, selection %u\n",windowStart,windowEnd,media,selection);
       }
     } else {
-      /* No notice for an embedded track: until a window installs, and after a
-       * permanent failure, the TV's own renderer keeps showing it, so "could
+      /* No notice for an embedded track: when the app is late, and after a
+       * permanent failure, the TV's own renderer shows it, so "could
        * not load" would be false (Roro saw it on tracks that played fine). */
       failedAt=stamp();
+      if(r->refused && ++refusals>=REFUSALS_MAX)r->permanent=1;
       snprintf(reason,sizeof reason,"%s",r->code);
       printf("[subtitles] embedded window failed: %s%s\n",r->code,r->permanent?" (TV renders it)":"");
       /* An image track has no TV fallback: it stays off and the sheet says why. */
       if(r->permanent && imageTrack)extracting=0;
-      else if(r->permanent){extracting=0;subtitle_disable();video_choose_subtitle(selected);nativeOwner=1;}
+      else if(r->permanent){extracting=0;subtitle_disable();giveToTv(r->code);}
+      /* The film moved past what was fetched and the next part did not come:
+       * the TV fills in, and hands back when a window installs. */
+      else if(!waitingSince && (time<windowStart || time>=windowEnd))giveToTv(r->code);
     }
     freeResult(r);
   }
-  int ordinal=video_subtitle_ordinal_mkv(selected);
-  if(ordinal<0) { if(!started && video_mkv_probed()==0)video_probe_mkv_now();return; }
+  if(waitingSince && SDL_GetTicks()-waitingSince>=TV_WAIT_MS)giveToTv("SLOW");
+  int probed=video_mkv_probed(),ordinal=video_subtitle_ordinal_mkv(selected);
+  if(ordinal<0) {
+    /* Not a Matroska, or not in the file's own list: only the TV knows it. */
+    if(probed)giveToTv(probed==2?"NOT_MKV":"NO_MATCH");
+    else if(!started)video_probe_mkv_now();
+    return;
+  }
   const VideoTrack *track=video_subtitle(selected);
-  if(!track || (strcmp(track->codec,"S_TEXT/ASS") && strcmp(track->codec,"S_TEXT/SSA") && strcmp(track->codec,"S_TEXT/UTF8") && strcmp(track->codec,"S_HDMV/PGS"))) { extracting=0;snprintf(reason,sizeof reason,"%s",track && !strncmp(track->codec,"S_HDMV",6)?"BITMAP":"CODEC");return; }
-  if(strncmp(sourceUrl,"http://",7) && strncmp(sourceUrl,"https://",8)){extracting=0;snprintf(reason,sizeof reason,"NOT_HTTP");return;}
+  if(!track || (strcmp(track->codec,"S_TEXT/ASS") && strcmp(track->codec,"S_TEXT/SSA") && strcmp(track->codec,"S_TEXT/UTF8") && strcmp(track->codec,"S_TEXT/ASCII") && strcmp(track->codec,"S_TEXT/WEBVTT") && strcmp(track->codec,"S_HDMV/PGS"))) { extracting=0;snprintf(reason,sizeof reason,"%s",track && !strncmp(track->codec,"S_HDMV",6)?"BITMAP":"CODEC");giveToTv(reason);return; }
+  if(strncmp(sourceUrl,"http://",7) && strncmp(sourceUrl,"https://",8)){extracting=0;snprintf(reason,sizeof reason,"NOT_HTTP");giveToTv(reason);return;}
   if(loading && (time<loadingStart || time>=loadingStart+WINDOW_SECONDS)) {
     pthread_mutex_lock(&mu);request++;freeResult(result);result=NULL;pthread_mutex_unlock(&mu);
     loading=0;failedAt=0;
   }
   int outside=time<windowStart || time>=windowEnd;
   int approaching=windowEnd>0 && time>=windowEnd-PREFETCH_SECONDS;
-  if(!loading && (!started||outside||approaching) && (!failedAt||SDL_GetTicks()-failedAt>=5000u))requestWindow(time,ordinal);
+  if(!loading && (!started||outside||approaching) && (!failedAt||SDL_GetTicks()-failedAt>=(waitingSince?1500u:5000u)))requestWindow(time,ordinal);
   subtitle_pump();
 }
 int subtitle_engine_selected(void){return selected;}

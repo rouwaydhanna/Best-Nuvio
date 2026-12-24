@@ -233,7 +233,39 @@ function rangeHeaders(start, end) {
   return out;
 }
 
+// Best Nuvio: hosts that limit connections answer 429 or 503 (some 403) while the
+// film itself plays from the same address. One such answer used to hand the
+// subtitle to the TV, which prints codes like {\an8} as text. Now the request
+// waits and asks again, and from then on fewer go out at the same time.
+var RANGE_RETRY_WAITS_MS = [400, 1200];
+var GENTLE_CONCURRENT_REQUESTS = 2;
+var gentleUntil = 0;
+function isBusyAnswer(error) {
+  var status = error && error.details && Number(error.details.statusCode);
+  if (error && error.code === "RANGE_UNAVAILABLE") {
+    return status === 403 || status === 408 || status === 425 || status === 429 || status >= 500;
+  }
+  return Boolean(error && /^(?:ECONNRESET|ECONNREFUSED|EPIPE|ETIMEDOUT)$/.test(String(error.code)));
+}
 function requestRange(url, start, end, maxBytes, redirects, requestContext) {
+  function attempt(tries) {
+    return requestRangeOnce(url, start, end, maxBytes, redirects, requestContext).then(
+      null,
+      function (error) {
+        if (!isBusyAnswer(error) || tries >= RANGE_RETRY_WAITS_MS.length) throw error;
+        gentleUntil = Date.now() + 10 * 60 * 1000;
+        return new Promise(function (resolve) {
+          setTimeout(resolve, RANGE_RETRY_WAITS_MS[tries]);
+        }).then(function () {
+          return attempt(tries + 1);
+        });
+      }
+    );
+  }
+  return attempt(0);
+}
+
+function requestRangeOnce(url, start, end, maxBytes, redirects, requestContext) {
   var redirectCount = Number(redirects || 0);
   return new Promise(function (resolve, reject) {
     if (requestContext && requestContext.cancelled) {
@@ -271,7 +303,7 @@ function requestRange(url, start, end, maxBytes, redirects, requestContext) {
             return;
           }
           var redirected = new URL(res.headers.location, parsed).href;
-          requestRange(redirected, start, end, maxBytes, redirectCount + 1, requestContext).then(
+          requestRangeOnce(redirected, start, end, maxBytes, redirectCount + 1, requestContext).then(
             resolve,
             reject
           );
@@ -1513,6 +1545,7 @@ async function mapWithConcurrency(items, concurrency, iteratee) {
     }
   }
   var workers = [];
+  if (Date.now() < gentleUntil) concurrency = Math.min(concurrency, GENTLE_CONCURRENT_REQUESTS);
   var workerCount = Math.min(Math.max(1, concurrency), items.length);
   for (var index = 0; index < workerCount; index += 1) {
     workers.push(worker());
@@ -1832,6 +1865,11 @@ function buildTextSubtitleWindowPayload(track, frames, startMs, endMs, options) 
     hasAdvancedOverrides = hasAdvancedOverrides || hasAdvancedAssOverrideTags(rawText);
     var text = assContext ? sanitizePlainTextAssCue(rawText) : rawText;
     if (!text) return;
+    // Best Nuvio: a SubRip line's {\an8} says "at the top". The codes above are
+    // gone from the text, so the place goes back in front for the app, which
+    // reads it and draws the line there.
+    var place = isAssTextSubtitleTrack(track) ? null : /\{[^}\r\n]*\\(an[1-9]|a\d{1,2})(?!\d)/.exec(rawText);
+    if (place) text = "{\\" + place[1] + "}" + text;
     var cueStartMs = Number(frame.timestampMs);
     var cueEndMs = getTextCueEndMs(frame, frames[index + 1]);
     if (!Number.isFinite(cueStartMs) || cueEndMs <= startMs || cueStartMs >= endMs) return;
