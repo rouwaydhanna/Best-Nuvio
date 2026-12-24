@@ -4,7 +4,8 @@
 // Same layout as Home: the picture of the title in focus fills the screen and
 // there is one row at a time under it.
 //
-//   Your week    one line of days. Left of today is what was watched, right of it
+//   Watched and coming up
+//                one line of days. Left of today is what was watched, right of it
 //                is what is coming.
 //   Saved        the newest first.
 //   Watched      each title once, the latest first.

@@ -133,7 +133,7 @@ live     | net:channels | Down*2 Right OK expect:screen=guide wait:1500 shot:gui
 
 # Blue opens Saved from every page; a title opened from it comes back to it.
 blue     | only:2.0 | Up Right OK expect:screen=find Blue expect:open=spanel shot:find Blue expect:!open=spanel Up*2 Right OK expect:screen=yours Blue expect:open=spanel shot:yours Down*2 OK expect:open=detail Back expect:open=spanel shot:back Back expect:screen=yours home
-# Both ends of Your week open their page, and Back is on that same card.
+# Both ends of Watched and coming up open their page, and Back is on that same card.
 week     | only:2.0 trakt-mute | Up Right*2 OK expect:screen=yours wait:800 shot:week Right*12 shot:right OK wait:900 expect:screen=schedule shot:schedule Back wait:900 expect:screen=yours shot:back Left*15 shot:left OK wait:900 expect:screen=schedule shot:history Back wait:900 expect:screen=yours home
 # A filter, the order and the display of the Library change under a fade.
 library  | only:2.0 | Up Right*2 OK expect:screen=yours Down*4 OK wait:900 expect:screen=library shot:all Down OK wait:700 shot:movies OK wait:700 shot:shows OK Right OK wait:700 shot:order Right OK wait:700 shot:list OK Up Right wait:900 shot:mode Left Down*3 fast:Up*3 home

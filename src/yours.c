@@ -979,7 +979,7 @@ static void drawTiles(float dy, float a, Uint32 now) {
 }
 
 void yours_draw(Uint32 now) {
-  static const char *NAME[N_ROWS] = { "Your week", "Saved", "Watched", "Everything" };
+  static const char *NAME[N_ROWS] = { "Watched and coming up", "Saved", "Watched", "Everything" };
   float shine = reveal_sweep(&sweep, row * 100 + col[row], now), x0 = settings_content_x();
   int r, place = 0;
   if (stage.art[0]) live_color_set(stage.art, LIVE_COLOR_HOME);
@@ -1019,7 +1019,7 @@ void yours_draw(Uint32 now) {
   // Nothing dated and nothing watched yet: say what fills the page.
   if (!count(R_WEEK) && !count(R_SAVED) && !count(R_WATCHED)) {
     int wait = schedule_updating() || history_state() == HIST_LOADING;
-    TxtLine l = txt_line(TXT_COND_TITLE3, i18n(wait ? "Getting your week\xe2\x80\xa6" : "Your week starts here"), 255, 255, 255, 255);
+    TxtLine l = txt_line(TXT_COND_TITLE3, i18n(wait ? "Getting your shows and movies\xe2\x80\xa6" : "Nothing here yet"), 255, 255, 255, 255);
     txt_draw(l, x0, NV_ONE_TOP - 190.0f);
     // In the empty half of the page, looking at the tile that would fill it.
     if (eyes_quiet() && wait) eyes_waiting(1400.0f, NV_ONE_TOP - 250.0f, 96.0f, 1.0f, 0.3f, 0, now);

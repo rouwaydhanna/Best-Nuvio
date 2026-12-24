@@ -5,7 +5,7 @@
     bash tools/preview/preview.sh --mock --dados DIR "Right,Return"
 
 Half-watched titles, finished ones, a saved list and air dates around today, all
-over the titles of mock_addon.py: what Tonight, Yours and Your week need to have
+over the titles of mock_addon.py: what Tonight and Yours need to have
 something to show. Written only where there is no file yet.
 NV_SEED_AWAY=21: everything was watched that many days earlier (the walks' option away).
 """
