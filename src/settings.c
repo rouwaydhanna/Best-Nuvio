@@ -232,6 +232,7 @@ typedef enum {
   // round buttons; and where the light takes its color from (film_light.c).
   AJ_PLAYER_LOOK, AJ_PLAYER_COLOR,
   AJ_SCENE_CAST,             // the pause screen names who is in the scene (scene_cast.c)
+  AJ_RECAP,                  // "Where were we?", the card before an episode (recap.c)
   // ONE ROW FOR ONE QUESTION (Roro's settings review, 2026-12-23). Each of these
   // shows, as one choice, options that are saved apart (see mergedRead), so the
   // files and the account keep the keys they always had.
@@ -310,6 +311,7 @@ static const int   PROT_SWAP_OF[] = { 10, 20, 30, 60 };
 static const char *V_OPENING[]    = { "With sound", "Silent", "Off" };   // OPENING_*
 static const char *V_PLAYER_LOOK[]  = { "Film light", "Round buttons" };
 static const char *V_PLAYER_COLOR[] = { "The film", "The title's picture", "White" };   // PLAYER_COLOR_*
+static const char *V_RECAP[]      = { "Off", "After a week", "After two weeks", "After a month" };   // RECAP_* (recap_rules.h)
 static const char *V_EYES[]       = { "Everything", "With the menu", "Quiet moments", "Off" };   // EYES_*
 static const char *V_PROT_CLOCK[] = { "Time and date", "Time only", "Off" };
 // THE ORDER MATTERS: index 0 is the default (see the defaults list, which is
@@ -734,6 +736,7 @@ static const Option OPTIONS[AJ_N] = {
   [AJ_PLAYER_LOOK] = ESC("Player controls", V_PLAYER_LOOK, 2),
   [AJ_PLAYER_COLOR] = ESC("Player color from", V_PLAYER_COLOR, 3),
   [AJ_SCENE_CAST] = ESC("Who is in the scene", V_ON, 2),
+  [AJ_RECAP] = ESC("Where were we?", V_RECAP, 4),
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -873,7 +876,7 @@ static const char *KEY[AJ_N] = {
   [AJ_CARD_SIZE] = "cardSizeLocal", [AJ_HIDE_BAD] = "hideBadSourcesLocal",
   [AJ_EYES] = "eyesLocal",
   [AJ_PLAYER_LOOK] = "playerLookLocal", [AJ_PLAYER_COLOR] = "playerColorLocal",
-  [AJ_SCENE_CAST] = "sceneCastLocal",
+  [AJ_SCENE_CAST] = "sceneCastLocal", [AJ_RECAP] = "recapLocal",
   // "-": nothing of their own to save, only the options they show together.
   [AJ_M_SIZE] = "-size", [AJ_M_CW_SHAPE] = "-cwShape", [AJ_M_BADGES] = "-badges",
   [AJ_M_ON_PLAY] = "-onPlay", [AJ_M_HDR] = "-hdr", [AJ_M_TRAILERS] = "-trailers",
@@ -957,7 +960,7 @@ static const Item SCREEN[] = {
   SEC("Playback", "Player, sources, subtitles and trailers", "aj_circle-play"),
     ROT("Player"),
       OPC(AJ_PLAYER_LOOK), OPC(AJ_PLAYER_COLOR),
-      OPC(AJ_NEXT_AUTO), OPC(AJ_CORNER), OPC(AJ_PAUSE_OVERLAY),
+      OPC(AJ_RECAP), OPC(AJ_NEXT_AUTO), OPC(AJ_CORNER), OPC(AJ_PAUSE_OVERLAY),
       OPC(AJ_SEEKR_KEY), OPC(AJ_SCENE_CAST), OPC(AJ_M_HDR),
     ROT("Sources"),
       OPC(AJ_M_ON_PLAY), OPC(AJ_HIDE_BAD), OPC(AJ_SOURCE_REFILL), OPC(AJ_QUALITY),
@@ -1076,6 +1079,7 @@ static int value[AJ_N] = {
   [AJ_PROT_DELAY] = 3,          /* screensaver: after 5 min */
   [AJ_PROT_SWAP] = 1,           /* change picture every 20 s */
   [AJ_CARD_SIZE] = 1,           /* medium */
+  [AJ_RECAP] = 2,               /* after two weeks */
   [AJ_SUB_HDR] = 1,             /* dimmer subtitles on HDR: off */
 };
 
@@ -1232,6 +1236,7 @@ int settings_eyes(void)             { return value[AJ_EYES]; }
 int settings_player_light(void)     { return value[AJ_PLAYER_LOOK] == 0; }
 int settings_player_color(void)     { return value[AJ_PLAYER_COLOR]; }
 int settings_scene_cast(void)       { return is_on(AJ_SCENE_CAST); }
+int settings_recap(void)            { return value[AJ_RECAP]; }
 
 // THE PRESET behind "Estilo da interface". It writes the rows that make the
 // 1.6 look (or bring back the old one) in one go; every row stays editable
@@ -1925,7 +1930,7 @@ static int onlyOfThisDevice(int op) {
     case AJ_EP_SPOTLIGHT:
     case AJ_STYLE20: case AJ_COLOR: case AJ_COLOR_FROM: case AJ_ONE_ROW:
     case AJ_TONIGHT: case AJ_THREE_PLACES: case AJ_CORNER: case AJ_OPENING: case AJ_EYES:
-    case AJ_PLAYER_LOOK: case AJ_PLAYER_COLOR: case AJ_SCENE_CAST:
+    case AJ_PLAYER_LOOK: case AJ_PLAYER_COLOR: case AJ_SCENE_CAST: case AJ_RECAP:
     case AJ_CARD_SIZE:
     case AJ_HIDE_BAD:
     case AJ_SOURCE_MANUAL:
@@ -2675,6 +2680,7 @@ static const char *helpOption(int op) {
     case AJ_ART_DRIFT: return "The background picture on Home and on title pages moves and zooms very slowly instead of standing still. Off when Animations is set to Reduced.";
     case AJ_READY_LINE: return "Once your add-ons have answered, shows beside Play what will start: resolution, HDR format, Atmos and size.";
     case AJ_PLAYER_LOOK: return "Film light: large words with a row of pictures under each, a bar made of the film's own colors, and time left you can read from the sofa. Round buttons: the small row of icons under the bar. Live channels always use the buttons.";
+    case AJ_RECAP: return "When you come back to a show after this long, a card before the episode reminds you of the last one you watched: its picture, what happened and a few of its scenes. OK starts at once, and it starts by itself once you had time to read it. The arrow keys keep it waiting.";
     case AJ_SCENE_CAST: return "The pause screen shows which actors are in the scene you paused. This TV compares the faces in Seekr's preview pictures with the photos of the cast. Faces that are far away or turned aside are left out, and when it isn't sure of anyone you see the usual cast.";
     case AJ_PLAYER_COLOR: return "The film: each moment of the bar has the color it has on screen, and the scene lights the rest. It needs the Seekr key (Previews on the seek bar, further down); without one, or for a film Seekr doesn't know, the bar takes the title's picture.";
     case AJ_EYES: return "Everything: the eyes sit beside the menu and watch what you select, and the selected card gets their edge of light. Quiet moments: only while a film opens, on empty pages and on Still watching. Never over a film that is playing.";

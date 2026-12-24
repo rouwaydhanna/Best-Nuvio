@@ -37,6 +37,14 @@ void seekr_close(void);
 typedef struct { struct SDL_Surface *picture; double seconds; } SeekrPicture;   // R, G, B, A
 int seekr_pictures(double seconds, double back, double ahead, SeekrPicture *out, int max);
 int seekr_has_pictures(void);
+// PICTURES OF ANOTHER EPISODE than the one that plays (recap_scenes.c). seekr_ask is for
+// the draw thread and gives NULL without a key; seekr_ask_pictures is for a worker, takes
+// one picture near each moment `at` (0..1 of `dur`) and frees the question. What it finds
+// goes to `got` one by one, in the order of the episode; the surface is got's to free.
+typedef struct SeekrAsk SeekrAsk;
+SeekrAsk *seekr_ask(const char *imdb, long tmdb, int season, int episode2, double dur);
+int seekr_ask_pictures(SeekrAsk *a, const double *at, int n,
+                       void (*got)(int i, struct SDL_Surface *picture, void *ctx), void *ctx);
 // THE FILM'S OWN COLORS (deck.c draws its bar with them), one line for each pixel of the
 // bar. A thumbnail gives as many lines as it has room for, from its left side to its
 // right, each with the color of its top, middle and bottom there; a worker walks the

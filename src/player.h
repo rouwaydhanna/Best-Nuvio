@@ -79,6 +79,8 @@ int  player_asked_queue(char *imdb, size_t n);   // CIMA no player abre audio/le
 // without this the user presses Play and stares at a frozen screen without
 // knowing whether it worked.
 int  player_loading(void);
+// 1 while a source that is ready stands still behind the "Where were we?" card (recap.h).
+int   player_held(void);
 // Exposed for D-pad regression: DOWN on the row must close the bar.
 int  player_controls_visible(void);
 int  player_panel_is_open(void);     // Cast, Filmography, Up next, Playback or Aspect ratio

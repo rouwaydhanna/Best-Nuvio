@@ -35,6 +35,10 @@ typedef struct {
   int movies, series, completed_ones, episodes, list;   // -: 0 until read
 } TvState;
 void trakt_watched_state(TvState *out);
+// When any episode of this show was watched last, on whatever device told Trakt, in
+// milliseconds since 1970; 0 when Trakt doesn't know the show. `id` is the IMDb id or
+// "tmdb:<n>". UI thread.
+long long trakt_watched_last_ms(const char *id);
 // "Sync now": every list is downloaded again on the next frame.
 void trakt_watched_sync_now(void);
 
@@ -45,11 +49,14 @@ void trakt_watched_sync_now(void);
 // title is marked under both.
 typedef struct { char id[24]; long tmdb; } TvTitle;
 typedef struct { char id[16]; short temp, ep; } TvEpisode;
+typedef struct { char id[24]; long long ms; } TvLast;
 TvTitle *trakt_watched_read_movies(const char *json, int *n);
 // Shows: every watched episode (season 0 included) into *eps, once under the
 // IMDb id and once under "tmdb:<n>"; the shows whose aired episodes are all
 // watched (caught up, ended or still airing) into the return value.
 TvTitle *trakt_watched_read_series(const char *json, int *n,
                                  TvEpisode **eps, int *nEps);
+// When each show was watched last, under both of its ids, sorted by id.
+TvLast *trakt_watched_read_last(const char *json, int *n);
 
 #endif

@@ -312,29 +312,46 @@ static void walkFilm(unsigned g, double dur, unsigned h) {
   }
 }
 
-typedef struct { unsigned gen, film; double dur; char key[80], url[320]; } Query;
-static void *run_query(void *arg) {
-  Query *q=arg; NetControl ctl={.max_bytes=32768}; NetMeasure med={0};
-  char hdr[100]; snprintf(hdr,sizeof hdr,"X-API-Key: %s",q->key);
+// One question to Seekr: the thumbnails of a film or an episode, malloc'd into *out.
+// Returns how many there are, and what the server said in *status.
+static int askSprites(const char *url, const char *key, SeekrCue **out, double *sc, int *status) {
+  NetControl ctl={.max_bytes=32768}; NetMeasure med={0};
+  char hdr[100]; snprintf(hdr,sizeof hdr,"X-API-Key: %s",key);
   const char *cab[]={hdr,NULL};
-  char *json=net_download_measured_control(q->url,9,cab,&ctl,&med);
-  char vttUrl[768]=""; double sc=1.0;
+  char *json=net_download_measured_control(url,9,cab,&ctl,&med);
+  char vttUrl[768]=""; int n=0;
+  *out=NULL; *sc=1.0; *status=med.status;
   if (json && med.status==200) {
     js_text(json,NULL,"vtt_url",vttUrl,sizeof vttUrl);
-    sc=js_num(json,NULL,"scale",1.0);
+    *sc=js_num(json,NULL,"scale",1.0);
   }
-  int status=med.status;
-  free(json); memset(hdr,0,sizeof hdr); memset(q->key,0,sizeof q->key);
-  SeekrCue *new_ones=NULL; int n=0;
-  if (!strncmp(vttUrl,"https://sprites.seekr.tv/",25) && isfinite(sc) && sc>0.01 && sc<100) {
+  free(json); memset(hdr,0,sizeof hdr);
+  if (!strncmp(vttUrl,"https://sprites.seekr.tv/",25) && isfinite(*sc) && *sc>0.01 && *sc<100) {
     NetControl cap={.max_bytes=400000}; NetMeasure vm={0};
     char *vtt=net_download_measured_control(vttUrl,9,NULL,&cap,&vm);
-    if (vtt && vm.status==200) {
-      new_ones=calloc(SEEKR_MAX_CUES,sizeof *new_ones);
-      if (new_ones) n=seekr_read_vtt(vtt,new_ones,SEEKR_MAX_CUES);
-    }
+    if (vtt && vm.status==200 && (*out=calloc(SEEKR_MAX_CUES,sizeof **out)))
+      n=seekr_read_vtt(vtt,*out,SEEKR_MAX_CUES);
     free(vtt);
   }
+  return n;
+}
+// Where that question goes. `ids` of an episode are the show's.
+static void spritesUrl(char *dst, size_t size, const char *imdb, long tmdb, int season, int episode2, double dur) {
+  int n;
+  if (imdbValid(imdb))
+    n=snprintf(dst,size,"https://api.seekr.tv/sprites?%s=%.*s",season>0?"show_imdb_id":"imdb_id",(int)strcspn(imdb,":"),imdb);
+  else
+    n=snprintf(dst,size,"https://api.seekr.tv/sprites?%s=%ld",season>0?"show_tmdb_id":"tmdb_id",tmdb);
+  n+=snprintf(dst+n,size-(size_t)n,"&duration_ms=%d",(int)round(dur*1000.0));
+  if (season>0 && episode2>0) snprintf(dst+n,size-(size_t)n,"&season=%d&episode=%d",season,episode2);
+}
+
+typedef struct { unsigned gen, film; double dur; char key[80], url[320]; } Query;
+static void *run_query(void *arg) {
+  Query *q=arg; double sc; int status, n;
+  SeekrCue *new_ones=NULL;
+  n=askSprites(q->url,q->key,&new_ones,&sc,&status);
+  memset(q->key,0,sizeof q->key);
   {
     int est = status==401||status==403 ? SEEKR_EST_REFUSED
             : status==429 ? SEEKR_EST_LIMIT
@@ -397,19 +414,7 @@ void seekr_duration(double seconds) {
   pthread_mutex_unlock(&lock);
   if (!q) return;
   if (limit && useCurrent(0)>=SEEKR_LIMIT) { free(q); return; }
-  int ms=(int)round(seconds*1000.0);
-  char ids[120];
-  if (imdbValid(imdbCurrent)) {
-    snprintf(ids,sizeof ids,"%s=%.*s",seasonCurrent>0?"show_imdb_id":"imdb_id",
-             (int)strcspn(imdbCurrent,":"),imdbCurrent);
-  } else {
-    snprintf(ids,sizeof ids,"%s=%ld",seasonCurrent>0?"show_tmdb_id":"tmdb_id",tmdbCurrent);
-  }
-  snprintf(q->url,sizeof q->url,"https://api.seekr.tv/sprites?%s&duration_ms=%d",ids,ms);
-  if (seasonCurrent>0 && episodeCurrent>0) {
-    size_t len=strlen(q->url);
-    snprintf(q->url+len,sizeof q->url-len,"&season=%d&episode=%d",seasonCurrent,episodeCurrent);
-  }
+  spritesUrl(q->url,sizeof q->url,imdbCurrent,tmdbCurrent,seasonCurrent,episodeCurrent,seconds);
   if (limit && useCurrent(1)>SEEKR_LIMIT) { free(q); return; }
   pthread_t thread;
   if (pthread_create(&thread,NULL,run_query,q)==0) pthread_detach(thread);
@@ -477,6 +482,67 @@ int seekr_pictures(double seconds, double back, double ahead, SeekrPicture *out,
   if (sheet) SDL_FreeSurface(sheet);
   return got;
 }
+
+// --- pictures of another episode ------------------------------------------------
+
+struct SeekrAsk { char key[80], url[320]; double dur; };
+SeekrAsk *seekr_ask(const char *imdb, long tmdb, int season, int episode2, double dur) {
+  SeekrAsk *a;
+  if (!isfinite(dur) || dur<60 || dur>86400 || season<1 || episode2<1 || (!imdbValid(imdb) && tmdb<=0)) return NULL;
+  if (!(a=calloc(1,sizeof *a))) return NULL;
+  readKeyPersonal(a->key,sizeof a->key);
+  if (!a->key[0]) { free(a); return NULL; }
+  a->dur=dur;
+  spritesUrl(a->url,sizeof a->url,imdb,tmdb,season,episode2,dur);
+  return a;
+}
+// How much there is to see in one thumbnail: how far its light spreads, and less for a
+// dark one. A black frame, a title on black and a white fade all come out low.
+static double detailOf(const SDL_Surface *s) {
+  double sum=0, sq=0, mean; int n=0;
+  for (int y=0;y<s->h;y+=4) {
+    const unsigned char *p=(const unsigned char *)s->pixels+y*s->pitch;
+    for (int x=0;x<s->w;x+=4,p+=16) { double l=.30*p[0]+.59*p[1]+.11*p[2]; sum+=l; sq+=l*l; n++; }
+  }
+  if (!n) return 0;
+  mean=sum/n;
+  return sqrt(fmax(0,sq/n-mean*mean))*fmin(1,mean/70);
+}
+int seekr_ask_pictures(SeekrAsk *a, const double *at, int n,
+                       void (*got)(int i, SDL_Surface *picture, void *ctx), void *ctx) {
+  SeekrCue *all=NULL; double sc=1; int status=0, total, found=0;
+  SDL_Surface *sheet=NULL; char url[768]="";
+  if (!a) return 0;
+  total=askSprites(a->url,a->key,&all,&sc,&status);
+  for (int i=0;i<n && total>0;i++) {
+    int here=seekr_choose_cue(all,total,at[i]*a->dur/sc);
+    SDL_Surface *best=NULL; double most=-1;
+    if (here<0) continue;
+    if (strcmp(url,all[here].url)) {
+      NetControl cap={.max_bytes=6500000}; NetMeasure med={0}; long bytes=0;
+      char *jpeg=net_download_bin_measured_control(all[here].url,10,NULL,&cap,&bytes,&med);
+      if (sheet) SDL_FreeSurface(sheet);
+      sheet=jpeg && med.status==200 && bytes>0 ? openSheet(jpeg,bytes) : NULL;
+      free(jpeg);
+      snprintf(url,sizeof url,"%s",all[here].url);
+    }
+    // Of the neighbours in the same sheet the one with the most to see.
+    for (int k=here-2;k<=here+2;k++) {
+      SDL_Surface *cut; double d;
+      if (k<0 || k>=total || strcmp(all[k].url,url) || !(cut=cutOf(sheet,&all[k]))) continue;
+      d=detailOf(cut);
+      if (d>most) { if (best) SDL_FreeSurface(best); best=cut; most=d; }
+      else SDL_FreeSurface(cut);
+    }
+    if (best && most<6) { SDL_FreeSurface(best); best=NULL; }
+    if (best) { got(i,best,ctx); found++; }
+  }
+  if (sheet) SDL_FreeSurface(sheet);
+  printf("[seekr] another episode: HTTP %d, %d of %d pictures\n",status,found,n); fflush(stdout);
+  free(all); memset(a->key,0,sizeof a->key); free(a);
+  return found;
+}
+
 static void *downloadTile(void *arg) {
   Tile *q=arg; long n=0;
   char *jpeg=sheetOf(q->gen,q->cue.url,&n);

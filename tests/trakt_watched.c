@@ -88,6 +88,13 @@ int main(void) {
   puts("ok  extended=progress format: only the completed, aired ones of the seasons");
   free(s); free(eps);
 
+  // When each show was watched last: the show's date and not an episode's, under both ids.
+  TvLast *w = trakt_watched_read_last(SERIES, &n);
+  assert(w && n == 4 && !strcmp(w[0].id, "tmdb:1396") && !strcmp(w[1].id, "tt0000001"));
+  assert(w[0].ms == w[2].ms && w[1].ms == 1577836800000LL && w[3].ms == 1654041600000LL);
+  puts("ok  when each show was watched last");
+  free(w);
+
   assert(trakt_watched_read_movies("[]", &n) && n == 0);
   puts("ok  lista vazia");
 

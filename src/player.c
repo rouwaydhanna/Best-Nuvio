@@ -25,6 +25,7 @@
 // is paused. Paused without controls the user stares at a
 // frozen frame without knowing what happened.
 #include "player.h"
+#include "recap.h"
 #include "eyes.h"
 #include "reveal.h"
 #include "osdbhash.h"
@@ -448,6 +449,7 @@ static int introIdx=-1, introT=-1, introE=-1;
 static int resumedApplied, resumePct;
 static double resumeSec;
 static int noResumed;
+static int recapHeld;       // the source was asked to wait for the "Where were we?" card
 // RESUME A LITTLE BEFORE WHERE IT STOPPED (1.8.0): the exact second lands in the
 // middle of a sentence. Right at the start there is nothing to go back over.
 #define PLR_RESUME_BACK_SEC 7.0
@@ -459,6 +461,7 @@ static ProgLog watchSession;
 static Uint32 watchSavedAt;
 static int watchPlaying;
 static void watchCheckpoint(int force) {
+  if (recap_holds()) return;      // nothing of it was watched yet
   if (!withVideo || !video_ready() || scrubbing || !watchSession.contentId[0] || ehChannel() || watchSession.profile != profiles_active()) return;
   double pos=video_pos(),dur=video_duration();
   if (pos<1 || (dur>0&&dur<60) || (!resumedApplied&&!noResumed)) return;
@@ -1374,6 +1377,8 @@ void player_open(int indexCatalog, const char *url) {
   // style.
   resetDelaySubtitle();
   toastUntil = 0; toastText[0] = 0; warnedAudio = 0;
+  // A show that was left alone for weeks: the source loads, but waits for the card.
+  recap_open(idx); recapHeld = recap_holds(); video_hold(recapHeld);
   withVideo = (url && *url && video_play(url));
   applyAspect();
 
@@ -1488,7 +1493,9 @@ int  player_asked_queue(char *imdb, size_t n) {
 int  player_with_video(void) { return withVideo && video_ready(); }
 
 // The stream is opening: there's video requested, but no image yet.
-int  player_loading(void) { return waitingSource || (withVideo && !video_ready()); }
+int  player_loading(void) { return waitingSource || (withVideo && !video_ready()) || recap_holds(); }
+// The source is there and stands still behind the "Where were we?" card.
+int  player_held(void) { return recap_holds() && !waitingSource && withVideo && video_ready(); }
 int  player_controls_visible(void) { return visible; }
 int  player_panel_is_open(void) { return panelSide != PNL_NONE; }
 // What BACK does with the controls up. While the source is still loading BACK
@@ -1527,13 +1534,14 @@ void player_end(void) {
   // without depending on the provider. Two minutes discard nothing this catalog
   // plays: movies and series episodes. A live channel already leaves through
   // ehChannel() just below, and its duration isn't even comparable.
-  if (withVideo && video_ready() && durationSec > 1.0f && durationSec < 120.0f &&
+  const int neverSeen = recap_holds();      // left from the "Where were we?" card
+  if (!neverSeen && withVideo && video_ready() && durationSec > 1.0f && durationSec < 120.0f &&
       !ehChannel()) {
     printf("[player] %.0f s stream: too short to be the title, "
            "progress NOT saved (provider error clip?)\n", durationSec);
     fflush(stdout);
   }
-  if (withVideo && video_ready() && video_duration() >= 60.0 && !ehChannel()) {
+  if (!neverSeen && withVideo && video_ready() && video_duration() >= 60.0 && !ehChannel()) {
     // A CHANNEL doesn't save progress: a live broadcast has no "where it
     // stopped" — saving posSec against the fallback duration would put "Globo
     // 68%" in Continue watching, which is exactly what can't happen. THE END IS
@@ -1628,6 +1636,7 @@ void player_end(void) {
   // looking frozen. Measure before choosing.
   { Uint32 t0 = SDL_GetTicks(), tv;
     if (withVideo) video_stop();
+    recap_close(); recapHeld = 0; video_hold(0);
     tv = SDL_GetTicks();
     // A film that ends by itself does not wait for its panels to be closed, and
     // one left behind took the keys of the page underneath.
@@ -2560,7 +2569,7 @@ static DeckNow deckNow(void) {
   n.pos = posSec; n.dur = durationSec; n.from = scrubFrom;
   n.playing = is_playing || (scrubbing && scrubWasPlaying);   // a seek holds the film by itself
   n.seeking = deckSeeking();
-  n.up = visible && !sheetIsOpen;
+  n.up = visible && !sheetIsOpen && recap_shown() <= 0.0f;   // not over the card that still fades
   if (!posplay_visible() && !pause_screen_visible()) {
     if (pillNext()) {
       double cred = video_credits() > 1.0 ? video_credits() : intro_credits_sec();
@@ -2647,6 +2656,12 @@ void player_event(const SDL_Event *e) {
   if (!is_open || leaving || e->type != SDL_KEYDOWN) return;
   SDL_Keycode k = e->key.keysym.sym;
 
+  // "Where were we?" is over everything. Back leaves: the episode never began.
+  switch (errorSource ? RECAP_NOT_MINE : recap_event(k)) {
+    case RECAP_EATEN: return;
+    case RECAP_LEAVE: leaving = 1; askedQuit = 1; return;
+    default: break;
+  }
   if (panelSide) { eventPanelSide(k); wake(); return; }
   if (deckOn() && visible && !errorSource && !player_loading() &&
       (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE || k == SDLK_DELETE)) {
@@ -2891,13 +2906,13 @@ static void coverStep(float dt, Uint32 now) {
     coverLine = anim_spring(coverLine, to, dt, waitingSource ? 0.55f : 1.1f);
     return;
   }
-  if (coverA <= 0.0f) { coverLine = 0.0f; return; }
+  if (coverA <= 0.0f) { coverLine = 0.0f; recap_seen(); return; }
   if (!coverSince) { coverSince = now ? now : 1; coverPos = video_pos(); }
   coverLine = anim_spring(coverLine, 1.0f, dt, 14.0f);
   if (now - coverSince < 200u || app_snap_active()) return;
   if (now - coverSince < 2000u && fabs(video_pos() - coverPos) < 0.08) return;
   coverA = anim_policy_reduced ? 0.0f : coverA - dt / 0.45f;
-  if (coverA <= 0.0f) { coverA = 0.0f; coverLine = 0.0f; }
+  if (coverA <= 0.0f) { coverA = 0.0f; coverLine = 0.0f; recap_seen(); }
 }
 // What is left of it on the screen: slow at both ends.
 static float coverSeen(void) { return anim_smooth(coverA); }
@@ -2928,6 +2943,23 @@ static void drawCoverOver(const CatItem *c, Uint32 now) {
   if (coverShot) { gfx_snap_draw_alpha(a); return; }
   gfx_color(screen, 0.0f, NV_COLOR_BG_R, NV_COLOR_BG_G, NV_COLOR_BG_B, a);
   drawCover(c, a, now);
+}
+
+// "WHERE WERE WE?" (recap.c), before the episode. The source stands still until it goes.
+static void recapStep(float dt, Uint32 now) {
+  double dur = withVideo && video_ready() ? video_duration() : 0.0;
+  RecapNow n = { idxCurrent(), epT, epE, 0, dur, !waitingSource && withVideo && video_ready(), leaving || errorSource };
+  if (dur < 1.0 && watchSession.durSec > 1.0) n.dur = watchSession.durSec;
+  if (noResumed) n.resume = -1;
+  else n.resume = resumeSec > 0 ? resumeSec : (n.dur > 1.0 ? n.dur : durationSec) * resumePct / 100.0;
+  if (errorSource) recap_close();
+  recap_update(dt, now, &n);
+  if (recapHeld && !recap_holds()) {
+    recapHeld = 0;
+    video_hold(0);
+    is_playing = 1;
+    lastInput = now;
+  } else if (recapHeld && n.ready && video_playing()) video_pause(1);   // a pipeline that began by itself
 }
 
 void player_update(float dt, Uint32 now) {
@@ -2979,9 +3011,10 @@ void player_update(float dt, Uint32 now) {
     return;
   }
 
+  recapStep(dt, now);
   // The opening screen without the cover fades out over the first frames.
   { int is = !coverOn() && player_loading() && !errorSource;
-    if (wasLoading && !is && !leaving && !errorSource && withVideo) app_snap_of(drawLoadingShot);
+    if (wasLoading && !is && !leaving && !errorSource && withVideo) { app_snap_of(drawLoadingShot); recap_seen(); }
     wasLoading = is; }
   const float entryWas = entry;
   entry = anim_spring(entry, leaving ? 0.0f : 1.0f, dt, NV_SPRING_SCREEN);
@@ -2990,7 +3023,7 @@ void player_update(float dt, Uint32 now) {
   // counts its time — counting from the screen opening would make the guide
   // spend its window while the app was still looking for a source, and it would
   // disappear before the movie appeared.
-  if (!startImage && withVideo && video_ready()) { startImage = now; wake(); }
+  if (!startImage && withVideo && video_ready() && !recap_holds()) { startImage = now; wake(); }
   // Back to the page. While the source was still opening there is only a picture
   // here: the page fades in from it. A film cannot be photographed on the TV: it
   // goes down to black and the page comes up from there.
@@ -3097,7 +3130,7 @@ void player_update(float dt, Uint32 now) {
     // cross 90% at ~1h42 of viewing and open the related panel in the middle of
     // programming.
     // Nor over a row the person is looking at: it comes up when they close it.
-    if (!ehChannel() && (posplay_visible() || !deck_row_is_open()))
+    if (!ehChannel() && !recap_holds() && (posplay_visible() || !deck_row_is_open()))
       posplay_update(dt, now, posSec, durationSec, eSeries, idx,
                         eSeries ? offerNext() : 0); }
   // END OF STREAM, whatever the end panel did (Roro, 1.5.35: "when an episode
@@ -3178,7 +3211,7 @@ void player_update(float dt, Uint32 now) {
 
   // In film light the list of sources lets the film through too, like the one of tracks.
   int covered = sheetIsOpen || (deckOn() && stream_sheet_is_open());
-  anim = anim_spring(anim, visible && !covered ? 1.0f : 0.0f, dt,
+  anim = anim_spring(anim, visible && !covered && recap_shown() <= 0.0f ? 1.0f : 0.0f, dt,
                    visible ? NV_SPRING_FOCUS : NV_SPRING_BLUR);
   // With the controls fading, `cheio` does NOT go back to 1: the rest can't
   // reappear in the middle of the bar's fade-out. It only rises when someone
@@ -4107,33 +4140,10 @@ static const char *coverArt(const CatItem *c) {
   if (!u && c->backdrop[0]) u = hero_art_url_highlight(c, settings_hero_source(), settings_hero_art_different());
   return u;
 }
-static void drawCover(const CatItem *c, float a, Uint32 now) {
+static void drawCoverLogo(const CatItem *c, float at, Uint32 now) {
   const float x = settings_content_x();
-  const char *art_img = coverArt(c), *brand;
-  GLuint tex = art_img ? tex_get_hero(art_img) : 0, logo;
-  float at = a * a;                      // the texts go a little before the picture
-  float y = NV_ONE_TEXT_Y, fr, fg, fb;
-  int ir, ig, ib;
-  (void)now;
-  if (a <= 0.003f || !c) return;
-  // A picture that was still on its way comes up out of the black.
-  { static RevealArt revArt;
-    static char artOf[512];
-    float aArt;
-    if (strcmp(artOf, art_img ? art_img : "")) {
-      snprintf(artOf, sizeof artOf, "%s", art_img ? art_img : "");
-      reveal_settled(&revArt);
-    }
-    aArt = app_snap_held() && tex ? reveal_settled(&revArt) : reveal_art(&revArt, tex != 0, now);
-    if (aArt < 1.0f) gfx_color((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0.0f, 0, 0, 0, a);
-    if (tex) {
-      gfx_tex_aspect_current = tex_aspect(art_img);
-      gfx_drift(settings_art_drift());
-      gfx_rect((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, tex, GFX_HERO_FULL, 0, 0, 1.0f, 0, 0, 0, 0, a * aArt);
-      gfx_drift(0);
-      gfx_tex_aspect_current = 0.0f;
-    } }
-  if (errorSource) return;               // its own texts go in the middle
+  const char *brand;
+  GLuint logo;
   brand = hero_art_logo_session(c);
   logo = brand ? tex_get_larg_any(brand, NV_ONE_LOGO_W) : 0;
   // One that arrives while the name is on the screen takes its place in a fade.
@@ -4157,6 +4167,40 @@ static void drawCover(const CatItem *c, float a, Uint32 now) {
     TxtLine t = txt_line_cut(TXT_COND_TITLE1, c->title_text, 255, 255, 255, 255, 1000.0f);
     txt_draw_alpha(t, x, NV_ONE_LOGO_BASE - (float)t.h, at * (1.0f - aLogo));
   }
+}
+static void drawCover(const CatItem *c, float a, Uint32 now) {
+  const float x = settings_content_x();
+  const char *art_img = coverArt(c), *status;
+  GLuint tex = art_img ? tex_get_hero(art_img) : 0;
+  float at = a * a;                      // the texts go a little before the picture
+  float y = NV_ONE_TEXT_Y, fr, fg, fb;
+  int ir, ig, ib;
+  (void)now;
+  if (a <= 0.003f || !c) return;
+  // A picture that was still on its way comes up out of the black.
+  { static RevealArt revArt;
+    static char artOf[512];
+    float aArt;
+    if (strcmp(artOf, art_img ? art_img : "")) {
+      snprintf(artOf, sizeof artOf, "%s", art_img ? art_img : "");
+      reveal_settled(&revArt);
+    }
+    aArt = app_snap_held() && tex ? reveal_settled(&revArt) : reveal_art(&revArt, tex != 0, now);
+    if (aArt < 1.0f) gfx_color((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0.0f, 0, 0, 0, a);
+    if (tex) {
+      gfx_tex_aspect_current = tex_aspect(art_img);
+      gfx_drift(settings_art_drift());
+      gfx_rect((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, tex, GFX_HERO_FULL, 0, 0, 1.0f, 0, 0, 0, 0, a * aArt);
+      gfx_drift(0);
+      gfx_tex_aspect_current = 0.0f;
+    } }
+  if (errorSource) return;               // its own texts go in the middle
+  recap_draw_back(a, now);
+  drawCoverLogo(c, at, now);
+  status = i18n(waitingSource ? "Finding a source" : "Opening source");
+  recap_draw(at, waitingSource || !withVideo || !video_ready() ? status : NULL, now);
+  at *= recap_cover_text();
+  if (at <= 0.003f) return;
   if (lineEp[0]) {
     TxtLine l;
     settings_accent_text(&ir, &ig, &ib);
@@ -4164,8 +4208,7 @@ static void drawCover(const CatItem *c, float a, Uint32 now) {
     txt_draw_alpha(l, x, y, at);
     y += 46.0f;
   }
-  { TxtLine l = txt_line(TXT_COND_HERO_META, i18n(waitingSource ? "Finding a source" : "Opening source"),
-                         205, 207, 212, 255);
+  { TxtLine l = txt_line(TXT_COND_HERO_META, status, 205, 207, 212, 255);
     // The eyes instead of a line: they look around, and are wide open when it starts.
     if (eyes_quiet()) {
       eyes_waiting(x + 89.0f, y + 56.0f, 42.0f, at, coverLine, !player_loading(), now);
@@ -4251,6 +4294,12 @@ static void drawLoading(const CatItem *c, Uint32 now) {
   if (lineEp[0]) {
     TxtLine le = txt_line_cut(TXT_COND_PG_END,lineEpShown(),196,198,204,255,680);
     txt_draw_alpha(le,(NV_SCREEN_W-le.w)*.5f,NV_SCREEN_H*.5f+94,entry);
+  }
+  // The card before an episode, the same as over the cover, with the logo in its place.
+  if (c && recap_shown() > 0.0f) {
+    recap_draw_back(entry, now);
+    drawCoverLogo(c, entry * recap_shown(), now);
+    recap_draw(entry, waitingSource || !withVideo || !video_ready() ? i18n(waitingSource ? "Finding a source" : "Opening source") : NULL, now);
   }
 }
 // Both, for the photograph that fades out over the first frames.

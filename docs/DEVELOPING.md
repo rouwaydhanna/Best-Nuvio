@@ -283,6 +283,17 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
 - The letters are never under 28 px: styles `TXT_DK_*` in `text.h`.
 - In the corner a film keeps its thumbnails. The catalog may be replaced meanwhile, which
   drops its cast and episodes: `playerDetails()` in `app.c` asks for them again.
+- `recap.c`: "Where were we?", the card before an episode of a show nobody watched for a
+  while (Settings > Playback, two weeks by default). `recap_open()` asks this TV's records,
+  the Continue Watching card and Trakt (`trakt_watched_last_ms()`) when that was;
+  `recap_rules.c` says whether it is time and which episode the card is about, and
+  `recap_scenes.c` brings five scenes: Seekr's thumbnails, or TMDB's stills. An episode
+  left halfway shows nothing from after the moment it was left. While the card is up
+  `recap_holds()` is 1: the source loads and stands still (`video_hold()`), `player_loading()`
+  stays 1 and nothing is saved. On the LG "play" is then sent when the card goes, or after
+  four seconds when a pipeline won't say loadCompleted without it (`held start` in the
+  log). It comes once in six hours for a show. The log says `[recap] ...`. Test: `recap`;
+  walks: `recap`, `recapnext`, `recaptime`, `recapold`, with the option `away`.
 - Walks: `words`, `nextep`, `scenes`, `cornerdeck`, `film`, `still`, `facts`, `allsubs`,
   `allsrc`, `srctitle`, `related`, `queued`; the option `seekr` gives every title thumbnails, an
   intro and credits, `queue` lines up four titles. The round buttons have `upnext`, `cast`, `sources2`.

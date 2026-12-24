@@ -197,6 +197,35 @@ TvTitle *trakt_watched_read_series(const char *json, int *n, TvEpisode **eps, in
   return v;
 }
 
+static int cmpLast(const void *a, const void *b) {
+  return strcmp(((const TvLast *)a)->id, ((const TvLast *)b)->id);
+}
+TvLast *trakt_watched_read_last(const char *json, int *n) {
+  int cap = 0, k = 0;
+  TvLast *v;
+  *n = 0;
+  if (!json) return NULL;
+  for (const char *p = js_root_array(json); p; p = js_next(js_end(p))) cap++;
+  if (!(v = calloc((size_t)cap * 2 + 1, sizeof *v))) return NULL;
+  for (const char *p = js_root_array(json); p && k + 2 <= cap * 2; p = js_next(js_end(p))) {
+    const char *f = js_end(p), *so = NULL, *w;
+    char imdb[24], when[40] = "";
+    long tmdb;
+    long long ms;
+    if (!f) break;
+    if (!idsOf(p, f, "show", imdb, sizeof imdb, &tmdb, &so, NULL)) continue;
+    // The show's own date sits before "show"; the ones after it are the episodes'.
+    w = strstr(p, "\"last_watched_at\"");
+    if (!w || w >= so || !js_text(p, so, "last_watched_at", when, sizeof when)) continue;
+    if ((ms = js_ms_iso(when)) <= 0) continue;
+    if (imdb[0]) { snprintf(v[k].id, sizeof v[k].id, "%s", imdb); v[k++].ms = ms; }
+    if (tmdb > 0) { snprintf(v[k].id, sizeof v[k].id, "tmdb:%ld", tmdb); v[k++].ms = ms; }
+  }
+  if (k > 1) qsort(v, (size_t)k, sizeof *v, cmpLast);
+  *n = k;
+  return v;
+}
+
 // ------------------------------------------------------------------ state
 
 // What the worker read and the UI thread has not applied yet. Each list is
@@ -212,12 +241,25 @@ static struct {
   TvTitle *movies; int nMovies;
   TvTitle *series; int nSeries;
   TvEpisode *eps; int nEps;
+  TvLast *last; int nLast;
 } ready;
 
 // Applied (UI thread only): what is marked now because Trakt said so.
 static TvTitle *aMovies, *aSeries;
 static TvEpisode *aEps;
 static int inMovies, inSeries, inEps;
+static TvLast *aLast;                   // when each show was watched last
+static int inLast;
+
+long long trakt_watched_last_ms(const char *id) {
+  TvLast want, *v;
+  if (!id || !*id || !inLast) return 0;
+  // "tt0903747:1:2" is an episode of tt0903747.
+  if (!strncmp(id, "tt", 2)) snprintf(want.id, sizeof want.id, "%.*s", (int)strcspn(id, ":"), id);
+  else snprintf(want.id, sizeof want.id, "%s", id);
+  v = bsearch(&want, aLast, (size_t)inLast, sizeof *aLast, cmpLast);
+  return v ? v->ms : 0;
+}
 
 typedef struct { const char *cab[4]; char aut[220], key2[140]; } TvCab;
 
@@ -273,8 +315,8 @@ static void *thread(void *arg) {
   int wantsList = !ml[0] || strcmp(ml, brandList);
   pthread_mutex_unlock(&lock);
 
-  TvTitle *movies = NULL, *series = NULL; TvEpisode *eps = NULL;
-  int nf = 0, ns = 0, ne = 0, okF = 0, okS = 0, okL = 0, nl = 0, failed = 0;
+  TvTitle *movies = NULL, *series = NULL; TvEpisode *eps = NULL; TvLast *last = NULL;
+  int nf = 0, ns = 0, ne = 0, nw = 0, okF = 0, okS = 0, okL = 0, nl = 0, failed = 0;
   if (wantsMovies) {
     // Paginated since July 2026 (trakt.c trakt_download_pages): one plain
     // request only brought the 100 most recent.
@@ -287,7 +329,11 @@ static void *thread(void *arg) {
     // page); the plain list has just title, ids and aired_episodes.
     char *b = trakt_download_pages("https://api.trakt.tv/sync/watched/shows?extended=progress", 100, c->cab);
     if (!b) b = trakt_download_pages("https://api.trakt.tv/sync/watched/shows?extended=full,progress", 100, c->cab);
-    if (b) { series = trakt_watched_read_series(b, &ns, &eps, &ne); okS = series != NULL; free(b); }
+    if (b) {
+      series = trakt_watched_read_series(b, &ns, &eps, &ne); okS = series != NULL;
+      last = trakt_watched_read_last(b, &nw);
+      free(b);
+    }
     if (!okS) failed = 1;
   }
   if (wantsList) {
@@ -303,13 +349,14 @@ static void *thread(void *arg) {
     state.movies = nf;
   } else free(movies);
   if (okS) {
-    free(ready.series); free(ready.eps);
+    free(ready.series); free(ready.eps); free(ready.last);
     ready.series = series; ready.nSeries = ns; ready.eps = eps; ready.nEps = ne; ready.seriesNew = 1;
+    ready.last = last; ready.nLast = nw;
     snprintf(brandEps, sizeof brandEps, "%s", me);
     state.series = ultSeries;
     state.completed_ones = ns;
     state.episodes = ultEpisodes;
-  } else { free(series); free(eps); }
+  } else { free(series); free(eps); free(last); }
   if (okL) {
     snprintf(brandList, sizeof brandList, "%s", ml);
     state.list = nl;
@@ -367,9 +414,9 @@ static void forgetApplied(void) {
   for (int i = 0; i < inMovies; i++) markTitle(&aMovies[i], "movie", 0);
   for (int i = 0; i < inSeries; i++) markTitle(&aSeries[i], "series", 0);
   for (int i = 0; i < inEps; i++) watched_ep_set(aEps[i].id, aEps[i].temp, aEps[i].ep, 0);
-  free(aMovies); free(aSeries); free(aEps);
-  aMovies = aSeries = NULL; aEps = NULL;
-  inMovies = inSeries = inEps = 0;
+  free(aMovies); free(aSeries); free(aEps); free(aLast);
+  aMovies = aSeries = NULL; aEps = NULL; aLast = NULL;
+  inMovies = inSeries = inEps = inLast = 0;
 }
 
 void trakt_watched_pump(void) {
@@ -391,14 +438,15 @@ void trakt_watched_pump(void) {
       if (!bsearch(&aEps[i], ready.eps, (size_t)ready.nEps, sizeof *aEps, cmpEp))
         watched_ep_set(aEps[i].id, aEps[i].temp, aEps[i].ep, 0);
     free(aEps); aEps = ready.eps; inEps = ready.nEps;
-    ready.series = NULL; ready.eps = NULL; ready.seriesNew = 0;
+    free(aLast); aLast = ready.last; inLast = ready.last ? ready.nLast : 0;
+    ready.series = NULL; ready.eps = NULL; ready.last = NULL; ready.seriesNew = 0;
   }
   // 2. A different account (or none): forget, and read again from scratch.
   const char *cred = on ? cab.aut : "";
   if (strcmp(cred, credUsed)) {
     if (threadLive) { pthread_mutex_unlock(&lock); return; }   // let the old read land first
     if (credUsed[0]) forgetApplied();
-    free(ready.movies); free(ready.series); free(ready.eps);
+    free(ready.movies); free(ready.series); free(ready.eps); free(ready.last);
     memset(&ready, 0, sizeof ready);
     brandMovies[0] = brandEps[0] = brandList[0] = 0;
     memset(&state, 0, sizeof state);

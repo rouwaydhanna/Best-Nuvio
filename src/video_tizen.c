@@ -819,6 +819,13 @@ int video_start(void) {
 int video_start_auto(void) { return video_start(); }
 int video_log_denied(void) { return 0; }
 
+// AVPlay starts by itself once it is prepared: a held source is paused right there.
+static int holdAsked;
+void video_hold(int hold) {
+  if (holdAsked && !hold && active && ready) video_pause(0);
+  holdAsked = hold;
+}
+
 int video_play(const char *url) {
   if (!url || !*url) return 0;
   if (!on) video_start();
@@ -1111,6 +1118,7 @@ void video_pump(void) {
 
   if (ready && !wasReady) {
     milestone("avplay prepared");
+    if (holdAsked) video_pause(1);
     readTracks();
     readInfoFlow();
   }

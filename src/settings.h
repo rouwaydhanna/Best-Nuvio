@@ -125,6 +125,7 @@ int settings_player_light(void);     // 1 = the player's controls are deck.c's, 
 enum { PLAYER_COLOR_FILM = 0, PLAYER_COLOR_ART = 1, PLAYER_COLOR_WHITE = 2 };
 int settings_player_color(void);
 int settings_scene_cast(void);      // 1 = the pause screen names who is in the scene
+int settings_recap(void);            // "Where were we?" before an episode: RECAP_* (recap_rules.h)
 int settings_ep_spotlight(void);     // 1 = focused episode big above the row (title page)
 // 2.0
 int settings_one_row(void);          // 1 = Home and title pages: full picture, one row at a time

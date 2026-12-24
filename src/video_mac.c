@@ -259,7 +259,8 @@ static void publishFrame(const AVFrame *f, const AVStream *s,
     int state = control();
     double now;
     if (state == 1) return;
-    if (state == 2) { SDL_Delay(10); continue; }
+    if (state == 2 && ready) { SDL_Delay(10); continue; }
+    if (state == 2) break;      // held at the start (video_hold): it stands on its first frame
     pthread_mutex_lock(&mu);
     now = clock_();
     pthread_mutex_unlock(&mu);
@@ -302,7 +303,7 @@ static void sendAudio(const AVFrame *f, SwrContext *swr) {
     }
     while (!atomic_load(&stopThread) && SDL_GetQueuedAudioSize(audioDev) > 48000 * 4 / 2) {
       int state = control();
-      if (state == 1) break;
+      if (state == 1 || (state == 2 && !ready)) break;
       SDL_Delay(10);
     }
     if (control() != 1 && !atomic_load(&stopThread))
@@ -408,7 +409,7 @@ static void *decode(void *u) {
       }
       continue;
     }
-    if (control() == 2) { SDL_Delay(10); continue; }
+    if (control() == 2 && ready) { SDL_Delay(10); continue; }
     rc = av_read_frame(fmt, pkt);
     if (rc < 0) {
       if (rc == AVERROR(EAGAIN)) { SDL_Delay(10); continue; }

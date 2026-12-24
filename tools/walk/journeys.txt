@@ -28,6 +28,7 @@
 #          net:late, net:slow,
 #          trailers (every title has one and it plays; only the holes and what is
 #          drawn over them can be judged here, the picture is the TV's),
+#          away (everything was watched three weeks earlier than usual),
 #          trakt-mute (linked to a Trakt that never answers),
 #          dub (every film starts with a Czech dub, English second, and has the signs
 #          alone in English before the whole subtitle), dub-signs (without that whole one),
@@ -98,14 +99,14 @@ opening  | trailers | expect:log=sound.played.to.its.end expect:log=in.the.backg
 trailer  | only:2.0 trailers | expect:log=in.the.background wait:2500 shot:behind ChUp expect:log=hero:.fullscreen wait:900 shot:full Right Down Up OK OK wait:300 shot:keys Back wait:900 expect:screen=home expect:open=trailer shot:back ChDown wait:1500 burst:ChUp,Back wait:900 shot:quick ChUp wait:800 Back wait:800 expect:screen=home
 # An episode played again and left after a few seconds: its show stays in the row.
 seconds  | | Down Right*2 shot:before OK expect:open=player expect:title=tt9900015 expect:pos>1 home wait:2500 shot:after OK expect:open=player expect:title=tt9900015 home
-settings | | Up Right*8 OK expect:screen=settings Down shot:home Right Down OK shot:limit Up*3 Down OK*2 Back Left Down shot:title Right Down OK shot:ready OK Left Down shot:playback Right Down*6 OK shot:hdr Down OK shot:hdr2 Back Left Down shot:ratings Right Down*3 OK*2 Left Down shot:accounts Right Down*3 shot:signout Left Down*2 shot:tv Right Down*3 shot:memory Back*2
+settings | | Up Right*8 OK expect:screen=settings Down shot:home Right Down OK shot:limit Up*3 Down OK*2 Back Left Down shot:title Right Down OK shot:ready OK Left Down shot:playback Right Down*7 OK shot:hdr Down OK shot:hdr2 Back Left Down shot:ratings Right Down*3 OK*2 Left Down shot:accounts Right Down*3 shot:signout Left Down*2 shot:tv Right Down*3 shot:memory Back*2
 # One row at a time off brings the rows of the older layout to the end of Look, and
 # on again takes them away; the list and its focus stay whole through both.
 setolder | only:2.0 | Up Right*8 OK expect:screen=settings Right Down OK shot:older Down*28 shot:end OK shot:off OK Left Down Up Right Down OK shot:one Down*28 shot:end2 Back*2 home
 # The Seekr key: from the phone; typed and cut short, which brings the QR code back; removed.
-seekrkey | | Up Right*8 OK expect:screen=settings Down*3 Right Down*5 shot:row OK expect:open=phone_card wait:600 shot:card phone:cut wait:600 shot:refused phone:whole wait:700 shot:saved expect:!open=phone_card wait:600 shot:after OK expect:open=phone_card wait:600 Right OK expect:open=field wait:600 keyboard-cut shot:typed OK expect:open=phone_card wait:700 shot:notice Right*2 shot:remove OK expect:!open=phone_card wait:600 shot:removed OK expect:open=phone_card wait:600 OK expect:!open=phone_card Back*2 home
+seekrkey | | Up Right*8 OK expect:screen=settings Down*3 Right Down*6 shot:row OK expect:open=phone_card wait:600 shot:card phone:cut wait:600 shot:refused phone:whole wait:700 shot:saved expect:!open=phone_card wait:600 shot:after OK expect:open=phone_card wait:600 Right OK expect:open=field wait:600 keyboard-cut shot:typed OK expect:open=phone_card wait:700 shot:notice Right*2 shot:remove OK expect:!open=phone_card wait:600 shot:removed OK expect:open=phone_card wait:600 OK expect:!open=phone_card Back*2 home
 # Subtitle style, from Settings: every line changes the sample beside it.
-substyle | | Up Right*8 OK expect:screen=settings Down*3 Right Down*14 OK shot:sheet Right*3 Down Right Down Left Down*2 OK Down Right*2 shot:changed Down*3 OK shot:default Back shot:back Back*2 home
+substyle | | Up Right*8 OK expect:screen=settings Down*3 Right Down*15 OK shot:sheet Right*3 Down Right Down Left Down*2 OK Down Right*2 shot:changed Down*3 OK shot:default Back shot:back Back*2 home
 # Home with the spotlight off (older looks): rows from the top bar down, no step above the first one.
 nospot   | set:oneRowLocal=1 set:heroSectionEnabled=1 | shot:start Right*2 Down*2 Right shot:rows Back wait:600 shot:top Up shot:bar Down*2 OK expect:open=detail Back wait:900 shot:back home
 # The settings search, typed with the TV's keyboard.
@@ -162,3 +163,11 @@ srctitle | only:2.0 torrents | Down*2 OK expect:open=detail wait:800 Right*4 OK 
 # After a film: more like it, in posters. And what is lined up next, with its pictures.
 related  | only:2.0 tmdb | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*41 expect:pos>2762 wait:3500 shot:posters Right*2 wait:500 shot:third fast:Right*6 wait:500 Down wait:800 shot:controls until:Back:controls=0 home
 queued   | only:2.0 queue tmdb | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Down:open=deck_row Right*2 Down wait:1500 shot:row Right*3 wait:600 shot:end Left*2 OK expect:open=player expect:pos>1 home
+# "Where were we?": back at a show after three weeks. Stopped halfway, it tells about that very
+# episode; OK starts it where it was, and it does not come back for another start.
+recap    | only:2.0 seekr away | Down OK expect:open=recap wait:2500 shot:card OK expect:!open=recap expect:pos>900 expect:open=player wait:1500 shot:play home OK expect:open=player expect:pos>900 expect:!open=recap home
+# Finished the last one: the card is about that one and the next one plays. An arrow keeps it
+# waiting. Back leaves, and nothing was watched: the page still offers the same episode.
+recapnext | only:2.0 tmdb away | Down Right*2 hold:OK OK expect:open=detail wait:1500 shot:title OK expect:open=recap wait:3500 shot:card Right wait:20000 shot:waits expect:open=recap Back expect:!open=player expect:open=detail shot:back OK expect:open=player expect:!open=recap expect:log=guests.*S1E6 expect:pos>1 home
+recaptime | only:2.0 seekr away | Down OK expect:open=recap wait:1500 shot:card wait:19000 expect:!open=recap expect:pos>900 home
+recapold | look:1.6 seekr away | Down OK expect:open=recap wait:2500 shot:card OK expect:!open=recap expect:pos>900 shot:play home

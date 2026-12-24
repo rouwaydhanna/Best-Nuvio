@@ -65,6 +65,15 @@ Mr. K|movie|2025|Fantasy
 Game of Thrones|series|2011|Fantasy""".splitlines()]
 SYN = ("Placeholder synopsis for %s. A quiet life comes apart in a single night, and the only way back "
        "is through the people who wanted it to end. What follows is part chase, part confession.")
+# Fallout's first season by name, for the pages that show an episode large.
+EPISODES = [l.split("|") for l in """The End|Lucy leaves the safety of Vault 33 to look for her father, and learns how little the vault taught her about the world above.
+The Target|Lucy meets a scientist on the run and a bounty hunter who has been alive for two hundred years. Maximus gets his first mission.
+The Head|Lucy carries what everybody is looking for across the wasteland, and something in the water wants it too.
+The Ghouls|The Ghoul takes Lucy to an old supermarket to trade her for his medicine. She gets out alive, sets the others free and leaves him what he needs anyway. Back in Vault 33, Norm goes to see what happened in Vault 32 and finds that nobody there was killed by raiders.
+The Past|Lucy and Maximus cross a broken bridge and decide to trust each other. Norm looks into where the overseers come from.
+The Trap|Vault 4 is friendlier than it should be. Two hundred years earlier, Cooper starts to wonder what his wife does at work.
+The Radio|Lucy hears a name on the radio, and Maximus has to say who he really is.
+The Beginning|Everybody reaches the observatory, and Lucy hears what her father did.""".splitlines()]
 CATALOGS = [("popular", "movie", "Popular"), ("popular", "series", "Popular"),
             ("new", "movie", "New releases"), ("top", "series", "Top rated")]
 
@@ -89,10 +98,14 @@ def item(i, full=False):
         m["cast"] = [] if (kind, year) == ("movie", "2026") else ["First Actor", "Second Actor", "Third Actor"]
         m["director"] = ["Some Director"]
         if kind == "series":
+            def still(s, e):
+                f = "ep/%02d_%d_%02d.jpg" % (i, s, e)
+                return f if os.path.isfile(os.path.join(ART, f)) else "%02d.jpg" % ((i + s * 8 + e) % 40)
+            named = lambda s, e: EPISODES[e - 1] if (i, s) == (0, 1) else ("Episode %d" % e, SYN % ("episode %d" % e))
             m["videos"] = [{"id": "%s:%d:%d" % (m["id"], s, e), "season": s, "episode": e,
-                            "title": "Episode %d" % e, "overview": SYN % ("episode %d" % e),
+                            "title": named(s, e)[0], "name": named(s, e)[0], "overview": named(s, e)[1],
                             "released": "%d-0%d-1%dT00:00:00.000Z" % (int(year) + s - 1, s, e),
-                            "thumbnail": "%s/art/%02d.jpg" % (BASE, (i + s * 8 + e) % 40)}
+                            "thumbnail": "%s/art/%s" % (BASE, still(s, e))}
                            for s in (1, 2) for e in range(1, 9)]
     return m
 
@@ -205,6 +218,7 @@ def tmdb(path, q):
         return {"id": 1, "cast": people(j), "crew": [{"job": "Writer", "name": "Somebody Else"}, {"job": "Director", "name": CAST[(j + 2) % 6]}],
                 "guest_stars": [dict(p, id=600 + k, character=("The Stranger at the Door", "Second Neighbour", "Waiter")[k])
                                 for k, p in enumerate(reversed(people(j + 1)[:3]))]}
+    if len(at) == 7 and at[6] == "images": return {"id": 1, "stills": [{"file_path": "/bg-%d.jpg" % (j + k)} for k in range(7)]}
     if at[2:]: return None
     s, rate = [SERVICES[j % 6], SERVICES[(j * 5 + 2) % 6]], ["PG-13", "R", "TV-MA", "PG"][j % 4]
     d = dict(t_item(j), tagline=LINE[j % 5], genres=[{"id": 1, "name": GENRES[title(j)[3]][2]}] + [{"id": 2, "name": "Drama"}] * (title(j)[3] != "Drama"),

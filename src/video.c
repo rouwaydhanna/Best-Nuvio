@@ -130,6 +130,12 @@ static double startRequest, startLoad;
 // Safety net: if loadCompleted does not come without a play (never seen, but
 // unproven on every firmware), video_pump plays and seeks after 2.5 s.
 static Uint32 startRetainedEm;
+// HELD AT THE START (video_hold): "play" is not sent when the load answers. heldNow = a
+// pipeline stands there without it. If one never says loadCompleted that way, "play" goes
+// out after HOLD_WAIT_MS and loadCompleted pauses it again (heldPlayed).
+#define HOLD_WAIT_MS 4000u
+static int    holdAsked, heldNow, heldPlayed;
+static Uint32 heldEm;
 // TRACKS to restore after a pipeline drop. Without this the video came back
 // with ANOTHER audio — the new pipeline always starts on track 0, and the
 // owner, who had chosen theirs, saw the choice undone by itself. `-1` = nothing
@@ -189,12 +195,21 @@ int video_start_auto(void) {
 }
 int  video_log_denied(void) { return 0; }
 static char headersMac[4096];
+static int holdAsked;
+void video_hold(int hold) {
+#ifdef NV_MAC_VIDEO
+  if (holdAsked && !hold) mac_video_pause(0);
+#endif
+  holdAsked = hold;
+}
 int video_play(const char *u) {
   snprintf(urlCurrent, sizeof urlCurrent, "%s", u ? u : "");
 #ifdef NV_MAC_VIDEO
   mac_video_prefer_audio(lang_audio());
   if (video_before_load) video_before_load();   // as on the TV, so the walks see what it cuts off
-  return mac_video_play(u, headersMac);
+  int ok = mac_video_play(u, headersMac);
+  if (ok && holdAsked) mac_video_pause(1);
+  return ok;
 #else
   return 0;
 #endif
@@ -1220,6 +1235,7 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
     // load.
     applyStyle();
     ready = 1;
+    if (heldNow && heldPlayed) video_pause(1);
     volumeSend();
     if (cronAsked && !cronLoad) {
       cronLoad = 1;
@@ -1469,11 +1485,30 @@ static int toLoad(LSHandle *h, LSMessage *m, void *u) {
   callCtx("subscribe", b, toEvent, (void *)(uintptr_t)mySession);
   snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"type\":\"video\",\"index\":0}", media);
   call("selectTrack", b, soLog);
+  if (holdAsked) { heldNow = 1; heldPlayed = 0; heldEm = SDL_GetTicks(); pauseRequested = 1; return 1; }
   // With a start position, play waits for loadCompleted (seek first).
   if (startLoad > 0.5) { startRetainedEm = SDL_GetTicks(); if (!startRetainedEm) startRetainedEm = 1u; return 1; }
   snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", media);
   call("play", b, soLog);
   return 1;
+}
+
+void video_hold(int hold) {
+  int was = heldNow;
+  holdAsked = hold;
+  if (hold) return;
+  heldNow = 0;
+  if (!was || !on || !media[0]) return;
+  // Buffering while it stood still says nothing about how the source plays.
+  if (bufferingSince) bufferingSince = SDL_GetTicks();
+  if (ready) video_pause(0);
+  else {
+    char b[128];
+    pauseRequested = 0;
+    if (heldPlayed) return;
+    snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", media);
+    call("play", b, soLog);
+  }
 }
 
 int video_play_em(const char *url, double seconds) {
@@ -1919,6 +1954,15 @@ void video_pump(void) {
   if (mkvPending && !threadMkvLive && urlCurrent[0] &&
       (bufferSec - posSec >= 20.0))
     video_probe_mkv_now();
+  // Released in the very moment the load answered, on the other thread.
+  if (heldNow && !holdAsked) video_hold(0);
+  if (heldNow && !heldPlayed && !ready && media[0] && SDL_GetTicks() - heldEm >= HOLD_WAIT_MS) {
+    char b[128];
+    heldPlayed = 1;
+    milestone("held start without loadCompleted: plays, then pauses");
+    snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", media);
+    call("play", b, soLog);
+  }
   if (startRetainedEm && startLoad > 0.5 && media[0] &&
       SDL_GetTicks() - startRetainedEm >= 2500u) {
     char b[192];
@@ -2194,6 +2238,7 @@ void video_stop(void) {
   audioToLoad = subToLoad = -1;
   subUrlToLoad[0] = 0;
   pauseRequested = 0; seekEm = 0; mkvPending = 0;
+  heldNow = heldPlayed = 0;
   if (on && media[0]) {
     snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", media);
     call("unload", b, soLog);

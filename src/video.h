@@ -39,6 +39,11 @@ int  video_play(const char *url);
 // Same, starting at `segundos`: on LG the load holds "play" until it has
 // sought, so the first frame shown is already at that second.
 int  video_play_em(const char *url, double seconds);
+// HELD AT THE START. With 1, asked before video_play, the next source loads and stands
+// still on its first frame; with 0 it plays, or goes on loading as usual if it is not
+// there yet. For the card that comes before an episode (recap.c). Whoever asks for 1
+// has to ask for 0, also when the source was closed in between.
+void video_hold(int hold);
 // 1 while the TV is still binding the last load to its video plane (ACB,
 // ~1.5 s). The trailer waits for 0 before loading again.
 int  video_bind_active(void);

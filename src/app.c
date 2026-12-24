@@ -1060,7 +1060,7 @@ static void tryNextSourceVOD(void) {
   Uint32 since;
   int current, reason = 0;
   if (!sourceVODAuto || player_id_channel()[0] || !player_is_open() ||
-      player_wants_quit() || waitingSource != 0 || !sourceVODSince) return;
+      player_wants_quit() || waitingSource != 0 || !sourceVODSince || player_held()) return;
   since = SDL_GetTicks() - sourceVODSince;
   if (video_failed() || player_source_failed()) reason = 1;
   else if (player_loading() && since > VOD_SOURCE_DEADLINE_MS) reason = 2;

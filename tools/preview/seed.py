@@ -7,6 +7,7 @@
 Half-watched titles, finished ones, a saved list and air dates around today, all
 over the titles of mock_addon.py: what Tonight, Yours and Your week need to have
 something to show. Written only where there is no file yet.
+NV_SEED_AWAY=21: everything was watched that many days earlier (the walks' option away).
 """
 import datetime, json, os, re, sys, time
 
@@ -19,6 +20,7 @@ TITLES = [l.split("|") for l in re.search(r'TITLES = .*?"""(.*?)"""', src, re.S)
 INDEX = {t[0]: i for i, t in enumerate(TITLES)}
 NOW = int(time.time())
 TODAY = datetime.date.today()
+AWAY = 24 * int(os.environ.get("NV_SEED_AWAY") or 0)
 
 
 def ident(name):
@@ -37,7 +39,7 @@ def record(name, hours, pct, s=0, e=0, ep="", dur=2880, revision=[0]):
     i = ident(name)
     return {"profile": 1, "contentId": i, "type": kind, "videoId": "%s:%d:%d" % (i, s, e) if e else i,
             "season": s, "episode": e, "positionMs": dur * pct * 10, "durationMs": dur * 1000,
-            "updatedAt": (NOW - int(hours * 3600)) * 1000, "progressPercent": pct, "pending": 1, "deleted": 0,
+            "updatedAt": (NOW - int((hours + AWAY) * 3600)) * 1000, "progressPercent": pct, "pending": 1, "deleted": 0,
             "revision": revision[0], "remoteAt": 0, "title": name, "episodeTitle": ep,
             "poster": "%s/poster/%02d.jpg" % (ART, INDEX[name]), "backdrop": "%s/%02d.jpg" % (ART, INDEX[name]),
             "logo": "%s/logo/%02d.png" % (ART, INDEX[name])}
