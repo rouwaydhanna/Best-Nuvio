@@ -10,7 +10,7 @@
 // Pausing makes it look at the pictures: a second or two of work, and the pause screen
 // only comes up after five.
 #define SCENE_CAST_MAX 6
-typedef struct { char name_str[64], role[64], photo[512]; } SceneFace;
+typedef struct { char name_str[64], role[64], photo[512]; long tmdb; } SceneFace;
 
 // Once per frame from the player. `on`: something plays that can have a cast. `still`:
 // paused with nothing open over it. `season` and `episode2` are 0 for a film.

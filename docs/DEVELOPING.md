@@ -294,6 +294,17 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   four seconds when a pipeline won't say loadCompleted without it (`held start` in the
   log). It comes once in six hours for a show. The log says `[recap] ...`. Test: `recap`;
   walks: `recap`, `recapnext`, `recaptime`, `recapold`, with the option `away`.
+- `known_from.c`: where you know an actor from, "Seen in Prisoners" (Title page > Where you
+  know actors from; hidden without Trakt). It takes the person's credits from TMDB
+  (`person_credits_read()`) and keeps the ones you watched: by the history of films and
+  shows, and by single episodes (`watched_ep_shows()`). In a show you only saw part of,
+  TMDB's `/credit/ID` says which episodes or seasons they were in, and one of those must be
+  watched: saying nothing is better than being wrong. Drawing asks (`known_from()`), three
+  threads fetch, people nobody draws any more are dropped. The same file marks the watched
+  titles in a person's list (`known_seen()`), and that does not depend on the setting. With
+  five or six people in the scene the pause screen has no room for the line. The log says
+  `[known] person ...`. Test: `known_from`; walks: `known`, `known2`, `knownold`, with the
+  option `seen`, which gives the pretend Trakt a history.
 - Walks: `words`, `nextep`, `scenes`, `cornerdeck`, `film`, `still`, `facts`, `allsubs`,
   `allsrc`, `srctitle`, `related`, `queued`; the option `seekr` gives every title thumbnails, an
   intro and credits, `queue` lines up four titles. The round buttons have `upnext`, `cast`, `sources2`.

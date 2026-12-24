@@ -144,6 +144,8 @@ int  cat_item_watched(const CatItem *c);
 // episode being watched, which says nothing about the whole show.
 int  cat_item_history(const CatItem *c);
 void cat_item_set_watched(const CatItem *c, int watched);
+int  cat_history_state_id(const char *imdb, const char *kind);   // 1 = watched; "tmdb:<n>" works too
+unsigned cat_history_revision(void);                             // changes when any title's answer does
 
 static inline const char *cat_id_source(const CatItem *item) {
   return item && item->imdbSource[0] ? item->imdbSource : item ? item->imdb : "";

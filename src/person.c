@@ -1,5 +1,6 @@
 #include "person.h"
 #include "discovery.h"
+#include "known_from.h"
 #include "net.h"
 #include "js.h"
 #include <pthread.h>
@@ -10,20 +11,7 @@
 
 #define TMDB "https://api.themoviedb.org/3"
 
-// Named because sorting by popularity needs a temporary variable of
-// the same type, and an anonymous struct doesn't allow declaring another.
-typedef struct {
-  char t[120], p[80], y[8], po[160], im[16];
-  // The combined_credits credit does NOT have an imdb_id — that field only exists on the
-  // title's detailed endpoint. Without keeping the TMDB id and the type, there was no
-  // way to translate the credit into anything Cinemeta understands, and OK did
-  // nothing (the `im` stayed always empty).
-  long tmdb;
-  char kind[8];          // "movie" ou "tv"
-  double pop;
-  int votes;
-} Credit;
-static Credit cred[PES_MAX];
+static PersonCredit cred[PES_MAX];
 static int nCred;
 
 static char name_str[80], photo[200], bio[1400], area[24];
@@ -60,12 +48,58 @@ int person_role_eh_si_same(const char *role) {
 
 #define PES_READ 400   // credits read before sorting: TMDB lists them by date
 
+int person_credits_read(const char *json, PersonCredit *out, int max) {
+  // `combined_credits.cast` — the array comes after the key, and js_array finds the
+  // first "cast" in the document. The root object has no other "cast", so
+  // it's this one.
+  int k = 0;
+  for (const char *p = js_array(json, NULL, "cast"), *end_pos; p && k < max; p = js_next(end_pos)) {
+    PersonCredit *c = &out[k];
+    char data[16] = "", path_str[128] = "";
+    if (!(end_pos = js_end(p))) break;
+    memset(c, 0, sizeof *c);
+    // Filme tem "title"/"release_date"; serie tem "name"/"first_air_date".
+    if (!js_text(p, end_pos, "title", c->t, sizeof c->t)) js_text(p, end_pos, "name", c->t, sizeof c->t);
+    js_text(p, end_pos, "character", c->p, sizeof c->p);
+    if (!js_text(p, end_pos, "release_date", data, sizeof data))
+      js_text(p, end_pos, "first_air_date", data, sizeof data);
+    if (strlen(data) >= 4) { memcpy(c->y, data, 4); c->y[4] = 0; }
+    if (js_text(p, end_pos, "poster_path", path_str, sizeof path_str) && path_str[0] == '/')
+      snprintf(c->po, sizeof c->po, "https://image.tmdb.org/t/p/w342%s", path_str);
+    js_text(p, end_pos, "imdb_id", c->im, sizeof c->im);
+    // The combined_credits credit does NOT have an imdb_id: that field only exists on the
+    // title's detailed endpoint. The TMDB id and the type are what Cinemeta's id is found by.
+    c->tmdb = (long)js_num(p, end_pos, "id", 0.0);
+    js_text(p, end_pos, "media_type", c->kind, sizeof c->kind);
+    js_text(p, end_pos, "credit_id", c->id, sizeof c->id);
+    c->pop = js_num(p, end_pos, "popularity", 0.0);
+    c->votes = (int)js_num(p, end_pos, "vote_count", 0.0);
+    c->episodes = (int)js_num(p, end_pos, "episode_count", 0.0);
+    c->order = (int)js_num(p, end_pos, "order", -1.0);
+    // Talk shows, news, award shows and "Herself" cameos are not the work
+    // the person is known for, and they flood the top by popularity.
+    { char gen[64] = "";
+      const char *g = strstr(p, "\"genre_ids\"");
+      int speech = 0;
+      if (g && g < end_pos) {
+        const char *ab = strchr(g, '['), *fe = ab ? strchr(ab, ']') : NULL;
+        if (ab && fe && fe < end_pos) {
+          size_t L = (size_t)(fe - ab) < sizeof gen - 1 ? (size_t)(fe - ab) : sizeof gen - 1;
+          memcpy(gen, ab, L); gen[L] = 0;
+          speech = strstr(gen, "10767") || strstr(gen, "10763");
+        }
+      }
+      if (c->t[0] && !speech && !person_role_eh_si_same(c->p)) k++; }
+  }
+  return k;
+}
+
 // Reads the profile and the filmography out of TMDB's /person reply and, when
 // `id` is still the one asked for, publishes them. Shared by the network
 // thread and person_set_json (tests, preview).
 static int publish(long id, const char *body_text) {
   char n[80] = "", f[160] = "", b[1400] = "", a[24] = "";
-  Credit *ach = malloc(sizeof(Credit) * PES_READ);
+  PersonCredit *ach = malloc(sizeof *ach * PES_READ);
   int k = 0;
   if (!ach) return -1;
 
@@ -77,53 +111,14 @@ static int publish(long id, const char *body_text) {
         path_str[0] == '/')
       snprintf(f, sizeof f, "https://image.tmdb.org/t/p/w342%s", path_str); }
 
-  // `combined_credits.cast` — the array comes after the key, and js_array finds the
-  // first "cast" in the document. The root object has no other "cast", so
-  // it's this one. EVERY credit is read before sorting: TMDB lists them by
-  // date, so stopping at PES_MAX kept the oldest 24, not the best known.
-  { const char *p = js_array(body_text, NULL, "cast");
-    while (p && k < PES_READ) {
-      const char *end_pos = js_end(p);
-      char data[16] = "", path_str[128] = "";
-      if (!end_pos) break;
-      ach[k].t[0] = ach[k].p[0] = ach[k].y[0] = ach[k].po[0] = ach[k].im[0] = 0;
-      // Filme tem "title"/"release_date"; serie tem "name"/"first_air_date".
-      if (!js_text(p, end_pos, "title", ach[k].t, sizeof ach[k].t))
-        js_text(p, end_pos, "name", ach[k].t, sizeof ach[k].t);
-      js_text(p, end_pos, "character", ach[k].p, sizeof ach[k].p);
-      if (!js_text(p, end_pos, "release_date", data, sizeof data))
-        js_text(p, end_pos, "first_air_date", data, sizeof data);
-      if (strlen(data) >= 4) { memcpy(ach[k].y, data, 4); ach[k].y[4] = 0; }
-      if (js_text(p, end_pos, "poster_path", path_str, sizeof path_str) &&
-          path_str[0] == '/')
-        snprintf(ach[k].po, sizeof ach[k].po,
-                 "https://image.tmdb.org/t/p/w342%s", path_str);
-      js_text(p, end_pos, "imdb_id", ach[k].im, sizeof ach[k].im);
-      ach[k].tmdb = (long)js_num(p, end_pos, "id", 0.0);
-      ach[k].kind[0] = 0;
-      js_text(p, end_pos, "media_type", ach[k].kind, sizeof ach[k].kind);
-      ach[k].pop = js_num(p, end_pos, "popularity", 0.0);
-      ach[k].votes = (int)js_num(p, end_pos, "vote_count", 0.0);
-      // Talk shows, news, award shows and "Herself" cameos are not the work
-      // the person is known for, and they flood the top by popularity.
-      { char gen[64] = "";
-        const char *g = strstr(p, "\"genre_ids\"");
-        int speech = 0;
-        if (g && g < end_pos) {
-          const char *ab = strchr(g, '['), *fe = ab ? strchr(ab, ']') : NULL;
-          if (ab && fe && fe < end_pos) {
-            size_t L = (size_t)(fe - ab) < sizeof gen - 1 ? (size_t)(fe - ab) : sizeof gen - 1;
-            memcpy(gen, ab, L); gen[L] = 0;
-            speech = strstr(gen, "10767") || strstr(gen, "10763");
-          }
-        }
-        if (speech || person_role_eh_si_same(ach[k].p)) ach[k].t[0] = 0; }
-      // Same title twice (two characters in one series): keep the first.
-      { int d;
-        for (d = 0; ach[k].t[0] && d < k; d++)
-          if (ach[d].tmdb == ach[k].tmdb && !strcmp(ach[d].kind, ach[k].kind)) ach[k].t[0] = 0; }
-      if (ach[k].t[0]) k++;
-      p = js_next(end_pos);
+  // EVERY credit is read before sorting: TMDB lists them by date, so stopping at
+  // PES_BEST kept the oldest 24, not the best known. Same title twice (two characters
+  // in one series): keep the first.
+  { int all = person_credits_read(body_text, ach, PES_READ);
+    for (int i = 0; i < all; i++) {
+      int twice = 0;
+      for (int d = 0; d < k && !twice; d++) twice = ach[d].tmdb == ach[i].tmdb && !strcmp(ach[d].kind, ach[i].kind);
+      if (!twice) { if (k != i) ach[k] = ach[i]; k++; }
     } }
 
   // KNOWN FOR first: by vote count (how many people rated it, which tracks
@@ -132,13 +127,16 @@ static int publish(long id, const char *body_text) {
   // themselves were dropped above.
   { int i, j;
     for (i = 1; i < k; i++) {
-      Credit tmp = ach[i];
+      PersonCredit tmp = ach[i];
       for (j = i; j > 0 && (ach[j-1].votes < tmp.votes ||
                             (ach[j-1].votes == tmp.votes && ach[j-1].pop < tmp.pop)); j--)
         ach[j] = ach[j-1];
       ach[j] = tmp;
     } }
-  if (k > PES_MAX) k = PES_MAX;
+  // Past the best known ones only what has been watched here stays.
+  { int m = k < PES_BEST ? k : PES_BEST;
+    for (int i = m; i < k && m < PES_MAX; i++) if (known_seen(ach[i].kind, ach[i].tmdb, NULL)) ach[m++] = ach[i];
+    k = m; }
 
   pthread_mutex_lock(&lock);
   if (id == idRequest) {
@@ -146,7 +144,7 @@ static int publish(long id, const char *body_text) {
     snprintf(photo, sizeof photo, "%s", f[0] ? f : photoSeed);
     snprintf(bio,  sizeof bio,  "%s", b);
     snprintf(area, sizeof area, "%s", a[0] ? translatesArea(a) : "");
-    memcpy(cred, ach, sizeof(Credit) * (size_t)k);
+    memcpy(cred, ach, sizeof *ach * (size_t)k);
     nCred = k;
     ready = 1; failed = 0;
   }

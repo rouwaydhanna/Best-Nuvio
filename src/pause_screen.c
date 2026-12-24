@@ -12,6 +12,7 @@
 #include "player.h"
 #include "film_light.h"
 #include "guests.h"
+#include "known_from.h"
 #include "title_facts.h"
 #include "lang.h"
 #include "reveal.h"
@@ -65,9 +66,11 @@ void pause_screen_close(void) {
   nScene = 0; sceneIn = 0.0f;
 }
 
+static void askAhead(void);
 void pause_screen_update(float dt, Uint32 now, int canRaise, int idx,
                       const char *lineEp) {
   idxItem = idx;
+  if (canRaise && sinceWhen && !visible) askAhead();
   snprintf(epLine, sizeof epLine, "%s", lineEp ? lineEp : "");
 
   // The setting is checked HERE and not on open: turning the option off with the panel
@@ -147,7 +150,7 @@ int pause_screen_event(const SDL_Event *e) {
 // WHO IS SHOWN. Four fit. On a series the leads are known faces, so up to two of the four
 // are this episode's guests, those with a photo first.
 #define PAUSE_PEOPLE 4
-typedef struct { const char *name, *role, *photo; } PausePerson;
+typedef struct { const char *name, *role, *photo; long tmdb; } PausePerson;
 static int pausePeople(const CatItem *c, int season, int episode2, PausePerson out[PAUSE_PEOPLE]) {
   static Guest g[GUESTS_MAX];
   int nG = season > 0 ? guests_copy(c->imdb, season, episode2, g, GUESTS_MAX) : 0, mine[2], m = 0, n = 0;
@@ -155,12 +158,25 @@ static int pausePeople(const CatItem *c, int season, int episode2, PausePerson o
     for (int i = 0; i < nG && m < 2; i++)
       if (!!g[i].photo[0] == photo) mine[m++] = i;
   for (int i = 0; i < c->nCast && n < PAUSE_PEOPLE - m; i++)
-    out[n++] = (PausePerson){ c->cast[i].name_str, c->cast[i].role, c->cast[i].photo };
+    out[n++] = (PausePerson){ c->cast[i].name_str, c->cast[i].role, c->cast[i].photo, c->cast[i].tmdb };
   for (int i = 0; i < m; i++) {
     const Guest *who = &g[mine[i]];
-    out[n++] = (PausePerson){ who->name_str, who->role[0] ? who->role : i18n("Guest star"), who->photo };
+    out[n++] = (PausePerson){ who->name_str, who->role[0] ? who->role : i18n("Guest star"), who->photo, who->tmdb };
   }
   return n;
+}
+
+// Where one knows them from is asked for as soon as the film stands still: by the time the
+// panel comes up it is simply there.
+static void askAhead(void) {
+  const CatItem *c = cat_item(idxItem);
+  PausePerson who[PAUSE_PEOPLE];
+  KnownFrom k;
+  int season = 0, episode2 = 0, n;
+  if (!c || !player_light()) return;
+  player_episode_current(&season, &episode2);
+  n = pausePeople(c, season, episode2, who);
+  for (int i = 0; i < n; i++) known_from(who[i].tmdb, c, who[i].role, &k);
 }
 
 // THE FACTS under the ring: a word and its answer, a line each. What isn't known has no
@@ -201,12 +217,14 @@ static void pauseFacts(const CatItem *c, int season, int episode2, const char *a
   }
 }
 
-// The photo, and beside it the name with the character under it. Place `i` of `n`, two in a
-// row: two rows of large faces, or three of smaller ones when the scene has five or six.
-static void drawPerson(int i, int n, const char *who, const char *role, const char *photo, RevealArt *seen, float a, Uint32 now) {
+// The photo, and beside it the name, the character and what they have been seen in. Place
+// `i` of `n`, two in a row: two rows of large faces, or three of smaller ones when the
+// scene has five or six, and then there is no room for the third line.
+typedef struct { RevealArt photo, from; } PauseFace;
+static void drawPerson(int i, int n, const char *who, const char *role, const char *photo, const char *from, PauseFace *seen, float a, Uint32 now) {
   const float *lit = film_light(FILM_LIT);
   GLuint tex = photo[0] ? tex_get_larg(photo, 124) : 0;
-  float in = reveal_art(seen, tex != 0, now);
+  float in = reveal_art(&seen->photo, tex != 0, now), more = n > 4 ? 0 : reveal_art(&seen->from, from[0] != 0, now);
   float d = n > 4 ? 76.0f : 116.0f;
   GfxRect disc = { 100.0f + (i % 2) * 490.0f, 764.0f + (i / 2) * (n > 4 ? 90.0f : 136.0f), d, d };
   float x = disc.x + d + 24.0f, mid = disc.y + d * .5f;
@@ -219,8 +237,10 @@ static void drawPerson(int i, int n, const char *who, const char *role, const ch
     gfx_tex_aspect_current = 0;
   } else if (!photo[0] || tex_failed(photo)) film_initials(who, disc.x + d * .5f, mid, d * .0026f, a);
   if (l.w > 340) l = film_line(TXT_DK_LABEL, who, 340);
+  mid -= 19.0f * more;                  // the lines make room as the third one arrives
   film_ink_on(l, x, role[0] ? mid + 1 : mid + 22, 44, FILM_WHITE, a);
   if (role[0]) film_ink_on(film_line(TXT_DK_LABEL, role, 340), x, mid + 42, 40, lit, a);
+  if (more > 0) film_ink_on(film_line(TXT_DK_SUB, from, i % 2 ? 420 : 344), x, role[0] ? mid + 80 : mid + 61, 38, FILM_WHITE, .8f * a * more);
 }
 
 // THE PAUSE SCREEN OF "FILM LIGHT" (Settings > Playback > Player controls). The same facts
@@ -278,17 +298,17 @@ static void drawInLight(const CatItem *c, float a, Uint32 now) {
 
   // The usual cast, or whoever is in this scene, with the name of the character. A drawn
   // film has nobody's face in it: there it is the voices, with whom they speak for.
-  { static RevealArt face[PAUSE_PEOPLE], sceneFace[SCENE_CAST_MAX];
+  { static PauseFace face[PAUSE_PEOPLE], sceneFace[SCENE_CAST_MAX];
     PausePerson who[PAUSE_PEOPLE];
     int n = pausePeople(c, season, episode2, who), voices = scene_cast_drawn_title(idxItem);
     float cast = a * (1 - sceneIn), here = a * sceneIn;
     if (cast > .004f && n > 0) {
       film_ink_on(film_line(TXT_DK_LABEL, i18n(voices ? "Voice cast" : "Cast"), 0), 96, 746, 38, film_light(FILM_LIT), cast);
-      for (int i = 0; i < n; i++) drawPerson(i, n, who[i].name, who[i].role, who[i].photo, &face[i], cast, now);
+      for (int i = 0; i < n; i++) drawPerson(i, n, who[i].name, who[i].role, who[i].photo, known_from_text(who[i].tmdb, c, who[i].role), &face[i], cast, now);
     }
     if (here > .004f && nScene > 0) {
       film_ink_on(film_line(TXT_DK_LABEL, i18n("In this scene"), 0), 96, 746, 38, film_light(FILM_LIT), here);
-      for (int i = 0; i < nScene; i++) drawPerson(i, nScene, scene[i].name_str, scene[i].role, scene[i].photo, &sceneFace[i], here, now);
+      for (int i = 0; i < nScene; i++) drawPerson(i, nScene, scene[i].name_str, scene[i].role, scene[i].photo, known_from_text(scene[i].tmdb, c, scene[i].role), &sceneFace[i], here, now);
     } }
 
   if (left) {

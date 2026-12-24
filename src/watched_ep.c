@@ -25,6 +25,9 @@
 typedef struct { char id[16]; short temp, ep; unsigned char watched; } Brand;
 static Brand *map;
 static int n, cap, warnedCeiling;
+static unsigned revision;   // goes up when what is watched changes
+static void changed(void) { __atomic_add_fetch(&revision, 1u, __ATOMIC_RELEASE); }
+unsigned watched_ep_revision(void) { return __atomic_load_n(&revision, __ATOMIC_ACQUIRE); }
 
 // HASH INDEX over (id, season, episode). find() was a linear sweep, fine at a
 // few hundred entries and quadratic once the whole Trakt history is loaded
@@ -112,7 +115,11 @@ void watched_ep_set(const char *imdb, int season, int episode2, int watched) {
   if (!id[0] || season < 0 || episode2 < 1) return;
   lock_it();
   i = find(id, season, episode2);
-  if (i >= 0) { map[i].watched = watched ? 1 : 0; release(); return; }
+  if (i >= 0) {
+    if (map[i].watched != (watched ? 1 : 0)) { map[i].watched = watched ? 1 : 0; changed(); }
+    release();
+    return;
+  }
   if (n >= VE_MAX) {
     if (!warnedCeiling) {
       warnedCeiling = 1;
@@ -138,6 +145,7 @@ void watched_ep_set(const char *imdb, int season, int episode2, int watched) {
   map[n].watched = watched ? 1 : 0;
   index_(n);
   n++;
+  if (watched) changed();
   release();
 }
 
@@ -263,6 +271,7 @@ void watched_ep_unmark_show(const char *imdb) {
   if (!id[0]) return;
   lock_it();
   for (int i = 0; i < n; i++) if (!strcmp(map[i].id, id)) map[i].watched = 0;
+  changed();
   release();
 }
 
@@ -272,7 +281,37 @@ void watched_ep_forget(void) {
   lock_it();
   free(map); map = NULL; n = 0; cap = 0; warnedCeiling = 0;
   free(idx_); idx_ = NULL; nIndex = 0;
+  changed();
   release();
+}
+
+static int byNumber(const void *a, const void *b) {
+  long x = ((const WatchedShow *)a)->tmdb, y = ((const WatchedShow *)b)->tmdb;
+  return x < y ? -1 : x > y;
+}
+WatchedShow *watched_ep_shows(int *count) {
+  WatchedShow *v = NULL;
+  int k = 0, room = 0, m = 0;
+  lock_it();
+  for (int i = 0; i < n; i++) {
+    long id;
+    if (!map[i].watched || strncmp(map[i].id, "tmdb:", 5) || (id = atol(map[i].id + 5)) <= 0) continue;
+    if (k && v[k - 1].tmdb == id) { v[k - 1].episodes++; continue; }   // they mostly stand together
+    if (k == room) {
+      WatchedShow *more = realloc(v, (size_t)(room = room ? room * 2 : 64) * sizeof *v);
+      if (!more) break;
+      v = more;
+    }
+    v[k++] = (WatchedShow){ id, 1 };
+  }
+  release();
+  if (k) qsort(v, (size_t)k, sizeof *v, byNumber);
+  for (int i = 0; i < k; i++) {
+    if (m && v[m - 1].tmdb == v[i].tmdb) v[m - 1].episodes += v[i].episodes;
+    else v[m++] = v[i];
+  }
+  *count = m;
+  return v;
 }
 
 // The public entry points: the same functions under the map's lock.

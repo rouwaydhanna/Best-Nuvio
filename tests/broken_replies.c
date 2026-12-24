@@ -27,6 +27,7 @@
 #include "map.h"
 #include "net.h"
 #include "person.h"
+#include "known_from.h"
 #include "settings.h"
 #include "showcase.h"
 #include "simkl.h"
@@ -80,6 +81,7 @@ static void rPhotos(const char *b) {
   desc_match_photos_by_name(items, b);
 }
 static void rPerson(const char *b) { person_set_json(31547, "Julie Bowen", b); }
+static void rCredit(const char *b) { KnownPlace v[8]; known_places_read(b, v, N(v)); }
 static void rSettings(const char *b) { settings_apply_blob(b); }
 static void rSubtitles(const char *b) {
   SubtitleCue *v = NULL; subtitle_extract(b, &v); free(v);
@@ -105,7 +107,7 @@ static const struct { const char *name_str; void (*read)(const char *); const ch
   R(rProgress, "trakt_progress"), R(rLists, "trakt_lists"), R(rSimkl, "simkl_playback simkl_lists"), R(rMap, "tmdb_title tmdb_person"),
   R(rGuests, "tmdb_season tmdb_title"), R(rIntro, "skip_times"), R(rArrival, "tmdb_title"), R(rArt, "tmdb_title anime_art"),
   R(rSeason, "tmdb_season meta"), R(rStills, "meta tmdb_season"), R(rPhotos, "tmdb_title"),
-  R(rDetails, "tmdb_title"), R(rPerson, "tmdb_person"), R(rSettings, "settings"), R(rSubtitles, "sample.srt sample.ass sample.vtt"),
+  R(rDetails, "tmdb_title"), R(rPerson, "tmdb_person"), R(rCredit, "tmdb_credit"), R(rSettings, "settings"), R(rSubtitles, "sample.srt sample.ass sample.vtt"),
 };
 
 static long calls;

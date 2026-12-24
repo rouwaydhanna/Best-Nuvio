@@ -9,6 +9,8 @@
 char *net_download(const char *url, int seconds) { (void)url; (void)seconds; return NULL; }
 const char *desc_key_tmdb_fallback(void) { return ""; }
 const char *desc_tmdb_lang(void) { return "en-US"; }
+// Watched here: one of the forty small films (known_from.c is not linked).
+int known_seen(const char *kind, long tmdb, int *episodes) { (void)episodes; return !strcmp(kind, "movie") && tmdb == 1003 ? 2 : 0; }
 
 static int failures;
 static void ok(int c, const char *o) { printf("  %-60s %s\n", o, c ? "ok" : "FAILED"); if (!c) failures++; }
@@ -47,7 +49,8 @@ int main(void) {
 
   n = person_set_json(55, "Julie Bowen", j);
   ok(person_state() == 1, "ready after a reply");
-  ok(n == PES_MAX && person_n_credits() == PES_MAX, "keeps PES_MAX credits");
+  ok(n == PES_BEST + 1 && person_n_credits() == n, "keeps the best known ones...");
+  ok(!strcmp(person_credit_title(n - 1), "Small 3"), "...and after them one that has been watched");
   ok(!strcmp(person_credit_title(0), "Modern Family"), "best known first (read past credit 24)");
   ok(!strcmp(person_credit_role(0), "Claire Dunphy"), "first character of a repeated title");
   ok(!strcmp(person_credit_title(1), "Lost") && !strcmp(person_credit_title(2), "Happy Gilmore"),

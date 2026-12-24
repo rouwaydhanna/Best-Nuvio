@@ -88,6 +88,7 @@ static void notifyShellIsOpen(int v) { (void)v; }
 #include "queue.h"
 #include "seekr_view.h"
 #include "scene_cast.h"
+#include "known_from.h"
 #include "watched.h"     /* end of episode/movie for Simkl and the account */
 #include "watched_ep.h"   /* the "watched" check in the episode list (issue #100) */
 #include "pause_screen.h"
@@ -3420,7 +3421,8 @@ static void drawPersonRow(int i, int sel, float y, float a) {
   }
   { const char *year = person_credit_year(i), *pap = person_credit_role(i);
     const char *kind = !strcmp(person_credit_kind(i), "tv") ? i18n("TV Show") : i18n("Filme");
-    snprintf(sub, sizeof sub, "%s%s%s%s%s", year, year[0] ? "  \xc2\xb7  " : "", kind,
+    const char *seen = known_seen_text(person_credit_kind(i), person_credit_tmdb(i));
+    snprintf(sub, sizeof sub, "%s%s%s%s%s%s%s", seen, seen[0] ? "  \xc2\xb7  " : "", year, year[0] ? "  \xc2\xb7  " : "", kind,
              pap[0] ? "  \xc2\xb7  " : "", pap); }
   { TxtLine nm = txt_line_cut(TXT_PLR_PERSON, person_credit_title(i), ink, ink, ink, 255,
                                   lin.w - pr.w - 48.0f);
@@ -3497,6 +3499,9 @@ static void drawSideRow(int i, int sel, float y, float a) {
                               : ci->cast[i].photo[0] ? ci->cast[i].photo : NULL;
     GfxRect av = { lin.x + 12.0f, lin.y + (lin.h - z->photo) * 0.5f, z->photo, z->photo };
     float larg = lin.w - av.w - 48.0f;
+    char with[280];
+    const char *from = known_from_text(g >= 0 ? guests[g].tmdb : ci->cast[i].tmdb, ci, roleP);
+    if (from[0]) { snprintf(with, sizeof with, "%s%s%s", from, roleP[0] ? "  \xc2\xb7  " : "", roleP); roleP = with; }
     GLuint t2 = photo ? tex_get_larg(photo, av.w) : 0;
     if (t2) {
       gfx_tex_aspect_current = tex_aspect(photo);

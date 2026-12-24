@@ -81,6 +81,12 @@ int  watched_ep_batch(const char *imdb, int untilHere, int season, int episode2,
                   WatchedPair *out2, int max);
 // The whole show was unmarked: every episode of it in the map becomes not watched.
 void watched_ep_unmark_show(const char *imdb);
+// THE SHOWS with something watched, by the TMDB number their episodes are also kept under
+// (Trakt gives both), smallest first. To be freed by the caller; NULL = none. One pass over
+// the whole map: not for every frame. The revision says whether anything changed since.
+typedef struct { long tmdb; int episodes; } WatchedShow;
+WatchedShow *watched_ep_shows(int *count);
+unsigned watched_ep_revision(void);
 int  watched_ep_n(void);          // total episodes in the map, for log and test
 void watched_ep_forget(void);   // logout
 

@@ -228,6 +228,7 @@ static int listPeople(int idx, int season, int episode2) {
     snprintf(people[n].name_str, sizeof people[n].name_str, "%s", name);
     snprintf(people[n].role, sizeof people[n].role, "%s", role);
     snprintf(people[n].photo, sizeof people[n].photo, "%s", photo);
+    people[n].tmdb = own ? c->cast[i].tmdb : guest[i - c->nCast].tmdb;
     left |= missing(slotOf(hashOf(photo)));
     n++;
   }

@@ -204,7 +204,15 @@ def tmdb(path, q):
         # Fifteen of the films and shows, the best known first; the third has no poster.
         cr = [dict(t_item((n * 5 + k * 3) % 40), character="Somebody Else", vote_count=9000 - k * 100) for k in range(15)]
         cr[2]["poster_path"] = None
+        for k, c in enumerate(cr):
+            c.update(credit_id="%04x%020x" % (n, c["id"]), order=k)
+            if c["media_type"] == "tv": c["episode_count"] = 1 if k % 2 else 12
+        if at[2:] == ["combined_credits"]: return {"id": 500 + n, "cast": cr}
         return {"id": 500 + n, "name": CAST[n], "known_for_department": "Acting", "biography": "", "combined_credits": {"cast": cr}}
+    if at[0] == "credit":        # a guest of S1E7, or one of the show in its first season
+        j = int(at[1][4:], 16) - 1000
+        return {"id": at[1], "media": {"id": 1000 + j, "episodes": [{"season_number": 1, "episode_number": 7}] if j % 2 else [],
+                "seasons": [] if j % 2 else [{"season_number": 1, "episode_count": 8}]}}
     if at[0] == "watch":
         return {"results": [{"provider_id": i, "provider_name": n, "logo_path": "/logo-%s.png" % c, "display_priority": k}
                             for k, (i, n, c) in enumerate(SERVICES)]}
@@ -244,6 +252,18 @@ def history():
     return out
 
 
+# What Trakt says has been watched, with MOCK_SEEN: films, and episodes of shows (all 16 of
+# the first two, some of the others).
+SEEN_FILMS, SEEN_SHOWS = (9, 12, 2, 28, 36), {21: 16, 39: 16, 27: 5, 33: 3, 15: 9}
+def seen(path):
+    ids = lambda j: {"title": title(j)[0], "ids": {"trakt": j, "tmdb": 1000 + j, "imdb": "tt99%05d" % j}}
+    if path == "last_activities": return {k: {"watched_at": "2026-12-01T00:00:00.000Z"} for k in ("movies", "episodes")}
+    if path == "watched/movies": return [{"plays": 1, "movie": ids(j)} for j in SEEN_FILMS]
+    if path == "watched/shows":
+        return [{"plays": n, "show": dict(ids(j), aired_episodes=16), "seasons": [{"number": s, "episodes": [
+                {"number": e, "plays": 1, "completed": True} for e in range(1, 9) if (s - 1) * 8 + e <= n]} for s in (1, 2)]} for j, n in SEEN_SHOWS.items()]
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
@@ -257,6 +277,8 @@ class H(BaseHTTPRequestHandler):
         if p.startswith("/3/"):
             r = tmdb(p[3:], parse_qs(urlsplit(self.path).query))
             return self.out(json.dumps(r).encode(), "application/json") if r else self.send_error(404)
+        if p.startswith("/trakt/sync/") and os.environ.get("MOCK_SEEN") and seen(p[12:]) is not None:
+            return self.out(json.dumps(seen(p[12:])).encode(), "application/json")
         if p.startswith("/trakt/"): return self.out(json.dumps(history() if p == "/trakt/sync/history" else []).encode(), "application/json")
         if p.startswith("/seekr/") or p.startswith("/introdb/"): return self.scenes(p, parse_qs(urlsplit(self.path).query))
         m = re.match(r"/t/p/\w+/face-(\d)\.jpg$", p)

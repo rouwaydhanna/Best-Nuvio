@@ -33,6 +33,7 @@
 #          dub (every film starts with a Czech dub, English second, and has the signs
 #          alone in English before the whole subtitle), dub-signs (without that whole one),
 #          torrents (every title has the same seven sources, written as Torrentio writes),
+#          seen (with tmdb: Trakt has watched films and shows, whole and in part),
 #          queue (four titles are lined up to watch next),
 #          net:subs (an add-on with subtitles, for who asks with the file's name),
 #          net:flaky, net:strange (see addon.py), tmdb (TMDB and Trakt answer
@@ -154,6 +155,11 @@ whois    | only:2.0 seekr tmdb | Down OK expect:open=player expect:pos>1 until:B
 # its director and composer.
 facts    | only:2.0 tmdb | Down OK expect:open=player expect:pos>1 expect:log=facts.*:.ok expect:log=guests.*S1E4:.3 until:Back:controls=0 Up expect:open=pause_screen wait:1200 shot:episode home
 facts2   | only:2.0 tmdb | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 expect:log=facts.*:.ok until:Back:controls=0 Up expect:open=pause_screen wait:1200 shot:film home
+# Where one knows the actors from: under Cast on the title page, in somebody's list of titles
+# with the watched ones marked, in the player's Cast and on the pause screen.
+known    | only:2.0 tmdb seen | expect:log=trakt_watched.*episodes Down*2 Right*2 OK expect:open=detail wait:1000 Down expect:log=known.*watched,.first wait:2000 Down Right wait:500 shot:cast OK wait:2500 shot:titles Back Up*2 OK expect:open=player expect:pos>1 until:Down:open=deck_row Right*2 wait:1200 shot:people Down OK wait:2000 shot:list Right*3 wait:500 shot:more until:Back:controls=0 Up expect:open=pause_screen wait:1500 shot:paused home
+known2   | only:2.0 tmdb seen | expect:log=trakt_watched.*episodes Down OK expect:open=player expect:pos>1 expect:log=guests.*S1E4:.3 until:Back:controls=0 OK expect:open=pause_screen wait:1500 shot:episode home
+knownold | look:1.6 set:playerLookLocal=1 tmdb seen | expect:log=trakt_watched.*episodes Down*2 Right*2 OK expect:open=detail wait:1000 Down*2 expect:log=known.*watched,.first wait:2000 shot:cast OK wait:2500 shot:titles home wait:800 Up*4 Down wait:500 OK expect:open=player expect:pos>1 OK Right*6 OK expect:open=player_panel wait:1500 shot:panel OK wait:2000 shot:list home
 # The player's source cards, as Torrentio describes them, and another one picked there.
 torrents | only:2.0 torrents | Down OK expect:open=player expect:pos>1 until:Down:open=deck_row Right*4 Down wait:500 shot:cards Right*2 wait:400 shot:more Right*3 shot:last Left*4 OK wait:2500 expect:open=player expect:pos>1 until:Down:open=deck_row Right*4 wait:500 shot:other home
 # The player's long lists: every subtitle and its style, every source with the filters.

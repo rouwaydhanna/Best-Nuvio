@@ -220,6 +220,7 @@ typedef struct {
 #define CAT_HIST_SLOTS 32768   /* hash index, power of two, > 2x the cap */
 static CatHistory history[CAT_HIST_MAX];
 static int nHistory;
+static unsigned historyChanges;   // goes up when a title becomes watched, or no longer is
 // Index by (id, tipo): the Home asks this for every poster on every frame (the
 // watched check), and a linear sweep over thousands of titles per card was
 // too much for the TV's ARM. 0 = empty slot, else position + 1. Entries are
@@ -330,9 +331,11 @@ void cat_item_set_watched(const CatItem *c, int watched) {
 void cat_history_set_id(const char *imdb, const char *kind, int watched) {
   int p = history_pos(imdb, kind, 1);
   if (p < 0) return;
+  if (history[p].watched != (watched ? 1 : 0)) __atomic_add_fetch(&historyChanges, 1u, __ATOMIC_RELEASE);
   history[p].watched = watched ? 1 : 0;
   history[p].known = 1;
 }
+unsigned cat_history_revision(void) { return __atomic_load_n(&historyChanges, __ATOMIC_ACQUIRE); }
 
 // Compatibility for old callers that only know the IMDb id. The series is
 // inferred from the catalog itself when possible; the episode suffix is the

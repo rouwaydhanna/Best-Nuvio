@@ -51,6 +51,7 @@
 #include "progress.h"
 #include "profiles.h"
 #include "person.h"
+#include "known_from.h"
 #include "streams.h"
 #include "addons.h"
 #include "discovery.h"
@@ -5601,6 +5602,14 @@ static void drawCast(float x, float y, int c, float f, float a) {
                                   NV_DETP_EL_W);
     txt_draw_alpha(lp, x, yn + NV_DETP_EL_ROLE_DY, a * 0.95f);
   }
+  // What they have been seen in, brighter than the character: it is what one looks for.
+  // With one row at a time there is room for a long title to go on in a second line.
+  { static RevealArt arrives[CAT_CAST_MAX];
+    const char *from = known_from_text(ci->cast[c].tmdb, ci, role);
+    float in = reveal_art(&arrives[c % CAT_CAST_MAX], from[0] != 0, SDL_GetTicks());
+    if (in > 0.0f)
+      txt_block(TXT_COND_DET_META2, from, 226, 228, 234, x, yn + NV_DETP_EL_ROLE_DY + (role && role[0] ? 34.0f : 0.0f),
+                NV_DETP_EL_STEP - 18.0f, 30.0f, a * in, onePg() ? 2 : 1); }
 }
 
 // "Avaliacoes" (Ratings) tab. On the web (metaDetailsScreen.js:3699) there are
@@ -6803,7 +6812,15 @@ static void drawPerson(float a) {
   { int n = person_n_credits(), i;
     float x0 = PES_COL_X;
     TxtLine lt = txt_line(TXT_COND_HEADLINE, "Filmography", 245, 248, 255, 255);
+    int watched = 0;
     txt_draw_alpha(lt, x0, 96.0f, a);
+    for (i = 0; i < n; i++) watched += known_seen(person_credit_kind(i), person_credit_tmdb(i), NULL) == 2;
+    if (watched) {
+      char s[64];
+      snprintf(s, sizeof s, i18n("%d watched"), watched);
+      TxtLine l = txt_line(TXT_COND_DET_META2, s, 150, 154, 163, 255);
+      txt_draw_alpha(l, x0 + lt.w + 22.0f, 96.0f + (lt.h - l.h) * 0.5f + 2.0f, a);
+    }
     // An empty grid said nothing (Roro saw a blank page, 2026-12-08): say
     // whether it is still loading, failed, or the person has no titles.
     if (n == 0) {
@@ -6836,6 +6853,16 @@ static void drawPerson(float a) {
       } else {
         gfx_color(r, radiusPoster(PES_CARD_W, PES_CARD_H), 0.13f, 0.13f, 0.13f, a);
       }
+      // The same check as on every poster. A show watched in part says how much.
+      { const char *seen = known_seen_text(person_credit_kind(i), person_credit_tmdb(i));
+        if (known_seen(person_credit_kind(i), person_credit_tmdb(i), NULL) == 2)
+          card_watched_disc(r.x + r.w - 40.0f, r.y + 12.0f, 28.0f, a);
+        else if (seen[0]) {
+          TxtLine l = txt_line_cut(TXT_COND_MINI, seen, 235, 235, 240, 255, r.w - 48.0f);
+          GfxRect pill = { r.x + 12.0f, r.y + r.h - l.h - 24.0f, l.w + 24.0f, l.h + 12.0f };
+          gfx_color(pill, 0.5f, 0.13f, 0.13f, 0.15f, 0.94f * a);
+          txt_draw_alpha(l, pill.x + 12.0f, pill.y + 6.0f, a);
+        } }
       { TxtLine lc = txt_line_cut(TXT_COND_DET_META2, person_credit_title(i),
                                       230, 234, 242, 255, PES_CARD_W);
         txt_draw_alpha(lc, x, y + PES_CARD_H + 12.0f, a);

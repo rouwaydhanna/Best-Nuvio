@@ -8,6 +8,7 @@
 #include "guests.h"
 #include "source_card.h"
 #include "hero_art.h"
+#include "known_from.h"
 #include "intro.h"
 #include "lang.h"
 #include "layout.h"
@@ -62,7 +63,7 @@ static float kPos, vPos;                 // where the eye is: it glides to the m
 static float kRow, vRow, kSeek, vSeek, kShown, kPlay = 1.0f, kSkip, kLook, kIn;
 static char skipText[64]; static float skipFill;
 static RevealFocus focW[W_N], focWin[W_N], focC[2][32], focMark[4];
-static RevealArt artC[2][32];
+static RevealArt artC[2][32], fromC[2][32];
 static TracksPick picks[10]; static int nPicks;
 static int order[9], nOrder, orderOf = -1;
 static Guest guests[GUESTS_MAX]; static int nGuests;
@@ -240,7 +241,7 @@ static Row *change(int w, int dir, const DeckNow *n) {
   r->word = word = w; r->person = 0; r->season = n->season > 0 ? n->season : 1; r->n = r->at = 0; r->v = 0;
   edit = 0; hover = 0;
   if (w == W_SOURCE) orderOf = -1;
-  memset(focC[live], 0, sizeof focC[live]); memset(artC[live], 0, sizeof artC[live]);
+  memset(focC[live], 0, sizeof focC[live]); memset(artC[live], 0, sizeof artC[live]); memset(fromC[live], 0, sizeof fromC[live]);
   return r;
 }
 static void settle(Row *r) { r->x = rowTo(r); r->v = 0; }
@@ -630,6 +631,11 @@ static void over(GfxRect r, float scale, const char *name, const char *sub, int 
   film_ink(l, x, y + (42 - l.h) * .5f, FILM_WHITE, a * dim);
   film_ink(s, x, y + 40 + (36 - s.h) * .5f, on ? film_light(FILM_LIT) : FILM_WHITE, a * dim * (on ? 1 : .86f));
 }
+static void watchedCheck(float x, float y, float d, float a) {
+  const float *lit = film_light(FILM_LIT);
+  gfx_color((GfxRect){ x, y, d, d }, .5f, 0, 0, 0, a);
+  gfx_icon((GfxRect){ x + d * .18f, y + d * .18f, d * .64f, d * .64f }, "check", lit[0], lit[1], lit[2], a);
+}
 // What somebody has been in: the poster, whole, and next to it the year, the title and
 // who they play. Without a poster the title's initials stand in its place.
 static void cardCredit(GfxRect r, float s, int i, RevealArt *art, Uint32 now, float dim, float a) {
@@ -643,7 +649,15 @@ static void cardCredit(GfxRect r, float s, int i, RevealArt *art, Uint32 now, fl
   else film_initials(title, p.x + p.w * .5f, p.y + p.h * .5f, .5f * s, a * dim);
   l = film_line(TXT_DK_LABEL, person_credit_year(i), w);
   film_ink(l, x, r.y + 22 * s + (38 - l.h) * .5f, film_light(FILM_LIT), a * dim);
-  txt_block(TXT_DK_CARD, title, 255, 255, 255, x, r.y + 66 * s, w, 40, a * dim, 3);
+  { const char *seenIt = known_seen_text(person_credit_kind(i), person_credit_tmdb(i));
+    int all = known_seen(person_credit_kind(i), person_credit_tmdb(i), NULL) == 2;
+    txt_block(TXT_DK_CARD, title, 255, 255, 255, x, r.y + 66 * s, w, 40, a * dim, seenIt[0] ? 2 : 3);
+    // Watched: the check of the episodes, and the word. Of a show in part, how much.
+    if (all) watchedCheck(x, r.y + 168 * s, 34 * s, a * dim);
+    if (seenIt[0]) {
+      l = film_line(TXT_DK_SUB, seenIt, w - (all ? 46 : 0));
+      film_ink(l, x + (all ? 46 * s : 0), r.y + 185 * s - l.h * .5f, FILM_WHITE, a * dim);
+    } }
   l = film_line(TXT_DK_SUB, person_credit_role(i), w);
   film_ink(l, x, r.y + r.h - 20 * s - (36 + l.h) * .5f, FILM_SOFT, a * dim);
 }
@@ -679,12 +693,7 @@ static void drawCard(const Row *r, int slot, int i, float x, float y, Uint32 now
     seenEp = !on && n->c && watched_ep_state(cat_id_source(n->c), e->season, e->episode2) == 1;
     { const char *pic = e->thumb[0] && !tex_failed(e->thumb) ? e->thumb : n->c ? hero_art_url_card(n->c) : "";
       cardPicture(c, pic, art, now, dim, a, settings_blur_not_watched() && !on && !seenEp); }
-    if (seenEp) {
-      GfxRect d = { c.x + c.w - 58 * s, c.y + 14 * s, 44 * s, 44 * s };
-      const float *lit = film_light(FILM_LIT);
-      gfx_color(d, .5f, 0, 0, 0, a);
-      gfx_icon((GfxRect){ d.x + 8 * s, d.y + 8 * s, 28 * s, 28 * s }, "check", lit[0], lit[1], lit[2], a);
-    }
+    if (seenEp) watchedCheck(c.x + c.w - 58 * s, c.y + 14 * s, 44 * s, a);
     if (e->name_str[0]) snprintf(big, sizeof big, "%d  %s", e->episode2, e->name_str);
     else snprintf(big, sizeof big, i18n("Episode %d"), e->episode2);
     if (on) snprintf(sub, sizeof sub, i18n("Playing, %d min left"), minutesLeft(n));
@@ -702,13 +711,23 @@ static void drawCard(const Row *r, int slot, int i, float x, float y, Uint32 now
   if (face || guest) {
     int g = k - K_GUEST;
     const char *name, *role, *photo;
+    KnownFrom from;
+    float more;
     const CatItem *who = n->c ? people(n) : NULL;
     if (guest ? g >= nGuests : !who || k > who->nCast) return;
     name = guest ? guests[g].name_str : who->cast[k - 1].name_str;
     role = guest ? guests[g].role : who->cast[k - 1].role;
     photo = guest ? guests[g].photo : who->cast[k - 1].photo;
+    more = reveal_art(&fromC[slot][i % 32], known_from(guest ? guests[g].tmdb : who->cast[k - 1].tmdb, who ? who : n->c, role, &from), now);
     cardPicture(c, photo, art, now, dim, a, 0);
-    over(c, s, name, role[0] ? role : guest ? i18n("Guest star") : "", 0, dim, a, 0);
+    // What they have been seen in stands under the character, and lifts the two lines above
+    // it: the check of whatever has been watched and the title, as "Seen in" left it no room.
+    over(c, s, name, role[0] ? role : guest ? i18n("Guest star") : "", 0, dim, a, 34 * s * more);
+    if (more > 0) {
+      TxtLine l = film_line(TXT_DK_SUB, from.title, w - 70);
+      watchedCheck(c.x + 17 * s, c.y + c.h - 46 * s, 28 * s, a * dim * more);
+      film_ink(l, c.x + 53 * s, c.y + c.h - 32 * s - l.h * .5f, film_light(FILM_LIT), a * dim * more);
+    }
     if (!photo[0] || tex_failed(photo)) film_initials(name, c.x + c.w * .5f, c.y + c.h * .38f, .6f * s, a * dim);
     film_frame(c, 20, f, a);
     return;

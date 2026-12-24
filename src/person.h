@@ -7,7 +7,23 @@
 #ifndef NV_PERSON_H
 #define NV_PERSON_H
 
-#define PES_MAX 24
+#define PES_BEST 24   // the best known of them...
+#define PES_MAX  48   // ...and after those whatever else has been watched here
+
+// One acting credit, as TMDB lists it. `episodes`: in how many of a show's they appear.
+// `order`: the place in a film's cast, 0 = the lead, -1 = not said. `id`: the credit's own.
+typedef struct {
+  char t[120], p[80], y[8], po[160], im[16];   // title, character, year, poster, IMDb id
+  long tmdb;
+  char kind[8];                                // "movie" or "tv"
+  double pop;
+  int votes, episodes, order;
+  char id[26];
+} PersonCredit;
+// Reads /person/{id}/combined_credits (or a /person with them inside): every role that is
+// one, in TMDB's order. Talk shows, news and "Self" are left out; a title with two
+// characters is there twice. Returns how many. Pure.
+int person_credits_read(const char *json, PersonCredit *out, int max);
 
 // Requests the profile of `tmdbId`. Doesn't block. Repeating with the same id doesn't redo it.
 void person_request(long tmdbId, const char *nameKnown, const char *photo);
