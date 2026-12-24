@@ -3,13 +3,17 @@
 // Who does what: the drawing thread owns everything on screen. One worker thread
 // runs the blocking requests of showcase.h (a page of the wall) and leaves the
 // answer in `job`; find_update takes it from there. What is typed goes through
-// desc_fetch, which has its own threads. Browsing is browse.c: the find_ functions
-// at the end hand everything over to it while nobody is searching.
+// desc_fetch, which has its own threads, and through people.c, which looks for a person
+// of that name. Browsing is browse.c: the find_ functions at the end hand everything
+// over to it while nobody is searching.
 #include "find.h"
 #include "eyes.h"
 #include "app.h"
 #include "browse.h"
 #include "showcase.h"
+#include "people.h"
+#include "known_from.h"
+#include "ctxmenu.h"
 #include "search.h"
 #include "discovery.h"
 #include "recent_searches.h"
@@ -26,6 +30,7 @@
 #include "reveal.h"
 #include "layout.h"
 #include "pointer.h"
+#include "page_trailer.h"
 #include "available.h"
 #include "card_label.h"
 #include "new_episode.h"
@@ -59,15 +64,21 @@
 #define FI_STEP_Y    348.0f
 #define FI_RADIUS     17.0f
 #define FI_WALL_X    (settings_content_x() + FI_COL_W + 48.0f)
+#define FI_WALL_W    (FI_STEP_X * (FI_COLS - 1) + FI_TILE_W)
+// The people found, on one line over the wall.
+#define FI_PEOPLE      5
+#define FI_WHO_H      96.0f
+#define FI_WHO_GAP    16.0f
+#define FI_WHO_BAND  (FI_WHO_H + 32.0f)   // what the wall gives up for them
+#define FI_WHO_VOTES 300                  // votes of what they are known for: below it they are nobody
 
-enum { Z_KEYS, Z_COL, Z_WALL };
+enum { Z_KEYS, Z_COL, Z_WALL, Z_WHO };
 // The keys: the 36 of keyboard_alphabet(), then these.
 enum { K_SPACE = FI_KCOLS * FI_KROWS, K_DELETE, K_CLEAR, K_TV, K_N };
 
 // --- What is on the wall -----------------------------------------------------
 static ShowcaseItem *items;
 static int nItems, endReached, pageNext, waitingPage;
-static unsigned char known[FI_MAX];      // already seen by the person: shown dimmer
 static RevealArt rev[FI_MAX];
 static RevealSweep sweep = { -1, 0, 0 };
 static float focusA[FI_MAX];
@@ -79,7 +90,19 @@ static int  kindOnly;
 static char query[FI_QUERY], term[FI_QUERY * 2];   // as typed, and as it is searched
 static int  nQuery;
 static Uint32 termEm;                    // when the search last changed
-static int  noneNow;                     // there is nothing, and it was said
+enum { SAID_NOTHING, SAID_FITS, SAID_PEOPLE, SAID_NAME };
+static int  noneNow;                     // there is nothing on the wall, and which of these it says
+
+// --- People --------------------------------------------------------------------
+static PersonHit who[FI_PEOPLE];         // who fits what was typed
+static int   nWho, whoAt;
+static float whoA[FI_PEOPLE], whoK;      // the focus on each, and how much of the line is there
+static long  person;                     // whose titles the wall shows, 0 = the results
+static int   personAuto;                 // because the name was typed, not picked with OK
+static int   personOff;                  // sent away for this text: does not come back by itself
+static int   personN, personSeen;        // titles in all, and how many were watched
+static unsigned seenPeople;
+static int   bestNow = 4;                // how well the best title fits (rankOf), 4 = there is none
 
 // --- Where the focus is ------------------------------------------------------
 static int zone, keyAt, colAt, wallAt;
@@ -101,6 +124,8 @@ static pthread_cond_t  signal_ = PTHREAD_COND_INITIALIZER;
 static struct {
   int live;
   int want, ready, n;                    // a page of the wall
+  long person;                           // of this one's titles, 0 = the popular ones
+  int total, seen;
   unsigned gen;                          // of the choice the page belongs to
   ShowcaseAsk ask;
   ShowcaseItem *v;
@@ -114,13 +139,17 @@ static void *worker(void *u) {
     if (job.want) {
       ShowcaseAsk q = job.ask;
       unsigned g = job.gen;
+      long p = job.person;
       ShowcaseItem *v = NULL;
-      int n;
+      int n, total = 0, seen = 0;
       job.want = 0;
       pthread_mutex_unlock(&lock);
-      n = showcase_wall(&q, &v);
+      n = p ? people_titles(p, q.kind, q.page, &v, &total, &seen) : showcase_wall(&q, &v);
       pthread_mutex_lock(&lock);
-      if (g == job.gen && !job.want) { free(job.v); job.v = v; job.n = n; job.ready = 1; }
+      if (g == job.gen && !job.want) {
+        free(job.v);
+        job.v = v; job.n = n; job.ready = 1; job.total = total; job.seen = seen;
+      }
       else free(v);
     } else pthread_cond_wait(&signal_, &lock);
   }
@@ -151,6 +180,7 @@ static void setTerm(void) {
   for (n = strlen(term); n && strchr(" .,?!", term[n - 1]); n--) term[n - 1] = 0;
 }
 static int typed(void) { return term[0] && term[1]; }
+static int results(void) { return typed() && !person; }   // the wall answers what was typed
 
 static void add(int type, int value, const char *label2) {
   Entry *e;
@@ -196,11 +226,11 @@ static void columnFix(void) {
 // The wall
 // ---------------------------------------------------------------------------
 static void askPage(void) {
-  if (waitingPage || endReached || typed()) return;
+  if (waitingPage || endReached || results()) return;
   waitingPage = 1;
   pthread_mutex_lock(&lock);
   job.want = 1; job.ready = 0;
-  job.gen = gen;
+  job.gen = gen; job.person = person;
   job.ask.order = WALL_POPULAR; job.ask.kind = kindOnly;
   job.ask.genre_name = -1; job.ask.service = 0;
   job.ask.page = pageNext;
@@ -208,14 +238,15 @@ static void askPage(void) {
   pthread_mutex_unlock(&lock);
 }
 // THE WALL THAT LEAVES FADES OUT OVER THE ONE THAT COMES. A letter or a choice used
-// to empty it in one frame. Nothing else on the page is in the photograph.
+// to empty it in one frame. Nothing else on the page is in the photograph, but for the
+// column when the recent searches come or go in it.
 static Uint32 drawnEm;
 static int    faded;          // the wall is coming in under a photograph
-static void snapWall(void) {
+static void snapPart(float x) {
   faded = drawnEm && SDL_GetTicks() - drawnEm < 100u &&
-          app_snap_area(FI_WALL_X - 30.0f, FI_TOP - 30.0f, NV_SCREEN_W - FI_WALL_X + 30.0f,
-                        NV_SCREEN_H - FI_TOP + 30.0f);
+          app_snap_area(x, FI_TOP - 30.0f, NV_SCREEN_W - x, NV_SCREEN_H - FI_TOP + 30.0f);
 }
+static void snapWall(void) { snapPart(FI_WALL_X - 30.0f); }
 // The staggered entrance is for the first time: under a photograph it is all there.
 static Uint32 entersAt(Uint32 now) { return faded ? now - 60000u : now; }
 static void emptyWall(void) {
@@ -244,14 +275,10 @@ static void howItem(const ShowcaseItem *v, CatItem *c) {   // enough for the bad
   snprintf(c->meta, sizeof c->meta, "%s", v->year);
 }
 static int addItem(const ShowcaseItem *v) {
-  static CatItem ci;
   if (nItems >= FI_MAX || itemHas(v)) return 0;
   if (!items) items = calloc(FI_MAX, sizeof *items);
   if (!items) return 0;
-  items[nItems] = *v;
-  howItem(v, &ci);
-  known[nItems] = (unsigned char)cat_item_watched(&ci);
-  nItems++;
+  items[nItems++] = *v;
   return 1;
 }
 
@@ -306,6 +333,18 @@ static void findHere(void) {
     here.idx[here.n] = i; here.rank[here.n++] = (char)r;
   }
 }
+// How well the best TITLE answers what was typed (rankOf). A person never takes the
+// place of a title that was meant.
+static int bestTitle(void) {
+  static CatItem ci;
+  int best = 4, t, i, r;
+  findHere();
+  for (i = 0; i < here.n; i++) if (here.rank[i] < best) best = here.rank[i];
+  for (t = 0; t < desc_search_n_targets(); t++)
+    for (i = 0; i < desc_search_target_n(t, term) && i < 60; i++)
+      if (desc_search_target_item(t, i, &ci) && ci.title_text[0] && (r = rankOf(ci.title_text)) < best) best = r;
+  return best;
+}
 static void refillTyped(void) {
   static CatItem ci;
   int nT, r, i, t, more;
@@ -325,6 +364,7 @@ static void refillTyped(void) {
           takeTyped(&ci);
       }
   }
+  bestNow = bestTitle();
   endReached = 1; waitingPage = 0;
   if (!arrivedAt && nItems) arrivedAt = entersAt(SDL_GetTicks());
   if (keep[0]) for (i = 0; i < nItems; i++) if (!strcmp(items[i].id, keep)) { wallAt = i; return; }
@@ -335,16 +375,72 @@ static void refillTyped(void) {
 // Is there still something to wait for? "Nothing" is not said in the first moments:
 // a spoken title arrives whole, before the addons have even been asked.
 static int waiting(Uint32 now) {
-  if (typed()) return desc_search_loading() || now - termEm < 700u;
+  if (results()) return desc_search_loading() || people_waiting() || now - termEm < 700u;
   return waitingPage || !endReached;
 }
 
 static void changed(void) {              // a choice or the text changed
-  snapWall();
+  static int was;
+  if (was != typed()) snapPart(0.0f); else snapWall();
+  was = typed();
   emptyWall();
   buildColumn();
   columnFix();
-  if (typed()) refillTyped(); else askPage();
+  personN = personSeen = 0;
+  if (results()) refillTyped(); else askPage();
+}
+
+// ---------------------------------------------------------------------------
+// People
+// ---------------------------------------------------------------------------
+static int nameRank(const char *name) {
+  char t[160];
+  search_normalize(name, t, sizeof t);
+  return people_rank(t, term);
+}
+// The line of people for what is typed now. Those already there who still fit stay while
+// the new answer is on its way, so a letter more changes nothing that was right.
+static void peopleTake(void) {
+  static PersonHit found[PEOPLE_HITS + FI_PEOPLE], next[FI_PEOPLE];
+  long at = zone == Z_WHO && whoAt < nWho ? who[whoAt].tmdb : 0;
+  float a[FI_PEOPLE] = { 0 };
+  int n = 0, m = 0, i, k, r;
+  if (typed() && strlen(term) > 2) {
+    if (people_waiting()) { memcpy(found, who, sizeof who[0] * (size_t)nWho); n = nWho; }
+    else n = people_found(found, PEOPLE_HITS);
+  }
+  for (r = 0; r < 2; r++)                // whoever has exactly that name first
+    for (i = 0; i < n && m < FI_PEOPLE; i++) {
+      int fits = nameRank(found[i].name);
+      if (fits > 2 || (fits == 0) != (r == 0) || (fits && found[i].votes < FI_WHO_VOTES)) continue;
+      for (k = 0; k < nWho; k++) if (who[k].tmdb == found[i].tmdb) a[m] = whoA[k];
+      next[m++] = found[i];
+    }
+  memcpy(who, next, sizeof who[0] * (size_t)m);
+  memcpy(whoA, a, sizeof a);
+  nWho = m;
+  for (i = k = 0; i < nWho; i++) { if (who[i].tmdb == at) whoAt = i; k |= who[i].tmdb == person; }
+  if (whoAt >= nWho) whoAt = 0;
+  if (zone == Z_WHO && !nWho) zone = nItems ? Z_WALL : Z_KEYS;
+  if (person && !k) { person = 0; personAuto = 0; changed(); }
+}
+static const char *personName(void) {
+  for (int i = 0; i < nWho; i++) if (who[i].tmdb == person) return who[i].name;
+  return query;
+}
+static void choosePerson(long id, int by_itself) {
+  person = id; personAuto = by_itself;
+  changed();
+}
+// A name with no title to go with it shows the person's titles right away. Whoever is
+// already among the results, or on the line, chooses for themself. An addon that takes
+// long is not waited for: its titles take the wall back if one of them was meant.
+static void peopleDecide(Uint32 now) {
+  if (zone == Z_WALL || zone == Z_WHO || !typed()) return;
+  if (person) {
+    if (personAuto && bestNow <= 2) { person = 0; personAuto = 0; changed(); }
+  } else if (nWho && !personOff && bestNow > 2 && !people_waiting() && now - termEm > 700u &&
+             (!desc_search_loading() || now - termEm > 2500u)) choosePerson(who[0].tmdb, 1);
 }
 static void queryChanged(void) {
   int before = typed();
@@ -352,8 +448,20 @@ static void queryChanged(void) {
   memcpy(was, term, sizeof was);
   query[nQuery] = 0;
   setTerm();
-  if (strcmp(was, term)) termEm = SDL_GetTicks();
-  if ((typed() || before) && strcmp(was, term)) changed();
+  if (!strcmp(was, term)) return;
+  termEm = SDL_GetTicks();
+  personOff = 0;
+  people_ask(strlen(term) > 2 ? term : "");
+  // Going on with the name of whoever is on the wall leaves the wall alone.
+  if (person && personAuto && typed()) {
+    int i;
+    for (i = 0; i < nWho; i++) if (who[i].tmdb == person && nameRank(who[i].name) <= 2) break;
+    if (i < nWho) { desc_fetch(term); peopleTake(); return; }
+  }
+  person = 0; personAuto = 0;
+  if (typed() || before) changed();
+  peopleTake();
+  if (faded) whoK = nWho ? 1.0f : 0.0f;  // moved out of sight, under the photograph
 }
 static void setQuery(const char *s) {
   snprintf(query, sizeof query, "%s", s ? s : "");
@@ -367,6 +475,8 @@ static void searchStart(void) {
   zone = leftZone = Z_KEYS; keyAt = keyCol = 0; colAt = 0; goWall = 0;
   scrollCol = velCol = 0.0f; zoneWall = tvA = 0.0f; emptyA = 1.0f; noneNow = 0;
   okSince = 0; okDone = 0;
+  person = 0; personAuto = personOff = 0; nWho = whoAt = 0; whoK = 0.0f;
+  people_ask("");
   memset(keyA, 0, sizeof keyA); memset(colA, 0, sizeof colA);
   query[0] = term[0] = 0; nQuery = 0;
   if (!started) { started = 1; pageNext = 1; }
@@ -387,11 +497,12 @@ int find_asked_open(HomeItem *out) {
   return 1;
 }
 
-static void openAt(int i) {
+// With `menu` it opens the hold menu on it instead of its page.
+static void openAt(int i, int menu) {
   const CatItem *c;
   int idx = -1;
   if (i < 0 || i >= nItems) return;
-  if (typed()) {
+  if (results()) {
     // The whole result, not the short copy the wall keeps.
     static CatItem ci;
     int t, k;
@@ -401,11 +512,12 @@ static void openAt(int i) {
           idx = cat_index_by_imdb(ci.imdb);
           if (idx < 0) idx = cat_append(&ci);
         }
-    recent_searches_register(query);
   }
+  if (typed()) recent_searches_register(personAuto || !person ? query : personName());
   if (idx < 0) idx = showcase_item_index(&items[i]);
   c = cat_item(idx);
   if (!c) return;
+  if (menu) { ctx_open(idx); return; }
   askedItem.idx_ = idx;
   askedItem.rect = rectFocus;
   askedItem.art_img = c->backdrop[0] ? c->backdrop : c->poster;
@@ -452,13 +564,17 @@ static void openTv(void) {
                      query, FI_QUERY - 1);
 }
 void find_search_open(int tvKeyboard) {
-  if (!searching) { app_snap_screen(); searching = 1; searchStart(); }
+  if (!searching) { page_trailer_close(); app_snap_screen(); searching = 1; searchStart(); }
   zone = leftZone = Z_KEYS; keyAt = keyCol = 0;
   if (tvKeyboard) openTv();
 }
+// Enter: to the first result. Not to one that only resembles what was typed while what
+// was meant may still be on its way.
+static int wallReady(Uint32 now) { return nItems && (!results() || bestNow <= 2 || !waiting(now)); }
 static void toWall(void) {
-  if (nItems) { zone = Z_WALL; wallAt = 0; goWall = 0; }
-  else goWall = typed() && waiting(SDL_GetTicks());
+  Uint32 now = SDL_GetTicks();
+  if (wallReady(now)) { zone = Z_WALL; wallAt = 0; goWall = 0; }
+  else goWall = typed() && waiting(now);
 }
 // 1 when the key still has to do its usual work: the TV's keyboard was already gone.
 static int tvEvent(const SDL_Event *e) {
@@ -479,13 +595,18 @@ static void pressKey(int i, int repeat) {
   else if (i == K_CLEAR) clearAll();
   else                   type(i == K_SPACE ? ' ' : keyboard_alphabet()[i]);
 }
+// Right, past the keyboard's edge: the people where they are, next to its top.
+static void toRight(int line) {
+  if (nWho && (line < 2 || !nItems)) zone = Z_WHO;
+  else if (nItems) zone = Z_WALL;
+}
 // One step on the keyboard; what is past its edge is another part of the page.
 static void moveKey(SDL_Keycode k) {
   int row = keyAt / FI_KCOLS, c = keyAt % FI_KCOLS;
   if (keyAt == K_TV) {
     if (k == SDLK_UP) quit = 1;
     else if (k == SDLK_DOWN) keyAt = keyCol;
-    else if (k == SDLK_RIGHT && nItems) { zone = Z_WALL; }
+    else if (k == SDLK_RIGHT) toRight(0);
     return;
   }
   if (keyAt >= K_SPACE) {
@@ -493,13 +614,13 @@ static void moveKey(SDL_Keycode k) {
     if (k == SDLK_LEFT && c > 0) { keyAt--; keyCol = (c - 1) * 2 + 1; }
     else if (k == SDLK_RIGHT) {
       if (c < 2) { keyAt++; keyCol = (c + 1) * 2; }
-      else if (nItems) zone = Z_WALL;
+      else toRight(FI_KROWS + 1);
     } else if (k == SDLK_UP) keyAt = (FI_KROWS - 1) * FI_KCOLS + keyCol;
     else if (k == SDLK_DOWN) { int n = entryStep(-1, 1); if (n >= 0) { zone = Z_COL; colAt = n; } }
     return;
   }
   if (k == SDLK_LEFT && c > 0) keyAt--;
-  else if (k == SDLK_RIGHT) { if (c < FI_KCOLS - 1) keyAt++; else if (nItems) zone = Z_WALL; }
+  else if (k == SDLK_RIGHT) { if (c < FI_KCOLS - 1) keyAt++; else toRight(row + 1); }
   else if (k == SDLK_UP)   { if (row > 0) keyAt -= FI_KCOLS; else keyAt = K_TV; }
   else if (k == SDLK_DOWN) { if (row < FI_KROWS - 1) keyAt += FI_KCOLS; else keyAt = K_SPACE + c / 2; }
   if (keyAt < K_SPACE) keyCol = keyAt % FI_KCOLS; else keyCol = c;
@@ -514,6 +635,14 @@ static void choose(int i) {
   changed();
   zone = z; colAt = c;
   columnFix();
+}
+
+// OK on somebody: the wall shows what they are in. Once more brings the results back.
+static void pressWho(int i) {
+  if (i < 0 || i >= nWho) return;
+  zone = Z_WHO; whoAt = i;
+  if (person == who[i].tmdb) { personOff = 1; choosePerson(0, 0); }
+  else { recent_searches_register(who[i].name); choosePerson(who[i].tmdb, 0); }
 }
 
 // A letter or a digit of a real keyboard.
@@ -533,15 +662,17 @@ void find_event(const SDL_Event *e) {
   }
   if (e->type == SDL_KEYDOWN || e->type == SDL_TEXTINPUT) goWall = 0;
   if (field_is_open() && !tvEvent(e)) return;
-  // The column acts on the way up: held, OK forgets a recent search.
-  if (ok && zone == Z_COL) {
+  // The column and the wall act on the way up: held, OK forgets a recent search, and
+  // opens the menu on a title.
+  if (ok && (zone == Z_COL || zone == Z_WALL)) {
     if (e->type == SDL_KEYDOWN && !okSince && !e->key.repeat) {
       okSince = SDL_GetTicks(); if (!okSince) okSince = 1;
       okDone = 0;
     } else if (e->type == SDL_KEYUP && okSince) {
       int done = okDone;
       okSince = 0; okDone = 0;
-      if (!done) choose(colAt);
+      if (done) return;
+      if (zone == Z_COL) choose(colAt); else openAt(wallAt, 0);
     }
     return;
   }
@@ -560,6 +691,11 @@ void find_event(const SDL_Event *e) {
     // One step at a time: to the top of the wall, out of what was typed, and only
     // then back to browsing.
     if (zone == Z_WALL && wallAt >= FI_COLS) wallAt = 0;
+    else if (person && !personAuto) {    // back to the results, on whom was picked
+      for (whoAt = 0; whoAt < nWho - 1 && who[whoAt].tmdb != person; whoAt++) ;
+      zone = Z_WHO; personOff = 1;
+      choosePerson(0, 0);
+    }
     else if (nQuery) { zone = leftZone = Z_KEYS; clearAll(); }
     else { app_snap_screen(); searching = 0; }
     return;
@@ -577,26 +713,35 @@ void find_event(const SDL_Event *e) {
       if (k == SDLK_UP) { n = entryStep(colAt, -1); if (n >= 0) colAt = n; else { zone = Z_KEYS; keyAt = K_SPACE + keyCol / 2; } }
       else if (k == SDLK_DOWN) { n = entryStep(colAt, 1); if (n >= 0) colAt = n; }
       else if (k == SDLK_RIGHT && nItems) {
-        int row = (int)((scrollY + FI_STEP_Y * 0.4f) / FI_STEP_Y);
+        int row = (int)((scrollY - whoK * FI_WHO_BAND + FI_STEP_Y * 0.4f) / FI_STEP_Y);
+        if (row < 0) row = 0;
         zone = Z_WALL;
         wallAt = row * FI_COLS;
         if (wallAt >= nItems) wallAt = (nItems - 1) / FI_COLS * FI_COLS;
       }
       break; }
+    case Z_WHO:
+      if (k == SDLK_LEFT) { if (whoAt) whoAt--; else zone = leftZone; }
+      else if (k == SDLK_RIGHT) { if (whoAt < nWho - 1) whoAt++; }
+      else if (k == SDLK_UP) quit = 1;
+      else if (k == SDLK_DOWN) { if (nItems) { zone = Z_WALL; wallAt = 0; } }
+      else if (ok && !e->key.repeat) pressWho(whoAt);
+      break;
     default:
       if (k == SDLK_LEFT)  { if (wallAt % FI_COLS) wallAt--; else zone = leftZone; }
       else if (k == SDLK_RIGHT) { if (wallAt % FI_COLS < FI_COLS - 1 && wallAt + 1 < nItems) wallAt++; }
-      else if (k == SDLK_UP) { if (wallAt >= FI_COLS) wallAt -= FI_COLS; else quit = 1; }
+      else if (k == SDLK_UP) { if (wallAt >= FI_COLS) wallAt -= FI_COLS; else if (nWho) zone = Z_WHO; else quit = 1; }
       else if (k == SDLK_DOWN) {
         if (wallAt + FI_COLS < nItems) wallAt += FI_COLS;
         else if (wallAt / FI_COLS < (nItems - 1) / FI_COLS) wallAt = nItems - 1;
-      } else if (ok && !e->key.repeat) openAt(wallAt);
+      }
       break;
   }
-  if (zone != Z_WALL) leftZone = zone;
+  if (zone == Z_KEYS || zone == Z_COL) leftZone = zone;
 }
 
 static void okHeld(void) {
+  if (zone == Z_WALL) { okSince = 0; openAt(wallAt, 1); return; }   // the menu takes the keys from here
   if (entry[colAt].type != E_RECENT) { okDone = 0; return; }   // the release chooses
   recent_searches_remove(entry[colAt].value);
   buildColumn();
@@ -611,7 +756,7 @@ void find_update(float dt, Uint32 now) {
     if ((i = browse_asked_search()) != 0) find_search_open(i == 2);
     return;
   }
-  if (okSince && !okDone && now - okSince >= NV_HOLD_MS && zone == Z_COL && colAt < nEntry) {
+  if (okSince && !okDone && now - okSince >= NV_HOLD_MS && (zone == Z_WALL || (zone == Z_COL && colAt < nEntry))) {
     okDone = 1;
     okHeld();
   }
@@ -619,40 +764,48 @@ void find_update(float dt, Uint32 now) {
   if (typed()) {
     int n, g;
     n = desc_search_n(term); g = desc_search_gen();
-    if (n != seenRemote || g != seenGen) { seenRemote = n; snapWall(); refillTyped(); seenGen = desc_search_gen(); }
-    if (goWall && (nItems || !waiting(now))) toWall();
+    if (n != seenRemote || g != seenGen) {
+      seenRemote = n;
+      if (results()) { snapWall(); refillTyped(); } else bestNow = bestTitle();
+      seenGen = desc_search_gen();
+    }
+    if (seenPeople != people_gen()) { seenPeople = people_gen(); peopleTake(); }
+    peopleDecide(now);
+    if (goWall && (wallReady(now) || !waiting(now))) toWall();
   } else seenRemote = seenGen = -1;
   // What arrived from the worker.
   { ShowcaseItem *v = NULL;
-    int n = 0, got = 0;
+    int n = 0, got = 0, total = 0, seen = 0;
     pthread_mutex_lock(&lock);
     if (job.ready) {
-      job.ready = 0;
+      job.ready = 0; total = job.total; seen = job.seen;
       if (job.gen == gen) { v = job.v; n = job.n; job.v = NULL; got = 1; }
       else { free(job.v); job.v = NULL; }
     }
     pthread_mutex_unlock(&lock);
-    if (got && !typed()) {
-      int key2 = showcase_has_key();
+    if (got && !results()) {
+      int key2 = person || showcase_has_key();
       waitingPage = 0;
+      if (person && total) { personN = total; personSeen = seen; }
       if (!nItems) snapWall();
       for (i = 0; i < n; i++)
         addItem(&v[i]);
-      if (!n || nItems >= FI_MAX || (key2 && pageNext >= 30)) endReached = 1; else pageNext++;
+      if (!n || nItems >= FI_MAX || (key2 && pageNext >= 30) || (person && nItems >= personN)) endReached = 1;
+      else pageNext++;
       if (nItems && !arrivedAt) arrivedAt = entersAt(now);
       // The addons' catalogs may still be arriving when the page opens.
       if (!key2) seenCatalogs = desc_discover_n("movie") + desc_discover_n("series");
     }
     free(v); }
-  if (!typed() && endReached && !showcase_has_key() &&
+  if (!typed() && !person && endReached && !showcase_has_key() &&
       desc_discover_n("movie") + desc_discover_n("series") > seenCatalogs) {
     seenCatalogs = desc_discover_n("movie") + desc_discover_n("series");
     endReached = 0;
   }
-  if (!typed() && !endReached &&
+  if (!results() && !endReached &&
       (nItems < FI_COLS * 4 || (wallAt / FI_COLS + 3) * FI_COLS >= nItems)) askPage();
-  { int none = !nItems && !waiting(now);
-    if (none && !noneNow) snapWall();    // the waiting tiles fade into the sentence
+  { int none = nItems || waiting(now) ? SAID_NOTHING : !results() ? SAID_FITS : nWho ? SAID_PEOPLE : SAID_NAME;
+    if (none && none != noneNow) snapWall();   // the waiting tiles fade into the sentence
     noneNow = none; }
 
   // Focus, on springs.
@@ -671,6 +824,8 @@ void find_update(float dt, Uint32 now) {
     float t = zone == Z_WALL && i == wallAt ? 1.0f : 0.0f;
     if (focusA[i] != t) focusA[i] = anim_spring(focusA[i], t, dt, NV_SPRING_FOCUS);
   }
+  for (i = 0; i < nWho; i++) whoA[i] = anim_spring(whoA[i], zone == Z_WHO && i == whoAt ? 1.0f : 0.0f, dt, NV_SPRING_FOCUS);
+  whoK = anim_spring(whoK, nWho ? 1.0f : 0.0f, dt, NV_SPRING_BLUR);
   zoneWall = anim_spring(zoneWall, zone == Z_WALL ? 1.0f : 0.0f, dt, NV_SPRING_BLUR);
   // The keyboard and the lists are one column: it moves only once the focus is low.
   { float t, view = NV_SCREEN_H - FI_TOP - 40.0f, end = FI_KB_H + entryY(nEntry);
@@ -678,9 +833,10 @@ void find_update(float dt, Uint32 now) {
     if (t > end - view) t = end - view;
     if (t < 0.0f) t = 0.0f;
     scrollCol = anim_spring2(&velCol, scrollCol, t, dt, NV_SPRING2_SCROLL); }
-  { float t = (float)(wallAt / FI_COLS) * FI_STEP_Y;
-    int rows2 = (nItems + FI_COLS - 1) / FI_COLS;
-    float end = (float)rows2 * FI_STEP_Y - (NV_SCREEN_H - FI_TOP - 20.0f);
+  { int at = wallAt / FI_COLS, rows2 = (nItems + FI_COLS - 1) / FI_COLS;
+    float band = nWho ? FI_WHO_BAND : 0.0f;
+    float t = at && zone != Z_WHO ? band + (float)at * FI_STEP_Y : 0.0f;
+    float end = band + (float)rows2 * FI_STEP_Y - (NV_SCREEN_H - FI_TOP - 20.0f);
     if (t > end) t = end;
     if (t < 0.0f) t = 0.0f;
     scrollY = anim_spring2(&velY, scrollY, t, dt, NV_SPRING2_SCROLL); }
@@ -712,7 +868,8 @@ static void pointerAway(int i, int z) {
   zone = z; if (z != Z_WALL) leftZone = z;
   if (z == Z_KEYS)      { keyAt = i; pressKey(i, 0); }
   else if (z == Z_COL)  { if (i < nEntry) { colAt = i; choose(i); } }
-  else if (i < nItems)  { wallAt = i; openAt(i); }
+  else if (z == Z_WHO)  pressWho(i);
+  else if (i < nItems)  { wallAt = i; openAt(i, 0); }
 }
 static void target(GfxRect r, PointerFn hover, int i, int z) {
   int tv = field_is_open();
@@ -722,6 +879,8 @@ static void pointerKey(int i, int b)  { (void)b; zone = leftZone = Z_KEYS; keyAt
 static void pointerCol(int i, int b)  { (void)b; if (i < nEntry) { zone = leftZone = Z_COL; colAt = i; } }
 static void pointerTile(int i, int b) { (void)b; if (i < nItems) { zone = Z_WALL; wallAt = i; } }
 
+static void pointerWho(int i, int b)  { (void)b; if (i < nWho) { zone = Z_WHO; whoAt = i; } }
+
 static void drawQuery(Uint32 now) {
   float x = settings_content_x(), w = 0.0f, right = NV_SCREEN_W - NV_CONTENT_PAD;
   float ar, ag, ab;
@@ -729,7 +888,13 @@ static void drawQuery(Uint32 now) {
   TxtLine l;
   // How many there are, on the right. A wall that still has pages says "+".
   if (nItems) {
-    snprintf(t, sizeof t, endReached || nItems >= FI_MAX ? i18n(nItems == 1 ? "%d title" : "%d titles")
+    if (person) {
+      size_t z = (size_t)snprintf(t, sizeof t, i18n(personN == 1 ? "%d title" : "%d titles"), personN);
+      if (personSeen && z < sizeof t) {
+        z += (size_t)snprintf(t + z, sizeof t - z, "  \xc2\xb7  ");
+        if (z < sizeof t) snprintf(t + z, sizeof t - z, i18n("%d watched"), personSeen);
+      }
+    } else snprintf(t, sizeof t, endReached || nItems >= FI_MAX ? i18n(nItems == 1 ? "%d title" : "%d titles")
                                                          : i18n("%d+ titles"), nItems);
     l = txt_line(TXT_COND_HERO_META, t, 170, 173, 181, 255);
     txt_draw(l, right - l.w, FI_QUERY_Y + 26.0f);
@@ -746,7 +911,7 @@ static void drawQuery(Uint32 now) {
     txt_draw(l, x, FI_QUERY_Y);
   } else {
     // Nothing typed: the line says what to do.
-    snprintf(t, sizeof t, "%s", i18n("Type a title, or part of one"));
+    snprintf(t, sizeof t, "%s", i18n("Type a title or a name"));
     l = txt_line_cut(TXT_COND_TITLE2, t, 150, 153, 162, 255, right - x - 20.0f);
     if (tvA < 0.99f) txt_draw_alpha(l, x, FI_QUERY_Y, emptyA * (1.0f - tvA));
     w = l.w;
@@ -847,6 +1012,73 @@ static void drawColumn(void) {
   }
 }
 
+// Whoever was found, on one line: face, name, and what one knows them from. The one whose
+// titles are on the wall is lit and has a check.
+static void drawPeople(void) {
+  float x = FI_WALL_X, y = FI_TOP - scrollY, a = whoK * topFade(y), ar, ag, ab;
+  if (a <= 0.01f) return;
+  settings_accent(&ar, &ag, &ab);
+  for (int i = 0; i < nWho; i++) {
+    const PersonHit *h = &who[i];
+    float f = whoA[i], w, tw, c, radius = NV_RADIUS_PILL;
+    int on = h->tmdb == person, ink = settings_ink_focus(), ink2 = settings_ink_focus2();
+    char sub[180];
+    TxtLine n = txt_line_cut(TXT_COND_CALLOUT, h->name, 255, 255, 255, 255, 330.0f), l;
+    GfxRect r, g;
+    GLuint t = h->photo[0] ? tex_get_larg(h->photo, 72.0f) : 0;
+    if (h->job[0]) snprintf(sub, sizeof sub, "%s \xc2\xb7 %s", i18n(h->job), h->known);
+    else snprintf(sub, sizeof sub, "%s", h->known);
+    // The second line never makes the card much wider than the name does.
+    tw = n.w > 230.0f ? n.w : 230.0f;
+    l = txt_line_cut(TXT_COND_CAPTION2, sub, 170, 173, 181, 255, tw);
+    if (l.w > n.w) tw = l.w; else tw = n.w;
+    w = 12.0f + 72.0f + 16.0f + tw + (on ? 38.0f : 0.0f) + 32.0f;
+    if (i && x + w > FI_WALL_X + FI_WALL_W) break;
+    r = (GfxRect){ x, y, w, FI_WHO_H };
+    x += w + FI_WHO_GAP;
+    gfx_color(r, radius, 1, 1, 1, (on ? 0.20f : 0.085f) * a * (1.0f - f));
+    if (f > 0.01f) gfx_color(r, radius, ar, ag, ab, f * a);
+    if (f > 0.5f) eyes_watch(r.x + r.w * 0.5f, r.y);
+    g = (GfxRect){ r.x + 12.0f, y + 12.0f, 72.0f, 72.0f };
+    if (t) {
+      gfx_tex_aspect_current = tex_aspect(h->photo);
+      gfx_rect(g, t, GFX_CARD, 0, 0, 0, 0.5f, 0, 0, 0, a);
+      gfx_tex_aspect_current = 0.0f;
+    } else {
+      char one[8] = "";
+      size_t k = 1;
+      TxtLine o;
+      while (k < sizeof one - 1 && ((unsigned char)h->name[k] & 0xC0) == 0x80) k++;
+      memcpy(one, h->name, k);
+      gfx_color(g, 0.5f, 0.26f, 0.27f, 0.31f, a);
+      o = txt_line(TXT_COND_CALLOUT, one, 235, 236, 240, 255);
+      txt_draw_alpha(o, g.x + (g.w - o.w) * 0.5f, g.y + (g.h - o.h) * 0.5f, a);
+    }
+    txt_draw_ink(TXT_COND_CALLOUT, h->name, 330.0f, 255, ink, f, g.x + 88.0f, y + 47.0f - n.h, a);
+    txt_draw_ink(TXT_COND_CAPTION2, sub, tw > 230.0f ? tw : 230.0f, 170, ink2, f, g.x + 88.0f, y + 51.0f, a);
+    if (on) {
+      c = f > 0.5f ? ink / 255.0f : 1.0f;
+      gfx_icon((GfxRect){ r.x + r.w - 32.0f - 22.0f, y + (r.h - 24.0f) * 0.5f, 24.0f, 24.0f }, "check", c, c, c, a);
+    }
+    if (y > FI_TOP - 40.0f) target(r, pointerWho, i, Z_WHO);
+  }
+}
+// Some episodes of a show were watched, not all: how many, where a watched one has its check.
+static void drawPartly(const ShowcaseItem *v, const CatItem *ci, GfxRect r, float a) {
+  int n;
+  char s[24];
+  TxtLine l;
+  GfxRect p;
+  if (!person || cat_item_watched(ci) ||
+      !known_seen(!strcmp(v->kind, "series") ? "tv" : "movie", v->tmdb, &n)) return;
+  if (n < 1) { card_watched_disc(r.x + r.w - 40.0f, r.y + 12.0f, 28.0f, a); return; }
+  snprintf(s, sizeof s, i18n("%d ep"), n);
+  l = txt_line(TXT_COND_CAPTION2, s, 235, 235, 240, 255);
+  p = (GfxRect){ r.x + r.w - l.w - 28.0f, r.y + 12.0f, l.w + 18.0f, 28.0f };
+  gfx_color(p, 0.5f, 0.13f, 0.13f, 0.15f, 0.92f * a);
+  txt_draw_alpha(l, p.x + 9.0f, p.y + (p.h - l.h) * 0.5f, a);
+}
+
 static void drawTile(int i, float x, float y, float a, Uint32 now, float sweepNow) {
   const ShowcaseItem *v = &items[i];
   static CatItem ci;
@@ -877,6 +1109,7 @@ static void drawTile(int i, float x, float y, float a, Uint32 now, float sweepNo
   else art_missing_draw(r, radius, v->title_text, 1, a);
   howItem(v, &ci);
   card_labels(&ci, r.x, r.y, r.w, r.h, f, a * aArt);
+  drawPartly(v, &ci, r, a * aArt);
   if (f > 0.01f) {                       // its name, only for the one in focus
     char s[180];
     TxtLine l;
@@ -890,34 +1123,35 @@ static void drawTile(int i, float x, float y, float a, Uint32 now, float sweepNo
 }
 
 static void drawWall(Uint32 now) {
-  float x0 = FI_WALL_X, sweepNow = reveal_sweep(&sweep, zone == Z_WALL ? wallAt : -1, now);
+  float x0 = FI_WALL_X, top = FI_TOP + whoK * FI_WHO_BAND, sweepNow = reveal_sweep(&sweep, zone == Z_WALL ? wallAt : -1, now);
   int pass, i;
   if (!nItems) {
     if (!noneNow) {
       if (faded) app_snap_wait();   // most answers come before the old wall has to go
       for (i = 0; i < FI_COLS * 3; i++)
-        gfx_skeleton((GfxRect){ x0 + (float)(i % FI_COLS) * FI_STEP_X, FI_TOP + (float)(i / FI_COLS) * FI_STEP_Y,
+        gfx_skeleton((GfxRect){ x0 + (float)(i % FI_COLS) * FI_STEP_X, top + (float)(i / FI_COLS) * FI_STEP_Y,
                                 FI_TILE_W, FI_TILE_H }, FI_RADIUS / FI_TILE_H,
                      NV_COLOR_SKELETON_R, NV_COLOR_SKELETON_G, NV_COLOR_SKELETON_B,
                      i < FI_COLS ? 0.9f : i < FI_COLS * 2 ? 0.5f : 0.25f);
     } else {
-      const char *t1 = typed() ? "Nothing with that name" : "Nothing fits all of that";
-      const char *t2 = typed() ? "Check the spelling, or try fewer letters."
-                               : "Take one of the choices on the left off.";
+      const char *t1 = noneNow == SAID_FITS ? "Nothing fits all of that" : noneNow == SAID_PEOPLE ? "No title with that name" : "Nothing with that name";
+      const char *t2 = noneNow == SAID_FITS ? "Take one of the choices on the left off."
+                     : noneNow == SAID_PEOPLE ? "Press OK on a name above to see what they are in."
+                            : "Check the spelling, or try fewer letters.";
       TxtLine l = txt_line(TXT_COND_TITLE3, i18n(t1), 255, 255, 255, 255);
-      txt_draw(l, x0, FI_TOP + 90.0f);
+      txt_draw(l, x0, top + 90.0f);
       l = txt_line(TXT_COND_DET_META, i18n(t2), 179, 182, 190, 255);
-      txt_draw(l, x0, FI_TOP + 160.0f);
+      txt_draw(l, x0, top + 160.0f);
       // They look at what was asked for: the words above, or the choices on the left.
       if (eyes_quiet())
-        eyes_nothing(x0 + 172.0f, FI_TOP + 350.0f, 80.0f, 1.0f, typed() ? -0.25f : -1.0f, typed() ? -0.95f : -0.2f, now);
+        eyes_nothing(x0 + 172.0f, top + 350.0f, 80.0f, 1.0f, typed() ? -0.25f : -1.0f, typed() ? -0.95f : -0.2f, now);
     }
     return;
   }
   gfx_crop(x0 - 40.0f, FI_TOP - 30.0f, NV_SCREEN_W - x0 + 40.0f, NV_SCREEN_H - FI_TOP + 30.0f);
   for (pass = 0; pass < 2; pass++)       // the one in focus on top of its neighbours
     for (i = 0; i < nItems; i++) {
-      float y = FI_TOP + (float)(i / FI_COLS) * FI_STEP_Y - scrollY, a, in;
+      float y = top + (float)(i / FI_COLS) * FI_STEP_Y - scrollY, a, in;
       if ((pass == 1) != (focusA[i] > 0.01f)) continue;
       if (y > NV_SCREEN_H + 20.0f || y + FI_STEP_Y < FI_TOP - 60.0f) continue;
       a = y < FI_TOP - 6.0f ? anim_clamp(1.0f - (FI_TOP - 6.0f - y) / 200.0f, 0.0f, 1.0f) : 1.0f;
@@ -938,5 +1172,6 @@ void find_draw(Uint32 now) {
   }
   drawQuery(now);
   drawColumn();
+  drawPeople();
   drawWall(now);
 }

@@ -204,6 +204,12 @@ def tmdb(path, q):
         j = int(at[1][4:]) if re.match(r"tt99\d{5}$", at[1]) else 240
         if j >= 240: return None
         return {"movie_results": [], "tv_results": [], ("tv" if title(j)[1] == "series" else "movie") + "_results": [t_item(j)]}
+    if at == ["search", "person"]:   # the last of them directs; two more that nobody knows
+        some = q.get("query", [""])[0].lower()
+        return {"page": 1, "results": [
+            {"known_for": [dict(t_item((n * 5 + k * 3) % 40), vote_count=(9000 if n < 6 else 20) - k * 100) for k in range(3)], "id": 500 + n, "name": name,
+             "known_for_department": "Directing" if n == 5 else "Acting", "profile_path": "/face-%d.jpg" % n if n < 5 else None, "popularity": 9 - n}
+            for n, name in enumerate(CAST + ["Adam Nobody", "Theo Nobody"]) if some in name.lower()]}
     if at[0] == "person":
         n = int(at[1]) - 500
         if not 0 <= n < 6: return None
@@ -213,7 +219,8 @@ def tmdb(path, q):
         for k, c in enumerate(cr):
             c.update(credit_id="%04x%020x" % (n, c["id"]), order=k)
             if c["media_type"] == "tv": c["episode_count"] = 1 if k % 2 else 12
-        if at[2:] == ["combined_credits"]: return {"id": 500 + n, "cast": cr}
+        crew = [dict(c, job="Director", vote_count=9000 + k) for k, c in enumerate(cr[3:12:4])] if n == 5 else []
+        if at[2:] == ["combined_credits"]: return {"id": 500 + n, "cast": cr, "crew": crew}
         return {"id": 500 + n, "name": CAST[n], "known_for_department": "Acting", "biography": "", "combined_credits": {"cast": cr}}
     if at[0] == "credit":        # a guest of S1E7, or one of the show in its first season
         j = int(at[1][4:], 16) - 1000
@@ -253,6 +260,7 @@ def history():
     out = []
     for j in (0, 13, 21, 2, 9):
         t = {"title": title(j)[0], "year": int(title(j)[2]), "ids": {"trakt": j, "tmdb": 1000 + j, "imdb": "tt99%05d" % j}}
+        if j % 2: t.update(overview="From Trakt. " + SYN % title(j)[0], runtime=90 + j, genres=["science-fiction", "drama"])   # the others only by their id
         w = {"id": j, "watched_at": "2026-12-%02dT20:00:00.000Z" % (20 - len(out)), "action": "watch"}
         if title(j)[1] == "series": w.update(type="episode", show=t, episode={"season": 1, "number": 2, "title": "Two", "ids": {}})
         else: w.update(type="movie", movie=t)

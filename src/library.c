@@ -70,6 +70,8 @@
 #include "account_lib.h"
 #include "saved.h"
 #include "release.h"
+#include "about.h"
+#include "showcase.h"
 #include "schedule.h"
 #include "art_metahub.h"
 #include "extras.h"
@@ -257,6 +259,20 @@ static int order = ORD_ADDED;
 static int display = VIS_POSTER;
 static int source2 = SOURCE_TRAKT;
 static int pickSel = 0;          // which of the selectors is in focus (nPick)
+// The selectors of Saved and Collection, in the order they are in: what narrows the list
+// first, then its order and how it looks.
+enum { P_TYPE, P_GENRE, P_LENGTH, P_SORT, P_HIDE, P_SHOW, N_PICKS };
+static int genreSel = -1;        // showcase_genre(), -1 = any
+static int lengthSel;            // LENGTH[], 0 = any
+static const struct { const char *name; int from, to; } LENGTH[] = {   // minutes, `to` is still in
+  { "Any", 0, 0 }, { "Up to 30 min", 1, 30 }, { "Up to 1 hour", 1, 60 }, { "Up to 1 h 30 min", 1, 90 },
+  { "Up to 2 hours", 1, 120 }, { "Over 2 hours", 121, 9999 } };
+#define N_LENGTH ((int)(sizeof LENGTH / sizeof LENGTH[0]))
+// The choices of Genre and Length open under their selector: too many to go through one by one.
+#define BIB_CHOICES 20
+static int   menuOf = -1, menuDrawn, menuAt, nMenu;
+static struct { int value, n; } menuIt[BIB_CHOICES];
+static float menuA, menuF[BIB_CHOICES];
 
 static LstList is_open_f;          // lista aberta (EST_ITEMS)
 static int  hasIsOpen;
@@ -273,7 +289,7 @@ static int nFilter = 0;
 static int totalMode = 0;
 static Focus focus;
 static float animMode[BIB_N_MODES];
-static float animPick[4];
+static float animPick[N_PICKS];
 static float animFocus[BIB_MAX_LINES][NV_BIB_COLUMNS];
 // Art arriving, the same as the home (reveal.h): one record per grid cell.
 static RevealArt revArt[BIB_MAX_LINES][NV_BIB_COLUMNS];
@@ -480,6 +496,7 @@ static int countCells(void) {
 // outside this screen (the option lives in Ajustes); library_update compares and
 // rebuilds the map, otherwise the 5-wide grid would walk with the 6-wide navigation.
 static int ncMap = 0;
+static int nPick(void);
 static void remap(int preserve) {
   int lines, cols[FOCUS_MAX_ROWS], r, ini = gradeIni(), nc = columns();
   ncMap = nc;
@@ -488,7 +505,7 @@ static void remap(int preserve) {
   lines = nLines();
   if (lines > FOCUS_MAX_ROWS - ini) lines = FOCUS_MAX_ROWS - ini;
   if (state() == EST_ITEMS) cols[0] = 3;          // as tres acoes
-  else { cols[BIB_ROW_MODE] = BIB_N_MODES; cols[BIB_ROW_PICK] = 3; }
+  else { cols[BIB_ROW_MODE] = BIB_N_MODES; cols[BIB_ROW_PICK] = nPick(); }
   for (r = 0; r < lines; r++) {
     int rest = nCells - r * nc;
     cols[ini + r] = rest > nc ? nc : rest;
@@ -634,6 +651,30 @@ static void fadeFrom(float y) {
 }
 #define BIB_FADE_PICKS (NV_BIB_PICK_Y - 14.0f)
 
+// GENRE AND LENGTH (Roro, 2026-12-24). Most saved titles come as an id and a name, so what
+// the catalog does not say is asked of about.c, and the list fills in as the answers come.
+static struct { int v; unsigned genres; int minutes; } base[CAT_MAX + SAVED_MAX];   // before these two
+static int nBase;
+static unsigned seenAbout;
+static void factsOf(int i) {
+  const CatItem *c = base[i].v >= 0 ? cat_item(base[i].v) : NULL;
+  const SavedItem *s = c ? NULL : saved_item(-base[i].v - 1);
+  const char *id = idFilter(base[i].v), *own = c ? strstr(c->genre_name, "\xc2\xb7") : NULL;
+  TitleAbout a;
+  int g;
+  about_get(id, &a);
+  base[i].genres = 0;
+  for (g = 0; showcase_genre(g) && g < 32; g++)
+    if (showcase_genre_of(g, a.genres) || (own && showcase_genre_of(g, own))) base[i].genres |= 1u << g;
+  base[i].minutes = a.minutes ? a.minutes : about_minutes(metaFilter(base[i].v));
+  if (!base[i].genres || !base[i].minutes) about_ask(id, c ? c->kind : s ? s->kind : "movie", 0, 0);
+}
+static int genreFits(int i, int g) { return g < 0 || (base[i].genres >> g & 1u); }
+static int lengthFits(int i, int l) { return !l || (base[i].minutes >= LENGTH[l].from && base[i].minutes <= LENGTH[l].to); }
+static void take(int v) {                // a title that passes every other choice
+  if (nBase < (int)(sizeof base / sizeof base[0])) { base[nBase].v = v; factsOf(nBase); nBase++; }
+}
+
 // Rebuilds the visible list of TITLES (Salvos and Coleção modes).
 static int nComing;   // how many the "Unreleased: Hidden" choice left out
 static void rebuild(void) {
@@ -644,6 +685,8 @@ static void rebuild(void) {
   totalMode = 0;
   nCounted = 0;
   nComing = 0;
+  nBase = 0;
+  seenAbout = about_gen();
   for (int i = 0; i < n; i++) {
     const CatItem *ci = cat_item(i);
     if (!ci) continue;
@@ -674,7 +717,7 @@ static void rebuild(void) {
     if (kind == KIND_MOVIE && ehSeries(ci)) continue;
     if (kind == KIND_SERIES && !ehSeries(ci)) continue;
     if (hideComing && releaseFilter(i, day) == REL_COMING) { nComing++; continue; }
-    filter[nFilter++] = i;
+    take(i);
   }
   // THE LOCAL SAVED ITEMS THAT THE CATALOG DOES NOT HAVE. saved_apply_catalog only MARKS
   // whoever is in the catalog, on purpose (it does not inflate the catalog with 15 KB per
@@ -684,7 +727,7 @@ static void rebuild(void) {
   // from the local list; the Library now does too. Newest first: the local
   // list is in insertion order, and whoever just saved looks for what they saved.
   if (mode == MODE_SAVED) {
-    for (int k = saved_n() - 1; k >= 0 && nFilter < (int)(sizeof filter / sizeof filter[0]); k--) {
+    for (int k = saved_n() - 1; k >= 0; k--) {
       const SavedItem *s = saved_item(k);
       if (!s || !s->id[0] || cat_index_by_imdb(s->id) >= 0) continue;
       if (ehSeriesSaved(s) && trakt_series_done(s->id)) continue;
@@ -692,9 +735,11 @@ static void rebuild(void) {
       if (kind == KIND_MOVIE && ehSeriesSaved(s)) continue;
       if (kind == KIND_SERIES && !ehSeriesSaved(s)) continue;
       if (hideComing && releaseFilter(-k - 1, day) == REL_COMING) { nComing++; continue; }
-      filter[nFilter++] = -k - 1;
+      take(-k - 1);
     }
   }
+  for (int i = 0; i < nBase; i++)
+    if (genreFits(i, genreSel) && lengthFits(i, lengthSel)) filter[nFilter++] = base[i].v;
 
   if (order == ORD_RELEASED || (order == ORD_ADDED && mode == MODE_SAVED)) sortByDate();
   // Insertion sort — it is a few dozen items, once per switch.
@@ -760,8 +805,9 @@ static void rebuildKeep(void) {
 // Follows the catalog and the saved list. A swapped catalog invalidates filter[]
 // at once; marks and progress change in bursts, so those wait half a second.
 static void followSources(void) {
+  int facts = (genreSel >= 0 || lengthSel) && about_gen() != seenAbout && SDL_GetTicks() - seenWhen > 700u;
   if (state() != EST_TITLES || cat_n() < 1) return;
-  if (cat_revision() == seenCat && saved_revision() == seenSaved &&
+  if (!facts && cat_revision() == seenCat && saved_revision() == seenSaved &&
       datesGen() == seenDates &&
       (cat_revision_items() == seenItems || SDL_GetTicks() - seenWhen < 500u)) return;
   fadeFrom(BIB_FADE_PICKS);
@@ -785,7 +831,7 @@ static int started, startedProfile;
 int library_start(void) {
   // Zeroed ONCE per process, and not on every entry. The Type and Sort chosen
   // stay for the session too: picking "Movies" again on every visit was a chore.
-  if (!started || startedProfile != profiles_active()) { kind = KIND_ALL; order = ORD_ADDED; }
+  if (!started || startedProfile != profiles_active()) { kind = KIND_ALL; order = ORD_ADDED; genreSel = -1; lengthSel = 0; }
   startedProfile = profiles_active();
   if (!started) {
     memset(bought, 0, sizeof bought);
@@ -797,6 +843,7 @@ int library_start(void) {
   mode = MODE_SAVED;
   pickSel = 0; hasIsOpen = 0; actionSel = 0; message[0] = 0; messageUntil = 0.0f;
   searchIsOpen = 0;
+  menuOf = -1; menuA = 0.0f;
   memset(animMode, 0, sizeof animMode);
   memset(animPick, 0, sizeof animPick);
   quit = 0; request = -1;
@@ -808,9 +855,8 @@ int library_start(void) {
   return 1;
 }
 
-static int nPick(void);
 void library_open_lists(void) {
-  mode = MODE_LISTS;
+  mode = MODE_LISTS; menuOf = -1;
   if (pickSel >= nPick()) pickSel = nPick() - 1;
   requestSource();
   focus.row = BIB_ROW_MODE; focus.column = mode;
@@ -863,7 +909,7 @@ static void openItemDaList(int i) {
 }
 
 // How many selectors the bar has: "Unreleased" is about titles, not lists.
-static int nPick(void) { return mode == MODE_LISTS ? 3 : 4; }
+static int nPick(void) { return mode == MODE_LISTS ? 3 : N_PICKS; }
 
 static void toggleDisplay(void) {
   fadeFrom(BIB_FADE_PICKS);
@@ -937,6 +983,57 @@ static void runAction(int a) {
   remap(0);
 }
 
+// ---------------------------------------------------------------- choices
+static const char *choiceName(int of, int value) {
+  return of == P_LENGTH ? (value ? LENGTH[value].name : "Any length") : value < 0 ? "Any genre" : showcase_genre(value);
+}
+static void menuAdd(int value, int n, int chosen) {
+  int any = value == (menuOf == P_GENRE ? -1 : 0);       // the way back is always there
+  if (nMenu >= BIB_CHOICES || (!n && !chosen && !any)) return;   // nothing under it: not a choice
+  if (chosen) menuAt = nMenu;
+  menuIt[nMenu].value = value; menuIt[nMenu++].n = n;
+}
+// How many titles each choice would leave, with the other ones as they are.
+static void menuOpen(int of) {
+  int i, k, n;
+  for (i = 0; i < nBase; i++) factsOf(i);
+  nMenu = menuAt = 0;
+  menuOf = menuDrawn = of;
+  if (of == P_GENRE)
+    for (k = -1; k < 32 && (k < 0 || showcase_genre(k)); k++) {
+      for (i = n = 0; i < nBase; i++) n += genreFits(i, k) && lengthFits(i, lengthSel);
+      menuAdd(k, n, k == genreSel);
+    }
+  else
+    for (k = 0; k < N_LENGTH; k++) {
+      for (i = n = 0; i < nBase; i++) n += lengthFits(i, k) && genreFits(i, genreSel);
+      menuAdd(k, n, k == lengthSel);
+    }
+  memset(menuF, 0, sizeof menuF);
+  menuF[menuAt] = 1.0f;
+}
+static int menuRows(void) { return nMenu > 8 ? (nMenu + 1) / 2 : nMenu; }   // more than eight: two columns
+static void menuEvent(const SDL_Event *e) {
+  SDL_Keycode k = e->key.keysym.sym;
+  int rows = menuRows(), r = menuAt % rows, c = menuAt / rows;
+  if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE || k == SDLK_DELETE) menuOf = -1;
+  else if (k == SDLK_UP)    { if (r) menuAt--; else if (!e->key.repeat) menuOf = -1; }
+  else if (k == SDLK_DOWN)  { if (r < rows - 1 && menuAt + 1 < nMenu) menuAt++; }
+  else if (k == SDLK_RIGHT) { if (menuAt + rows < nMenu) menuAt += rows; else if (!c && rows < nMenu) menuAt = nMenu - 1; }
+  else if (k == SDLK_LEFT)  { if (c) menuAt -= rows; }
+  else if ((k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) && !e->key.repeat) {
+    int v = menuIt[menuAt].value;
+    if (v != (menuOf == P_GENRE ? genreSel : lengthSel)) {
+      fadeFrom(BIB_FADE_PICKS);
+      if (menuOf == P_GENRE) genreSel = v; else lengthSel = v;
+      rebuild();
+      menuA = 0.0f;                      // it goes with the photograph
+    }
+    menuOf = -1;
+    focus.row = BIB_ROW_PICK; focus.column = pickSel;
+  }
+}
+
 // ---------------------------------------------------------------- eventos
 
 static void eventIsOpen(SDL_Keycode k) {
@@ -972,6 +1069,7 @@ void library_event(const SDL_Event *e) {
   // search already had.
   if (keyboard_is_open()) { keyboard_event(e); return; }
   if (e->type != SDL_KEYDOWN) return;
+  if (menuOf >= 0) { menuEvent(e); return; }
   SDL_Keycode k = e->key.keysym.sym;
   if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
       k == SDLK_DELETE) {
@@ -1029,10 +1127,11 @@ void library_event(const SDL_Event *e) {
                         "Lists from anyone on Trakt", KEYBOARD_MAX);
         }
       } else {
-        if (pickSel != 2) fadeFrom(BIB_FADE_PICKS);
-        if (pickSel == 0)      { kind = (kind + 1) % BIB_N_KINDS;   rebuild(); }
-        else if (pickSel == 1) { order = (order + 1) % BIB_N_ORD;   rebuild(); }
-        else if (pickSel == 2) toggleDisplay();
+        if (pickSel == P_GENRE || pickSel == P_LENGTH) { if (!e->key.repeat) menuOpen(pickSel); return; }
+        if (pickSel != P_SHOW) fadeFrom(BIB_FADE_PICKS);
+        if (pickSel == P_TYPE)      { kind = (kind + 1) % BIB_N_KINDS;   rebuild(); }
+        else if (pickSel == P_SORT) { order = (order + 1) % BIB_N_ORD;   rebuild(); }
+        else if (pickSel == P_SHOW) toggleDisplay();
         else { hideComing = !hideComing; writePref(); rebuild(); }
       }
       focus.row = BIB_ROW_PICK; focus.column = pickSel;
@@ -1117,7 +1216,9 @@ void library_update(float dt, Uint32 now) {
     animMode[a] = anim_spring(animMode[a], target, dt,
                             target > animMode[a] ? NV_SPRING_FOCUS : NV_SPRING_BLUR);
   }
-  for (int p = 0; p < 4; p++) {
+  menuA = anim_ramp(menuA, menuOf >= 0 ? 1.0f : 0.0f, dt, 160.0f);
+  for (int i = 0; i < nMenu; i++) menuF[i] = anim_spring(menuF[i], i == menuAt ? 1.0f : 0.0f, dt, NV_SPRING_FOCUS);
+  for (int p = 0; p < N_PICKS; p++) {
     float target = (focus.row == (state() == EST_ITEMS ? 0 : BIB_ROW_PICK)
                   && focus.column == p) ? 1.0f : 0.0f;
     animPick[p] = anim_spring(animPick[p], target, dt,
@@ -1344,15 +1445,22 @@ static void drawMode(int a, int slot, float f) {
   }
 }
 
+// Genre and Length, when they leave something out.
+static int pickOn(int p) {
+  return mode != MODE_LISTS && ((p == P_GENRE && genreSel >= 0) || (p == P_LENGTH && lengthSel));
+}
 static void pickerText(int p, const char **rot, const char **val) {
   if (mode == MODE_LISTS) {
     *rot = p == 0 ? "Source" : p == 1 ? "Display" : "Public lists";
     *val = p == 0 ? ROT_SOURCE[source2] : p == 1 ? ROT_VIS[display] : "Search";
   } else {
-    *rot = p == 0 ? "Type" : p == 1 ? "Sort" : p == 2 ? "Display" : "Unreleased";
-    *val = p == 0 ? ROT_KIND[kind] : p == 1 ? (order == ORD_ADDED && mode == MODE_SAVED
-                                             ? ROT_ORD_SAVED : ROT_ORD[order])
-         : p == 2 ? ROT_VIS[display] : hideComing ? "Hidden" : "Shown";
+    static const char *ROT[N_PICKS] = { "Type", "Genre", "Length", "Sort", "Unreleased", "Display" };
+    *rot = pickOn(p) ? "" : ROT[p];      // a genre or a length says by itself what it is
+    *val = p == P_TYPE ? ROT_KIND[kind]
+         : p == P_GENRE ? (genreSel < 0 ? "Any" : showcase_genre(genreSel))
+         : p == P_LENGTH ? LENGTH[lengthSel].name
+         : p == P_SORT ? (order == ORD_ADDED && mode == MODE_SAVED ? ROT_ORD_SAVED : ROT_ORD[order])
+         : p == P_SHOW ? ROT_VIS[display] : hideComing ? "Hidden" : "Shown";
   }
 }
 
@@ -1360,8 +1468,9 @@ static float pickerWidth(int p) {
   const char *rot, *val;
   TxtLine tr, tv, sep;
   pickerText(p, &rot, &val);
-  tr = txt_line(TXT_COND_CAPTION2, rot, 0, 0, 0, 255);
   tv = txt_line(TXT_COND_CALLOUT, val, 0, 0, 0, 255);
+  if (!rot[0]) return (float)tv.w + BIB_PICK_PADX * 2.0f;
+  tr = txt_line(TXT_COND_CAPTION2, rot, 0, 0, 0, 255);
   sep = txt_line(TXT_COND_CAPTION2, "·", 0, 0, 0, 255);
   return (float)tr.w + (float)sep.w + (float)tv.w + BIB_PICK_PADX * 2.0f
        + BIB_PICK_SEP_GAP * 2.0f;
@@ -1381,7 +1490,14 @@ static void drawPicker(int p, float f) {
   const char *rot, *val;
   float w = pickerWidth(p);
   GfxRect r = { pickerX(p), NV_BIB_PICK_Y, w, BIB_PICK_H };
-  (void)pill(r, radiusPx(BIB_PICK_RADIUS, r.w, r.h), f, 0);
+  if (menuOf == p && mode != MODE_LISTS) f = 1.0f;   // lit while its choices are open
+  (void)pill(r, radiusPx(BIB_PICK_RADIUS, r.w, r.h), f, pickOn(p));
+  if (pickOn(p)) {
+    pickerText(p, &rot, &val);
+    { TxtLine l = txt_line(TXT_COND_CALLOUT, val, 0, 0, 0, 255);
+      pillLabel(TXT_COND_CALLOUT, val, r.x + BIB_PICK_PADX, r.y + (r.h - (float)l.h) * 0.5f, f, 1); }
+    return;
+  }
   { int i1 = settings_ink_focus(), i2 = settings_ink_focus2();
     TxtLine tr, tv, sep;
     float x, y;
@@ -1396,6 +1512,41 @@ static void drawPicker(int p, float f) {
     txt_draw_ink(TXT_COND_CAPTION2, "·", 0.0f, 150, i2, f, x, r.y + (r.h - (float)sep.h) * 0.5f, 1.0f);
     x += sep.w + BIB_PICK_SEP_GAP;
     txt_draw_ink(TXT_COND_CALLOUT, val, 0.0f, 235, i1, f, x, y, 1.0f); }
+}
+
+// The choices of Genre or Length, under their selector.
+#define BIB_MENU_W  332.0f
+#define BIB_MENU_H   54.0f
+#define BIB_MENU_PAD 14.0f
+static void drawMenu(void) {
+  float a = anim_smooth(menuA), ar, ag, ab;
+  int rows = menuRows(), cols = rows < nMenu ? 2 : 1, i, ink = settings_ink_focus(), ink2 = settings_ink_focus2();
+  GfxRect q = { pickerX(menuDrawn), NV_BIB_PICK_Y + BIB_PICK_H + 12.0f - (1.0f - a) * 10.0f,
+                cols * BIB_MENU_W + BIB_MENU_PAD * 2.0f, rows * BIB_MENU_H + BIB_MENU_PAD * 2.0f };
+  if (a <= 0.01f || !nMenu) return;
+  if (q.x + q.w > NV_BIB_DIR) q.x = NV_BIB_DIR - q.w;
+  settings_accent(&ar, &ag, &ab);
+  gfx_color((GfxRect){ 0, gradeY() - BIB_CUT, NV_SCREEN_W, NV_SCREEN_H - gradeY() + BIB_CUT }, 0.0f, 0.03f, 0.03f, 0.04f, 0.62f * a);
+  gfx_color(q, radiusPx(26.0f, q.w, q.h), 0.115f, 0.12f, 0.14f, 0.985f * a);
+  for (i = 0; i < nMenu; i++) {
+    GfxRect r = { q.x + BIB_MENU_PAD + (float)(i / rows) * BIB_MENU_W, q.y + BIB_MENU_PAD + (float)(i % rows) * BIB_MENU_H,
+                  BIB_MENU_W, BIB_MENU_H };
+    const char *name = choiceName(menuDrawn, menuIt[i].value);
+    int on = menuIt[i].value == (menuDrawn == P_GENRE ? genreSel : lengthSel);
+    float f = menuF[i];
+    char n[16];
+    TxtLine l = txt_line(TXT_COND_CALLOUT, name, 0, 0, 0, 255), c;
+    if (f > 0.01f) gfx_color(r, radiusPx(16.0f, r.w, r.h), ar, ag, ab, f * a);
+    if (f > 0.5f) eyes_watch(r.x + r.w * 0.5f, r.y);
+    txt_draw_ink(TXT_COND_CALLOUT, name, 0.0f, on ? 255 : 212, ink, f, r.x + 20.0f, r.y + (r.h - (float)l.h) * 0.5f, a);
+    if (on) {
+      float k = f > 0.5f ? ink / 255.0f : 1.0f;
+      gfx_icon((GfxRect){ r.x + 20.0f + (float)l.w + 12.0f, r.y + (r.h - 22.0f) * 0.5f, 22.0f, 22.0f }, "check", k, k, k, a);
+    }
+    snprintf(n, sizeof n, "%d", menuIt[i].n);
+    c = txt_line(TXT_COND_CAPTION2, n, 0, 0, 0, 255);
+    txt_draw_ink(TXT_COND_CAPTION2, n, 0.0f, 150, ink2, f, r.x + r.w - 20.0f - (float)c.w, r.y + (r.h - (float)c.h) * 0.5f, a);
+  }
 }
 
 // Action bar of an open list. Three wide pills: pin, take to the
@@ -1485,6 +1636,7 @@ static void drawEmpty(Uint32 now) {
         ? "+ saves to your Simkl Plan to Watch, and Simkl is not linked on this TV yet."
         : totalMode
         ? (nComing ? "Under Unreleased, choose Shown to see what is not out yet."
+         : genreSel >= 0 || lengthSel ? "Choose another genre or length above."
                    : "Under Type, choose All.")
         : mode == MODE_CLOUD
           ? "The movies and shows in your Trakt collection are gathered in this tab."
@@ -2118,16 +2270,21 @@ static void drawSummary(void) {
   if (!hasIsOpen && focus.row == BIB_ROW_PICK && txt == summary) {
     char withHint[260];
     snprintf(withHint, sizeof withHint, "%s   ·   %s",
-             i18n(mode == MODE_LISTS && pickSel == 2 ? "OK: type" : "OK: change"),
+             i18n(mode == MODE_LISTS && pickSel == 2 ? "OK: type"
+                  : mode != MODE_LISTS && (pickSel == P_GENRE || pickSel == P_LENGTH) ? "OK: choose" : "OK: change"),
              summary);
     snprintf(summary, sizeof summary, "%s", withHint);
   }
-  { float lineY = hasIsOpen ? NV_BIB_MODE_Y : NV_BIB_PICK_Y;
-    float lineH = hasIsOpen ? 72.0f : BIB_PICK_H;
+  // The selectors of the titles take their whole line: there the summary goes next to the
+  // tabs, one line up.
+  { int up = !hasIsOpen && mode != MODE_LISTS;
+    float lineY = hasIsOpen || up ? NV_BIB_MODE_Y : NV_BIB_PICK_Y;
+    float lineH = hasIsOpen ? 72.0f : up ? NV_BIB_MODE_H : BIB_PICK_H;
     // The summary shares the strip with the selectors (or the actions): with the fixed rail
     // they moved 144 to the right and the previous 760 fell on top of the
     // last one. The ceiling is now what remains up to the edge, with a 40 gap.
     float end_pos = hasIsOpen ? bibX() + 520.0f + 520.0f + 300.0f + 2.0f * 24.0f
+                          : up ? bibX() + BIB_N_MODES * NV_BIB_MODE_STEP
                           : pickerX(nPick() - 1) + pickerWidth(nPick() - 1);
     float ceiling = NV_BIB_DIR - end_pos - 40.0f;
     TxtLine info = txt_line_cut(TXT_COND_CAPTION2, txt, 150, 153, 162, 255,
@@ -2160,6 +2317,7 @@ void library_draw(Uint32 now) {
 
   if (nCells == 0) {
     drawEmpty(now);
+    drawMenu();
     if (keyboard_is_open()) keyboard_draw(now);
     gfx_border_focus_current = 1.0f;
     return;
@@ -2207,6 +2365,7 @@ void library_draw(Uint32 now) {
       }
     }
   gfx_no_crop();
+  drawMenu();
   if (keyboard_is_open()) keyboard_draw(now);
   gfx_border_focus_current = 1.0f;
 }

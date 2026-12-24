@@ -22,7 +22,10 @@
 #include "reveal.h"
 #include "layout.h"
 #include "pointer.h"
+#include "page_trailer.h"
 #include "card_label.h"
+#include "available.h"
+#include "about.h"
 #include "missing_art.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -43,6 +46,7 @@
 #define YO_TILE_W    408.0f
 #define YO_TILE_STEP (YO_TILE_W + NV_CARD_GAP)
 #define YO_TILE_H    216.0f
+#define YO_TILE_NAME 176.0f    // left of the posters
 #define YO_REST_MS   110       // the picture follows a focus that stopped
 #define YO_WAIT_MS   650       // and the text does not wait for it longer than this
 
@@ -81,7 +85,13 @@ static GfxRect rectFocus;
 
 // What is on the screen behind the row: the title the texts speak of and its
 // picture. They change together, when the picture is ready.
-typedef struct { int row, page; YoCard c; char art[512], logo[512]; } YoStage;
+typedef struct {
+  int row, page;
+  YoCard c;
+  char art[512], logo[512];
+  char genre[160], meta[96], synopsis[600];   // of the title, from the catalog or about.c
+  int  rating;
+} YoStage;
 static YoStage stage;
 // The texts fade into each other: the new ones wait, unseen, until they are
 // rasterized, and only then do the old ones go. 0 = the newest.
@@ -129,6 +139,7 @@ static void takeHistory(YoCard *c, const HistItem *h) {
   snprintf(c->kind, sizeof c->kind, "%s", h->movie ? "movie" : "series");
   snprintf(c->title_text, sizeof c->title_text, "%s", h->title_text);
   snprintf(c->nameEp, sizeof c->nameEp, "%s", h->nameEp);
+  snprintf(c->synopsis, sizeof c->synopsis, "%s", h->synopsis);
   snprintf(c->day, sizeof c->day, "%s", h->data);
   if (h->year) snprintf(c->meta, sizeof c->meta, "%d", h->year);
   c->season = h->season; c->epA = c->epB = h->episode2;
@@ -195,6 +206,7 @@ static int weekPast(const YoCard *w, int nW, YoCard *out) {
     if (k < n) {
       if (w[i].epA < out[k].epA) out[k].epA = w[i].epA;
       if (w[i].epA > out[k].epB) out[k].epB = w[i].epA;
+      if (out[k].epB > out[k].epA) out[k].synopsis[0] = 0;   // of one of them: the show's instead
       continue;
     }
     out[n++] = w[i];
@@ -342,6 +354,7 @@ static void tie(YoCard *v[], const int *n) {
       snprintf(c->backdrop, sizeof c->backdrop, "https://images.metahub.space/background/medium/%.15s/img", c->imdb);
       snprintf(c->logo, sizeof c->logo, "https://images.metahub.space/logo/medium/%.15s/img", c->imdb);
     }
+    about_fill(c);
   }
   k = cat_append_batch(newOnes, nNew, at);
   for (r = 0; r < nCards; r++)
@@ -506,6 +519,7 @@ static void open_(void) {
   if (rows[row].v[col[row]].page) { goPage((YoursPage)rows[row].v[col[row]].page); return; }
   ci = inCatalog(&rows[row].v[col[row]]);
   if (!ci) return;
+  page_trailer_close();                  // the title page fades in from the picture
   memset(&askedItem, 0, sizeof askedItem);
   askedItem.idx_ = rows[row].v[col[row]].idx;
   askedItem.rect = rectFocus;
@@ -520,6 +534,7 @@ void yours_event(const SDL_Event *e) {
   SDL_Keycode k = e->key.keysym.sym;
   int ok = k == SDLK_RETURN || k == SDLK_KP_ENTER, r;
   if (e->type == SDL_QUIT) { quit = 1; return; }
+  if (page_trailer_event(e)) return;
   if (ok) {                              // acts on release: held, it opens the menu
     if (e->type == SDL_KEYDOWN) {
       if (!e->key.repeat) { okSince = SDL_GetTicks(); if (!okSince) okSince = 1; }
@@ -581,12 +596,38 @@ static void focusStage(YoStage *s) {
   ci = inCatalog(&s->c);
   l = ci && !s->page ? hero_art_logo_session_observe(ci) : NULL;
   if (l) snprintf(s->logo, sizeof s->logo, "%s", l);
+  if (s->page) return;
+  // What is said about it. The history and the watchlist bring a name and little else.
+  { TitleAbout a;
+    memset(&a, 0, sizeof a);
+    snprintf(s->genre, sizeof s->genre, "%s", ci ? ci->genre_name : "");
+    snprintf(s->meta, sizeof s->meta, "%s", ci && ci->meta[0] ? ci->meta : s->c.meta);
+    snprintf(s->synopsis, sizeof s->synopsis, "%.599s", ci ? ci->synopsis : "");
+    s->rating = ci && badge_imdb_visible() ? imdb_ep_rating_item(ci) : 0;
+    if (!s->synopsis[0] || !strstr(s->genre, "\xc2\xb7") || !about_minutes(s->meta)) {
+      static CatItem full;               // the same words as anywhere else in the app
+      if (ci) full = *ci;
+      else {
+        memset(&full, 0, sizeof full);
+        snprintf(full.imdb, sizeof full.imdb, "%s", s->c.imdb);
+        snprintf(full.kind, sizeof full.kind, "%s", s->c.kind);
+      }
+      snprintf(full.meta, sizeof full.meta, "%s", s->meta);
+      if (!s->synopsis[0]) about_ask(s->c.imdb, s->c.kind, 1, 1);
+      if (about_fill(&full)) {
+        snprintf(s->genre, sizeof s->genre, "%s", full.genre_name);
+        snprintf(s->meta, sizeof s->meta, "%s", full.meta);
+        snprintf(s->synopsis, sizeof s->synopsis, "%.599s", full.synopsis);
+        if (!s->rating && badge_imdb_visible()) s->rating = full.rating;
+      }
+    } }
 }
 
 static int stageSame(const YoStage *a, const YoStage *b) {
   return a->row == b->row && a->page == b->page && !strcmp(a->c.imdb, b->c.imdb) &&
          !strcmp(a->c.day, b->c.day) && a->c.epA == b->c.epA && !strcmp(a->art, b->art) &&
-         !strcmp(a->logo, b->logo);
+         !strcmp(a->logo, b->logo) && a->rating == b->rating && !strcmp(a->genre, b->genre) &&
+         !strcmp(a->meta, b->meta) && !strcmp(a->synopsis, b->synopsis);
 }
 
 static void stageStep(float dt, Uint32 now) {
@@ -599,6 +640,7 @@ static void stageStep(float dt, Uint32 now) {
   if (stageSame(&want, &stage)) return;
   ready = !want.art[0] || tex_failed(want.art) || tex_get_hero(want.art) != 0;
   if (want.logo[0] && !tex_failed(want.logo) && !tex_get_larg_any(want.logo, NV_ONE_LOGO_W)) ready = 0;
+  if (!want.page && want.c.imdb[0] && !want.synopsis[0]) ready = 0;   // on its way: it comes with the rest
   if (!ready && stage.row >= 0 && now - restSince < YO_WAIT_MS) return;
   // One nobody saw yet is replaced, not pushed down.
   if (nCopyL && copyL[0].a > 0.0f) {
@@ -636,6 +678,31 @@ void yours_update(float dt, Uint32 now) {
     for (r = 0; r < row; r++) place += count(r) > 0;
     rowPos = anim_spring2(&velRow, rowPos, (float)place, dt, NV_SPRING2_SCROLL); }
   stageStep(dt, now);
+  if (stage.row >= 0 && !stage.page && stage.c.imdb[0])
+    page_trailer_want(stage.c.imdb, stage.c.kind, stage.c.title_text, stage.meta,
+                      stage.row == row && row < R_ALL && col[row] < rows[row].n && !strcmp(rows[row].v[col[row]].imdb, stage.c.imdb));
+
+  // The quality badges of what is near the focus, like every other poster, and what the
+  // neighbours will say.
+  if (row < R_ALL && now - restSince > 350u) {
+    for (c = col[row] - 1; c <= col[row] + 2; c++) {
+      const YoCard *y = c >= 0 && c < rows[row].n && !rows[row].v[c].page ? &rows[row].v[c] : NULL;
+      const CatItem *ci = y ? inCatalog(y) : NULL;
+      if (y && (!ci || !ci->synopsis[0])) about_ask(y->imdb, y->kind, 1, 0);
+    }
+    if (avail_wants_candidates(now, 600000 + row * 200 + col[row])) {
+      int step;
+      for (step = 0, r = row; r >= 0 && r < R_ALL && step < 2; r = rowStep(r, 1), step++) {
+        int first = col[r] > 3 ? col[r] - 3 : 0;
+        for (c = first; c < first + 12 && c < rows[r].n; c++) {
+          const YoCard *y = &rows[r].v[c];
+          const CatItem *ci = y->page || (r == R_WEEK && y->past) ? NULL : inCatalog(y);
+          if (ci) avail_candidate(ci, step * 20 + (c > col[r] ? c - col[r] : col[r] - c));
+        }
+      }
+      avail_step();
+    }
+  }
 }
 
 static void drawPicture(const ArtLayer *l, float a, void *ctx) {
@@ -702,7 +769,6 @@ static void why(const YoStage *s, char *dst, size_t size) {
 static void drawCopy(const YoStage *s, float a) {
   const float x = settings_content_x();
   const YoCard *c = &s->c;
-  const CatItem *ci = inCatalog(c);
   char t[400];
   float y = NV_ONE_TEXT_Y, h;
   TxtLine l;
@@ -744,7 +810,7 @@ static void drawCopy(const YoStage *s, float a) {
   }
   // The facts: of the episode on the week, of the title on the other rows.
   { size_t k = 0;
-    int rating = ci && badge_imdb_visible() ? imdb_ep_rating_item(ci) : 0;
+    int rating = s->rating;
     char ep[32];
     float cx = x;
     t[0] = 0;
@@ -758,8 +824,8 @@ static void drawCopy(const YoStage *s, float a) {
       YO_ADD(c->net);
       rating = 0;
     } else {
-      if (ci) YO_ADD(ci->genre_name);
-      YO_ADD(ci && ci->meta[0] ? ci->meta : c->meta);
+      YO_ADD(s->genre);
+      YO_ADD(s->meta);
     }
 #undef YO_ADD
     h = 28.0f;
@@ -770,7 +836,7 @@ static void drawCopy(const YoStage *s, float a) {
     }
     if (rating > 0) badge_imdb(cx, y + (h - BADGE_H) * 0.5f, rating, 0, a);
     if (t[0] || rating > 0) y += 48.0f; }
-  { const char *syn = s->row == R_WEEK && c->synopsis[0] ? c->synopsis : ci ? ci->synopsis : "";
+  { const char *syn = s->row == R_WEEK && c->synopsis[0] ? c->synopsis : s->synopsis;
     // The week's title and its days are higher than the other rows': one line less.
     if (syn[0]) txt_block(TXT_COND_HERO_SIN, syn, 236, 237, 241, x, y, NV_ONE_SIN_W, NV_ONE_LD_SIN, a,
                           s->row == R_WEEK ? 2 : 3); }
@@ -914,7 +980,9 @@ static void drawCards(int r, float dy, float a, Uint32 now, float shine) {
         const char *u = ci && ci->poster[0] ? ci->poster : y->poster;
         char cap[96];
         drawPoster(u, q, radius, y->title_text, f, b, &rev[r][c], r == row && c == col[r] ? shine : 0.0f, now);
-        if (ci && r != R_WATCHED && !y->past) card_labels(ci, q.x, q.y, q.w, q.h, f, b);
+        // Everything on the Watched row was watched: only the quality says something there.
+        if (ci && r == R_WATCHED) avail_draw(ci, q.x, q.y, q.w, f, b);
+        else if (ci && !y->past) card_labels(ci, q.x, q.y, q.w, q.h, f, b);
         cap[0] = 0;
         if (r == R_WEEK) {
           if (y->movie) snprintf(cap, sizeof cap, "%s", i18n("Movie"));
@@ -956,7 +1024,6 @@ static void drawTiles(float dy, float a, Uint32 now) {
                   YO_TILE_W * esc, YO_TILE_H * esc };
     int page = tiles[i], from = page == YOURS_SCHEDULE ? R_WEEK : page == YOURS_HISTORY ? R_WATCHED : R_SAVED;
     int first = page == YOURS_SCHEDULE ? rows[R_WEEK].start : page == YOURS_LISTS ? 3 : 0;
-    TxtLine l;
     if (x > NV_SCREEN_W) break;
     ring(q, radius, f, a);
     gfx_color(q, radius, 0.10f + 0.05f * f, 0.105f + 0.05f * f, 0.125f + 0.05f * f, 0.94f * a);
@@ -972,8 +1039,10 @@ static void drawTiles(float dy, float a, Uint32 now) {
       gfx_rect(p, t, GFX_CARD, 0, 0, 0, 12.0f / h, 0, 0, 0, a * (1.0f - 0.28f * (float)k));
       gfx_tex_aspect_current = 0.0f;
     }
-    l = txt_line_cut(TXT_COND_ROW_TITLE, i18n(pageName(page)), 246, 247, 250, 255, 190.0f);
-    txt_draw_alpha(l, q.x + 28.0f, q.y + q.h - 28.0f - l.h, a);
+    // A long name takes two lines: the posters leave no room for it on one.
+    { const char *name = i18n(pageName(page));
+      float h = txt_block(TXT_COND_ROW_TITLE, name, 246, 247, 250, -1, 0, YO_TILE_NAME, 40.0f, 0.0f, 2);
+      txt_block(TXT_COND_ROW_TITLE, name, 246, 247, 250, q.x + 28.0f, q.y + q.h - 28.0f - h, YO_TILE_NAME, 40.0f, a, 2); }
     pointer_target(q.x, q.y, q.w, q.h, pointerCard, NULL, R_ALL, i);
   }
 }
@@ -987,7 +1056,7 @@ void yours_draw(Uint32 now) {
     ArtLayer want;
     memset(&want, 0, sizeof want);
     snprintf(want.path, sizeof want.path, "%s", stage.art);
-    art_stack_draw(&stack, &want, 1.0f, anim_policy_reduced, drawPicture, NULL); }
+    art_stack_draw(&stack, &want, page_trailer_draw(), anim_policy_reduced, drawPicture, NULL); }
   drawCopies(now);
   drawnEm = now ? now : 1u;
 

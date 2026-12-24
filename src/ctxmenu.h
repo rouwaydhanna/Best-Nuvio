@@ -25,6 +25,7 @@ void ctx_mark_resumed(void);
 // Catalog index whose "Start from beginning" was chosen, or -1. Consumed once.
 int  ctx_asked_of_start(void);
 int  ctx_is_open(void);
+int  ctx_visible(void);        // 1 while it still fades out too: ctx_draw is owed
 // Discards the menu and any pending OK when the owner switches profile.
 void ctx_close(void);
 void ctx_event(const SDL_Event *e);

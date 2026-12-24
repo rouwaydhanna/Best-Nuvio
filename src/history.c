@@ -1,4 +1,5 @@
 #include "history.h"
+#include "about.h"
 #include "trakt.h"
 #include "net.h"
 #include "js.h"
@@ -147,6 +148,7 @@ int history_read(const char *body_text, HistItem *v, int max, int *raw) {
       h.season = (int)numLevel(ei, ef, "season", 0);
       h.episode2  = (int)numLevel(ei, ef, "number", 0);
       textLevel(ei, ef, "title", h.nameEp, sizeof h.nameEp);
+      textLevel(ei, ef, "overview", h.synopsis, sizeof h.synopsis);
     } else if (object(p, f, "movie", &oi, &of)) {
       h.movie = 1;
       idOf(oi, of, h.imdb, sizeof h.imdb);
@@ -168,6 +170,21 @@ int history_read(const char *body_text, HistItem *v, int max, int *raw) {
     v[n++] = h;
   }
   return n;
+}
+
+// What the page says about each title itself goes to about.c, for Yours and the Library.
+static void tellAbout(const char *body_text) {
+  for (const char *p = js_root_array(body_text), *f; p; p = js_next(f)) {
+    const char *oi, *of;
+    char id[24];
+    int shows;
+    if (!(f = js_end(p))) break;
+    shows = object(p, f, "show", &oi, &of);
+    if (!shows && !object(p, f, "movie", &oi, &of)) continue;
+    idOf(oi, of, id, sizeof id);
+    about_trakt(id, shows, oi, of);
+  }
+  about_save();
 }
 
 typedef struct { const char *cab[4]; char aut[220], key2[140]; int page; } HistCab;
@@ -194,7 +211,7 @@ static void *thread(void *arg) {
            "https://api.trakt.tv/sync/history?extended=full&page=%d&limit=%d",
            c->page, HIST_PAGE);
   body_text = new_one ? net_download_with(url, 20, c->cab) : NULL;
-  if (body_text) n = history_read(body_text, new_one, HIST_PAGE, &raw);
+  if (body_text) { n = history_read(body_text, new_one, HIST_PAGE, &raw); tellAbout(body_text); }
   pthread_mutex_lock(&lock);
   if (body_text && !strcmp(credUsed, c->aut)) {
     if (c->page == 1) {

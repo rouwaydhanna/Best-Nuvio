@@ -299,7 +299,7 @@ static const char *V_CW_SHAPE[]  = { "Wide", "Poster" };
 static const char *V_BADGES[]    = { "Off", "Quiet", "Always in color" };
 static const char *V_ON_PLAY[]   = { "Best source", "First in list", "Ask me" };
 static const char *V_HDR[]       = { "Off", "Subtitles", "Controls", "Both" };
-static const char *V_TRAILERS[]  = { "Off", "Home", "Title pages", "Both" };
+static const char *V_TRAILERS[]  = { "Off", "Browsing", "Title pages", "Both" };
 static const char *V_STYLE16[]  = { "1.6", "Classic" };
 static const char *V_SOURCE_TITLE[] = { "Same as interface", "Condensed" };
 // Screensaver. The ORDER is what ajustes.txt saves: append, never insert.
@@ -2731,7 +2731,7 @@ static const char *helpOption(int op) {
     case AJ_M_BADGES: return "The best quality your add-ons have for a title (4K, 1080p...), or No sources. They are asked when you stop on a poster, and the answer is kept for a few hours. Quiet: the badge takes its color only on the poster you are on.";
     case AJ_M_ON_PLAY: return "Best source: prefers 4K, Dolby Vision and MP4, and checks one at a time. First in list: plays the first one your add-ons send, for people who already sort them there. Ask me: opens the list every time. Live channels never ask.";
     case AJ_M_HDR: return "On HDR or Dolby Vision video, pure white glares on an OLED TV. This makes the subtitles, the player controls or both a little darker, on those videos only.";
-    case AJ_M_TRAILERS: return "Where a title's trailer starts by itself, muted, a few seconds after you stop on it. Moving on brings the picture back.";
+    case AJ_M_TRAILERS: return "Where a title's trailer starts by itself, muted, a few seconds after you stop on it. Browsing is Home, Find and Yours. Moving on brings the picture back.";
     case AJ_SUB_STYLE: return "Size, color, font and background of the subtitles, with a preview. The same choices are in the player.";
     case AJ_SAVED_DEST: return "Where the + on a title saves it, besides the list on this TV.";
     default: return "Use left and right to choose. The preference applies as you change the value.";

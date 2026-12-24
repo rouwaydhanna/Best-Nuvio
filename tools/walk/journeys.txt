@@ -92,12 +92,18 @@ corner   | only:2.0 | Down OK expect:open=player expect:pos>1 until:Back:corner=
 # TV's own keyboard, whose Enter goes to the results.
 find     | only:2.0 | Up Right OK expect:screen=find OK wait:600 Down*2 Right*3 OK Right*2 OK shot:letters Right shot:wall Left Up*3 OK expect:open=field shot:tv type:martian shot:typed OK expect:!open=field OK expect:open=detail shot:title Back shot:back Left Down*7 shot:lists Up*8 Back*3 shot:browsing home
 find2    | only:2.0 net:slow | Up Right OK expect:screen=find Right OK expect:open=field wait:600 type:prestige OK wait:3000 shot:enter Left OK expect:open=field wait:600 Down expect:!open=field Left*2 Down*6 Right*2 OK shot:cleared home
+# A name finds the person and everything they are in; OK on the name goes between that and
+# the titles that sound like it. Holding OK on a poster opens its menu and nothing plays.
+people   | only:2.0 tmdb seen | Up Right OK expect:screen=find Right OK expect:open=field wait:600 type:iris wait:1500 OK expect:!open=field wait:1500 shot:person hold:OK wait:700 shot:menu expect:!open=detail Back wait:600 Up shot:name OK wait:1200 shot:titles OK wait:1200 shot:again Down Right*2 OK expect:open=detail wait:900 shot:title Back wait:900 shot:back Back*4 home
 # Playing the third card of Tonight and going back keeps the highlight on it.
 remember | only:2.0 | Right*2 OK expect:title=tt9900002 wait:1500 home wait:1500 shot:still OK expect:title=tt9900002 home
 # The opening's sound plays to its end; only then the trailer behind Home starts.
 opening  | trailers | expect:log=sound.played.to.its.end expect:log=in.the.background wait:1500 shot:trailer home
 # CH+ takes the trailer behind Home to full screen, Back brings Home back over it.
 trailer  | only:2.0 trailers | expect:log=in.the.background wait:2500 shot:behind ChUp expect:log=hero:.fullscreen wait:900 shot:full Right Down Up OK OK wait:300 shot:keys Back wait:900 expect:screen=home expect:open=trailer shot:back ChDown wait:1500 burst:ChUp,Back wait:900 shot:quick ChUp wait:800 Back wait:800 expect:screen=home
+# The same behind Find and Yours: moving on brings the picture back, CH+ and Back, a menu over it.
+behind   | only:2.0 trailers | Up Right OK expect:screen=find Down wait:900 shot:picture wait:3000 expect:open=trailer shot:find Right expect:log=another.title shot:next wait:3000 expect:open=trailer ChUp expect:log=page:.fullscreen wait:1300 shot:full Right Down Up OK OK wait:300 shot:keys Back wait:1400 expect:screen=find expect:open=trailer shot:back hold:OK wait:700 expect:!open=trailer shot:menu Back wait:2600 expect:open=trailer OK expect:open=detail wait:900 shot:title Back wait:700 Back*2 home
+behind2  | only:2.0 trailers seen | Up Right*2 OK expect:screen=yours Down wait:3500 expect:open=trailer shot:yours burst:ChUp,Back wait:1200 shot:quick Right wait:3500 expect:open=trailer shot:second Up wait:900 shot:up home
 # An episode played again and left after a few seconds: its show stays in the row.
 seconds  | | Down Right*2 shot:before OK expect:open=player expect:title=tt9900015 expect:pos>1 home wait:2500 shot:after OK expect:open=player expect:title=tt9900015 home
 settings | | Up Right*8 OK expect:screen=settings Down shot:home Right Down OK shot:limit Up*3 Down OK*2 Back Left Down shot:title Right Down OK shot:ready OK Left Down shot:playback Right Down*7 OK shot:hdr Down OK shot:hdr2 Back Left Down shot:ratings Right Down*3 OK*2 Left Down shot:accounts Right Down*3 shot:signout Left Down*2 shot:tv Right Down*3 shot:memory Back*2
@@ -136,7 +142,7 @@ blue     | only:2.0 | Up Right OK expect:screen=find Blue expect:open=spanel sho
 # Both ends of Watched and coming up open their page, and Back is on that same card.
 week     | only:2.0 trakt-mute | Up Right*2 OK expect:screen=yours wait:800 shot:week Right*12 shot:right OK wait:900 expect:screen=schedule shot:schedule Back wait:900 expect:screen=yours shot:back Left*15 shot:left OK wait:900 expect:screen=schedule shot:history Back wait:900 expect:screen=yours home
 # A filter, the order and the display of the Library change under a fade.
-library  | only:2.0 | Up Right*2 OK expect:screen=yours Down*4 OK wait:900 expect:screen=library shot:all Down OK wait:700 shot:movies OK wait:700 shot:shows OK Right OK wait:700 shot:order Right OK wait:700 shot:list OK Up Right wait:900 shot:mode Left Down*3 fast:Up*3 home
+library  | only:2.0 | Up Right*2 OK expect:screen=yours Down*4 OK wait:900 expect:screen=library shot:all Down OK wait:700 shot:movies OK wait:700 shot:shows OK Right OK wait:500 shot:genres Down*2 OK wait:700 shot:genre OK Up*2 OK wait:700 Right OK Down*2 shot:lengths OK wait:700 shot:length OK Up*2 OK wait:700 Right OK wait:700 shot:order Right OK wait:700 shot:list OK Up Right wait:900 shot:mode Left Down*3 fast:Up*3 home
 # The tabs of a title page: everything under them changes at once, under a fade.
 tabs     | | Down*3 OK expect:open=detail wait:1500 Down*3 shot:t1 Right wait:600 shot:t2 Right wait:600 shot:t3 Right wait:600 shot:t4 Left wait:600 fast:Right,Left,Left,Right wait:600 Down shot:in home
 # Find: down the rows, into a title and back to the same card, a genre, a service, all of it off again.

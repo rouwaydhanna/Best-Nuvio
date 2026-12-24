@@ -18,6 +18,7 @@
 // 3. menu    — layer over the current screen
 // 4. the current screen (home, search, library or settings)
 #include "pointer.h"
+#include "page_trailer.h"
 #include "app.h"
 #include "eyes.h"
 #include "crash.h"
@@ -3149,9 +3150,10 @@ void app_update(float dt, Uint32 now) {
   // only turns on when someone picks in the picker, and with one profile (or a
   // saved choice) app_start goes straight to the Home without it: the hero
   // trailer then never started for the whole session.
-  home_trailer_step(screen == SCREEN_HOME && homeReady && login_done() &&
+  { int light = menu_is_open() || ctx_is_open(), clear =
+                     login_done() &&
                      !player_is_open() && !player_mini_active() && !detail_is_open() && !spanel_is_open() &&
-                     !menu_is_open() && !ctx_is_open() && !see_all_is_open() && !notices_is_open() &&
+                     !see_all_is_open() && !notices_is_open() &&
                      !notices_card_is_open() && !sintro_is_open() && !pip_intro_is_open() &&
                      !whatsnew_is_open() && !whatsnew11_is_open() && !whatsnew12_is_open() &&
                      !whatsnew13_is_open() && !whatsnew131_is_open() && !whatsnew132_is_open() &&
@@ -3159,8 +3161,11 @@ void app_update(float dt, Uint32 now) {
                      !rec_intro_is_open() && !update_is_open() && !schedule_notice_is_open() &&
                      !recommend_is_open() && !rec_send_is_open() && !tracks_is_open() &&
                      !episodes_is_open() && !stream_sheet_is_open() && !guide_overlay_is_open() &&
-                     !log_is_open(),
-                     dt, now);
+                     !log_is_open();
+    home_trailer_step(clear && !light && screen == SCREEN_HOME && homeReady, dt, now);
+    // Behind Find and Yours too: page_trailer.h.
+    clear = clear && (screen == SCREEN_FIND || screen == SCREEN_YOURS);
+    page_trailer_step(clear && !light, clear && light, dt, now); }
   trailer_update(now);
   profile_update(dt, now);
   spanel_update(dt, now);
@@ -3427,7 +3432,7 @@ static void drawBehindOfPanel(void *ctx) {
     // The OK watcher is global; the poster menu hint only makes sense when Home
     // has a focused title. In Settings, Schedule and other screens OK belongs
     // to different commands.
-    if (ctx_is_open() || (screen == SCREEN_HOME && homeReady &&
+    if (ctx_visible() || (screen == SCREEN_HOME && homeReady &&
         home_can_options_title() && !menu_is_open() && !detail_is_open() &&
         !see_all_is_open() && !player_is_open() && !spanel_is_open()))
       ctx_draw(now);
@@ -3441,6 +3446,7 @@ static void drawBehindOfPanel(void *ctx) {
     menu_draw(now);
   }
   if (screen == SCREEN_HOME && !detail_is_open()) home_draw_about(now);
+  if ((screen == SCREEN_FIND || screen == SCREEN_YOURS) && !detail_is_open()) page_trailer_draw_over();
   // With the Saved panel up it goes over the panel (drawScreens).
   if (!player_is_open() && !overSheet && (!spanel_visible() || detail_is_open())) drawOver(now);
 }

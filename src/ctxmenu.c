@@ -388,6 +388,7 @@ const char *ctx_asked_details_imdb(void) {
 }
 
 int ctx_is_open(void) { return is_open; }
+int ctx_visible(void) { return is_open || anim >= 0.01f; }
 void ctx_close(void) {
   is_open = 0;
   pedDetails = -1;
