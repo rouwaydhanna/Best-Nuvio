@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include "gfx.h"
 #include "trailer.h"
+#include "trailer_player.h"
 #include "tex_cache.h"
 #include "video.h"
 
@@ -19,6 +20,8 @@ W int  trailer_event(const SDL_Event *e) { (void)e; return 0; }
 W void trailer_close(void) {}
 W const char *trailer_source(void) { return ""; }
 W int  trailer_image(void) { return 0; }
+W void trailer_player_open(const CatItem *c) { (void)c; }
+W void trailer_player_draw(float a) { (void)a; }
 W GfxRect trailer_rect_box(void) { GfxRect r = { 0, 0, 0, 0 }; return r; }
 
 /* tex_cache.c: aspect unknown until the art is seen. */

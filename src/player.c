@@ -3686,6 +3686,7 @@ static int controlsHdr(void){
   h=video_hdr();
   return h && h[0] && strcasecmp(h,"none") && strcasecmp(h,"SDR");
 }
+float player_hdr_dim(void){ return controlsHdr() ? PLR_HDR_UI : 1.0f; }
 static void smoothHdr(int *r,int *g,int *b){
   if(!subtitleHdrSmooth()) return;
   *r=*r*72/100; *g=*g*72/100; *b=*b*72/100;

@@ -1,4 +1,5 @@
 #include "trailer.h"
+#include "trailer_player.h"
 #include "trailer_apple.h"
 #include "layout.h"
 #include "settings.h"
@@ -585,13 +586,14 @@ void trailer_draw_sound(Uint32 now) {
   Uint32 d;
   float a, esc, size, m, cx, cy;
   GfxRect disk, ic;
+  if (full) soundChangedEm = 0;       // the trailer player's own line says it there
   if (!soundChangedEm || !is_open) return;
   d = now - soundChangedEm;
   if (d >= CUE_ENTERS_MS + CUE_STAYS_MS + CUE_LEAVES_MS) { soundChangedEm = 0; return; }
   if (d < CUE_ENTERS_MS) { float p = (float)d / CUE_ENTERS_MS; a = anim_smooth(p); esc = 0.82f + 0.18f * anim_smooth(p); }
   else if (d < CUE_ENTERS_MS + CUE_STAYS_MS) { a = 1.0f; esc = 1.0f; }
   else { float p = (float)(d - CUE_ENTERS_MS - CUE_STAYS_MS) / CUE_LEAVES_MS; a = 1.0f - anim_smooth(p); esc = 1.0f - 0.06f * p; }
-  // Smaller on a poster, a touch bigger over a full-screen picture.
+  // Smaller on a poster, a touch bigger over a picture that fills the screen.
   size = (rect.w >= NV_SCREEN_W * 0.9f ? 76.0f : 56.0f) * esc;
   m = rect.w >= NV_SCREEN_W * 0.9f ? 56.0f : 16.0f;
   cx = rect.x + rect.w - m - 38.0f * (rect.w >= NV_SCREEN_W * 0.9f ? 1.0f : 0.737f);
@@ -602,19 +604,6 @@ void trailer_draw_sound(Uint32 now) {
   gfx_icon(ic, withSound ? "plr_volume-2" : "plr_volume-x", 1.0f, 1.0f, 1.0f, 0.96f * a);
 }
 
-// Full-screen trailer: the sound state and the arrows, bottom left, so the
-// person knows UP/DOWN toggle the sound.
-void trailer_draw_help(float a) {
-  TxtLine l;
-  GfxRect r;
-  if (!is_open || !full || a <= 0.01f || !trailer_sound_available()) return;
-  l = txt_line(TXT_CAPTION2, trailer_sound()
-                ? i18n("Sound on · ↓ mutes · Back closes")
-                : i18n("Muted · ↑ turns sound on · Back closes"), 245, 245, 245, 255);
-  r = (GfxRect){ 96, NV_SCREEN_H - 96 - l.h - 28, l.w + 56, l.h + 28 };
-  gfx_color(r, NV_RADIUS_PILL, 0.08f, 0.08f, 0.09f, 0.72f * a);
-  txt_draw_alpha(l, r.x + 28, r.y + 14, a);
-}
 GfxRect trailer_rect_box(void) { return rect; }
 int trailer_state(void) {
 #ifdef __EMSCRIPTEN__
@@ -630,25 +619,52 @@ int trailer_event(const SDL_Event *e) {
   k = e->key.keysym.sym;
   if (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE || k == SDLK_DELETE ||
       e->key.keysym.scancode == NV_SCANCODE_BACK) { trailer_close(); return 1; }
-  // UP / DOWN: sound on and off. Every trailer starts muted (Roro, 05/12/2026);
-  // the full-screen page shows which arrow does what.
-  if (trailer_key_sound(e)) return 1;
-  if (k == SDLK_UP)   { trailer_set_sound(1); return 1; }
-  if (k == SDLK_DOWN) { trailer_set_sound(0); return 1; }
-  if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
-#ifdef __EMSCRIPTEN__
-    trailer_js_cmd(trailer_js_paused() ? "playVideo" : "pauseVideo");
-#else
-    paused = !paused;
-    video_pause(paused);
-#endif
-    return 1;
-  }
+  trailer_player_key(e);
   return 1;   // in full screen the rest of the keyboard does not go to the page behind
 }
 
+// WHERE IT IS, for the trailer player. On Samsung only the <video> could say, and its
+// full screen has no bar: 0 = not known.
+double trailer_pos(void) {
+#ifdef __EMSCRIPTEN__
+  return 0.0;
+#else
+  return !is_open ? 0.0 : reopensEm ? reopensPos : video_pos();
+#endif
+}
+double trailer_duration(void) {
+#ifdef __EMSCRIPTEN__
+  return 0.0;
+#else
+  return is_open && !reopensEm ? video_duration() : 0.0;
+#endif
+}
+void trailer_seek(double sec) {
+#ifdef __EMSCRIPTEN__
+  (void)sec;
+#else
+  if (is_open && !reopensEm) video_fetch(sec);
+#endif
+}
+int trailer_paused(void) {
+#ifdef __EMSCRIPTEN__
+  return is_open && trailer_js_paused();
+#else
+  return is_open && paused;
+#endif
+}
+void trailer_pause(int stop) {
+  if (!is_open || !stop == !trailer_paused()) return;
+#ifdef __EMSCRIPTEN__
+  trailer_js_cmd(stop ? "pauseVideo" : "playVideo");
+#else
+  paused = stop != 0;
+  video_pause(paused);
+#endif
+}
+
 void trailer_update(Uint32 now) {
-  (void)now;
+  trailer_player_step(now);
 #ifdef __EMSCRIPTEN__
   // STATE TRANSITION as the C sees it (-1 created, 1 playing, 3 buffering,
   // 0 end, -3 error, -2 no element), with the time since opening. With the

@@ -70,6 +70,7 @@ int player_is_open(void);
 #include <ctype.h>
 #include <time.h>
 #include "trailer.h"
+#include "trailer_player.h"
 #include "screensaver.h"
 #include "tonight.h"
 #include "trailer_imdb.h"
@@ -4517,6 +4518,7 @@ static void heroFullOpen(Uint32 now) {
   snprintf(u, sizeof u, "%s", trailer_source());
   if (!u[0]) return;
   fullHeroSound = trailer_sound();
+  trailer_player_open(cat_item(heroTrailerItem));
   trailer_open(u, trailer_rect_box(), 1, 1);   // the same place: the video plane does not move
   fullPhase = FULL_SCREEN; fullHero = 1; fullT0 = now;
   printf("[trailer] hero: fullscreen\n"); fflush(stdout);
@@ -4541,6 +4543,7 @@ static int posterFullOpen(Uint32 now) {
   if (!u[0]) return 0;
   fullOf = posterRectIsOpen; fullRadius = posterRadius;
   posterFade = 0.0f;           // no hole in the card from here: the art covers it
+  trailer_player_open(cat_item(posterItem));
   trailer_open(u, screen, 1, 1);
   if (!trailer_is_open()) return 1;
   fullPhase = FULL_GROWS; fullT0 = now;
@@ -4622,7 +4625,7 @@ static int posterFullStep(int top, Uint32 now) {
 }
 static int posterFullEvent(const SDL_Event *e) {
   // POSTER TRAILER IN FULL SCREEN eats the keyboard: Back shrinks it into the
-  // card, UP/DOWN sound, OK pause (trailer_event); while it animates, nothing.
+  // card, the rest is the trailer player's (trailer_event); while it animates, nothing.
   if (fullPhase) {
     if (e->type == SDL_KEYDOWN && fullPhase == FULL_SCREEN) {
       SDL_Keycode kv = e->key.keysym.sym;
@@ -4681,7 +4684,7 @@ void home_draw_about(Uint32 now) {
   if (fullHero) {
     p = trailer_swapping() ? 0.0f : heroFullK(now);
     gfx_hole_fade(screen, 0.0f, p);
-    trailer_draw_help(p);
+    trailer_player_draw(p);
     return;
   }
   d = now - fullT0;
@@ -4698,7 +4701,7 @@ void home_draw_about(Uint32 now) {
       // The sound swap after a full-screen UP/DOWN: art, not black.
       if (trailer_swapping()) p = 0.0f;
       if (p < 1.0f) fullArt(screen, 0.0f, 1.0f - anim_smooth(p));
-      trailer_draw_help(p);
+      trailer_player_draw(p);
       break;
     case FULL_COVERS:
       p = (float)d / (float)FULL_COVERS_MS; if (p > 1.0f) p = 1.0f;

@@ -100,9 +100,9 @@ remember | only:2.0 | Right*2 OK expect:title=tt9900002 wait:1500 home wait:1500
 # The opening's sound plays to its end; only then the trailer behind Home starts.
 opening  | trailers | expect:log=sound.played.to.its.end expect:log=in.the.background wait:1500 shot:trailer home
 # CH+ takes the trailer behind Home to full screen, Back brings Home back over it.
-trailer  | only:2.0 trailers | expect:log=in.the.background wait:2500 shot:behind ChUp expect:log=hero:.fullscreen wait:900 shot:full Right Down Up OK OK wait:300 shot:keys Back wait:900 expect:screen=home expect:open=trailer shot:back ChDown wait:1500 burst:ChUp,Back wait:900 shot:quick ChUp wait:800 Back wait:800 expect:screen=home
+trailer  | only:2.0 trailers | expect:log=in.the.background wait:2500 shot:behind fast:ChUp,shot=full expect:log=hero:.fullscreen Right Down Up OK shot:keys OK Back wait:900 expect:screen=home expect:open=trailer shot:back ChDown wait:1500 burst:ChUp,Back wait:900 shot:quick ChUp wait:800 Back wait:800 expect:screen=home
 # The same behind Find and Yours: moving on brings the picture back, CH+ and Back, a menu over it.
-behind   | only:2.0 trailers | Up Right OK expect:screen=find Down wait:900 shot:picture wait:3000 expect:open=trailer shot:find Right expect:log=another.title shot:next wait:3000 expect:open=trailer ChUp expect:log=page:.fullscreen wait:1300 shot:full Right Down Up OK OK wait:300 shot:keys Back wait:1400 expect:screen=find expect:open=trailer shot:back hold:OK wait:700 expect:!open=trailer shot:menu Back wait:2600 expect:open=trailer OK expect:open=detail wait:900 shot:title Back wait:700 Back*2 home
+behind   | only:2.0 trailers | Up Right OK expect:screen=find Down wait:900 shot:picture wait:3000 expect:open=trailer shot:find Right expect:log=another.title shot:next wait:3000 expect:open=trailer fast:ChUp,shot=full expect:log=page:.fullscreen Right Down Up OK shot:keys OK Back wait:1400 expect:screen=find expect:open=trailer shot:back hold:OK wait:700 expect:!open=trailer shot:menu Back wait:2600 expect:open=trailer OK expect:open=detail wait:900 shot:title Back wait:700 Back*2 home
 behind2  | only:2.0 trailers seen | Up Right*2 OK expect:screen=yours Down wait:3500 expect:open=trailer shot:yours burst:ChUp,Back wait:1200 shot:quick Right wait:3500 expect:open=trailer shot:second Up wait:900 shot:up home
 # An episode played again and left after a few seconds: its show stays in the row.
 seconds  | | Down Right*2 shot:before OK expect:open=player expect:title=tt9900015 expect:pos>1 home wait:2500 shot:after OK expect:open=player expect:title=tt9900015 home
@@ -206,3 +206,9 @@ titlebar2 | only:2.0 tmdb | Down*2 Right*2 OK expect:open=detail wait:1500 Right
 titlebar3 | only:2.0 tmdb torrents trailers set:idioma=0 | Down hold:OK OK expect:open=detail wait:3500 Right*9 wait:900 shot:last Left*9 wait:600 shot:first home
 titlenames | only:2.0 tmdb torrents | Down hold:OK OK expect:open=detail wait:2500 shot:rest Down wait:600 shot:season Down*2 wait:700 shot:tabs Right wait:600 shot:tab2 Up*3 wait:900 shot:back home
 titlenames2 | only:2.0 tmdb torrents | Down*2 Right*2 OK expect:open=detail wait:2000 shot:rest Down wait:600 shot:tabs Right wait:600 shot:tab2 Down Up*2 wait:900 shot:back home
+# The trailer player: its line leaves by itself, stays while paused, and a seek lands; on
+# a title page the page leaves the video too, and Back closes the trailer.
+tplayer  | only:2.0 trailers | expect:log=in.the.background wait:2500 fast:ChUp,shot=line expect:!open=trailer_player fast:Right*6,shot=seek wait:900 fast:Down,shot=muted OK wait:5000 expect:open=trailer_player shot:paused OK expect:!open=trailer_player Up Back wait:900 expect:screen=home expect:open=trailer home
+tpage    | only:2.0 trailers | Down*2 OK expect:open=detail expect:open=trailer wait:1500 shot:behind fast:ChUp,shot=full OK Left wait:900 shot:paused Back wait:900 expect:!open=trailer expect:open=detail shot:page Right*6 fast:OK,shot=button expect:open=trailer burst:Right,Back wait:900 expect:!open=trailer expect:open=detail home
+# The older look: the trailer of a card grows out of it and goes back into it.
+tcard    | look:1.6 trailers | Down*2 wait:6000 expect:open=trailer wait:1800 fast:ChUp wait:400 fast:Right,shot=grown OK shot:paused Back wait:1500 shot:back expect:screen=home expect:open=trailer home

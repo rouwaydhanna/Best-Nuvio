@@ -44,7 +44,7 @@ void trailer_close(void);
 int  trailer_is_open(void);
 int  trailer_full(void);
 // Sound of the open trailer. Every trailer opens muted; in full screen UP turns
-// the sound on and DOWN off (trailer_event). trailer_sound_available is 0 where
+// the sound on and DOWN off (trailer_player.h). trailer_sound_available is 0 where
 // the source never has sound (Samsung, trailer_source_with_sound).
 int  trailer_sound(void);
 int  trailer_sound_available(void);
@@ -64,8 +64,13 @@ int  trailer_image(void);
 int  trailer_cropped(void);
 // The open trailer's source as trailer_open took it ("" when closed).
 const char *trailer_source(void);
-// Full-screen help pill: sound state, UP/DOWN, Back. Nothing when not full.
-void trailer_draw_help(float a);
+// Where it is, and moving it: the trailer player's bar (trailer_player.h). Seconds; the
+// duration is 0 while it is not known.
+double trailer_pos(void);
+double trailer_duration(void);
+void trailer_seek(double sec);
+int  trailer_paused(void);
+void trailer_pause(int stop);
 // 1 when the last element closed by the updater ended in error. It lets the
 // hero try the next source (Apple -> YouTube) exactly once, without confusing a
 // voluntary close with a network failure.
@@ -76,10 +81,10 @@ int  trailer_failed(void);
 int  trailer_state(void);
 // Current rectangle, for whoever draws the hole.
 GfxRect trailer_rect_box(void);
-// Keyboard for full-screen mode. 1 when it consumed.
+// Keyboard for full-screen mode: Back closes, the rest is trailer_player.h's. 1 when it consumed.
 int  trailer_event(const SDL_Event *e);
 void trailer_update(Uint32 now);
 
-// The small speaker cue after a sound toggle; drawn last, over everything.
+// The small speaker cue after a sound toggle on a page; drawn last, over everything.
 void trailer_draw_sound(Uint32 now);
 #endif

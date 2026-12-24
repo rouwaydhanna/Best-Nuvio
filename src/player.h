@@ -270,4 +270,7 @@ int  player_sub_style_played(int field);
 // prefsFile (player.c).
 void player_dir(const char *dir);
 
+// What the white of controls over a video is multiplied by: less than 1 on HDR and Dolby
+// Vision when Settings asks for it. The trailer player (trailer_player.c) uses it too.
+float player_hdr_dim(void);
 #endif

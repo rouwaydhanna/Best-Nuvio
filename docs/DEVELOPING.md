@@ -219,6 +219,7 @@ Classic still work: check them when you touch Home, the title page or the player
 | Two keyboards in Find | `find.c` (letters on the page), `field.c` (`field_open_on_page`: LG's own, with the microphone) | none |
 | People in Find's search | `people.c` asks TMDB, `find.c` decides when a name takes the wall (`peopleDecide()`) | none |
 | Trailers behind Find and Yours | `page_trailer.c`: the page says which title it shows (`page_trailer_want`) | Playback > Autoplay trailers, with Home's |
+| A trailer on the full screen: one low line with the name, a thin bar, the time and the sound | `trailer_player.c`; whoever takes a trailer to the full screen calls `trailer_player_open()` and draws it with `trailer_player_draw()` | none |
 | What a title is about (genres, length, synopsis) outside the catalog | `about.c`, from Trakt's answers and Cinemeta; Yours and the Library's Genre and Length use it | none |
 | The picture stays until the video moves | `player.c` (`coverStep`, `drawCover`), `streams.c` | with one row at a time |
 | Keep playing in a corner | `player.c` (`player_film_minimizable` on), `app.c` (`cornerStep`) | Playback |

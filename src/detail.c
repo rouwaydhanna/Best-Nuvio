@@ -38,6 +38,7 @@
 #include "home.h"
 #include "extras.h"
 #include "trailer.h"
+#include "trailer_player.h"
 #include "video.h"
 #include "screensaver.h"
 #include "trailer_imdb.h"
@@ -360,6 +361,8 @@ static float  trailerFade = 0.0f;
 // How far the full-screen trailer has taken the page over (0..1): the page fades off
 // the video and back, instead of being cut.
 static float  fullK = 0.0f;
+#define DET_FULL_MS 320.0f       // as Home's and Find's
+static int   fullBack;           // Back was pressed: the page returns over the video, then it closes
 static int pageFull(void) { return trailer_full() && fullK >= 1.0f; }
 // TRAILER CINEMA MODE (owner, 21/09/2026, with the photo of the other app:
 // "when the trailer starts playing lower the title art and leave it like
@@ -1501,7 +1504,7 @@ void detail_open(const HomeItem *it) {
   memset(barK, 0, sizeof barK);
   for (int k = 0; k < 16; k++) lineFocusA[k] = 1.0f;
   relFocus = 0; pedOpen = -1; ratTemp = 0; ratSync = 0;
-  trailer_close(); trailerSince = 0; trailerTried = 0; trailerFade = 0.0f; fullK = 0.0f;
+  trailer_close(); trailerSince = 0; trailerTried = 0; trailerFade = 0.0f; fullK = 0.0f; fullBack = 0;
   trailerStage = 0; trailerDeadline = 0;
   trailerNoSourceLogged = 0;
   buttonTrailerRequest = 0; buttonPlayingSince = 0; appleDeadIdx = -1; noTrailerUntil = 0; noTrailerBecause[0] = 0; ytReleasedEm = 0;
@@ -2357,11 +2360,20 @@ void detail_event(const SDL_Event *e) {
   if (e->type == SDL_KEYDOWN && okkey_is(okOpened) &&
       (e->key.keysym.sym == SDLK_RETURN || e->key.keysym.sym == SDLK_KP_ENTER)) return;
   if (e->type == SDL_KEYDOWN && drawT) drawT = drawE = 0;
-  // FULL-SCREEN TRAILER eats the keyboard: OK pauses, Back closes. The
+  // FULL-SCREEN TRAILER eats the keyboard: Back closes, the rest is its player's
+  // (trailer_player.h). The
   // background autoplay does not go through here — it has no keyboard, the page
   // carries on with its own, and anything that takes the page off the top
   // closes it (detail_update).
-  if (trailer_full() && trailer_event(e)) return;
+  if (trailer_full()) {
+    if (e->type == SDL_KEYDOWN) {
+      SDL_Keycode kt = e->key.keysym.sym;
+      if (kt == SDLK_AC_BACK || kt == SDLK_ESCAPE || kt == SDLK_BACKSPACE || kt == SDLK_DELETE ||
+          e->key.keysym.scancode == NV_SCANCODE_BACK) fullBack = 1;
+      if (fullBack) return;
+    }
+    if (trailer_event(e)) return;
+  }
   // "TROCAR ARTE" EATS EVERYTHING while open (#142): it is the most recent thing
   // on screen, and its Back closes only it.
   if (art_swap_is_open()) { art_swap_event(e); return; }
@@ -2688,6 +2700,7 @@ void detail_event(const SDL_Event *e) {
                extras_trailer_yt(focus.column)[0]) {
         GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
         trailerStage = 0; trailerDeadline = 0;
+        trailer_player_open(cat_item(idx));
         trailer_open(extras_trailer_yt(focus.column), screen, 0, 1);
       }
 #else
@@ -3090,6 +3103,10 @@ void detail_update(float dt, Uint32 now) {
     else if (!trailerSince) trailerSince = now;
     if (trailer_is_open() && !trailer_full() && !top) trailer_close();
     if (leaving && trailer_is_open()) trailer_close();
+    // FULL SCREEN: the page fades off the video once it moves, and back over it.
+    if (!trailer_full()) fullBack = 0;
+    fullK = anim_ramp(fullK, trailer_full() && !fullBack && (trailer_image() || fullK >= 1.0f) ? 1.0f : 0.0f, dt, DET_FULL_MS);
+    if (fullBack && fullK <= 0.0f) trailer_close();
     // THE TRAILER BUTTON: full screen, with sound (DOWN mutes). The background
     // trailer, when it is already playing the same source, just grows.
     if (ytReleasedEm && now - ytReleasedEm > 5000u) ytReleasedEm = 0;
@@ -3222,14 +3239,17 @@ void detail_update(float dt, Uint32 now) {
       int plays = target > 0.5f && !trailer_full();
       // Rising edge: the trailer STARTED playing -> hides the block.
       if (plays && !wasPlayingBefore) trailerCopyHidden = 1;
-      if (!plays) trailerCopyHidden = 0;
+      // On its way to the full screen the page leaves as it stands; nobody sees it change after.
+      if (!plays && !(trailer_full() && !fullBack && fullK < 1.0f)) trailerCopyHidden = 0;
       wasPlayingBefore = plays;
       // Fade on the picture, not on "playing": during the sound swap the
       // plane is empty, so the backdrop comes back at once instead of black.
       if (trailer_swapping()) trailerFade = 0.0f;
-      trailerFade = anim_spring(trailerFade, (trailer_is_open() && trailer_image()) ? 1.0f : 0.0f,
-                              dt, NV_SPRING_SCROLL);
-      trailerCopy = anim_spring(trailerCopy, trailerCopyHidden ? 1.0f : 0.0f, dt, NV_SPRING_SCROLL); }
+      if (!trailer_full())
+        trailerFade = anim_spring(trailerFade, (trailer_is_open() && trailer_image()) ? 1.0f : 0.0f,
+                                dt, NV_SPRING_SCROLL);
+      trailerCopy = anim_spring(trailerCopy, trailerCopyHidden ? 1.0f : 0.0f, dt, NV_SPRING_SCROLL);
+      if (pageFull()) trailerFade = trailerCopy = 0.0f; }    // it returns with its picture and its words
   }
   // THE CATALOG SWAPPED: THE EPISODES WENT WITH IT, AND NOBODY RE-REQUESTED THEM.
   //
@@ -7451,6 +7471,8 @@ static int release_(int request) { return request && !blocked(); }
 // the audio playlist at the same second instead of restarting.
 static void trailerRequest(const char *u) {
   GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
+  fullBack = 0;
+  trailer_player_open(cat_item(idx));
   if (trailer_is_open()) { trailer_open(u, screen, 0, 1); trailer_set_sound(1); }
   else trailer_open(u, screen, 1, 1);
 }
@@ -7460,7 +7482,7 @@ void detail_draw(Uint32 now) {
   float k = anim_smooth(fullK);
   drawDetail(now);
   if (is_open && !pageFull()) gfx_hole_fade((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0.0f, k);
-  if (is_open) trailer_draw_help(k);
+  if (is_open) trailer_player_draw(k);
   if (is_open && noTrailerUntil && (int)(noTrailerUntil - now) > 0) {
     TxtLine l = txt_line(TXT_BODY, i18n("No trailer found for this title."),
                            245, 245, 245, 255);

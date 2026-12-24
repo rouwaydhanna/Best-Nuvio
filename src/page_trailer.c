@@ -8,6 +8,7 @@
 #include "screensaver.h"
 #include "settings.h"
 #include "trailer.h"
+#include "trailer_player.h"
 #include "trailer_apple.h"
 #include "trailer_imdb.h"
 #include "trailer_source.h"
@@ -89,6 +90,18 @@ static void openIt(Uint32 now) {
 static void nextSource(const char *because) {
   shut(because);
   if (source == TRF_APPLE && !appleFailed) { appleFailed = 1; tried = 0; }
+}
+
+// Whose trailer it is, for its player: the name and the logo the page shows.
+static void sayWhose(void) {
+  static CatItem c;
+  memset(&c, 0, sizeof c);
+  snprintf(c.imdb, sizeof c.imdb, "%s", now_.imdb);
+  snprintf(c.kind, sizeof c.kind, "%.7s", now_.kind);
+  snprintf(c.title_text, sizeof c.title_text, "%s", now_.title);
+  if (!strncmp(c.imdb, "tt", 2))
+    snprintf(c.logo, sizeof c.logo, "https://images.metahub.space/logo/medium/%.15s/img", c.imdb);
+  trailer_player_open(&c);
 }
 
 static void fullStep(float dt) {
@@ -174,6 +187,7 @@ int page_trailer_event(const SDL_Event *e) {
     snprintf(u, sizeof u, "%s", trailer_source());
     if (!u[0]) return 1;
     soundWas = trailer_sound();
+    sayWhose();
     trailer_open(u, trailer_rect_box(), 1, 1);   // the same place: the video plane does not move
     phase = PT_FULL; fullA = 0.0f;
     printf("[trailer] page: fullscreen\n"); fflush(stdout);
@@ -199,5 +213,5 @@ void page_trailer_draw_over(void) {
   float p = anim_smooth(fullA);
   if (!phase) return;
   gfx_hole_fade(SCREEN, 0.0f, p);
-  trailer_draw_help(p);
+  trailer_player_draw(p);
 }
