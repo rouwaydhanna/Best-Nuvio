@@ -9,4 +9,5 @@ $sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-rec
   libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libass-dev \
   libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev \
   libcurl4-openssl-dev zlib1g-dev libgl-dev libgles-dev libegl-dev \
-  libgl1-mesa-dri libegl-mesa0
+  libgl1-mesa-dri libegl-mesa0 \
+  libgstreamer1.0-dev gstreamer1.0-plugins-base   # tests/truehd_out.sh

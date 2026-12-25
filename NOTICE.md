@@ -33,6 +33,13 @@ generated helpers under MIT. Their copyright notices and full license texts
 are included as `runtime/core-js.LICENSE` and `runtime/babel.LICENSE` alongside
 the compiled service in the IPK.
 
+The way Dolby TrueHD reaches a soundbar unchanged (`src/truehd_out.c`) is derived in
+part from [Native Jelly](https://github.com/sostk/native-jelly/pull/86), copyright
+2026 sostk, based on PlxNative, copyright 2026 Gleb Linnik and contributors, under
+GPL-3.0-or-later, and through it from [Kodi](https://github.com/xbmc/xbmc/pull/30556)'s
+`AudioBypassWebOS.cpp`, copyright 2026 Team Kodi, under GPL-2.0-or-later. The clip it
+plays is made by `tools/truehd/make-clip.py`.
+
 The two models that find and compare faces come from
 [OpenCV Zoo](https://github.com/opencv/opencv_zoo): YuNet
 (`face_detection_yunet_2023mar.onnx`), copyright 2020 Shiqi Yu, under the MIT

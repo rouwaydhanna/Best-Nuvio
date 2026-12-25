@@ -17,6 +17,7 @@
 #   # needs: sips        (macOS image tool)
 #   # needs: netflixsans (the proprietary font in deploy/app/fonts)
 #   # needs: node10      (LEGACY_NODE pointing at a Node 10 binary)
+#   # needs: gstreamer   (its headers and appsrc: tools/ci-deps.sh)
 #   # needs: service-build (npm ci --prefix tools/service-build first)
 # and is reported as "skip" when it's missing. Exit code 77 also means skip.
 #
@@ -81,6 +82,7 @@ has() {
     sips) command -v sips >/dev/null ;;
     netflixsans) [ -s deploy/app/fonts/NetflixSans-Regular.otf ] ;;
     node10) [ -n "${LEGACY_NODE:-}" ] ;;
+    gstreamer) pkg-config --exists gstreamer-1.0 gstreamer-base-1.0 2>/dev/null ;;
     service-build) [ -d tools/service-build/node_modules ] ;;
     *) return 1 ;;
   esac

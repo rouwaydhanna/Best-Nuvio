@@ -29,6 +29,7 @@
 #include "plugins.h"
 #include "seekr.h"
 #include "phone_card.h"
+#include "truehd_card.h"
 #include "qr_tex.h"
 #include "field.h"
 #include <ctype.h>
@@ -166,6 +167,8 @@ typedef enum {
   // "Teste de velocidade" button inside it required going through the goal choice
   // just to get there.
   AJ_SPEED,
+  // Can this TV send Dolby TrueHD to the soundbar? (truehd_card.c)
+  AJ_TRUEHD,
   AJ_SUB_FAVORITES,
   AJ_SEEKR_KEY,
   AJ_MENU_DISCOVER,
@@ -682,6 +685,7 @@ static const Option OPTIONS[AJ_N] = {
   [AJ_MDB_META] = ESC("Metacritic", V_ON, 2),   // mdblist_show_metacritic
   [AJ_DIAGNOSTICS] = ACTION("Diagnostics and optimization"),
   [AJ_SPEED] = ACTION("Speed test"),
+  [AJ_TRUEHD] = ACTION("TrueHD sound test"),
   [AJ_SUB_FAVORITES] = ACTION("Subtitle languages to list"),
   [AJ_SEEKR_KEY] = ACTION("Previews on the seek bar"),
   [AJ_MENU_DISCOVER] = ESC("Discover in the menu", V_ON, 2),
@@ -841,6 +845,7 @@ static const char *KEY[AJ_N] = {
   [AJ_MDB_META] = "mdblist_show_metacritic",
   [AJ_DIAGNOSTICS] = "-diagnostico",
   [AJ_SPEED] = "-velocidade",
+  [AJ_TRUEHD] = "-truehd",
   [AJ_SUB_FAVORITES] = "-legendaFavoritos",
   [AJ_SEEKR_KEY] = "-seekrChave",
   [AJ_MENU_DISCOVER] = "menuDescobrirLocal",
@@ -1005,7 +1010,7 @@ static const Item SCREEN[] = {
     ROT("Picture"),
       OPC(AJ_RESOLUTION), OPC(AJ_QUALITY_IMG), OPC(AJ_TEX_MB),
     ROT("Help"),
-      OPC(AJ_DIAGNOSTICS), OPC(AJ_SPEED), OPC(AJ_SEND_LOG), OPC(AJ_SEND_AUTO),
+      OPC(AJ_DIAGNOSTICS), OPC(AJ_SPEED), OPC(AJ_TRUEHD), OPC(AJ_SEND_LOG), OPC(AJ_SEND_AUTO),
 };
 #define AJ_N_SCREEN (int)(sizeof SCREEN / sizeof *SCREEN)
 #define AJ_MAX_SECTIONS 16
@@ -2448,6 +2453,13 @@ static int hiddenNow(int op) {
     case AJ_TK_LAST:      return !traktLinked();
     // Without either there is only this TV's list to save to.
     case AJ_SAVED_DEST:   return !traktLinked() && !simkl_auth_token()[0];
+    // Only LG's sound system has this way out.
+    case AJ_TRUEHD:
+#ifdef __EMSCRIPTEN__
+      return 1;
+#else
+      return 0;
+#endif
     // Builds without the key or the server: the row would lead to an error.
     case AJ_SIMKL:        return !cloud_simkl_client()[0];
     case AJ_SEND_AUTO:    return !recommend_active();
@@ -2713,6 +2725,7 @@ static const char *helpOption(int op) {
     case AJ_SEND_AUTO: return "On, the app uploads the log by itself: the previous session's when it opens and this one's every minute. No passwords or keys; it is what finds what freezes Samsung TVs. Turn it off whenever you want.";
     case AJ_DIAGNOSTICS: return "Tests add-on manifests, sources and artwork, measures timings and applies a safe Quality or Performance profile. The test does not mark titles as watched.";
     case AJ_SPEED: return "Measures the speed of your add-ons and sources on this TV and tells you how many GB per movie and per episode play without stalling. It changes no setting.";
+    case AJ_TRUEHD: return "Dolby TrueHD is the sound on big Blu-ray copies, and LG's player leaves it out. This looks at whether Roroflix could send it to your soundbar by itself, and plays a short test. Films play as before.";
 
     // --- Integracoes
     case AJ_TMDB_ON: return "TMDB enriches titles with overview, cast photos, details and trailers. Turning it off removes all of it at once.";
@@ -3450,6 +3463,7 @@ void settings_event(const SDL_Event *e) {
   // while it is up, no key belongs to the options list behind it.
   // Without this line, the D-pad would move the list's focus underneath the modal.
   if (phone_card_is_open()) { phone_card_event(e); return; }
+  if (truehd_card_is_open()) { truehd_card_event(e); return; }
   if (field_is_open()) { field_event(e); return; }
   if (keyboard_is_open()) { keyboard_event(e); return; }
   if (e->type != SDL_KEYDOWN) return;
@@ -3568,6 +3582,7 @@ void settings_event(const SDL_Event *e) {
     if (focusOp == AJ_PLUGINS) { askedPlugins = 1; return; }
     if (focusOp == AJ_DIAGNOSTICS) { askedDiagnostics = 1; return; }
     if (focusOp == AJ_SPEED) { askedSpeed = 1; return; }
+    if (focusOp == AJ_TRUEHD) { truehd_card_open(); return; }
     if (focusOp == AJ_CLEAR_QUEUE) { queue_clear(); return; }
     if (focusOp == AJ_PROT_SEE) { screensaver_show(); return; }
     if (focusOp == AJ_STALKER_PORTAL || focusOp == AJ_STALKER_MAC) {
@@ -3648,6 +3663,7 @@ void settings_update(float dt, Uint32 now) {
   screenRefresh();
   if (keyboard_is_open()) keyboard_update(dt, now);
   phone_card_update(dt);
+  truehd_card_update(dt);
   switch (phone_card_result()) {
     case PHONE_TYPE:   seekrType(); break;
     case PHONE_REMOVE: seekr_set_key(""); break;
@@ -5316,7 +5332,7 @@ void settings_draw(Uint32 now) {
 int settings_modal_is_open(void) {
   TraState ta = trakt_auth_state();
   SmkState sa = simkl_auth_state();
-  return rowIsOpen || choiceIsOpen || favoritesIsOpen || styleIsOpen || searchIsOpen || keyboard_is_open() || field_is_open() || phone_card_is_open() ||
+  return rowIsOpen || choiceIsOpen || favoritesIsOpen || styleIsOpen || searchIsOpen || keyboard_is_open() || field_is_open() || phone_card_is_open() || truehd_card_is_open() ||
          ta == TRA_REQUESTING || ta == TRA_WAITING || ta == TRA_ERROR ||
          sa == SMK_REQUESTING || sa == SMK_WAITING || sa == SMK_ERROR;
 }
@@ -5342,6 +5358,7 @@ static void sheetDraw(Uint32 now, float target) {
 void settings_sheet_leaves(Uint32 now) {
   if (sheetOn && !settings_modal_is_open()) sheetDraw(now, 0.0f);
   phone_card_draw(now);
+  truehd_card_draw();
 }
 
 // Drawn after the top bar: it belongs to the screen's background and has to
@@ -5366,5 +5383,6 @@ void settings_modal_draw(Uint32 now) {
   // and has to stay on top even of the link card.
   if (keyboard_is_open()) keyboard_draw(now);
   phone_card_draw(now);
+  truehd_card_draw();
   field_draw(now);
 }

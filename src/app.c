@@ -57,6 +57,7 @@
 #include "find.h"
 #include "field.h"
 #include "phone_card.h"
+#include "truehd_card.h"
 #include "yours.h"
 #include "keyboard.h"
 #include "library.h"
@@ -531,6 +532,7 @@ static void swapScreen(Screen_ new2) {
   if (new2 == screen) return;
   field_dismiss();   // the TV's keyboard does not outlive the page that called it
   phone_card_dismiss();
+  truehd_card_dismiss();
   // Only between screens that actually draw something under the bar: login
   // and profile pick have their own entrances.
   swapWas = swapPhase == 2 ? anim_smooth(1.0f - swapT) : 0.0f;
@@ -1174,6 +1176,7 @@ int app_start(const char *dirArt) {
   diagnostics_recover_checkpoint();
   homeReady = home_start(dirArt);
   whatsnew148_dir(dirArt);
+  truehd_card_dir(dirArt);
   if (!homeReady)
     printf("[app] no art in the package: home only shows after the first sync\n");
   menu_start();

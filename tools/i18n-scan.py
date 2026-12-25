@@ -271,6 +271,7 @@ IGNORAR = {
     "library.h", "catalog.h", "rows.h", "profile.h", "subtitle.h", "history.h",
     "perfil.txt",                   # #include and file name
     "com.webos.media.client.nuvio", # id do cliente LS2
+    "com.webos.avconnector.roroflix", # the same for the TrueHD test (truehd_out.c)
     # LS2 service names (video.c): luna bus addresses, not UI copy.
     "com.webos.applicationManager", "com.webos.audio", "com.webos.memorymanager",
     # Accent-folding table for Settings search (settings.c dobrar), not drawn.

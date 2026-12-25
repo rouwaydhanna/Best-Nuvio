@@ -130,6 +130,10 @@ seekrkey | | Up Right*8 OK expect:screen=settings Down*3 Right Down*6 shot:row O
 substyle | | Up Right*8 OK expect:screen=settings Down*3 Right Down*15 OK shot:sheet Right*3 Down Right Down Left Down*2 OK Down Right*2 shot:changed Down*3 OK shot:default Back shot:back Back*2 home
 # Home with the spotlight off (older looks): rows from the top bar down, no step above the first one.
 nospot   | set:oneRowLocal=1 set:heroSectionEnabled=1 | shot:start Right*2 Down*2 Right shot:rows Back wait:600 shot:top Up shot:bar Down*2 OK expect:open=detail Back wait:900 shot:back home
+# The TrueHD sound test: a soundbar that plays it, one the TV keeps mixing for, and none.
+truehd   | | Up Right*8 OK expect:screen=settings Down*7 Right Down*6 shot:row OK expect:open=truehd_card wait:900 shot:ready OK wait:2600 shot:plays wait:2600 shot:next OK shot:stopped Right OK expect:!open=truehd_card shot:after OK expect:open=truehd_card wait:900 OK wait:1500 Back expect:!open=truehd_card Back*2 home
+truehdmix | env:NV_TRUEHD=mixes | Up Right*8 OK expect:screen=settings Down*7 Right Down*6 OK expect:open=truehd_card wait:900 OK wait:2200 shot:mixes Back expect:!open=truehd_card Back*2 home
+truehdtv | env:NV_TRUEHD=speakers | Up Right*8 OK expect:screen=settings Down*7 Right Down*6 OK expect:open=truehd_card wait:900 shot:none OK expect:!open=truehd_card Back*2 home
 # The settings search, typed with the TV's keyboard.
 setfind  | | Up Right*8 OK expect:screen=settings wait:600 Up OK expect:open=field type:trailer wait:600 OK expect:!open=field shot:results Back*2 home
 menu     | | hold:OK expect:open=ctx shot:menu Down*2 OK shot:watched Back Right hold:OK Down OK shot:saved Back

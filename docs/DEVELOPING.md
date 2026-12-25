@@ -354,6 +354,27 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   `allsrc`, `srctitle`, `related`, `saga`, `cornerrel`, `queued`; the option `seekr` gives every title thumbnails, an
   intro and credits, `queue` lines up four titles. The round buttons have `upnext`, `cast`, `sources2`.
 
+## TrueHD to the soundbar (a test so far)
+
+LG's media pipeline, which plays every film here, has no Dolby TrueHD: such a film
+goes on without sound (`video_audio_not_supported()`). Settings > This TV > TrueHD
+sound test tries the way Kodi and Native Jelly found in 2026, without root: the app
+itself hands the packed TrueHD to LG's GStreamer `audiosink`. It plays a clip and no
+picture, and films do not use it yet.
+
+- `src/truehd_out.c` is the TV half (its header comment has the order of things, which
+  matters), `src/truehd_card.c` the card. Every line it logs starts with `[truehd]`,
+  the answers of LG's audio service included.
+- The binary has to export `module_appsrc_push_event`; `tools/arm.sh` stops without it.
+- `UMI/register` from a client with no name on the bus takes the TV's audio service down.
+- `tests/truehd_out.sh` runs the real thing on this machine's GStreamer with a pretend LG
+  sink. In the preview `NV_TRUEHD` picks the pretend TV (see the end of `truehd_out.c`).
+- `python3 tools/truehd/make-clip.py` makes the clip. FFmpeg cannot make Atmos, so the
+  soundbar should name TrueHD, not Atmos.
+- For films, the app would have to read the file itself and feed the picture to LG's
+  player without sound, on the same clock (Native Jelly's `player/`, Kodi's
+  `MediaPipelineWebOS.cpp`).
+
 ## Translations
 
 UI text is written in English in the code and translated to Portuguese at draw

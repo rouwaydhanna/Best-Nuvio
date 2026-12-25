@@ -1,0 +1,48 @@
+// DOLBY TRUEHD TO THE SOUNDBAR, UNCHANGED: the TV half of the sound test in Settings.
+//
+// WHY IT EXISTS: films go to LG's own player (video.c), and that one has no TrueHD, the
+// sound on big Blu-ray copies (and the Atmos inside it). In 2026 Kodi and Native Jelly
+// found another way that needs no root: the app itself hands the packed TrueHD to LG's
+// GStreamer `audiosink`, which passes it on over eARC as it is. Nobody has reported it on
+// a C4, only that its software has every part. This is the smallest thing that can tell:
+// a short clip, no picture, nothing of the player touched.
+//
+// Everything runs on one thread of its own, which lives from truehd_open to truehd_close.
+// The calls below never wait for the TV.
+#ifndef NV_TRUEHD_OUT_H
+#define NV_TRUEHD_OUT_H
+
+enum {
+  THD_OFF = 0,
+  THD_CHECKING,    // asking the TV what it has and where its sound goes
+  THD_READY,       // truehd_tv() says what it found
+  THD_STARTING,    // the clip is on its way, the soundbar not yet switched
+  THD_PLAYING,     // the TV passes the TrueHD on unchanged
+  THD_MIXED,       // it kept mixing the sound itself: nothing was heard
+  THD_FAILED       // the clip could not be played at all
+};
+enum { THD_NO = 0, THD_YES = 1, THD_UNKNOWN = -1 };
+
+typedef struct {
+  int parts;         // this TV's software has what the way needs
+  int soundbar;      // the sound goes out over HDMI (ARC or eARC)
+  int earc;          // that link is eARC, the only one wide enough
+  int takes;         // the soundbar says it takes TrueHD
+  int passThrough;   // Digital Sound Output is on Pass Through
+} TruehdTv;
+
+#define THD_CLIP_S 20.48f   // the clip's length; it starts over without a seam
+
+void  truehd_open(const char *clip);   // the packed clip, tools/truehd/make-clip.py
+void  truehd_play(void);
+void  truehd_stop(void);               // back to THD_READY
+void  truehd_close(void);
+int   truehd_state(void);
+void  truehd_tv(TruehdTv *out);
+float truehd_at(void);                 // second of the clip that is heard, -1 = none
+
+// What the TV's two services answer, read apart for tests/truehd_out.sh.
+void  truehd_read_output(const char *json, TruehdTv *tv);   // audio/getSoundOutput
+void  truehd_read_arc(const char *json, TruehdTv *tv);      // arccontroller/getARCState
+void  truehd_read_digital(const char *json, TruehdTv *tv);  // settingsservice/getSystemSettings
+#endif

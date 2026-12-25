@@ -337,7 +337,8 @@ int main(int argc, char **argv) {
   for (i = 0; i < 12; i++) touch(w, SDLK_DOWN); // down to the last one: This TV
   touch(w, SDLK_RETURN);
   for (i = 0; i < 12; i++) touch(w, SDLK_DOWN); // its last row: Send log
-  touch(w, SDLK_UP);                           // and Speed test above it
+  touch(w, SDLK_UP);                           // the TrueHD test above it
+  touch(w, SDLK_UP);                           // and Speed test above that
   captureSettled(w, "ajustes-velocidade.png", 60);
   touch(w, SDLK_RETURN);
   check("OK em \"Teste de velocidade\" e o pedido que app.c le",
