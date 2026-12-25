@@ -80,6 +80,9 @@ int  trakt_decorate_batch(CatItem *out2, int n);
 // `imdb` is the COMPOSITE key that trakt_resume built. Returns 0 when there is no
 // known id — the item came from the account's progress, not from Trakt.
 int trakt_playback_remove(const char *imdb);
+// The same for everything paused of this title, asking Trakt what there is now: a
+// title stopped a moment ago has no known id yet. BLOCKS; returns how many left.
+int trakt_playback_clear(const char *imdb);
 // Every page of a paginated Trakt list (/sync/watched/...) joined into one
 // JSON array; NULL when the first page failed. trakt.c.
 char *trakt_download_pages(const char *base, int limit, const char *const *cab);

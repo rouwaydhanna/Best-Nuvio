@@ -83,7 +83,9 @@ static void readRow(const char *p, ProgLog *r) {
   r->percent=js_num(p,f,"progressPercent",-1);
   r->pending=(int)js_num(p,f,"pending",0); r->removed_one=(int)js_num(p,f,"deleted",0);
   r->revision=(uint64_t)js_num(p,f,"revision",0); r->remoteMs=(long long)js_num(p,f,"remoteAt",0);
-  r->again=(int)js_num(p,f,"again",0);
+  r->again=(int)js_num(p,f,"again",0); 
+  /* Older versions did not write it, and nearly every removal was from Continue Watching. */
+  r->taken=(int)js_num(p,f,"taken",r->removed_one);
 }
 static int persist(void) {
   Jsw w; jsw_start(&w); jsw_arr_ini(&w);
@@ -97,6 +99,7 @@ static int persist(void) {
     jsw_ci(&w,"remoteAt",r->remoteMs); jsw_cs(&w,"title",r->title_text); jsw_cs(&w,"episodeTitle",r->nameEpisode);
     jsw_cs(&w,"poster",r->poster); jsw_cs(&w,"backdrop",r->backdrop); jsw_cs(&w,"logo",r->logo);
     if(r->again)jsw_ci(&w,"again",1);
+    if(r->removed_one)jsw_ci(&w,"taken",r->taken);
     jsw_obj_end(&w);
   }
   jsw_arr_end(&w); int ok=!w.error && data_write(STORE,jsw_text_final(&w)); jsw_free(&w); return ok;
@@ -166,7 +169,7 @@ static void preserveMetadata(ProgLog *dst,const ProgLog *old) {
 /* A start of a few seconds, the same floor cw_state_visible has. */
 static int onlySeconds(const ProgLog *r) { return r->posSec<60 && prog_fraction(r)<.02; }
 int prog_write_log_local(const ProgLog *input) {
-  if(!input)return 0;ProgLog r=*input;if(r.profile<1)r.profile=profiles_active();r.removed_one=0;
+  if(!input)return 0;ProgLog r=*input;if(r.profile<1)r.profile=profiles_active();r.removed_one=r.taken=0;
   if(!normalize(&r)||r.posSec<1 || (r.durSec>0 && r.durSec<60))return 0;
   pthread_mutex_lock(&mu);load();int i=find(r.profile,r.key2);if(i<0)i=slot();
   if(i<0){pthread_mutex_unlock(&mu);return 0;}
@@ -196,7 +199,7 @@ void prog_enrich(const ProgLog *metadata) {
   }pthread_mutex_unlock(&mu);
 }
 static int mergeRemote(ProgLog r,int profile) {
-  r.profile=profile;r.pending=0;r.removed_one=0;if(!normalize(&r))return 0;
+  r.profile=profile;r.pending=0;r.removed_one=r.taken=0;if(!normalize(&r))return 0;
   int i=find(profile,r.key2);
   if(i>=0) {
     if(rows[i].removed_one && rows[i].lastWatchedMs>=r.lastWatchedMs)return 0;
@@ -243,7 +246,7 @@ void prog_mark_removed(const char *id) {
   char parent[64];prog_content_id(parent,sizeof parent,id,NULL,NULL);int profile=profiles_active();
   pthread_mutex_lock(&mu);load();int changed=0;
   for(int i=0;i<count;i++)if(rows[i].profile==profile && !strcmp(rows[i].contentId,parent)) {
-    rows[i].removed_one=1;rows[i].pending=1;rows[i].lastWatchedMs=prog_now_ms();rows[i].revision=++sequence;changed++;
+    rows[i].removed_one=1;rows[i].taken=0;rows[i].pending=1;rows[i].lastWatchedMs=prog_now_ms();rows[i].revision=++sequence;changed++;
   }
   if(!changed && parent[0]) {
     int i=slot();if(i>=0){ProgLog r={0};r.profile=profile;r.percent=-1;
@@ -278,15 +281,34 @@ int prog_undo_restore(const char *id) {
   }
   free(undoRows);undoRows=NULL;undoN=0;undoId[0]=0;pthread_mutex_unlock(&mu);return ok;
 }
-int prog_removed_wins(const char *id,long long time) {
-  char parent[64];prog_content_id(parent,sizeof parent,id,NULL,NULL);int profile=profiles_active(),yes=0;
+/* When the title was removed, 0 = it was not or something newer was watched. `taken`: only
+ * the removals from Continue Watching count. */
+static long long removedAt(const char *id,int taken) {
+  char parent[64];prog_content_id(parent,sizeof parent,id,NULL,NULL);int profile=profiles_active();
+  if(!parent[0])return 0;
   pthread_mutex_lock(&mu);load();
   long long deleted=0,newestLocal=0;
   for(int i=0;i<count;i++)if(rows[i].profile==profile && !strcmp(rows[i].contentId,parent)) {
-    if(rows[i].removed_one && rows[i].lastWatchedMs>deleted)deleted=rows[i].lastWatchedMs;
+    if(rows[i].removed_one && (!taken || rows[i].taken) && rows[i].lastWatchedMs>deleted)deleted=rows[i].lastWatchedMs;
     if(!rows[i].removed_one && rows[i].lastWatchedMs>newestLocal)newestLocal=rows[i].lastWatchedMs;
   }
-  yes=deleted>0 && deleted>=time && deleted>newestLocal;pthread_mutex_unlock(&mu);return yes;
+  pthread_mutex_unlock(&mu);return deleted>newestLocal?deleted:0;
+}
+long long prog_removed_ms(const char *id) { return removedAt(id,0); }
+long long prog_taken_ms(const char *id) { return removedAt(id,1); }
+int prog_removed_wins(const char *id,long long time) {
+  long long at=removedAt(id,0);return at>0 && at>=time;
+}
+void prog_take_out(const char *id) {
+  char parent[64];prog_content_id(parent,sizeof parent,id,NULL,NULL);int profile=profiles_active(),changed=0;
+  pthread_mutex_lock(&mu);load();
+  for(int i=0;i<count;i++)if(rows[i].profile==profile && rows[i].removed_one && !strcmp(rows[i].contentId,parent))rows[i].taken=changed=1;
+  if(changed){version++;persist();}pthread_mutex_unlock(&mu);
+}
+int prog_taken_n(void) {
+  int n=0,profile=profiles_active();pthread_mutex_lock(&mu);load();
+  for(int i=0;i<count;i++)n+=rows[i].profile==profile && rows[i].removed_one && rows[i].taken;
+  pthread_mutex_unlock(&mu);return n;
 }
 void prog_invalidate(void){pthread_mutex_lock(&mu);loaded=0;count=0;version++;pthread_mutex_unlock(&mu);}
 void prog_forget_all(void){pthread_mutex_lock(&mu);count=0;loaded=1;sequence=0;version++;data_erase(STORE);data_erase("progresso.txt");pthread_mutex_unlock(&mu);}

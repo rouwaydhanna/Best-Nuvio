@@ -375,7 +375,7 @@ int cw_service_restore(const char *id) {
 }
 int cw_service_remove(const char *id,int season,int episode) {
   prog_undo_take(id);undoAt=-1;
-  char key[96];prog_key(key,sizeof key,id,season,episode);prog_remove(key);prog_mark_removed(id);
+  char key[96];prog_key(key,sizeof key,id,season,episode);prog_remove(key);prog_mark_removed(id);prog_take_out(id);
   pthread_mutex_lock(&snapshotMu);
   for(int i=0;i<snapshotCount;) {
     if(!strcmp(snapshot[i].imdb,id)){if(undoAt<0){undoCard=snapshot[i];undoAt=i;undoProfile=snapshotProfile;}memmove(snapshot+i,snapshot+i+1,(size_t)(--snapshotCount-i)*sizeof *snapshot);revision++;}

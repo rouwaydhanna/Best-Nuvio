@@ -133,6 +133,9 @@ trailer  | only:2.0 trailers | expect:log=in.the.background wait:2500 shot:behin
 # The same behind Find and Yours: moving on brings the picture back, CH+ and Back, a menu over it.
 behind   | only:2.0 trailers | Up Right OK expect:screen=find Down wait:900 shot:picture wait:3000 expect:open=trailer shot:find Right expect:log=another.title shot:next wait:3000 expect:open=trailer fast:ChUp,shot=full expect:log=page:.fullscreen Right Down Up OK shot:keys OK Back wait:1400 expect:screen=find expect:open=trailer shot:back hold:OK wait:700 expect:!open=trailer shot:menu Back wait:2600 expect:open=trailer OK expect:open=detail wait:900 shot:title Back wait:700 Back*2 home
 behind2  | only:2.0 trailers seen | Up Right*2 OK expect:screen=yours Down wait:3500 expect:open=trailer shot:yours burst:ChUp,Back wait:1200 shot:quick Right wait:3500 expect:open=trailer shot:second Up wait:900 shot:up home
+# A saved film left half way and taken out of Continue Watching from Tonight: it is in neither
+# (not even as a saved title), and CH+ brings it back to its place.
+removed  | only:2.0 | Down*2 Right*6 OK expect:open=detail expect:title=tt9900009 OK expect:open=player expect:pos>1 fast:Right*10 OK wait:2500 home until:Back:corner=0 Up*3 Down wait:1000 shot:before hold:OK expect:open=ctx Down*5 shot:remove OK wait:1500 shot:after ChUp expect:log=undo..tt9900009 wait:1500 shot:undone hold:OK expect:open=ctx Down*5 OK wait:2000 shot:again wait:9000 shot:later OK expect:!title=tt9900009 home
 # An episode played again and left after a few seconds: its show stays in the row.
 seconds  | | Down Right*2 shot:before OK expect:open=player expect:title=tt9900015 expect:pos>1 home wait:2500 shot:after OK expect:open=player expect:title=tt9900015 home
 # A show seen in full and watched again: it stays in the row, on the episode after the last one.

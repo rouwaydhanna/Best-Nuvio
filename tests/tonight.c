@@ -7,12 +7,14 @@
 #include "cw_order.h"
 #include "lang.h"
 #include "new_episode.h"
+#include "progress.h"
 #include "saved.h"
 #include "schedule.h"
 #include "watched_ep.h"
 #include <SDL2/SDL.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("  FAIL %s:%d  %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
@@ -48,6 +50,13 @@ static unsigned svRev = 1;
 unsigned saved_revision(void) { return svRev; }
 const SavedItem *saved_item(int i) { return i >= 0 && i < nSv ? &sv[i] : NULL; }
 int watched_ep_n(void) { return 0; }
+// Taken out of Continue Watching: which title, and how many days ago.
+static char takenId[24];
+static int takenDays;
+long long prog_taken_ms(const char *id) {
+  return takenId[0] && tonight_same(id, takenId) ? ((long long)time(NULL) - takenDays * 86400LL) * 1000 : 0;
+}
+int prog_taken_n(void) { return takenId[0] != 0; }
 int arrival_events(ChEvent *out, int max) {
   int n = nEv < max ? nEv : max;
   memcpy(out, evs, (size_t)n * sizeof *out);
@@ -164,7 +173,54 @@ static void testSavedStay(void) {
   CHECK(v[1].idx != first[1]);
 }
 
+static int inRow(const TonightPick *v, int n, int idx) {
+  for (int i = 0; i < n; i++) if (v[i].idx == idx) return v[i].why;
+  return TN_NONE;
+}
+static const char *day(int ago) {
+  static char b[4][12]; static int k;
+  time_t t = time(NULL) - ago * 86400L;
+  char *d = b[k++ % 4];
+  strftime(d, 12, "%Y-%m-%d", localtime(&t));
+  return d;
+}
+// Taken out of Continue Watching: not back in the same row for being saved, for having
+// arrived or for its last episode, until something newer than that happens.
+static void testTakenOut(void) {
+  TonightPick v[TONIGHT_MAX];
+  int cw[1], n, film, show;
+  reset(); svRev++;
+  cw[0] = add("tt1", "movie"); cat[cw[0]].progress = 40; cat[cw[0]].remainingMin = 30;
+  film = add("tt2", "movie"); save("tt2");
+  n = tonight_build(cw, 1, -1, v, TONIGHT_MAX);
+  CHECK(inRow(v, n, film) == TN_SAVED);
+  snprintf(takenId, sizeof takenId, "tt2"); takenDays = 1;
+  n = tonight_build(cw, 1, -1, v, TONIGHT_MAX);
+  CHECK(n == 1 && !inRow(v, n, film));
+  arrive("tt2", "Netflix"); snprintf(evs[0].data, sizeof evs[0].data, "%s", day(1));
+  n = tonight_build(cw, 1, -1, v, TONIGHT_MAX);
+  CHECK(!inRow(v, n, film));
+  snprintf(evs[0].data, sizeof evs[0].data, "%s", day(0));     // it arrived after that
+  n = tonight_build(cw, 1, -1, v, TONIGHT_MAX);
+  CHECK(inRow(v, n, film) == TN_STREAM);
+  nEv = 0; takenId[0] = 0;                                     // undone
+  n = tonight_build(cw, 1, -1, v, TONIGHT_MAX);
+  CHECK(inRow(v, n, film) == TN_SAVED);
+
+  show = add("tt3", "series"); newEp[show] = 1; episode("tt3", day(2));
+  n = tonight_build(cw, 1, -1, v, TONIGHT_MAX);
+  CHECK(inRow(v, n, show) == TN_NEW);
+  snprintf(takenId, sizeof takenId, "tt3:1:4");
+  n = tonight_build(cw, 1, -1, v, TONIGHT_MAX);
+  CHECK(!inRow(v, n, show));
+  snprintf(ag[0].dataUlt, sizeof ag[0].dataUlt, "%s", day(0)); // another one since then
+  n = tonight_build(cw, 1, -1, v, TONIGHT_MAX);
+  CHECK(inRow(v, n, show) == TN_NEW);
+  takenId[0] = 0;
+}
+
 int main(void) {
+  testTakenOut();
   testSavedStay();
   testIds(); testText(); testMix(); testRow(); testLeads(); testEmpty();
   printf(fails ? "tonight: %d failure(s)\n" : "tonight: ok\n", fails);

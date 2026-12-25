@@ -17,6 +17,7 @@ typedef struct {
   long long remoteMs;
   double percent; /* -1 = absent, 0..100 = provider percentage */
   int again; /* it had been watched before this time. Only known on this TV; it stays with the record */
+  int taken; /* with removed_one: the person took it out of Continue Watching. Marking as unwatched removes too */
   char title_text[160], nameEpisode[120];
   char poster[512], backdrop[512], logo[512];
 } ProgLog;
@@ -46,6 +47,13 @@ void prog_mark_removed(const char *id);
 void prog_undo_take(const char *id);
 int prog_undo_restore(const char *id);
 int prog_removed_wins(const char *id, long long instantMs);
+// When this title's place was removed, 0 = it was not, or it has been played since.
+long long prog_removed_ms(const char *id);
+// "Remove from Continue Watching": call it after prog_mark_removed. prog_taken_ms is then
+// when, and 0 again once the title is played; prog_taken_n counts them.
+void prog_take_out(const char *id);
+long long prog_taken_ms(const char *id);
+int prog_taken_n(void);
 void prog_forget_all(void);
 void prog_invalidate(void);
 long long prog_now_ms(void);

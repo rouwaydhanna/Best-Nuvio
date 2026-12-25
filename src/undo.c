@@ -8,6 +8,7 @@
 #include "library.h"
 #include "pointer.h"
 #include "profiles.h"
+#include "progress.h"
 #include "saved.h"
 #include "settings.h"
 #include "simkl.h"
@@ -40,10 +41,13 @@ static UndoKind drawn;              // keeps the text while the pill fades out
 
 static void *sendResume(void *u) {
   Undo *o = (Undo *)u;
-  trakt_playback_remove(o->imdb);
   // Another profile by now: its records are not this one's. The tombstone left
-  // in the right profile goes out with that profile's next sync.
-  if (o->profile == profiles_active()) sync_progress_remove(o->key);
+  // in the right profile goes out with that profile's next sync. Played again
+  // while the pill was up: what is out there by now is the new place.
+  if (o->profile == profiles_active() && prog_removed_ms(o->imdb) > 0) {
+    trakt_playback_clear(o->imdb);
+    sync_progress_remove(o->key);
+  }
   free(o);
   return NULL;
 }

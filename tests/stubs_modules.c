@@ -56,6 +56,11 @@ W int  home_release_early(const char *imdb) { (void)imdb; return -1; }
 W int  home_release_minutes(const char *imdb) { (void)imdb; return 0; }
 W void home_release_ask(const char *imdb) { (void)imdb; }
 
+/* progress.c: nothing was ever removed. */
+W long long prog_removed_ms(const char *id) { (void)id; return 0; }
+W long long prog_taken_ms(const char *id) { (void)id; return 0; }
+W long long prog_now_ms(void) { return 0; }
+
 /* devmode.c, backup.c: not a TV that deletes its apps. */
 W DevmodeState devmode_state(void) { return DEVMODE_ABSENT; }
 W int  devmode_busy(void) { return 0; }

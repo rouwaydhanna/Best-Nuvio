@@ -3,6 +3,7 @@
 #include "cw_order.h"
 #include "lang.h"
 #include "new_episode.h"
+#include "progress.h"
 #include "saved.h"
 #include "schedule.h"
 #include "watched_ep.h"
@@ -45,14 +46,31 @@ static int has(const TonightPick *v, int n, const char *id) {
   return 0;
 }
 
+// TAKEN OUT OF CONTINUE WATCHING MEANS OUT OF THIS ROW TOO (Roro, 2026-12-25): a saved film
+// came back in the same row as "Saved" or "Now streaming". It stays out until it is played
+// again, or until something newer than the removal happens: `day` (ISO) is when, "" = nothing.
+static int takenOut(const char *id, const char *day) {
+  long long ms = prog_taken_ms(id);
+  time_t at = (time_t)(ms / 1000);
+  struct tm tm;
+  char then[12];
+  if (ms <= 0) return 0;
+  if (!day || !day[0] || !localtime_r(&at, &tm)) return 1;
+  strftime(then, sizeof then, "%Y-%m-%d", &tm);
+  return strncmp(day, then, 10) <= 0;
+}
+
+// The day of the last episode that has aired, "" = not known.
+static const char *lastAired(const AgItem *a) {
+  int d = a->dataNext[0] ? schedule_days(a->dataNext) : AG_NO_DATA;
+  return d != AG_NO_DATA && d <= 0 ? a->dataNext : a->dataUlt;
+}
+
 // "New today" / "New yesterday" / "New episode".
 static void newText(const char *id, char *dst, size_t size) {
   const AgItem *a = schedule_log(id);
   int d = AG_NO_DATA;
-  if (a) {
-    d = a->dataNext[0] ? schedule_days(a->dataNext) : AG_NO_DATA;
-    if ((d == AG_NO_DATA || d > 0) && a->dataUlt[0]) d = schedule_days(a->dataUlt);
-  }
+  if (a && lastAired(a)[0]) d = schedule_days(lastAired(a));
   snprintf(dst, size, "%s", i18n(d == 0 ? "New today" : d == -1 ? "New yesterday" : "New episode"));
 }
 
@@ -123,6 +141,7 @@ int tonight_build(const int *cw, int nCw, int resume, TonightPick *out, int max)
     if (has(a[0], n[0], it->imdb) || has(a[1], n[1], it->imdb)) continue;
     idx = cat_index_by_imdb(it->imdb);
     if (idx < 0 || !new_episode_has(cat_item(idx))) continue;
+    if (takenOut(it->imdb, lastAired(it))) continue;
     a[1][n[1]].idx = idx;
     a[1][n[1]].why = TN_NEW;
     newText(it->imdb, a[1][n[1]].text, sizeof a[1][0].text);
@@ -137,6 +156,7 @@ int tonight_build(const int *cw, int nCw, int resume, TonightPick *out, int max)
       const CatItem *c = idx >= 0 ? cat_item(idx) : NULL;
       if (!c || c->progress >= 90 || cat_item_watched(c)) continue;
       if (has(a[0], n[0], c->imdb) || has(a[2], n[2], c->imdb)) continue;
+      if (takenOut(c->imdb, ev[i].data)) continue;
       a[2][n[2]].idx = idx;
       a[2][n[2]].why = TN_STREAM;
       if (ev[i].prov[0] && strlen(ev[i].prov) < 16)
@@ -162,6 +182,7 @@ int tonight_build(const int *cw, int nCw, int resume, TonightPick *out, int max)
       int idx = i < 0 ? cat_index_by_imdb(stay[i + nStay]) : s ? cat_index_by_imdb(s->id) : -1;
       const CatItem *c = idx >= 0 ? cat_item(idx) : NULL;
       if (!c || !c->poster[0] || cat_item_watched(c) || has(out, w, c->imdb)) continue;
+      if (takenOut(c->imdb, "")) continue;
       out[w].idx = idx;
       out[w].why = TN_SAVED;
       snprintf(out[w].text, sizeof out[w].text, "%s", i18n("Saved"));
@@ -190,6 +211,7 @@ unsigned tonight_signature(void) {
   when = now ? now : 1u;
   h = (h ^ saved_revision()) * 16777619u;
   h = (h ^ (unsigned)watched_ep_n()) * 16777619u;
+  h = (h ^ (unsigned)prog_taken_n()) * 16777619u;
   h = (h ^ (unsigned)(time(NULL) / 3600)) * 16777619u;
   n = arrival_events(ev, TONIGHT_MAX * 2);
   for (i = 0; i < n; i++) {

@@ -6,11 +6,15 @@
 //      beginning" and "Dismiss from Resume now". Start asks for playback from
 //      zero; Dismiss drops only that row: the title keeps its progress and its
 //      Continue watching card.
+//   3. "Remove from Continue Watching" takes it out of Tonight and of "Resume now"
+//      too, and Undo brings it back.
 //
 // No window or network: includes src/home.c (its focus state is static) and
 // links the rest of the app, like tests/hold.sh.
 #include "../src/home.c"
 #include "ctxmenu.h"
+#include "data.h"
+#include "undo.h"
 #include <assert.h>
 
 static Uint32 clock_ = 1000;
@@ -21,6 +25,7 @@ static void keycode(void (*f)(const SDL_Event *), int kind, int k) {
   e.type = kind; e.key.keysym.sym = k;
   f(&e);
 }
+static void undoKey(const SDL_Event *e) { assert(undo_event(e)); }
 static const Row *inHome(const char *key2) {
   for (int r = 0; r < nRows; r++) if (!strcmp(rows[r].key2, key2)) return &rows[r];
   return NULL;
@@ -32,7 +37,7 @@ static void look(int old) {
   static int made;
   char path_str[600];
   FILE *f;
-  if (!made++) assert(mkdtemp(dir));
+  if (!made++) { assert(mkdtemp(dir)); setenv("NUVIO_DADOS", dir, 1); data_start(NULL); }
   snprintf(path_str, sizeof path_str, "%s/ajustes.txt", dir);
   f = fopen(path_str, "w");
   assert(f);
@@ -133,6 +138,35 @@ int main(void) {
   assert(cardResumed(0, 0) && !cardResumed(0, 1));
   assert(home_at_top());
   puts("ok  2.0: Tonight leads with what stopped midway, without repeating rows");
+
+  // 4. "Remove from Continue Watching" on that first card (Roro, 2026-12-25): the title
+  //    leaves Tonight, and "Resume now" in the older looks; Undo brings both back.
+  { const Row *t; int old, k, there;
+    for (old = 0; old < 2; old++) {
+      look(old);
+      assert(prog_write_local(it[2].imdb, 0, 0, 600.0, 3000.0));
+      home_register_ret(2, 600.0, 3000.0);
+      frame_(); frame_();
+      assert(old ? !!inHome("last_session") : !strcmp(rows[0].key2, "tonight"));
+      ctx_mark_resumed();
+      ctx_open(cat_index_by_imdb(it[2].imdb));
+      keycode(ctx_event, SDL_KEYUP, SDLK_RETURN);
+      for (k = 0; k < 5; k++) keycode(ctx_event, SDL_KEYDOWN, SDLK_DOWN);
+      keycode(ctx_event, SDL_KEYDOWN, SDLK_RETURN);
+      assert(!ctx_is_open());
+      frame_(); frame_();
+      assert(!inHome("last_session"));
+      t = inHome(old ? "continue_watching" : "tonight");
+      assert(t);
+      for (k = there = 0; k < t->n; k++) there |= !strcmp(cat_item(rowItemIndex(t, k))->imdb, it[2].imdb);
+      assert(!there && t->n == 3);
+      keycode(undoKey, SDL_KEYDOWN, SDLK_PAGEUP);     // CH+
+      cat_swap_resume(it, 4);                         // what cw_service_pump does with it
+      frame_(); frame_();
+      assert(old ? !!inHome("last_session") : !strcmp(cat_item(rowItemIndex(&rows[0], 0))->imdb, it[2].imdb));
+    }
+  }
+  puts("ok  removed from Continue Watching: gone from Tonight and Resume now, back with Undo");
   puts("homeretomada: tudo ok");
   return 0;
 }

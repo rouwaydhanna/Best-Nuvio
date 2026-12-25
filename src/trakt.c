@@ -8,6 +8,8 @@
 #include "jsw.h"
 #include "lang.h"
 #include "net.h"
+#include "profiles.h"
+#include "progress.h"
 #include "js.h"
 #include "cloud.h"
 #include "cw_order.h"
@@ -740,27 +742,11 @@ int trakt_decorate_batch(CatItem *out2, int n) {
 #define TK_PLAY_MAX 64
 static struct { char key2[28]; long long id; } play[TK_PLAY_MAX];   // nPlay: ver trakt_forget
 
-// Removes the item from Trakt's resume bar. `imdb` is the COMPOSITE key, the
-// same way trakt_resume built it ("tt123:2:8" for a series, "tt123" for a
-// movie) — which is exactly what CatItem.imdb carries in a row item.
-//
-// Returns 0 when there is nothing to delete: Trakt disabled, or unknown id
-// because the row came from the ACCOUNT's progress and not from Trakt. It is not an error; the
-// caller has its own removal to do anyway.
-int trakt_playback_remove(const char *imdb) {
+static int playbackErase(long long id, const char *imdb) {
   const char *cab[4];
   char aut[200], keyCab[140], url[96];
   char *r;
-  int i, st = 0, ok;
-  long long id = 0;
-  if (!on || !imdb || !imdb[0]) return 0;
-  for (i = 0; i < nPlay; i++)
-    if (!strcmp(play[i].key2, imdb)) { id = play[i].id; break; }
-  if (!id) {
-    printf("[trakt] playback: no id for %s (didn't come from Trakt)\n", imdb);
-    fflush(stdout);
-    return 0;
-  }
+  int st = 0, ok;
   snprintf(aut, sizeof aut, "Authorization: Bearer %s", token);
   snprintf(keyCab, sizeof keyCab, "trakt-api-key: %s", client);
   cab[0] = aut;
@@ -774,6 +760,28 @@ int trakt_playback_remove(const char *imdb) {
   printf("[trakt] playback remove %s (id %lld) -> %s (HTTP %d)\n",
          imdb, id, ok ? "ok" : "failed", st);
   fflush(stdout);
+  return ok;
+}
+
+// Removes the item from Trakt's resume bar. `imdb` is the COMPOSITE key, the
+// same way trakt_resume built it ("tt123:2:8" for a series, "tt123" for a
+// movie) — which is exactly what CatItem.imdb carries in a row item.
+//
+// Returns 0 when there is nothing to delete: Trakt disabled, or unknown id
+// because the row came from the ACCOUNT's progress and not from Trakt. It is not an error; the
+// caller has its own removal to do anyway.
+int trakt_playback_remove(const char *imdb) {
+  int i, ok;
+  long long id = 0;
+  if (!on || !imdb || !imdb[0]) return 0;
+  for (i = 0; i < nPlay; i++)
+    if (!strcmp(play[i].key2, imdb)) { id = play[i].id; break; }
+  if (!id) {
+    printf("[trakt] playback: no id for %s (didn't come from Trakt)\n", imdb);
+    fflush(stdout);
+    return 0;
+  }
+  ok = playbackErase(id, imdb);
   // ONLY FORGET THE ID IF THE SERVER ACCEPTED. Deleting the table row on a 5xx
   // would make the second attempt say "no id" and the person could never again
   // remove that item without reopening the app.
@@ -781,6 +789,55 @@ int trakt_playback_remove(const char *imdb) {
     for (i = 0; i < nPlay; i++)
       if (!strcmp(play[i].key2, imdb)) { play[i].key2[0] = 0; break; }
   return ok;
+}
+
+// "REMOVE FROM CONTINUE WATCHING" LEAVES NOTHING PAUSED THERE (2026-12-25). The
+// ids in `play` are of the last read: a film stopped a moment ago has none yet,
+// and it stayed on Trakt, for its other apps to offer. So this asks what is
+// paused now and takes out every record of the title, all of a show's episodes
+// like the local removal does. ONE GET MORE: only on a thread of its own.
+int trakt_playback_clear(const char *imdb) {
+  const char *cab[4], *p;
+  char aut[200], keyCab[140], want[64], *body_text;
+  int n = 0, i;
+  long tmdb;
+  size_t k;
+  if (!on || !imdb || !imdb[0]) return 0;
+  // The title, without the episode: "tt1:2:8" is tt1 and "tmdb:5:2:8" is tmdb:5.
+  k = !strncmp(imdb, "tmdb:", 5) ? 5 : 0;
+  k += strcspn(imdb + k, ":");
+  snprintf(want, sizeof want, "%.*s", (int)k, imdb);
+  tmdb = !strncmp(want, "tmdb:", 5) ? atol(want + 5) : 0;
+  snprintf(aut, sizeof aut, "Authorization: Bearer %s", token);
+  snprintf(keyCab, sizeof keyCab, "trakt-api-key: %s", client);
+  cab[0] = aut;
+  cab[1] = "trakt-api-version: 2";
+  cab[2] = keyCab;
+  cab[3] = NULL;
+  body_text = net_download_with("https://api.trakt.tv/sync/playback", 20, cab);
+  if (!body_text || body_text[strspn(body_text, " \r\n\t")] != '[') {
+    free(body_text);
+    return trakt_playback_remove(imdb);   // no answer: the id of the last read, if there is one
+  }
+  for (p = js_root_array(body_text); p; p = js_next(js_end(p))) {
+    const char *f = js_end(p), *block = strstr(p, "\"show\""), *ids, *end_pos;
+    char is[24] = "";
+    long long id = (long long)js_num(p, f, "id", 0.0);
+    if (!block || block > f) block = strstr(p, "\"movie\"");
+    if (!block || block > f || !(block = strchr(block, '{')) || block > f) continue;
+    end_pos = js_end(block);
+    ids = strstr(block, "\"ids\"");
+    if (!ids || ids > end_pos) continue;
+    js_text(ids, end_pos, "imdb", is, sizeof is);
+    if (tmdb ? (long)js_num(ids, end_pos, "tmdb", 0.0) != tmdb : strcmp(is, want) != 0) continue;
+    if (id > 0 && playbackErase(id, imdb)) n++;
+  }
+  free(body_text);
+  if (n) for (i = 0; i < nPlay; i++)
+    if (!strncmp(play[i].key2, want, k) && (!play[i].key2[k] || play[i].key2[k] == ':')) play[i].key2[0] = 0;
+  printf("[trakt] playback: %d paused of %s taken out\n", n, want);
+  fflush(stdout);
+  return n;
 }
 
 // MARKS OR UNMARKS A BATCH OF EPISODES ON TRAKT.
@@ -1212,7 +1269,7 @@ int trakt_resume(CatItem *out2, int max) {
   char aut[200], key2[140];
   char *body_text;
   const char *p;
-  int n = 0, discarded = 0, nc;
+  int n = 0, discarded = 0, nc, resent = 0, who = profiles_active();
   long long cut;
   nCand = 0;
   if (!on) return 0;
@@ -1272,6 +1329,15 @@ int trakt_resume(CatItem *out2, int max) {
     { const char *block = strstr(p, series2 ? "\"show\"" : "\"movie\"");
       if (block && block < f) js_text(block, js_end(strchr(block, '{')), "imdb", imdb, sizeof imdb); }
     if (!imdb[0]) continue;
+    // TAKEN OUT ON THIS TV AND STILL PAUSED THERE: the removal never reached Trakt (no
+    // network, or an older version, which only knew the ids of the last read). Sent
+    // again here. Not in the first minute: until then Undo may still want it.
+    { long long gone = d->resumedMs > 0 ? prog_taken_ms(imdb) : 0;
+      if (gone > d->resumedMs && prog_now_ms() - gone > 60000 && who == profiles_active()) {
+        long long pid = (long long)js_num(p, f, "id", 0.0);
+        if (pid > 0 && resent < 3) { resent++; playbackErase(pid, imdb); }
+        continue;
+      } }
     if (series2) {
       const char *fe = js_end(strchr(ep, '{'));
       s = (int)js_num(ep, fe, "season", 0);

@@ -73,6 +73,7 @@ int player_is_open(void);
 #include "trailer_player.h"
 #include "screensaver.h"
 #include "tonight.h"
+#include "progress.h"
 #include "trailer_imdb.h"
 #include "trailer_apple.h"
 #include "trailer_source.h"
@@ -188,6 +189,7 @@ static int nRows = 3;
 static int resumeIndex = -1;
 static char resumeId[64];
 static unsigned resumeRev, resumeApplied;
+static int resumeGone;   // its place was removed: no "Resume now" until it is played again
 static int requestSocial;
 static int requestPersonSocial;
 static CatItem personSocial;
@@ -2233,6 +2235,22 @@ static int tonightPlace(int n) {
   return n + 1;
 }
 
+// "REMOVE FROM CONTINUE WATCHING" TAKES "RESUME NOW" ALONG (Roro, 2026-12-25). The title the
+// person has just left leads Tonight on its own account, so it stayed there after being taken
+// out. Asked of the progress records, not told by the menu: that way marking it as watched
+// counts too, and Undo, which gives the records back, brings it back.
+static void resumeCheck(void) {
+  static unsigned seen;
+  static char seenId[sizeof resumeId];
+  unsigned rev = prog_revision();
+  int gone;
+  if (rev == seen && !strcmp(seenId, resumeId)) return;
+  seen = rev;
+  snprintf(seenId, sizeof seenId, "%s", resumeId);
+  gone = resumeId[0] && prog_removed_ms(resumeId) > 0;
+  if (gone != resumeGone) { resumeGone = gone; resumeRev++; }
+}
+
 static void syncRows(void) {
   int nCat = cat_n_rows(), r, dest = 0;
   int sign = signaturePrefs();
@@ -2257,6 +2275,7 @@ static void syncRows(void) {
   unsigned agRev = schedule_list_revision();
   // Tonight also changes when an episode is watched or a saved movie arrives.
   unsigned tnRev = settings_tonight() ? tonight_signature() : 0;
+  resumeCheck();
   rowsRev = catRev;
   if (nCat == rowsApplied && sign == prefsApplied &&
       catRev == ultCatRev && rowRev == ultRowRev &&
@@ -2476,7 +2495,7 @@ static void syncRows(void) {
   // and disappears when there's no incomplete session. It doesn't duplicate
   // data or do network; it points to the item the player just updated in
   // memory.
-  if (resumeId[0]) resumeIndex = cat_index_by_imdb(resumeId);
+  if (resumeId[0]) resumeIndex = resumeGone ? -1 : cat_index_by_imdb(resumeId);
   if (resumeIndex >= 0 && dest < MAX_ROW) {
     memmove(rows + 1, rows, sizeof(Row) * (size_t)dest);
     memset(&rows[0], 0, sizeof rows[0]);
