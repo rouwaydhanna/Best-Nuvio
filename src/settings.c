@@ -2695,7 +2695,7 @@ static const char *helpOption(int op) {
     case AJ_EXPAND: return "The focused poster grows and shows its wide picture after a moment at rest.";
     case AJ_EXPAND_DELAY: return "How long the focus must rest before the poster expands.";
     case AJ_PROT_DELAY: return "How long with no key pressed before the screensaver appears. Never during a video. Any key returns; OK opens the title on screen.";
-    case AJ_PROT_SOURCE: return "Mix starts with what you are watching and your list, then the Home rows. Clock only leaves the screen black with the time moving around. Night clock tells the time with the two eyes: hours on the left, minutes on the right.";
+    case AJ_PROT_SOURCE: return "Mix shuffles what you are watching, your list and the Home rows together. A title comes back only after most of the others had their turn. Clock only leaves the screen black with the time moving around. Night clock tells the time with the two eyes: hours on the left, minutes on the right.";
     case AJ_PROT_SWAP: return "How long each picture stays on screen. It slowly zooms and drifts meanwhile.";
     case AJ_PROT_CLOCK: return "24-hour time and the full date, in the corner of the screen.";
     case AJ_PROT_INFO: return "The title's logo or name, with the year and genre, in the corner of the screen.";

@@ -1,6 +1,8 @@
 #include "screensaver.h"
 #include "eyes.h"
 #include "screensaver_kb.h"
+#include "screensaver_mix.h"
+#include "data.h"
 #include "settings.h"
 #include "hero_art.h"
 #include "catalog.h"
@@ -31,6 +33,7 @@
 #define PROT_MAX 160
 
 typedef struct {
+  uint64_t key;                       // the title in the memory (screensaver_mix.h)
   char imdb[64];
   char art_img[512];
   char logo[512];
@@ -51,6 +54,7 @@ static Uint32 sinceCurrent;           // when `atual` started to show (logic clo
 // was during the crossfade instead of being recomputed from the new one's.
 static double startCurrent, startPrev;
 static Uint32 swapRequested;          // when `atual`'s time ran out (0 = not yet)
+static Uint32 refillAsked;            // when the end of the list last asked for more
 static int    active;
 static float  alpha;                 // 0..1 of the whole layer
 static Uint32 lastActivity;
@@ -186,21 +190,96 @@ static const char *artOf(const CatItem *c) {
   return c->backdrop[0] ? c->backdrop : NULL;
 }
 
-static int alreadyHas(const char *imdb) {
-  int i;
-  for (i = 0; i < n; i++) if (!strcmp(list[i].imdb, imdb)) return 1;
-  return 0;
+// THE MEMORY of what was shown, oldest first, so that the next time starts where
+// this one stopped (screensaver_mix.h says how it decides). One title a line.
+#define SEEN_FILE "screensaver-seen.txt"
+static uint64_t seen[CAT_MAX];
+static int nSeen = -1;                // -1 = not read yet
+// Pictures that did not come. They only count as shown once another one does:
+// without network every picture fails, and that says nothing about the titles.
+#define LOST_MAX 32
+static uint64_t lost[LOST_MAX];
+static int nLost;
+
+static void readSeen(void) {
+  char *text = data_read(SEEN_FILE), *p = text, *end;
+  nSeen = 0;
+  while (p && *p) {
+    uint64_t k = strtoull(p, &end, 16);
+    if (end == p) break;
+    if (k) nSeen = mix_seen(seen, nSeen, CAT_MAX, k);
+    p = end;
+  }
+  free(text);
 }
 
-static void join(const CatItem *c) {
+static void saveSeen(void) {
+  char *text = malloc((size_t)nSeen * 17 + 1), *p = text;
+  int i;
+  if (!text) return;
+  *p = 0;
+  for (i = 0; i < nSeen; i++) p += sprintf(p, "%016llx\n", (unsigned long long)seen[i]);
+  data_write_light(SEEN_FILE, text);
+  free(text);
+}
+
+static void pictureLost(const Slide *s) {
+  if (s->key && nLost <= LOST_MAX) { if (nLost < LOST_MAX) lost[nLost] = s->key; nLost++; }
+}
+
+// Written at every picture and not when it closes: the TV is often switched off
+// with the screensaver up, and then nothing closes it.
+static void pictureShown(const Slide *s) {
+  int i;
+  if (!s->key) return;                // the bundled pictures have no title
+  for (i = 0; nLost <= LOST_MAX && i < nLost; i++) nSeen = mix_seen(seen, nSeen, CAT_MAX, lost[i]);
+  nLost = 0;
+  nSeen = mix_seen(seen, nSeen, CAT_MAX, s->key);
+  saveSeen();
+}
+
+// "2019 · Drama" is the year and this: the first genre, without the type word
+// ("Programa de TV · Drama · ..." / "Movie · Drama").
+static void firstGenre(const CatItem *c, char *g, size_t size) {
+  const char *ini = c->genre_name, *sep = strstr(ini, " · ");
+  if (sep && (!strncmp(ini, "Programa", 8) || !strncmp(ini, "Filme", 5) ||
+              !strncmp(ini, "Movie", 5) || !strncmp(ini, "TV", 2) || !strncmp(ini, "Series", 6)))
+    ini = sep + 3;
+  sep = strstr(ini, " · ");
+  snprintf(g, size, "%.*s", sep ? (int)(sep - ini) : (int)strlen(ini), ini);
+}
+
+// What there is to choose from; the pictures are only looked up for the chosen.
+static MixItem pool[CAT_MAX];
+static int nPool;
+
+static void join(int i, int group) {
+  const CatItem *c = cat_item_exact(i);
+  char g[96];
+  MixItem m;
+  if (!c || !c->imdb[0]) return;
+  if (c->kind[0] && strcmp(c->kind, "movie") && strcmp(c->kind, "series")) return;  // TV channels
+  firstGenre(c, g, sizeof g);
+  m.key = mix_key(c->title_text, c->kind, c->imdb);
+  m.id = mix_id(c->imdb);
+  m.imdb = !strncmp(c->imdb, "tt", 2);
+  m.genre = mix_genre(g);
+  m.group = group;
+  m.ref = i;
+  nPool = mix_add(pool, nPool, CAT_MAX, m);
+}
+
+static void addSlide(const MixItem *m) {
   Slide *s;
   const char *a;
-  if (!c || n >= PROT_MAX || !c->imdb[0] || alreadyHas(c->imdb)) return;
-  if (c->kind[0] && strcmp(c->kind, "movie") && strcmp(c->kind, "series")) return;  // TV channels
+  const CatItem *c = cat_item_exact(m->ref);
+  // The catalog may have been replaced in between: then the index is another's.
+  if (!c || n >= PROT_MAX || mix_key(c->title_text, c->kind, c->imdb) != m->key) return;
   a = artOf(c);
   if (!a || !a[0]) return;
   s = &list[n++];
   memset(s, 0, sizeof *s);
+  s->key = m->key;
   snprintf(s->imdb, sizeof s->imdb, "%s", c->imdb);
   snprintf(s->art_img, sizeof s->art_img, "%s", a);
   if (c->logo[0]) {
@@ -210,20 +289,12 @@ static void join(const CatItem *c) {
   snprintf(s->title_text, sizeof s->title_text, "%s", c->title_text);
   // "2019 · Drama": the year from the meta line, then the first genre.
   if (c->meta[0] >= '0' && c->meta[0] <= '9') snprintf(s->meta, sizeof s->meta, "%.4s", c->meta);
-  if (c->genre_name[0]) {
-    char g[96];
-    const char *ini = c->genre_name, *sep = strstr(ini, " · ");
-    // "Programa de TV · Drama · ..." / "Movie · Drama": skip the type word
-    if (sep && (!strncmp(ini, "Programa", 8) || !strncmp(ini, "Filme", 5) ||
-                !strncmp(ini, "Movie", 5) || !strncmp(ini, "TV", 2) || !strncmp(ini, "Series", 6)))
-      ini = sep + 3;
-    sep = strstr(ini, " · ");
-    snprintf(g, sizeof g, "%.*s", sep ? (int)(sep - ini) : (int)strlen(ini), ini);
+  { char g[96];
+    firstGenre(c, g, sizeof g);
     if (g[0]) {
       size_t k = strlen(s->meta);
       snprintf(s->meta + k, sizeof s->meta - k, "%s%s", k ? " · " : "", g);
-    }
-  }
+    } }
 }
 
 static int rowCw(void) {
@@ -235,32 +306,29 @@ static int rowCw(void) {
   return -1;
 }
 
-static void joinRow(int r) {
+// Where a title comes from, so that two of the same place are not neighbors.
+#define GROUP_CW   0
+#define GROUP_LIST 1
+#define GROUP_ROW  2                  // and one more for each Home row
+
+static void joinRow(int r, int group) {
   const CatRow *f = cat_row(r);
   int i;
   if (!f) return;
-  for (i = 0; i < f->n; i++) join(cat_item_exact(f->ini + i));
+  for (i = 0; i < f->n; i++) join(f->ini + i, group);
 }
 
 static void joinList(void) {
   int i, total = cat_n();
   for (i = 0; i < total; i++) {
     const CatItem *c = cat_item_exact(i);
-    if (c && (c->inList || c->inCollection)) join(c);
+    if (c && (c->inList || c->inCollection)) join(i, GROUP_LIST);
   }
 }
 
 static void joinHome(void) {
   int r, nf = cat_n_rows();
-  for (r = 0; r < nf; r++) joinRow(r);
-}
-
-static void shuffle(int of) {
-  int i;
-  for (i = n - 1; i > of; i--) {
-    int j = of + rand() % (i - of + 1);
-    Slide t = list[i]; list[i] = list[j]; list[j] = t;
-  }
+  for (r = 0; r < nf; r++) joinRow(r, GROUP_ROW + r);
 }
 
 // z1/px1/py1 are where the motion would END if a picture stayed forever
@@ -279,31 +347,29 @@ static void draw(Slide *s) {
   s->dy = rnd_(-24.0f, 12.0f);
 }
 
-static void build(void) {
-  int source2 = settings_screensaver_source(), cw = rowCw(), i;
-  n = 0;
-  if (source2 >= SCREENSAVER_SO_CLOCK) return;   // the clocks have no pictures
-  if (source2 == SCREENSAVER_MIX) {
-    // Mix: what is being watched and what was saved come first (shuffled
-    // among themselves), then the Home rows (shuffled), so the first pictures
-    // are the person's own.
-    if (cw >= 0) joinRow(cw);
-    joinList();
-    shuffle(0);
-    { int already = n; joinHome(); shuffle(already); }
-  } else if (source2 == SCREENSAVER_RESUME) {
-    if (cw >= 0) joinRow(cw);
-    shuffle(0);
-  } else if (source2 == SCREENSAVER_LIST) {
-    joinList();
-    shuffle(0);
-  } else {
-    joinHome();
-    shuffle(0);
-  }
+// The pictures in the order they will be shown. With `keep`, the one on screen
+// stays as the first of the new list; 0 comes back when there is nothing else to
+// show, and then the list is as it was.
+static int build(const Slide *keep) {
+  int source2 = settings_screensaver_source(), cw = rowCw(), i, first = keep ? 1 : 0;
+  if (source2 >= SCREENSAVER_SO_CLOCK) { n = 0; return 0; }   // the clocks have no pictures
+  if (nSeen < 0) readSeen();
+  nPool = 0;
+  // Mix is all of it. A title that is in several places counts for the first.
+  if (cw >= 0 && (source2 == SCREENSAVER_MIX || source2 == SCREENSAVER_RESUME)) joinRow(cw, GROUP_CW);
+  if (source2 == SCREENSAVER_MIX || source2 == SCREENSAVER_LIST) joinList();
   // An empty choice (nothing saved yet) falls back to the Home rows rather
   // than a black screen.
-  if (!n) { joinHome(); shuffle(0); }
+  if (source2 == SCREENSAVER_MIX || source2 == SCREENSAVER_HOME || !nPool) joinHome();
+  if (keep) {
+    for (i = 0; i < nPool; i++)
+      if (pool[i].key == keep->key) { pool[i--] = pool[--nPool]; }
+    if (!nPool) return 0;
+    list[0] = *keep;
+  }
+  mix_order(pool, nPool, seen, nSeen);
+  n = first;
+  for (i = 0; i < nPool && n < PROT_MAX; i++) addSlide(&pool[i]);
   // No catalog at all (first start offline, or the preview): the Home's own
   // bundled backdrops, without names.
   if (!n && cat_n() == 0) {
@@ -313,12 +379,16 @@ static void build(void) {
       snprintf(list[n].art_img, sizeof list[n].art_img, "%s", a);
       n++;
     }
-    shuffle(0);
+    for (i = n - 1; i > 0; i--) {
+      int j = rand() % (i + 1);
+      Slide t = list[i]; list[i] = list[j]; list[j] = t;
+    }
   }
-  for (i = 0; i < n; i++) draw(&list[i]);
-  printf("[screensaver] %d images (source %d, %d min, %d s each)\n", n, source2,
-         settings_screensaver_minutes(), settings_screensaver_swap_s());
+  for (i = first; i < n; i++) draw(&list[i]);
+  printf("[screensaver] %d images of %d titles, %d remembered (source %d, %d min, %d s each)\n", n,
+         nPool, nSeen, source2, settings_screensaver_minutes(), settings_screensaver_swap_s());
   fflush(stdout);
+  return 1;
 }
 
 static void enable(Uint32 now, int bySetting) {
@@ -326,8 +396,10 @@ static void enable(Uint32 now, int bySetting) {
   active = 1;
   forced = bySetting;
   enabledEm = now;
-  build();
+  nLost = 0;
+  build(NULL);
   current = n ? 0 : -1;
+  refillAsked = 0;
   prev = -1;
   sinceCurrent = 0;
   waitSince = 0;
@@ -407,6 +479,7 @@ void screensaver_update(float dt, Uint32 now, int blocked) {
       // The first picture, or one that failed: try the next.
       if (!waitSince) waitSince = now;
       if (tex_failed(s->art_img) || (sinceCurrent == 0 && now - waitSince > PROT_PATIENCE_MS)) {
+        pictureLost(s);
         if (n > 1) { current = (current + 1) % n; waitSince = now; }
       }
       // Nothing arrived at all (offline?): the wandering clock on black
@@ -420,6 +493,15 @@ void screensaver_update(float dt, Uint32 now, int blocked) {
       sinceCurrent = now;
       startCurrent = clockMs();
       waitSince = 0;
+      pictureShown(s);
+    }
+    // The last of the list: a new one is made while it is on screen, from what
+    // is on Home by now. Without anything new the same list goes around.
+    if (sinceCurrent && s->key && current == n - 1 && now - sinceCurrent >= (Uint32)swapMs / 2 &&
+        (!refillAsked || now - refillAsked > PROT_PATIENCE_MS)) {
+      Slide keep = *s;
+      refillAsked = now;
+      if (build(&keep)) { current = 0; prev = -1; }
     }
     if (sinceCurrent && n > 1) {
       int next = (current + 1) % n;
@@ -436,6 +518,7 @@ void screensaver_update(float dt, Uint32 now, int blocked) {
             startPrev = startCurrent;
             startCurrent = clockMs();
             swapRequested = 0;
+            pictureShown(p);
           } else if (tex_failed(p->art_img) || now - swapRequested > PROT_PATIENCE_MS) {
             // skip the one that does not come; keep showing this one
             // (failed for good: dropped; just slow: moved to the end of the line)
@@ -446,7 +529,7 @@ void screensaver_update(float dt, Uint32 now, int blocked) {
             if (next < current) current--;
             if (prev == next) prev = -1;
             else if (prev > next) prev--;
-            if (failed) n--;
+            if (failed) { n--; pictureLost(&tmp); }
             if (current >= n) current = 0;
             swapRequested = now;
           }

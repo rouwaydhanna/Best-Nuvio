@@ -1281,7 +1281,7 @@
   { "Mild", "Leve" },
   { "Mini guide over the video and reminders for upcoming shows.", "Mini guia por cima do vídeo e lembrete de programa." },
   { "Mix", "Mistura" },
-  { "Mix starts with what you are watching and your list, then the Home rows. Clock only leaves the screen black with the time moving around. Night clock tells the time with the two eyes: hours on the left, minutes on the right.", "Mistura começa pelo que você está vendo e pela sua lista, depois as fileiras da Home. Só o relógio deixa a tela preta com a hora mudando de lugar. O relógio noturno mostra a hora com os dois olhos: as horas à esquerda, os minutos à direita." },
+  { "Mix shuffles what you are watching, your list and the Home rows together. A title comes back only after most of the others had their turn. Clock only leaves the screen black with the time moving around. Night clock tells the time with the two eyes: hours on the left, minutes on the right.", "Mistura embaralha o que você está vendo, a sua lista e as fileiras da Home. Um título só volta depois que a maioria dos outros teve a sua vez. Só o relógio deixa a tela preta com a hora mudando de lugar. O relógio noturno mostra a hora com os dois olhos: as horas à esquerda, os minutos à direita." },
   { "Mode", "Modo" },
   { "Moderate", "Moderado" },
   { "Modern sidebar", "Barra lateral moderna" },
