@@ -12,12 +12,14 @@
 #ifndef NV_TRUEHD_OUT_H
 #define NV_TRUEHD_OUT_H
 
+#include <stddef.h>
+
 enum {
   THD_OFF = 0,
   THD_CHECKING,    // asking the TV what it has and where its sound goes
   THD_READY,       // truehd_tv() says what it found
   THD_STARTING,    // the clip is on its way, the soundbar not yet switched
-  THD_PLAYING,     // the TV passes the TrueHD on unchanged
+  THD_PLAYING,     // the TV passes it on; whether the soundbar plays it, only an ear can tell
   THD_MIXED,       // it kept mixing the sound itself: nothing was heard
   THD_FAILED       // the clip could not be played at all
 };
@@ -29,6 +31,7 @@ typedef struct {
   int earc;          // that link is eARC, the only one wide enough
   int takes;         // the soundbar says it takes TrueHD
   int passThrough;   // Digital Sound Output is on Pass Through
+  int sends;         // while it plays: the TV itself calls what it sends TrueHD
 } TruehdTv;
 
 #define THD_CLIP_S 20.48f   // the clip's length; it starts over without a seam
@@ -39,7 +42,8 @@ void  truehd_stop(void);               // back to THD_READY
 void  truehd_close(void);
 int   truehd_state(void);
 void  truehd_tv(TruehdTv *out);
-float truehd_at(void);                 // second of the clip that is heard, -1 = none
+float truehd_at(void);                 // second of the clip that is due, -1 = none
+void  truehd_facts(char *dst, size_t size);   // the TV's own words, for a photo of the card
 
 // What the TV's two services answer, read apart for tests/truehd_out.sh.
 void  truehd_read_output(const char *json, TruehdTv *tv);   // audio/getSoundOutput

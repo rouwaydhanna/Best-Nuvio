@@ -461,6 +461,11 @@ picture, and films do not use it yet.
   sink. In the preview `NV_TRUEHD` picks the pretend TV (see the end of `truehd_out.c`).
 - `python3 tools/truehd/make-clip.py` makes the clip. FFmpeg cannot make Atmos, so the
   soundbar should name TrueHD, not Atmos.
+- The clip has the high byte of every word first, as Kodi and Native Jelly send it. Up to
+  2.13.1 it was the other way round: the TV reported success and the soundbar was silent.
+  So nothing the TV says proves that there is sound, and the card asks the viewer.
+- The small line on the card is for photos: sound output, link, Digital Sound Output, the
+  five numbers of `Sndout EARC Outputtype` (`2 6 0 0 0` is TrueHD) and the buffers sent.
 - For films, the app would have to read the file itself and feed the picture to LG's
   player without sound, on the same clock (Native Jelly's `player/`, Kodi's
   `MediaPipelineWebOS.cpp`).

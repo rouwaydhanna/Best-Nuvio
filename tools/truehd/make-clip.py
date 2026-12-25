@@ -12,6 +12,11 @@ WHY 20.48 SECONDS: the time stamp in TrueHD counts samples in 16 bits and a MAT 
 960 of them, so after 983 040 samples both are back where they began and the packed
 clip can start over without the soundbar noticing. It is encoded three times in a row and
 the middle one is kept; the script stops if that one is not equal to the next.
+
+THE HIGH BYTE OF EACH WORD COMES FIRST (spdif_flags be), though the sink is told S16LE:
+Kodi and Native Jelly both hand LG's sink the stream that way round. FFmpeg's own order is
+the other one. With that the TV still says that it passes TrueHD on, and the soundbar,
+which never sees a burst begin, stays silent (2.7.2, on a C4 with a Sonos Arc Ultra).
 """
 import gzip, os, subprocess, sys, tempfile
 import numpy as np
@@ -20,6 +25,7 @@ RATE, N = 48000, 983040
 SLOT = N // 8                       # 2.56 s; the walk around the room takes two
 FL, FR, C, LFE, SL, SR = range(6)   # FFmpeg's 5.1(side)
 FRAME = 61440
+START = bytes.fromhex("f8724e1f0016eff0")   # what every burst begins with: sync, TrueHD, its length
 
 
 def bell(freq, seconds, amp, fall):
@@ -67,11 +73,12 @@ def main():
         ffmpeg("-i", d + "/a.thd", "-f", "s16le", d + "/b.pcm")
         with open(d + "/b.pcm", "rb") as f:
             assert f.read() == pcm, "TrueHD did not give the same sound back"
-        ffmpeg("-i", d + "/a.thd", "-c", "copy", "-f", "spdif", d + "/a.spdif")
+        ffmpeg("-i", d + "/a.thd", "-c", "copy", "-f", "spdif", "-spdif_flags", "be", d + "/a.spdif")
         with open(d + "/a.spdif", "rb") as f:
             packed = f.read()
     n = N // 960 * FRAME
     clip, after = packed[n:2 * n], packed[2 * n:]
+    assert all(clip[i:i + 8] == START for i in range(0, n, FRAME)), "the bytes are the wrong way round"
     assert len(after) > n // 2 and clip[:len(after)] == after, "the clip would not start over cleanly"
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     with open(out, "wb") as f, gzip.GzipFile(filename="", mode="wb", fileobj=f, compresslevel=9, mtime=0) as z:

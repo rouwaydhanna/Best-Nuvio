@@ -64,13 +64,14 @@ static void fake_sink_class_init(FakeSinkClass *k) {
 
 // --- the pretend service and eARC output ---
 static char  calls[4096], ids[8][64];
-static volatile int nIds, switches = 1, back;
+static volatile int nIds, switches = 1, back, codec = 6;
 static volatile gint64 connectedAt;
-int truehd_test_mixing(void);
+int truehd_test_earc(long *is);
 int truehd_test_call(const char *method, const char *load, char *dst, size_t size);
-int truehd_test_mixing(void) {
-  if (back) return 1;
-  return !(switches && connectedAt && g_get_monotonic_time() - connectedAt > 300000);
+int truehd_test_earc(long *is) {
+  const int on = !back && switches && connectedAt && g_get_monotonic_time() - connectedAt > 300000;
+  is[0] = 2; is[1] = on ? codec : 7; is[2] = is[3] = 0; is[4] = !on;
+  return 1;
 }
 int truehd_test_call(const char *method, const char *load, char *dst, size_t size) {
   const char *id = strstr(load, "\"pipelineId\":\"");
@@ -110,11 +111,15 @@ int main(int argc, char **argv) {
   clip = malloc((size_t)FRAMES * FRAME);
   if (!f || gzread(f, clip, (unsigned)FRAMES * FRAME) != FRAMES * FRAME) { puts("no clip"); return 1; }
   gzclose(f);
+  { static const unsigned char START[8] = { 0xf8, 0x72, 0x4e, 0x1f, 0x00, 0x16, 0xef, 0xf0 };
+    int good = 0;
+    for (int i = 0; i < FRAMES; i++) good += !memcmp(clip + (size_t)i * FRAME, START, 8);
+    OK(good == FRAMES, "every burst of the clip begins as on the wire, high byte first (%d of %d)", good, FRAMES); }
   gst_init(NULL, NULL);
   gst_element_register(NULL, "audiosink", GST_RANK_NONE, fake_sink_get_type());
 
   puts("what the services answer");
-  { TruehdTv t = { -1, -1, -1, -1, -1 };
+  { TruehdTv t = { -1, -1, -1, -1, -1, -1 };
     truehd_read_output("{\"returnValue\":true}", &t);
     truehd_read_arc("{\"returnValue\":true}", &t);
     truehd_read_digital("not json", &t);
@@ -157,6 +162,10 @@ int main(int argc, char **argv) {
     took = (float)(g_get_monotonic_time() - t) / 1e6f;
     OK(a > 0.2f && fabsf(b - a - took) < 0.15f, "the place in the clip moves on with the clock (%.2f, %.2f)", a, b); }
   OK(sound > 20 && !wrong && !badSize && !badTime, "every frame as it is in the file, 20 ms apart (%d, wrong %d, times %d)", sound, wrong, badTime);
+  { char words[200];
+    truehd_tv(&tv); truehd_facts(words, sizeof words);
+    OK(tv.sends == 1 && strstr(words, "external_arc") && strstr(words, "passThrough") && strstr(words, "eARC 2 6 0 0 0"),
+       "the card has the TV's own words (%s)", words); }
   OK(silence <= 1 && multiAt[0] == 0 && multiAt[1] == 1, "pcm-multi-ch off for the first buffer, on from the second");
   OK(strstr(calls, "service.audio/UMI/register service.audio/tv/setQualityAttribute service.audio/UMI/connect") == calls, "register, attribute, connect");
   OK(strstr(caps, "codec-str=(string)mat") && strstr(caps, "rate=(int)192000") && strstr(caps, "channels=(int)8") &&
@@ -169,6 +178,14 @@ int main(int argc, char **argv) {
   OK((float)frames == a, "nothing more reaches the sink");
   { Event e;
     OK(notice(1, 8, &e) == 4242 && e.arrived == 1 && e.lfe == 1 && e.dataRate == 7, "a notice after it goes through as it came"); }
+
+  puts("the TV calls it something else");
+  usleep(100000);
+  codec = 1; forget(); truehd_play();
+  OK(waitFor(THD_PLAYING, 3000), "playing");
+  truehd_tv(&tv);
+  OK(tv.sends == 0, "and the card can say so");
+  truehd_stop(); ended("something else"); codec = 6;
 
   puts("the TV goes back to mixing");
   usleep(100000);

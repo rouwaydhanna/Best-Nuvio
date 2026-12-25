@@ -117,7 +117,10 @@ static const char *status(int s, const TruehdTv *tv) {
       if (tv->soundbar == THD_NO) return "Connect the soundbar to the TV's eARC port, choose it as the sound output, and open this test again.";
       return "A bell rings from each speaker in turn, over and over, until you stop it. Start with the volume low.";
     case THD_STARTING: return "Switching the soundbar to TrueHD…";
-    case THD_PLAYING:  return "The TV sends the TrueHD on unchanged. Now look in the soundbar's app: it should name Dolby TrueHD.";
+    // Never that it works: the TV says the same when the soundbar stays silent.
+    case THD_PLAYING:
+      if (tv->sends == THD_NO) return "The TV sends the sound on, but does not call it TrueHD. Do you hear bells? If not, take a photo of this card.";
+      return "The TV is sending TrueHD now. Do you hear bells? If not, take a photo of this card.";
     case THD_MIXED:    return "The TV kept mixing the sound itself, so nothing was played. Set Digital Sound Output to Pass Through in the TV's sound settings and try again.";
     case THD_FAILED:   return "The test could not be played. Send the log from this page to find out why.";
     default:           return NULL;
@@ -138,14 +141,15 @@ void truehd_card_update(float dt) {
            : "This TV lacks the parts for it", dt);
     lineTo(&row[1], tv.soundbar == THD_NO ? "No soundbar over HDMI right now" : tv.soundbar != THD_YES ? "The TV does not say where its sound goes" :
            tv.earc == THD_NO ? "The soundbar is connected, but without eARC" : "The soundbar is connected", dt);
-    lineTo(&row[2], tv.takes == THD_YES ? "The soundbar says it plays TrueHD" : "The soundbar does not list TrueHD", dt);
+    lineTo(&row[2], tv.takes == THD_YES ? "The soundbar says it plays TrueHD" : tv.takes == THD_NO ? "The soundbar does not list TrueHD" :
+           tv.earc == THD_YES ? "eARC is on" : "The TV does not say whether eARC is on", dt);
     lineTo(&say, status(s, &tv), dt);
     lineTo(&button, running() ? "Stop" : s == THD_MIXED || s == THD_FAILED ? "Try again" : "Play the test", dt);
     lineTo(&name, heardAt(truehd_at(), target), dt);
   } else heardAt(-1.0f, target);
   rowA[0] = anim_ramp(rowA[0], 1.0f, dt, 260.0f);
   rowA[1] = anim_ramp(rowA[1], s >= THD_READY ? 1.0f : 0.0f, dt, 260.0f);
-  rowA[2] = anim_ramp(rowA[2], s >= THD_READY && tv.soundbar == THD_YES && tv.takes != THD_UNKNOWN ? 1.0f : 0.0f, dt, 380.0f);
+  rowA[2] = anim_ramp(rowA[2], s >= THD_READY && tv.soundbar == THD_YES && (tv.takes != THD_UNKNOWN || tv.earc != THD_NO) ? 1.0f : 0.0f, dt, 380.0f);
   anim = anim_spring(anim, is_open ? 1.0f : 0.0f, dt, NV_SPRING_SCREEN);
   if (!is_open && anim < 0.004f) anim = 0.0f;
   playA = anim_ramp(playA, play || (!is_open && playA > 0.0f) ? 1.0f : 0.0f, dt, 260.0f);
@@ -192,6 +196,7 @@ void truehd_card_draw(void) {
   const float a = anim_smooth(anim), x = (NV_SCREEN_W - TC_W) * 0.5f, y = (NV_SCREEN_H - TC_H) * 0.5f + (1.0f - a) * 30.0f;
   const float rx = x + TC_PAD, ry = y + TC_PAD, tx = rx + TC_ROOM_W + 60.0f, tw = x + TC_W - TC_PAD - tx, by = y + TC_H - TC_PAD - TC_BTN_H;
   float bx = tx;
+  char raw[280];
   TruehdTv tv;
   TxtLine l;
   int i;
@@ -208,7 +213,12 @@ void truehd_card_draw(void) {
   txt_draw_alpha(l, tx, ry - 6.0f, a);
   fact(0, tv.parts, tx, ry + 78.0f, tw, a);
   fact(1, tv.soundbar == THD_YES && tv.earc == THD_NO ? THD_NO : tv.soundbar, tx, ry + 126.0f, tw, a);
-  fact(2, tv.takes, tx, ry + 174.0f, tw, a);
+  fact(2, tv.takes != THD_UNKNOWN ? tv.takes : tv.earc, tx, ry + 174.0f, tw, a);
+  truehd_facts(raw, sizeof raw);
+  if (raw[0]) {   // in the TV's own words, for whoever gets the photo
+    l = txt_line_cut(TXT_CAPTION2, raw, 128, 131, 142, 255, tw);
+    txt_draw_alpha(l, tx, by - 24.0f - l.h, a * anim_smooth(rowA[1]));
+  }
   if (say.now) txt_block(TXT_BODY, i18n(say.now), 200, 203, 212, tx, ry + 244.0f, tw, 36.0f, a * anim_smooth(say.a), 4);
   for (i = 0; i < BUTTONS; i++) {
     const char *word = i == B_CLOSE ? "Close" : button.now ? button.now : "Play the test";

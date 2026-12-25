@@ -12,6 +12,9 @@
 //      (module_appsrc_push_event, below).
 // Until eARC says it passes the stream on, every buffer is silenced: as PCM it is noise.
 //
+// THE CLIP IS IN THE ORDER OF THE WIRE, high byte first, although the sink is told S16LE
+// (make-clip.py): the other way round everything here reports success and nothing is heard.
+//
 // Derived in part from `src/audio_bypass.c`, `bypass.rs` and `audio_service.rs` of Native
 // Jelly (https://github.com/sostk/native-jelly/pull/86, copyright (c) 2026 sostk, based on
 // PlxNative, copyright (c) 2026 Gleb Linnik and contributors, GPL-3.0-or-later), which
@@ -28,6 +31,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+
+#define NOT_ASKED { THD_UNKNOWN, THD_UNKNOWN, THD_UNKNOWN, THD_UNKNOWN, THD_UNKNOWN, THD_UNKNOWN }
 
 #define SAY(...) do { printf("[truehd] " __VA_ARGS__); putchar('\n'); fflush(stdout); } while (0)
 
@@ -63,11 +68,18 @@ void truehd_read_digital(const char *json, TruehdTv *tv) {
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;   // everything in this block
 static int      state;
-static TruehdTv found = { THD_UNKNOWN, THD_UNKNOWN, THD_UNKNOWN, THD_UNKNOWN, THD_UNKNOWN };
+static TruehdTv found = NOT_ASKED;
 static float    heard = -1.0f;
 static unsigned turn;        // of the card: a thread whose turn has passed only cleans up
 static int      wants;       // the clip should be playing
 static char     file[512];
+static char     facts[2][128];   // what the services said, and what eARC does now
+
+void truehd_facts(char *dst, size_t size) {
+  pthread_mutex_lock(&lock);
+  snprintf(dst, size, "%s%s%s", facts[0], facts[0][0] && facts[1][0] ? "  \xC2\xB7  " : "", facts[1]);
+  pthread_mutex_unlock(&lock);
+}
 
 static int mine(unsigned my) {
   int r;
@@ -92,10 +104,11 @@ static void tell(unsigned my, int s, float at) {
 static void *work(void *arg);
 
 void truehd_open(const char *clip) {
-  static const TruehdTv NOTHING = { THD_UNKNOWN, THD_UNKNOWN, THD_UNKNOWN, THD_UNKNOWN, THD_UNKNOWN };
+  static const TruehdTv NOTHING = NOT_ASKED;
   pthread_t t;
   pthread_mutex_lock(&lock);
   turn++; wants = 0; heard = -1.0f; found = NOTHING; state = THD_CHECKING;
+  facts[0][0] = facts[1][0] = 0;
   snprintf(file, sizeof file, "%s", clip);
   if (pthread_create(&t, NULL, work, (void *)(size_t)turn)) state = THD_FAILED;
   else pthread_detach(t);
@@ -359,12 +372,13 @@ static int gstLoad(void) {
 
 #define UIMC "/dev/lg/audio_uimc"
 
-// Does eARC still mix? 1 yes, 0 it passes the stream on, -1 the TV does not say. ONLY READ:
+// What eARC sends now, five numbers; 0 = the TV does not say. The second is the codec (6 is
+// TrueHD on Native Jelly's G6, 7 DD+, 1 PCM), the last is 1 while the TV mixes. ONLY READ:
 // Kodi writes this control too, Native Jelly found that it need not be.
-static int mixing(void) {
+static int earcSends(long *is) {
 #ifdef NV_TRUEHD_TEST
-  extern int truehd_test_mixing(void);
-  return truehd_test_mixing();
+  extern int truehd_test_earc(long *);
+  return truehd_test_earc(is);
 #else
   static int fd = -2;
   struct snd_ctl_elem_value v;
@@ -372,9 +386,29 @@ static int mixing(void) {
   memset(&v, 0, sizeof v);
   v.id.iface = SNDRV_CTL_ELEM_IFACE_MIXER;
   strncpy((char *)v.id.name, "Sndout EARC Outputtype", sizeof v.id.name - 1);
-  if (fd < 0 || ioctl(fd, SNDRV_CTL_IOCTL_ELEM_READ, &v) < 0) return -1;
-  return v.value.integer.value[4] == 1;
+  if (fd < 0 || ioctl(fd, SNDRV_CTL_IOCTL_ELEM_READ, &v) < 0) return 0;
+  for (int i = 0; i < 5; i++) is[i] = v.value.integer.value[i];
+  return 1;
 #endif
+}
+// Does it still mix? 1 yes, 0 it passes the stream on, -1 the TV does not say.
+static int mixing(void) {
+  long is[5];
+  return earcSends(is) ? is[4] == 1 : -1;
+}
+// For the card and the log: each change of what eARC sends.
+static void noteEarc(unsigned my, unsigned buffers) {
+  static long was[5];
+  long is[5];
+  if (!earcSends(is)) return;
+  if (memcmp(is, was, sizeof is)) SAY("eARC sends %ld %ld %ld %ld %ld, buffer %u", is[0], is[1], is[2], is[3], is[4], buffers);
+  memcpy(was, is, sizeof is);
+  pthread_mutex_lock(&lock);
+  if (my == turn) {
+    snprintf(facts[1], sizeof facts[1], "eARC %ld %ld %ld %ld %ld  \xC2\xB7  %u", is[0], is[1], is[2], is[3], is[4], buffers);
+    found.sends = is[0] == 2 && is[1] == 6 && is[4] != 1;
+  }
+  pthread_mutex_unlock(&lock);
 }
 
 // The sample-rate converters now in LG's audio graph.
@@ -443,6 +477,8 @@ void *nv_truehd_event(void *source, void *event, void *caller) {
   evCaller = caller;
   pthread_once(&evOnce, evFind);
   if (correcting && ev.push && ev.getBool && ev.setBool && ev.getInt && ev.setInt && ev.getBool(event, LFE, 0)) {
+    SAY("format notice: rate %d, data-rate %d, channels %d, acmod %d", ev.getInt(event, "rate", 0),
+        ev.getInt(event, "data-rate", 0), ev.getInt(event, "channels", 0), ev.getInt(event, "acmod", 0));
     ev.setBool(event, LFE, 0);
     ev.setInt(event, "data-rate", ev.getInt(event, "rate", 0));
     if (ev.getInt(event, "channels", 0) == 8) ev.setInt(event, "acmod", 3);   // 7.1
@@ -514,7 +550,18 @@ static int has(const char *lib, const char *sym) {
 #endif
 }
 
-static void check(TruehdTv *tv) {
+// The text of `key` in the last answer; without it the error, "-" for no answer at all.
+static void said(const char *key, char *dst, size_t size) {
+  const char *end = reply + strlen(reply);
+  int error;
+  if (js_text(reply, end, key, dst, size) && dst[0]) return;
+  error = (int)js_num(reply, end, "errorCode", 0);
+  if (error) snprintf(dst, size, "error %d", error);
+  else snprintf(dst, size, "%s", reply[0] ? "?" : "-");
+}
+
+static void check(unsigned my, TruehdTv *tv) {
+  char out[40], arc[24], digital[24];
   unsigned uid[64];
   const int m = mixing();
   tv->parts = gstLoad() && sinkClass() &&
@@ -526,9 +573,15 @@ static void check(TruehdTv *tv) {
   if (m < 0) tv->parts = 0;   // it could not be told when to stay silent
   SAY("eARC %s, %d converters", m < 0 ? "does not say" : m ? "mixes" : "passes through", converters(uid, 64));
   if (call("service.audio/getSoundOutput", "{}", 1500)) truehd_read_output(reply, tv);
+  said("soundOutput", out, sizeof out);
   if (call("service.arccontroller/getARCState", "{}", 1500)) truehd_read_arc(reply, tv);
+  said("arcActivation", arc, sizeof arc);
   if (call("settingsservice/getSystemSettings", "{\"category\":\"sound\",\"keys\":[\"soundOutputDigital\"]}", 1500))
     truehd_read_digital(reply, tv);
+  said("soundOutputDigital", digital, sizeof digital);
+  pthread_mutex_lock(&lock);
+  if (my == turn) snprintf(facts[0], sizeof facts[0], "%s  \xC2\xB7  %s  \xC2\xB7  %s", out, arc, digital);
+  pthread_mutex_unlock(&lock);
   SAY("parts=%d soundbar=%d earc=%d takes=%d pass-through=%d", tv->parts, tv->soundbar, tv->earc, tv->takes, tv->passThrough);
 }
 
@@ -693,6 +746,7 @@ static void run(unsigned my) {
   while (end == THD_READY && wanted(my)) {
     if (!feed(f, &frame) || pipeError()) { end = THD_FAILED; break; }
     m = mixing();
+    noteEarc(my, P.buffers);
     if (!played) {
       if (P.connected && m == 0) {
         SAY("eARC passes through after %lld ms", (long long)(now_ms() - started));
@@ -726,10 +780,10 @@ static void run(unsigned my) {
 static void *work(void *arg) {
   static pthread_mutex_t one = PTHREAD_MUTEX_INITIALIZER;   // the card before may still be leaving
   const unsigned my = (unsigned)(size_t)arg;
-  TruehdTv tv = { THD_UNKNOWN, THD_UNKNOWN, THD_UNKNOWN, THD_UNKNOWN, THD_UNKNOWN };
+  TruehdTv tv = NOT_ASKED;
   pthread_mutex_lock(&one);
   if (mine(my)) {
-    check(&tv);
+    check(my, &tv);
     pthread_mutex_lock(&lock); if (my == turn) found = tv; pthread_mutex_unlock(&lock);
     tell(my, THD_READY, -1.0f);
   }
@@ -744,8 +798,8 @@ static void *work(void *arg) {
 
 #else
 // --- a pretend TV, for the preview and the walks -----------------------------------------
-// NV_TRUEHD says which: "no-parts", "speakers", "arc" (an old link), "mixes", or a TV where
-// all of it works.
+// NV_TRUEHD says which: "no-parts", "speakers", "arc" (an old link), "mixes", "other" (it
+// says nothing of eARC and calls the TrueHD something else), or one where all of it works.
 #ifndef __EMSCRIPTEN__
 #include <SDL2/SDL.h>   // its clock, which the walks run faster than the wall's
 #include <math.h>
@@ -759,9 +813,10 @@ static void *work(void *arg) {
   usleep(500000);
   pthread_mutex_lock(&lock);
   if (my == turn) {
-    TruehdTv tv = { strcmp(as, "no-parts") != 0, strcmp(as, "speakers") != 0, strcmp(as, "arc") != 0, strcmp(as, "arc") != 0, strcmp(as, "mixes") != 0 };
-    if (!strcmp(as, "speakers")) tv.earc = tv.takes = THD_UNKNOWN;
+    TruehdTv tv = { strcmp(as, "no-parts") != 0, strcmp(as, "speakers") != 0, strcmp(as, "arc") != 0, strcmp(as, "arc") != 0, strcmp(as, "mixes") != 0, strcmp(as, "other") != 0 };
+    if (!strcmp(as, "speakers") || !tv.sends) tv.earc = tv.takes = THD_UNKNOWN;
     found = tv; state = THD_READY;
+    snprintf(facts[0], sizeof facts[0], "%s", !strcmp(as, "speakers") ? "tv_speaker" : "external_arc  \xC2\xB7  eARC  \xC2\xB7  passThrough");
   }
   pthread_mutex_unlock(&lock);
   while (mine(my)) {
@@ -770,6 +825,10 @@ static void *work(void *arg) {
     else if (seconds() - since > 1.2) {
       if (!strcmp(as, "mixes")) tell(my, THD_MIXED, -1.0f);
       else tell(my, THD_PLAYING, (float)fmod(seconds() - since - 1.2, THD_CLIP_S));
+      pthread_mutex_lock(&lock);
+      snprintf(facts[1], sizeof facts[1], "eARC 2 %d 0 0 %d  \xC2\xB7  %d", !strcmp(as, "other") ? 1 : 6, !strcmp(as, "mixes"),
+               (int)((seconds() - since) * 50));
+      pthread_mutex_unlock(&lock);
     }
     usleep(15000);
   }
