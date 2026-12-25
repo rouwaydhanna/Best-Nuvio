@@ -326,7 +326,7 @@ static const char *V_PROT_CLOCK[] = { "Time and date", "Time only", "Off" };
 // positional), and the default must be 1080p. On a TV that does NOT grant the
 // 4K surface the choice does nothing, and on one that does it quadruples the
 // fill — not something to switch on by itself on any device.
-static const char *V_RESOLUTION[] = { "1080p", "4K (experimental)" };
+static const char *V_RESOLUTION[] = { "1080p", "4K (slower)" };
 // `collapseSidebar`: collapsed = the rail disappears and the content starts at 104.
 static const char *V_RAIL[]      = { "Collapsed", "Pinned" };
 // `continueWatchingCardStyle`, validado em layoutPreferences.js contra
@@ -2744,7 +2744,7 @@ static const char *helpOption(int op) {
     case AJ_BG_OLED: return "True black behind content and in Settings, best on OLED TVs. Off uses a dark grey.";
     case AJ_THEME: return "The color of highlights and buttons. The picture takes it from each title's logo or art.";
     case AJ_ANIM: return "Use Reduced for gentler movement as you navigate the interface.";
-    case AJ_RESOLUTION: return "Draws the interface in 4K on TVs that allow it. Many ignore the request and stay at 1080p — the log says which. Worth restarting the app after changing it. Video is already 4K either way.";
+    case AJ_RESOLUTION: return "4K makes text and artwork sharper, but every frame has four times as much to draw, so moving around can stutter. If it does, go back to 1080p. It changes when you close the app and open it again. Films play in 4K either way. Some TVs stay at 1080p.";
     case AJ_PROFILE_ACTIVE: return "Edit account profiles, create another or set a PIN.";
     case AJ_SYNC: return "State of the last exchange with your account: add-ons, progress, collections and preferences.";
     case AJ_ADDONS: return "Scan the QR to install, remove or reorder add-ons on your phone. Then refresh the TV.";
