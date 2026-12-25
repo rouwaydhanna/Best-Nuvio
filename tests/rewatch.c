@@ -15,7 +15,7 @@
 #define TOKEN "TOKEN-TRAKT-REWATCH"
 
 static const char *iso(time_t t) {
-  static char b[8][40]; static int k;
+  static _Thread_local char b[8][40]; static _Thread_local int k;   // six threads ask at once
   struct tm u; char *d = b[k++ % 8];
   gmtime_r(&t, &u);
   strftime(d, 40, "%Y-%m-%dT%H:%M:%S.000Z", &u);
