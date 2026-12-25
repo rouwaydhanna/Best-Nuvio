@@ -3353,7 +3353,7 @@ void player_update(float dt, Uint32 now) {
     { // From a third of the way in, somebody is likely to want the next one as well.
       const CatEp *next = epT > 0 && durationSec > 60 && posSec > durationSec / 3 ? player_next_episode() : NULL;
       scene_cast_next(next ? next->season : 0, next ? next->episode2 : 0, durationSec); }
-    scene_cast_step(now, withVideo && is_open && !mini && !ehChannel(), still, visible, idx, epT, epE, player_pos_sec());
+    scene_cast_step(now, is_open && !mini && !ehChannel() && (withVideo || !errorSource), still, visible, idx, epT, epE, player_pos_sec());
     pause_screen_update(dt, now, still, idx, lineEp); }
   // With the panel up the controls LEAVE the scene. This point has been both
   // ways: with the controls visible the owner found it worse and asked for the

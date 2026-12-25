@@ -5,7 +5,6 @@
 #include <string.h>
 
 #define FACE_LEAST        17     // pixels: below this they look like anybody
-#define FACES_PER_PICTURE  8     // the largest
 
 struct SceneBook {
   int n, faces, nColors, limitAt;
@@ -53,29 +52,40 @@ static void makeRoom(SceneBook *b, int i) {
   b->faces = m;
 }
 
-int scene_book_look(SceneBook *b, int i, const unsigned char *px, int w, int h, int pitch) {
-  Face f[FACES_PER_PICTURE];
-  int n, kept = 0;
-  if (i < 0 || i >= b->n || b->looked[i]) return 0;
-  b->looked[i] = 1;
-  n = faces_find(px, w, h, pitch, w < 480 ? 2 : 1, f, FACES_PER_PICTURE);
+void scene_book_see(int i, const unsigned char *px, int w, int h, int pitch, SceneSeen *out) {
+  Face f[SCENE_FACES];
+  int n = faces_find(px, w, h, pitch, w < 480 ? 2 : 1, f, SCENE_FACES);
+  memset(out, 0, sizeof *out);
   for (int k = 0; k < n; k++) {
     float v[FACE_NUMBERS];
-    SceneDress *d;
+    SeenFace *s = &out->face[out->n];
+    SceneDress *d = &out->dress[out->n];
     if (f[k].h < FACE_LEAST || faces_turned_away(&f[k]) || !faces_describe(px, w, h, pitch, &f[k], v)) continue;
-    if (b->faces == FACE_GROUPS_SEEN) makeRoom(b, i);
-    d = &b->dress[b->faces];
-    face_code(v, b->seen[b->faces].v);
-    b->seen[b->faces].picture = (short)i; b->seen[b->faces].tall = (unsigned char)(f[k].h > 255 ? 255 : f[k].h);
-    b->who[b->faces] = -1;
+    face_code(v, s->v);
+    s->picture = (short)i; s->tall = (unsigned char)(f[k].h > 255 ? 255 : f[k].h);
     d->picture = (short)i; d->group = -1; d->dressed = 0;
     { // What is under the chin and as wide as the shoulders, if enough of it is in the picture.
       int x0 = (int)(f[k].x - .45f * f[k].w), x1 = (int)(f[k].x + 1.45f * f[k].w), y0 = (int)(f[k].y + 1.3f * f[k].h), y1 = (int)(f[k].y + 2.5f * f[k].h);
       int wide = (x1 > w ? w : x1) - (x0 < 0 ? 0 : x0), tall = (y1 > h ? h : y1) - y0;
       if (tall >= .5f * f[k].h && wide >= .8f * f[k].w) d->dressed = (unsigned char)scene_colors(px, w, h, pitch, x0, y0, x1, y1, &d->clothes); }
-    b->faces++; kept++;
+    out->n++;
   }
-  return kept;
+}
+int scene_book_add(SceneBook *b, int i, const SceneSeen *seen) {
+  if (i < 0 || i >= b->n || b->looked[i]) return 0;
+  b->looked[i] = 1;
+  for (int k = 0; k < seen->n; k++) {
+    if (b->faces == FACE_GROUPS_SEEN) makeRoom(b, i);
+    b->seen[b->faces] = seen->face[k]; b->dress[b->faces] = seen->dress[k];
+    b->who[b->faces++] = -1;
+  }
+  return seen->n;
+}
+int scene_book_look(SceneBook *b, int i, const unsigned char *px, int w, int h, int pitch) {
+  SceneSeen seen;
+  if (scene_book_looked(b, i)) return 0;
+  scene_book_see(i, px, w, h, pitch, &seen);
+  return scene_book_add(b, i, &seen);
 }
 
 void scene_book_name(SceneBook *b, const FaceKnown *known, int nKnown, int people) {

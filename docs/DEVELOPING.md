@@ -288,9 +288,12 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
 - `scene_cast.c`: who is in the paused scene. The app cannot read the film's picture (LG
   draws it on its own plane), so it takes Seekr's thumbnails, one every ten seconds, 320 x
   180 each, and compares the faces with the TMDB photos of the cast and the guest stars. A
-  worker starts eight seconds into the film with the thumbnails around the place that plays
-  and goes on through the whole episode (of a long film every second or third), resting a
-  third of the time while it plays and not at all in a pause. With that done, and a third
+  worker looks at those photos while the film is still loading, starts eight seconds into it
+  with the thumbnails around the place that plays, and goes on through the whole episode (of
+  a long film every second or third). It chooses what to do and keeps what is known; the
+  looking itself is done by its hands, threads of low priority: one while the film plays,
+  resting a third of the time, and up to three in a pause, when nobody needs the processor
+  and somebody waits for the names. With that done, and a third
   of the episode played, it goes on with the next episode (`scene_cast_next`): one more
   question to Seekr, then its pictures and the photos of its guests, half of the time at
   most. So the names are there from its first minute. The pause screen
@@ -306,7 +309,8 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
     by somebody wearing the same clothes. Only people from those are named. How alike is
     alike enough is measured on the film itself, once four fifths of it are known, and the
     answer for a pause is given twice: with the pictures around it, and with all of them. In
-    between, with an arbitrary part of the film known, both the measure and the groups wander.
+    between, with an arbitrary part of the film known, both the measure and the groups wander:
+    the measure stays, and a new name has to hold for a few looks (`LATE_PROOF`).
   - `face_memory.c`: keeps, on this TV, the numbers of the photos (`face-photos.txt`) and
     what people looked like in the last two episodes of a show (`face-looks.txt`), so that
     the next episode starts with them.
@@ -316,7 +320,9 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
     two models in `deploy/app/art/faces`, which `tools/faces/make-model.py` makes.
   Tried on the previews of two real sitcom episodes, at 251 pauses: of the people in the
   scene within half a minute 82 of 100 are named (49 before 2.7), and nobody from another
-  scene (before, at 24 of 100 pauses). Under about 25 px a face is mostly nobody's. Tests:
+  scene (before, at 24 of 100 pauses). Under about 25 px a face is mostly nobody's. A pause
+  right after opening an episode of a show the TV has not seen, at about the C4's speed: the
+  first name after 3 seconds (10 before the hands), most of them within 10. Tests:
   `face_groups`, `scene_book`, `scene_shelf`, `faces`; walks: `whois`, `ahead`.
 - The letters are never under 28 px: styles `TXT_DK_*` in `text.h`.
 - In the corner a film keeps its thumbnails. The catalog may be replaced meanwhile, which

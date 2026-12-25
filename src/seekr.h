@@ -50,6 +50,7 @@ int    seekr_reel_together(const SeekrReel *r, int i, int j);     // 1 = on one 
 struct SDL_Surface *seekr_reel_picture(SeekrReel *r, int i);      // R, G, B, A; free it. NULL = no luck
 void   seekr_reel_rest(SeekrReel *r);
 int seekr_has_pictures(void);
+int seekr_may_have_pictures(void);                    // or still waits for Seekr's answer about this title
 // PICTURES OF ANOTHER EPISODE than the one that plays (recap_scenes.c). seekr_ask is for
 // the draw thread and gives NULL without a key; seekr_ask_pictures is for a worker, takes
 // one picture near each moment `at` (0..1 of `dur`) and frees the question. What it finds

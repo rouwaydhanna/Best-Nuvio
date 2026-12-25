@@ -69,6 +69,12 @@ int main(int argc, char **argv) {
       check(!scene_book_looked(b, i), "nobody has looked at it yet");
       check(scene_book_look(b, i, px, W, H, W * 4) == 2, "two faces in one picture");
       check(scene_book_look(b, i, px, W, H, W * 4) == 0 && scene_book_faces(b) == 3, "the same picture is not looked at twice");
+    } else if (i == 6) {                                   // as the hands of scene_cast.c do it
+      SceneSeen seen;
+      scene_book_see(i, px, W, H, W * 4, &seen);
+      check(seen.n == 1 && !scene_book_looked(b, i) && scene_book_faces(b) == 3, "seeing alone puts nothing into the book");
+      check(scene_book_add(b, i, &seen) == 1 && scene_book_looked(b, i) && scene_book_faces(b) == 4, "  that is done afterwards");
+      check(scene_book_add(b, i, &seen) == 0 && scene_book_add(b, 40, &seen) == 0 && scene_book_faces(b) == 4, "  once, and not beyond the end");
     } else if (i != 14) scene_book_look(b, i, px, W, H, W * 4);
   }
   check(scene_book_has_colors(b, 39) && !scene_book_has_colors(b, 40) && !scene_book_looked(b, 14), "what has been seen and what has not");
