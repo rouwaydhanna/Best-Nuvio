@@ -34,10 +34,14 @@ void seekr_close(void);
 // worker: a picture may first have to come down with the sheet it is on, and that sheet
 // (18 MB once open) stays open for the next one until seekr_reel_rest.
 typedef struct SeekrReel SeekrReel;
+typedef struct SeekrAsk SeekrAsk;
 SeekrReel *seekr_reel(void);                          // of the film that plays; NULL without pictures
+SeekrReel *seekr_reel_ask(SeekrAsk *a);               // of another episode: asks Seekr, and frees the question
 void   seekr_reel_close(SeekrReel *r);
 int    seekr_reel_current(const SeekrReel *r);        // 0 = another film plays by now
 unsigned seekr_reel_film(const SeekrReel *r);         // the same number for the same pictures
+unsigned seekr_reel_title(const SeekrReel *r);        // seekr_title of what it is of
+unsigned seekr_title(const char *imdb, int season, int episode2);
 int    seekr_reel_count(const SeekrReel *r);
 double seekr_reel_second(const SeekrReel *r, int i);  // of the film
 int    seekr_reel_at(const SeekrReel *r, double seconds);   // the picture nearest to a moment
@@ -50,8 +54,8 @@ int seekr_has_pictures(void);
 // the draw thread and gives NULL without a key; seekr_ask_pictures is for a worker, takes
 // one picture near each moment `at` (0..1 of `dur`) and frees the question. What it finds
 // goes to `got` one by one, in the order of the episode; the surface is got's to free.
-typedef struct SeekrAsk SeekrAsk;
 SeekrAsk *seekr_ask(const char *imdb, long tmdb, int season, int episode2, double dur);
+void seekr_ask_drop(SeekrAsk *a);                     // never asked after all
 int seekr_ask_pictures(SeekrAsk *a, const double *at, int n,
                        void (*got)(int i, struct SDL_Surface *picture, void *ctx), void *ctx);
 // THE FILM'S OWN COLORS (deck.c draws its bar with them), one line for each pixel of the

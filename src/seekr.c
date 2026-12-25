@@ -460,14 +460,20 @@ static SDL_Surface *openSheet(const char *jpeg, long n) {
 }
 int seekr_has_pictures(void) { int n; pthread_mutex_lock(&lock); n=nCues; pthread_mutex_unlock(&lock); return n>0; }
 
-struct SeekrReel { unsigned gen; int n; double scale; SeekrCue *cue; SDL_Surface *sheet; char url[768]; };
+// `gen` 0: of another episode than the one that plays, whose sheets seekr.c does not keep.
+struct SeekrReel { unsigned gen, title; int n; double scale; SeekrCue *cue; SDL_Surface *sheet; char url[768]; };
+unsigned seekr_title(const char *imdb, int season, int episode2) {
+  char id[64];
+  snprintf(id,sizeof id,"%.*s",imdb?(int)strcspn(imdb,":"):0,imdb?imdb:"");
+  return filmHash(id,season,episode2);
+}
 SeekrReel *seekr_reel(void) {
   SeekrReel *r=calloc(1,sizeof *r);
   if (!r) return NULL;
   pthread_mutex_lock(&lock);
   if (nCues>0 && (r->cue=malloc((size_t)nCues*sizeof *r->cue))) {
     memcpy(r->cue,cues,(size_t)nCues*sizeof *r->cue);
-    r->n=nCues; r->scale=scale; r->gen=gen;
+    r->n=nCues; r->scale=scale; r->gen=gen; r->title=seekr_title(imdbCurrent,seasonCurrent,episodeCurrent);
   }
   pthread_mutex_unlock(&lock);
   if (!r->n) { free(r); return NULL; }
@@ -481,6 +487,7 @@ unsigned seekr_reel_film(const SeekrReel *r) {
   for (int i=0;i<r->n;i+=r->n>1?r->n-1:1) for (const char *p=r->cue[i].url;*p && *p!='?';p++) { h^=(unsigned char)*p; h*=16777619u; }
   return h ? h : 1u;
 }
+unsigned seekr_reel_title(const SeekrReel *r) { return r->title; }
 int seekr_reel_count(const SeekrReel *r) { return r->n; }
 double seekr_reel_second(const SeekrReel *r, int i) { return r->cue[i].start*r->scale; }
 int seekr_reel_at(const SeekrReel *r, double seconds) { return seekr_choose_cue(r->cue,r->n,seconds/r->scale); }
@@ -499,16 +506,27 @@ SDL_Surface *seekr_reel_picture(SeekrReel *r, int i) {
 
 // --- pictures of another episode ------------------------------------------------
 
-struct SeekrAsk { char key[80], url[320]; double dur; };
+struct SeekrAsk { char key[80], url[320]; double dur; unsigned title; };
 SeekrAsk *seekr_ask(const char *imdb, long tmdb, int season, int episode2, double dur) {
   SeekrAsk *a;
   if (!isfinite(dur) || dur<60 || dur>86400 || season<1 || episode2<1 || (!imdbValid(imdb) && tmdb<=0)) return NULL;
   if (!(a=calloc(1,sizeof *a))) return NULL;
   readKeyPersonal(a->key,sizeof a->key);
   if (!a->key[0]) { free(a); return NULL; }
-  a->dur=dur;
+  a->dur=dur; a->title=seekr_title(imdb,season,episode2);
   spritesUrl(a->url,sizeof a->url,imdb,tmdb,season,episode2,dur);
   return a;
+}
+void seekr_ask_drop(SeekrAsk *a) { if (a) { memset(a->key,0,sizeof a->key); free(a); } }
+SeekrReel *seekr_reel_ask(SeekrAsk *a) {
+  SeekrReel *r=a?calloc(1,sizeof *r):NULL; int status=0;
+  if (r) {
+    r->n=askSprites(a->url,a->key,&r->cue,&r->scale,&status); r->title=a->title;
+    printf("[seekr] the next episode: HTTP %d, %d thumbnails\n",status,r->n); fflush(stdout);
+    if (r->n<1) { seekr_reel_close(r); r=NULL; }
+  }
+  seekr_ask_drop(a);
+  return r;
 }
 // How much there is to see in one thumbnail: how far its light spreads, and less for a
 // dark one. A black frame, a title on black and a white fade all come out low.
@@ -553,7 +571,7 @@ int seekr_ask_pictures(SeekrAsk *a, const double *at, int n,
   }
   if (sheet) SDL_FreeSurface(sheet);
   printf("[seekr] another episode: HTTP %d, %d of %d pictures\n",status,found,n); fflush(stdout);
-  free(all); memset(a->key,0,sizeof a->key); free(a);
+  free(all); seekr_ask_drop(a);
   return found;
 }
 

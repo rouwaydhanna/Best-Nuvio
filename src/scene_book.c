@@ -1,5 +1,6 @@
 #include "scene_book.h"
 #include "faces.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -8,6 +9,7 @@
 
 struct SceneBook {
   int n, faces, nColors, limitAt;
+  int sceneOf, inScene;            // the place the scene in `in` is of, plus one; its pictures
   float limit;
   SceneColors *colors;
   unsigned char *known, *looked, *in;
@@ -81,11 +83,14 @@ void scene_book_name(SceneBook *b, const FaceKnown *known, int nKnown, int peopl
   for (int f = 0; f < b->faces; f++) b->dress[f].group = b->group[f];
 }
 
-int scene_book_who(SceneBook *b, int here, int *who, int max, int *pictures) {
-  int n = 0, m;
-  if (b->limitAt != b->nColors) { b->limit = same_scene_limit(b->colors, b->known, b->n); b->limitAt = b->nColors; }
-  m = same_scene(b->colors, b->known, b->n, b->limit, b->dress, b->faces, here, b->in);
-  if (pictures) *pictures = m;
+int scene_book_who(SceneBook *b, int here, int fresh, int *who, int max, int *pictures) {
+  int n = 0;
+  if (fresh || b->sceneOf != here + 1) {
+    if (b->limitAt != b->nColors) { b->limit = same_scene_limit(b->colors, b->known, b->n); b->limitAt = b->nColors; }
+    b->inScene = same_scene(b->colors, b->known, b->n, b->limit, b->dress, b->faces, here, b->in);
+    b->sceneOf = here + 1;
+  }
+  if (pictures) *pictures = b->inScene;
   for (int away = 0; away <= SCENE_BACK; away++) for (int side = 0; side < 2 && n < max; side++) {
     int i = side ? here + away : here - away;          // the one before first: it has been seen
     if ((side && !away) || i < 0 || i >= b->n || !b->in[i]) continue;
@@ -100,4 +105,81 @@ int scene_book_who(SceneBook *b, int here, int *who, int max, int *pictures) {
 }
 int scene_book_remember(const SceneBook *b, const FaceKnown *known, int nKnown, int people, int p, FaceCode out) {
   return face_groups_look(b->seen, b->faces, b->who, known, nKnown, people, p, out);
+}
+
+// --- as text ----------------------------------------------------------------------
+// Two digits a byte. Most of a picture's thousand colors are not in it at all: "z" and two
+// digits stand for so many zeros.
+
+static const char DIGIT[] = "0123456789abcdef";
+static char *putByte(char *p, int v) { *p++ = DIGIT[v >> 4 & 15]; *p++ = DIGIT[v & 15]; return p; }
+static char *putBytes(char *p, const unsigned char *v, int n) {
+  for (int i = 0; i < n; ) {
+    int run = 0;
+    while (i + run < n && run < 255 && !v[i + run]) run++;
+    if (run > 1) { *p++ = 'z'; p = putByte(p, run); i += run; } else p = putByte(p, v[i++]);
+  }
+  return p;
+}
+static int digit(char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; }
+static int getByte(const char **p) {
+  int hi = digit(**p), lo = hi < 0 ? -1 : digit((*p)[1]);
+  if (lo < 0) return -1;
+  *p += 2;
+  return hi * 16 + lo;
+}
+static int getBytes(const char **p, unsigned char *v, int n) {
+  for (int i = 0; i < n; ) {
+    int zeros = **p == 'z', b;
+    if (zeros) ++*p;
+    if ((b = getByte(p)) < 0 || (zeros && i + b > n)) return 0;
+    if (zeros) { memset(v + i, 0, (size_t)b); i += b; } else v[i++] = (unsigned char)b;
+  }
+  return 1;
+}
+static int getLine(const char **p) { if (**p != '\n') return 0; ++*p; return 1; }
+
+char *scene_book_text(const SceneBook *b) {
+  size_t most = 64 + (size_t)b->n + (size_t)b->nColors * (SCENE_COLORS * 2 + 1) + (size_t)b->faces * (FACE_NUMBERS * 2 + SCENE_COLORS * 2 + 16);
+  char *all = malloc(most), *p = all;
+  if (!all) return NULL;
+  p += sprintf(p, "%d %d\n", b->n, b->faces);
+  for (int i = 0; i < b->n; i++) *p++ = (char)('0' + (b->known[i] != 0) + 2 * (b->looked[i] != 0));
+  *p++ = '\n';
+  for (int i = 0; i < b->n; i++) if (b->known[i]) { p = putBytes(p, b->colors[i].v, SCENE_COLORS); *p++ = '\n'; }
+  for (int f = 0; f < b->faces; f++) {
+    p = putByte(putByte(p, b->seen[f].picture >> 8), b->seen[f].picture & 255);
+    p = putByte(putByte(p, b->seen[f].tall), b->dress[f].dressed != 0);
+    p = putBytes(p, (const unsigned char *)b->seen[f].v, FACE_NUMBERS);
+    if (b->dress[f].dressed) p = putBytes(p, b->dress[f].clothes.v, SCENE_COLORS);
+    *p++ = '\n';
+  }
+  *p = 0;
+  return all;
+}
+
+SceneBook *scene_book_read(const char *text, int pictures) {
+  int n, faces, skip = 0, ok;
+  SceneBook *b;
+  if (!text || sscanf(text, "%d %d%n", &n, &faces, &skip) != 2 || n != pictures || faces < 0 || faces > FACE_GROUPS_SEEN || !(b = scene_book_open(n))) return NULL;
+  text += skip;
+  ok = getLine(&text);
+  for (int i = 0; i < n && ok; i++) {
+    int v = *text - '0';
+    if ((ok = v >= 0 && v <= 3)) { b->known[i] = v & 1; b->looked[i] = v >> 1 & 1; b->nColors += v & 1; text++; }
+  }
+  ok = ok && getLine(&text);
+  for (int i = 0; i < n && ok; i++) if (b->known[i]) ok = getBytes(&text, b->colors[i].v, SCENE_COLORS) && getLine(&text);
+  for (int f = 0; f < faces && ok; f++) {
+    int head[4];
+    for (int k = 0; k < 4; k++) if ((head[k] = getByte(&text)) < 0) { ok = 0; break; }
+    if (!ok || !(ok = head[0] * 256 + head[1] < n && head[3] <= 1)) break;
+    b->seen[f].picture = b->dress[f].picture = (short)(head[0] * 256 + head[1]);
+    b->seen[f].tall = (unsigned char)head[2]; b->dress[f].dressed = (unsigned char)head[3];
+    b->dress[f].group = -1; b->who[f] = -1;
+    ok = getBytes(&text, (unsigned char *)b->seen[f].v, FACE_NUMBERS) && (!head[3] || getBytes(&text, b->dress[f].clothes.v, SCENE_COLORS)) && getLine(&text);
+  }
+  if (!ok) { scene_book_close(b); return NULL; }
+  b->faces = faces;
+  return b;
 }

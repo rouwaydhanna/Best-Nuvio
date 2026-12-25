@@ -283,7 +283,10 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   180 each, and compares the faces with the TMDB photos of the cast and the guest stars. A
   worker starts eight seconds into the film with the thumbnails around the place that plays
   and goes on through the whole episode (of a long film every second or third), resting a
-  third of the time while it plays and not at all in a pause. The pause screen
+  third of the time while it plays and not at all in a pause. With that done, and a third
+  of the episode played, it goes on with the next episode (`scene_cast_next`): one more
+  question to Seekr, then its pictures and the photos of its guests, half of the time at
+  most. So the names are there from its first minute. The pause screen
   (`updatePeople`) and the player's Cast row (`deck.c`) put whoever is in the scene first,
   with a ring in the film's color, and the rest of the cast after them, dimmer; recognized
   later, a ring comes to where they are. A drawn film (genre Animation) shows its voices.
@@ -293,16 +296,21 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
     compares each group with the photos. The more faces a group has, the less alike they
     need to be. Strict on purpose: nobody is better than the wrong name.
   - `same_scene.c`: which pictures around a moment are the same scene, by their colors, and
-    by somebody wearing the same clothes. Only people from those are named.
+    by somebody wearing the same clothes. Only people from those are named. How alike is
+    alike enough is measured on the film itself, once four fifths of it are known, and the
+    answer for a pause is given twice: with the pictures around it, and with all of them. In
+    between, with an arbitrary part of the film known, both the measure and the groups wander.
   - `face_memory.c`: keeps, on this TV, the numbers of the photos (`face-photos.txt`) and
     what people looked like in the last two episodes of a show (`face-looks.txt`), so that
     the next episode starts with them.
+  - `scene_shelf.c`: keeps the books of the last six films and episodes (`scene-book-N.txt`,
+    listed in `scene-books.txt`), for the next episode tomorrow and a film left halfway.
   - `faces.c` finds a face and says how much two of them are alike, `face_net.c` runs the
     two models in `deploy/app/art/faces`, which `tools/faces/make-model.py` makes.
   Tried on the previews of two real sitcom episodes, at 251 pauses: of the people in the
   scene within half a minute 82 of 100 are named (49 before 2.7), and nobody from another
   scene (before, at 24 of 100 pauses). Under about 25 px a face is mostly nobody's. Tests:
-  `face_groups`, `scene_book`, `faces`; walk: `whois`.
+  `face_groups`, `scene_book`, `scene_shelf`, `faces`; walks: `whois`, `ahead`.
 - The letters are never under 28 px: styles `TXT_DK_*` in `text.h`.
 - In the corner a film keeps its thumbnails. The catalog may be replaced meanwhile, which
   drops its cast and episodes: `playerDetails()` in `app.c` asks for them again.

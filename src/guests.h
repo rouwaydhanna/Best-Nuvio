@@ -16,6 +16,7 @@ typedef struct {
 
 // Asks (idempotent) for the guest stars of `imdb` S`temp`E`ep`. `tmdbTv` is
 // the show's TMDB id when the catalog knows it, else 0 (found by IMDb id).
+// Two episodes are kept, the ones asked for last: the one that plays and the one after it.
 void guests_request(const char *imdb, long tmdbTv, int temp, int ep);
 // Copies up to `max` guests of exactly that episode into `out`; 0 while the
 // answer has not arrived or for another episode. Any thread.

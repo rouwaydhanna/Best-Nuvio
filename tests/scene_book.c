@@ -74,22 +74,53 @@ int main(int argc, char **argv) {
   check(scene_book_has_colors(b, 39) && !scene_book_has_colors(b, 40) && !scene_book_looked(b, 14), "what has been seen and what has not");
   scene_book_name(b, known, 6, 3);
 
-  n = scene_book_who(b, 5, who, 8, &pictures);
+  n = scene_book_who(b, 5, 1, who, 8, &pictures);
   check(n == 2 && pictures == 9, "a minute before and half a minute after are the same scene");
-  n = scene_book_who(b, 9, who, 8, &pictures);
+  n = scene_book_who(b, 9, 1, who, 8, &pictures);
   snprintf(line, sizeof line, "the last picture before the cut: %d people, %d pictures", n, pictures);
   check(n == 2 && pictures == 7, line);
-  n = scene_book_who(b, 10, who, 8, &pictures);
+  n = scene_book_who(b, 10, 1, who, 8, &pictures);
   check(n == 2 && (who[0] == 2) + (who[1] == 2) == 1 && pictures == 4, "right after the cut nobody of the scene before is named");
   check(who[0] + who[1] == 2 && who[0] != 1 && who[1] != 1, "  but whoever comes in a moment is");
-  n = scene_book_who(b, 13, who, 8, NULL);
+  n = scene_book_who(b, 13, 1, who, 8, NULL);
   check(n == 2, "both of them in the middle of it");
-  n = scene_book_who(b, 21, who, 8, NULL);
+  n = scene_book_who(b, 21, 1, who, 8, NULL);
   check(n == 1 && who[0] == 1, "the third scene has one");
-  check(scene_book_who(b, 35, who, 8, NULL) == 0, "an empty room has nobody");
-  check(scene_book_who(b, 13, who, 1, NULL) == 1, "no more than there is room for");
+  check(scene_book_who(b, 35, 1, who, 8, NULL) == 0, "an empty room has nobody");
+  { // The scene stays as it was while the question does, and the names in it do not.
+    SceneBook *c = scene_book_open(40);
+    int first, later;
+    for (int i = 3; i < 8; i++) { room(0, i); for (int k = 0; k < 2; k++) if (IN[i][k]) put(IN[i][k] - 1, k ? 190 : 40, 80, 118); scene_book_colors(c, i, px, W, H, W * 4); scene_book_look(c, i, px, W, H, W * 4); }
+    first = scene_book_who(c, 7, 1, who, 8, &pictures);
+    scene_book_name(c, known, 6, 3);
+    for (int i = 8; i < 10; i++) { room(0, i); scene_book_colors(c, i, px, W, H, W * 4); }
+    later = scene_book_who(c, 7, 0, who, 8, &m);
+    check(!first && later == 2 && pictures == 5 && m == 5, "a scene keeps its pictures, and gets names as they come");
+    scene_book_who(c, 7, 1, who, 8, &m); check(m == 7, "  until it is asked for anew"); scene_book_who(c, 6, 0, who, 8, &m); check(m == 7, "  or for another place");
+    scene_book_close(c); }
+  check(scene_book_who(b, 13, 1, who, 1, NULL) == 1, "no more than there is room for");
+  // Written down and read again: the same book, once the names are made again.
+  { char *text = scene_book_text(b), *again, *mid;
+    SceneBook *c = text ? scene_book_read(text, 40) : NULL;
+    int same = c != NULL, w2[8], p1, p2;
+    if (c) {
+      scene_book_name(c, known, 6, 3);
+      for (int i = 0; i < 40; i++) { n = scene_book_who(b, i, 1, who, 8, &p1); same = same && scene_book_who(c, i, 1, w2, 8, &p2) == n && p1 == p2 && !memcmp(who, w2, (size_t)n * sizeof *who); }
+      check(same && !scene_book_looked(c, 14) && scene_book_looked(c, 13) && scene_book_faces(c) == scene_book_faces(b), "written down and read again it says the same");
+      again = scene_book_text(c); check(again && !strcmp(again, text), "  and is written the same way"); free(again);
+      scene_book_close(c);
+    } else check(0, "written down and read again");
+    check(!scene_book_read(text, 41) && !scene_book_read("", 40) && !scene_book_read("40 3\nrubbish\n", 40) && !scene_book_read(NULL, 40), "of another film, or no book at all");
+    mid = strdup(text); same = 1;
+    for (size_t k = 0, len = strlen(text); k < len; k += len / 60) {       // cut off, and with a wrong letter
+      mid[k] = 0; c = scene_book_read(mid, 40); same = same && !c; scene_book_close(c);
+      mid[k] = 'x'; c = scene_book_read(mid, 40); same = same && !c; scene_book_close(c);
+      mid[k] = text[k];
+    }
+    check(same, "and a damaged one is no book");
+    free(mid); free(text); }
   scene_book_name(b, known, 0, 0);
-  check(scene_book_who(b, 5, who, 8, NULL) == 0, "without a photo of anybody nobody has a name");
+  check(scene_book_who(b, 5, 1, who, 8, NULL) == 0, "without a photo of anybody nobody has a name");
   scene_book_close(b);
 
   // The rules alone.
@@ -120,7 +151,8 @@ int main(int argc, char **argv) {
       check(same_scene_limit(film, all, 120) > .94f, "a film that comes back to the same rooms asks for more");
       for (int i = 0; i < 120; i++) { for (int k = 0; k < SCENE_COLORS; k++) film[i].v[k] = 0; film[i].v[i] = 255; }
       check(same_scene_limit(film, all, 120) == .8f, "one that never does for less");
-      memset(all, 0, 100); check(same_scene_limit(film, all, 120) == .85f, "and with little seen of it yet, for the usual"); }
+      memset(all, 0, 100); check(same_scene_limit(film, all, 120) == .85f, "and with little seen of it yet, for the usual");
+      memset(all, 1, 100); memset(all, 0, 15); check(same_scene_limit(film, all, 120) == .85f, "  or with most of it"); }
     for (int i = 0; i < 40; i++) c[i] = c[0];
     check(same_scene(c, have, 40, .85f, NULL, 0, 0, in) == 4 && same_scene(c, have, 40, .85f, NULL, 0, 39, in) == 7, "at both ends of the film");
     check(!scene_colors(px, W, H, W * 4, 318, 0, 330, 40, &c[0]), "a sliver at the edge has no colors"); }

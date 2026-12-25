@@ -183,6 +183,10 @@ nightclk | only:2.0 set:protetorAtrasoLocal=1 set:protetorFonteLocal=5 | wait:25
 # one who is there and not the other, and so does the player's Cast: first, with a ring.
 # Elsewhere nobody is in them: the usual cast.
 whois    | only:2.0 seekr tmdb | Down OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*13 wait:2500 OK expect:log=in.this.scene:.1...Theo.Marsh expect:!log=in.this.scene.*Iris until:Back:controls=0 expect:open=pause_screen wait:1500 shot:scene OK wait:600 until:Back:controls=0 Down wait:1500 until:Down:open=deck_row Right*3 wait:600 shot:cast Down wait:600 shot:first Right*2 wait:400 Back*2 home
+# The next episode's faces are learned while this one plays: its previews are asked for once
+# this one is done, the next one starts with them, and after a start of the app they are
+# still there (NV_SCENE_PICTURES: a few pictures of each, not all of them).
+ahead    | only:2.0 seekr env:NV_SCENE_PICTURES=6 | Down OK expect:open=player expect:pos>970 until:Back:controls=0 OK wait:25000 wait:25000 expect:log=learned.the.next.episode OK until:Down:open=deck_row Right*2 Down Right OK expect:log=guests.*S1E5 expect:pos>1 expect:log=learned.ahead.of.time wait:6000 home again Down OK expect:open=player expect:pos>1 wait:9000 expect:log=known.from.before home
 # What the pause screen tells: an episode with its own director and guest stars, a film with
 # its director and composer.
 facts    | only:2.0 tmdb | Down OK expect:open=player expect:pos>1 expect:log=facts.*:.ok expect:log=guests.*S1E4:.3 until:Back:controls=0 Up expect:open=pause_screen wait:1200 shot:episode home

@@ -65,11 +65,14 @@ float scene_colors_alike(const SceneColors *a, const SceneColors *b) {
 static int upward(const void *a, const void *b) { float d = *(const float *)a - *(const float *)b; return d > 0 ? 1 : d < 0 ? -1 : 0; }
 float same_scene_limit(const SceneColors *picture, const unsigned char *known, int n) {
   float s[600], v;
-  int m = 0;
-  // Some hundred pairs from all over the film are enough.
-  for (int gap = 14; gap < n && m < 600; gap += 7) for (int i = gap * 3 % 5; i + gap < n && m < 600; i += 5)
+  int m = 0, all = 0;
+  // Some hundred pairs from all over the film are enough. From one part of it they are not:
+  // the few that are known first come from the same few places.
+  for (int gap = 14; gap < n && m < 600; gap += 7) for (int i = gap * 3 % 5; i + gap < n && m < 600; i += 5) {
+    all++;
     if (known[i] && known[i + gap]) s[m++] = scene_colors_alike(&picture[i], &picture[i + gap]);
-  if (m < 100) return LIMIT;
+  }
+  if (m < 100 || m < all * 4 / 5) return LIMIT;
   qsort(s, (size_t)m, sizeof *s, upward);
   v = s[m * 98 / 100];
   return v < LIMIT_LEAST ? LIMIT_LEAST : v > LIMIT_MOST ? LIMIT_MOST : v;

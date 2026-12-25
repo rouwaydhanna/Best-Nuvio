@@ -23,8 +23,15 @@ int  scene_book_faces(const SceneBook *b);
 // Names everybody again with what is known now.
 void scene_book_name(SceneBook *b, const FaceKnown *known, int nKnown, int people);
 // Who is in the scene that picture `here` is in: the nearest picture first, the largest face
-// first. `pictures` (NULL = never mind) is how many it has.
-int  scene_book_who(SceneBook *b, int here, int *who, int max, int *pictures);
+// first. `pictures` (NULL = never mind) is how many it has. Which ones they are is asked anew
+// when `fresh`, and otherwise stays what it was for this place: with half of the film known
+// it is told less well than from the scene alone or from all of it.
+int  scene_book_who(SceneBook *b, int here, int fresh, int *who, int max, int *pictures);
 // What to remember of a person for the next episode (face_groups_look).
 int  scene_book_remember(const SceneBook *b, const FaceKnown *known, int nKnown, int people, int p, FaceCode out);
+
+// The whole book as text, without the names: those are made again from the photos. free() it.
+// _read gives NULL when the text is damaged, or not of a film with that many pictures.
+char *scene_book_text(const SceneBook *b);
+SceneBook *scene_book_read(const char *text, int pictures);
 #endif

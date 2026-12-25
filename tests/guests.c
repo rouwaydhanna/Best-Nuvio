@@ -41,6 +41,12 @@ int main(void) {
   ok(guests_copy("tt1", 2, 3, out, GUESTS_MAX) == 2, "store: same episode");
   ok(guests_copy("tt1", 2, 4, out, GUESTS_MAX) == 0, "store: other episode gets nothing");
   ok(guests_copy("tt1", 2, 3, NULL, GUESTS_MAX) == 2, "count only");
+  // The episode that plays and the one after it are there at the same time.
+  guests_set("tt1", 2, 4, g + 1, 1);
+  ok(guests_copy("tt1", 2, 3, out, GUESTS_MAX) == 2 && guests_copy("tt1", 2, 4, out, GUESTS_MAX) == 1 && !strcmp(out[0].name_str, "Fred Willard"), "two episodes, each with its own");
+  guests_request("tt1", 5, 2, 4);
+  guests_set("tt1", 2, 5, g, 1);
+  ok(guests_copy("tt1", 2, 3, NULL, GUESTS_MAX) == 0 && guests_copy("tt1", 2, 4, NULL, GUESTS_MAX) == 1 && guests_copy("tt1", 2, 5, NULL, GUESTS_MAX) == 1, "a third takes the place of the older one");
   printf("%s\n", failures ? "FAILED" : "PASS");
   return failures != 0;
 }
