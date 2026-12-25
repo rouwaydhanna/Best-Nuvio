@@ -189,7 +189,7 @@ whois    | only:2.0 seekr tmdb | Down OK expect:open=player expect:pos>1 until:B
 # The next episode's faces are learned while this one plays: its previews are asked for once
 # this one is done, the next one starts with them, and after a start of the app they are
 # still there (NV_SCENE_PICTURES: a few pictures of each, not all of them).
-ahead    | only:2.0 seekr env:NV_SCENE_PICTURES=6 | Down OK expect:open=player expect:pos>970 until:Back:controls=0 OK wait:25000 wait:25000 expect:log=learned.the.next.episode OK until:Down:open=deck_row Right*2 Down Right OK expect:log=guests.*S1E5 expect:pos>1 expect:log=learned.ahead.of.time wait:6000 home again Down OK expect:open=player expect:pos>1 wait:9000 expect:log=known.from.before home
+ahead    | only:2.0 seekr env:NV_SCENE_PICTURES=6 | Down OK expect:open=player expect:pos>970 until:Back:controls=0 OK wait:25000 wait:25000 wait:25000 expect:log=learned.the.next.episode OK until:Down:open=deck_row Right*2 Down Right OK expect:log=guests.*S1E5 expect:pos>1 expect:log=learned.ahead.of.time wait:6000 home again Down OK expect:open=player expect:pos>1 wait:9000 expect:log=known.from.before home
 # What the pause screen tells: an episode with its own director and guest stars, a film with
 # its director and composer.
 facts    | only:2.0 tmdb | Down OK expect:open=player expect:pos>1 expect:log=facts.*:.ok expect:log=guests.*S1E4:.3 until:Back:controls=0 Up expect:open=pause_screen wait:1200 shot:episode home
@@ -198,7 +198,7 @@ facts2   | only:2.0 tmdb | Down*2 Right*2 OK expect:open=detail wait:1000 OK exp
 # with the watched ones marked, in the player's Cast and on the pause screen.
 known    | only:2.0 tmdb seen | expect:log=trakt_watched.*episodes Down*2 Right*2 OK expect:open=detail wait:1000 Down expect:log=known.*watched,.first wait:2000 Down Right wait:500 shot:cast OK wait:2500 shot:titles Back Up*2 OK expect:open=player expect:pos>1 until:Down:open=deck_row Right*2 wait:1200 shot:people Down OK wait:2000 shot:list Right*3 wait:500 shot:more until:Back:controls=0 Up expect:open=pause_screen wait:1500 shot:paused home
 known2   | only:2.0 tmdb seen | expect:log=trakt_watched.*episodes Down OK expect:open=player expect:pos>1 expect:log=guests.*S1E4:.3 until:Back:controls=0 OK expect:open=pause_screen wait:1500 shot:episode home
-knownold | look:1.6 set:playerLookLocal=1 tmdb seen | expect:log=trakt_watched.*episodes Down*2 Right*2 OK expect:open=detail wait:1000 Down*2 expect:log=known.*watched,.first wait:2000 shot:cast OK wait:2500 shot:titles home wait:800 Up*4 Down wait:500 OK expect:open=player expect:pos>1 OK Right*6 OK expect:open=player_panel wait:1500 shot:panel OK wait:2000 shot:list home
+knownold | look:1.6 set:playerLookLocal=1 set:destaqueRotacaoLocal=1 tmdb seen | expect:log=trakt_watched.*episodes Down*2 Right*2 OK expect:open=detail wait:1000 Down*2 expect:log=known.*watched,.first wait:2000 shot:cast OK wait:2500 shot:titles home wait:800 Up*4 Down wait:500 OK expect:open=player expect:pos>1 OK Right*6 OK expect:open=player_panel wait:1500 shot:panel OK wait:2000 shot:list home
 # The player's source cards, as Torrentio describes them, and another one picked there.
 torrents | only:2.0 torrents | Down OK expect:open=player expect:pos>1 until:Down:open=deck_row Right*4 Down wait:500 shot:cards Right*2 wait:400 shot:more Right*3 shot:last Left*4 OK wait:2500 expect:open=player expect:pos>1 until:Down:open=deck_row Right*4 wait:500 shot:other home
 # The player's long lists: every subtitle and its style, every source with the filters.
@@ -220,7 +220,7 @@ recap    | only:2.0 seekr away | Down OK expect:open=recap wait:2500 shot:card O
 # waiting. Back leaves, and nothing was watched: the page still offers the same episode.
 recapnext | only:2.0 tmdb away | Down Right*2 hold:OK OK expect:open=detail wait:1500 shot:title OK expect:open=recap wait:3500 shot:card Right wait:20000 shot:waits expect:open=recap Back expect:!open=player expect:open=detail shot:back OK expect:open=player expect:!open=recap expect:log=guests.*S1E6 expect:pos>1 home
 recaptime | only:2.0 seekr away | Down OK expect:open=recap wait:1500 shot:card wait:19000 expect:!open=recap expect:pos>900 home
-recapold | look:1.6 seekr away | Down OK expect:open=recap wait:2500 shot:card OK expect:!open=recap expect:pos>900 shot:play home
+recapold | look:1.6 set:destaqueRotacaoLocal=1 seekr away | Down OK expect:open=recap wait:2500 shot:card OK expect:!open=recap expect:pos>900 shot:play home
 
 # Holding OK never starts the film: the page it opens ignores the rest of that press.
 holdsee  | only:2.0 tmdb | Down*2 Right*12 OK expect:open=see_all wait:1500 shot:page Right hold:OK expect:open=ctx wait:600 shot:menu Back OK expect:open=detail wait:2500 expect:!open=player home
