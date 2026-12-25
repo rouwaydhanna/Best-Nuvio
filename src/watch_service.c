@@ -13,6 +13,7 @@
 #include "rewatch.h"
 #include "net.h"
 #include "js.h"
+#include "air_date.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -130,7 +131,7 @@ static int cw_next_episode(CwCard *card,const char *meta) {
   /* WATCHED AGAIN: with everything after it seen too, or only an episode that has not aired
    * left, the next one in order, as the title page has it. While something aired is still
    * unseen, that one, as Trakt has it. */
-  long long now=prog_now_ms();
+  long long now=prog_now_ms();int american=air_american(meta);
   int again=seed && !provided && card->state.progress.again && fromS>0 && now-card->state.progress.lastWatchedMs<=REWATCH_MS;
   int nextS=9999,nextE=99999;char nextName[120]="",nextReleased[64]="";
   int bestS=9999,bestE=99999;char bestName[120]="",bestReleased[64]="";
@@ -144,7 +145,7 @@ static int cw_next_episode(CwCard *card,const char *meta) {
         if(!item->nameEpisode[0])js_text(p,f,"name",item->nameEpisode,sizeof item->nameEpisode);
         char released[64]="";js_text(p,f,"released",released,sizeof released);
         /* Trakt's up next already carries Trakt's air date (and Trakt's numbering, which the addon may not share). */
-        if(released[0] && !(card->state.following && card->state.source2==CW_TRAKT))cwo_mark_premiere(item->imdb,js_ms_iso(released));
+        if(released[0] && !(card->state.following && card->state.source2==CW_TRAKT))cwo_mark_premiere(item->imdb,air_ms(released,american));
       }continue;
     }
     if(s<fromS || (s==fromS && e<=fromE) || s==0)continue;
@@ -159,14 +160,14 @@ static int cw_next_episode(CwCard *card,const char *meta) {
     }
   }
   if(!seed)return 1;
-  if(again && nextS!=9999 && (bestS==9999 || js_ms_iso(bestReleased)>now)) {
+  if(again && nextS!=9999 && (bestS==9999 || air_ms(bestReleased,american)>now)) {
     bestS=nextS;bestE=nextE;snprintf(bestName,sizeof bestName,"%s",nextName);snprintf(bestReleased,sizeof bestReleased,"%s",nextReleased);
     if(!bestReleased[0])cwo_mark_premiere(item->imdb,CWO_NO_DATA);
   }
   if(bestS==9999)return 0;
   item->season=bestS;item->episode2=bestE;item->posSec=0;item->durationSec=0;item->remainingMin=0;item->progress=0;item->resumeFollowing=1;
   snprintf(item->nameEpisode,sizeof item->nameEpisode,"%s",bestName);
-  if(bestReleased[0])cwo_mark_premiere(item->imdb,js_ms_iso(bestReleased));
+  if(bestReleased[0])cwo_mark_premiere(item->imdb,air_ms(bestReleased,american));
   return 1;
 }
 static void cw_enrich(CwCard *card) {

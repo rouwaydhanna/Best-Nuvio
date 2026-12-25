@@ -329,6 +329,52 @@ int main(void) {
     assert(eps2[0].rating == 83 && !eps2[0].name_str[0]); }
   puts("ok  TMDB complements localized episodes without swapping other fields");
 
+  // F2) THE DAY AN EPISODE AIRED (air_date.h). Cinemeta stamps American evenings with the
+  //     day after; Harry Potter S1E1 (December 25) said December 26 (Roro, 2026-12-25).
+  { static const struct { const char *released; int american; const char *day; } days[] = {
+      { "2026-12-26T04:00:00.000Z", 1, "2026-12-25" },   // Harry Potter S1E1
+      { "2022-08-22T05:00:00.000Z", 1, "2022-08-21" },   // House of the Dragon S1E1
+      { "2026-01-01T06:00:00.000Z", 1, "2025-12-31" },   // over the end of a year
+      { "2025-04-13T21:00:00.000Z", 1, "2025-04-13" },   // The Last of Us S2E1
+      { "2025-12-24T10:00:00.000Z", 1, "2025-12-24" },   // Fallout S2E2
+      { "2026-12-25T00:00:00.000Z", 1, "2026-12-25" },
+      { "2025-06-27T17:00:00.000Z", 0, "2025-06-27" },   // Squid Game S3E1
+      { "2026-12-26T04:00:00.000Z", 0, "2026-12-26" },   // not American: as it comes
+      { "2026-12-26", 1, "2026-12-26" }, { "", 1, "" } };
+    char day[12];
+    for (size_t i = 0; i < sizeof days / sizeof *days; i++) {
+      air_day(days[i].released, days[i].american, day);
+      assert(!strcmp(day, days[i].day));
+    }
+    // Out from the morning of the 25th on, and an untouched stamp keeps its hour.
+    assert(air_ms("2026-12-26T04:00:00.000Z", 1) == js_ms_iso("2026-12-25T08:00:00Z"));
+    assert(air_ms("2026-12-26T04:00:00.000Z", 0) == js_ms_iso("2026-12-26T04:00:00Z"));
+
+    CatItem hp;
+    const char *body = "{\"meta\":{\"id\":\"tt13918446\",\"country\":\"United States, United Kingdom\","
+      "\"released\":\"2026-12-25T00:00:00.000Z\",\"videos\":["
+      "{\"season\":1,\"episode\":1,\"name\":\"The Boy Who Lived\",\"released\":\"2026-12-26T04:00:00.000Z\"},"
+      "{\"season\":1,\"episode\":3,\"name\":\"Three\",\"released\":\"2027-01-04T04:00:00.000Z\"}]}}";
+    memset(&hp, 0, sizeof hp);
+    snprintf(hp.imdb, sizeof hp.imdb, "tt13918446"); snprintf(hp.kind, sizeof hp.kind, "series");
+    int at = cat_append(&hp);
+    assert(at >= 0 && publishEpisodes(body, at, "Harry Potter", 0) == 2);
+    assert(!strcmp(cat_episode(at, 0)->data, "25 dezembro 2026"));
+    assert(!strcmp(cat_episode(at, 1)->data, "3 janeiro 2027"));
+
+    // TMDB's exact day settles one day, fills an empty date, and leaves another episode's.
+    CatEp e[3];
+    memset(e, 0, sizeof e);
+    for (int i = 0; i < 3; i++) { e[i].season = 2; e[i].episode2 = i + 1; }
+    desc_data_long("2025-01-16", e[0].data, sizeof e[0].data);
+    desc_data_long("2025-01-24", e[2].data, sizeof e[2].data);
+    assert(desc_tmdb_enrich_season("{\"episodes\":[{\"episode_number\":1,\"air_date\":\"2025-01-17\"},"
+      "{\"episode_number\":2,\"air_date\":\"2025-01-24\"},{\"episode_number\":3,\"air_date\":\"2019-03-01\"}]}",
+      e, 3, 2, 1, 1) == 2);
+    assert(!strcmp(e[0].data, "17 janeiro 2025") && !strcmp(e[1].data, "24 janeiro 2025") &&
+           !strcmp(e[2].data, "24 janeiro 2025")); }
+  puts("ok  episodes carry the day they aired, not the day after");
+
   // G) The account's addon can offer translated names without a TMDB key.
   //    Cinemeta's list still rules the episode coverage; the
   //    complemento so troca os pares encontrados e preserva texto ausente.

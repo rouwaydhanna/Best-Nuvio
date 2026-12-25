@@ -11,6 +11,7 @@
 #include "profiles.h"
 #include "progress.h"
 #include "js.h"
+#include "air_date.h"
 #include "cloud.h"
 #include "cw_order.h"
 #include "rewatch.h"
@@ -559,7 +560,7 @@ static int decorate(CatItem *d, const char *kind) {
       while (ini > body_text && *ini != '{') ini--;
       if (!js_text(ini, js_end(ini), "released", when, sizeof when))
         js_text(ini, js_end(ini), "firstAired", when, sizeof when);
-      ms = js_ms_iso(when);
+      ms = air_ms(when, air_american(body_text));
       cwo_mark_premiere(d->imdb, ms > 0 ? ms : CWO_NO_DATA);
       if (ms <= 0)
         printf("[trakt] premiere: %s without released/firstAired in Cinemeta (\"%s\")\n",

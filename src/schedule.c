@@ -7,6 +7,7 @@
 #include "lang.h"
 #include "net.h"
 #include "js.h"
+#include "air_date.h"
 #include "trakt.h"
 #include "saved.h"
 #include <stdio.h>
@@ -1553,8 +1554,8 @@ static void traktFetch(AgSearch *b, const char *imdb, const char *today) {
 // `released` is a UTC instant like Trakt's, but it is NOT the airing time:
 // Cinemeta puts the TVDB date at a fixed time per series (05:00Z, 08:00Z,
 // 11:00Z in the 09/22 measurements). Converting to the TV's time zone would
-// feign a precision the field does not have; the DAY is what it truly says, so
-// it is the first 10 characters. In the Americas' time zones the result is the same.
+// feign a precision the field does not have; the DAY is what it says, and
+// air_date.h reads it (for American shows it can be the day after).
 //
 // Season 0 (specials) is left out of both dates: Severance has T0E15 in
 // 2025, and a behind-the-scenes special is nobody's "next episode".
@@ -1571,7 +1572,7 @@ static int cinemetaRead(AgSearch *b, const char *body_text, const char *today) {
   int foundSomething = 0;
   int pT = 0, pE = 0, maxT = 0;
   char pData[12] = "", pName[120] = "", pSin[400] = "", uData[12] = "";
-  int uT = 0, uE = 0;
+  int uT = 0, uE = 0, american = air_american(body_text);
   if (!m || !(m = strchr(m, '{'))) return 0;
   end_pos = js_end(m);
   s[0] = 0;
@@ -1609,7 +1610,7 @@ static int cinemetaRead(AgSearch *b, const char *body_text, const char *today) {
     if (t > maxT) maxT = t;
     js_text_root_em(v, vf, "released", rel, sizeof rel);
     if (t > 0 && ehIso(rel) && ehIso(today)) {
-      snprintf(day, sizeof day, "%.10s", rel);
+      air_day(rel, american, day);
       if (strcmp(day, today) >= 0) {
         int c = pData[0] ? strcmp(day, pData) : -1;
         if (c < 0 || (c == 0 && (t < pT || (t == pT && e < pE)))) {

@@ -18,6 +18,7 @@
 #include "cloud.h"
 #include "cw_order.h"
 #include "js.h"
+#include "air_date.h"
 #include "trakt.h"
 #include "simkl.h"
 #include "progress.h"
@@ -4018,6 +4019,29 @@ static void metaCacheStore(const char *id, const char *body_text) {
   pthread_mutex_unlock(&metaLock);
 }
 
+// TMDB's air_date is the exact day, where Cinemeta's can be one off (air_date.h). It
+// only settles that one day, or fills an empty date: a larger gap means the two number
+// the seasons differently, and it is another episode's date.
+static int dayFromTmdb(const char *p, const char *f, CatEp *e) {
+  char iso[24] = "", exact[sizeof e->data], near[12], text[sizeof e->data];
+  long long ms;
+  js_text_root_em(p, f, "air_date", iso, sizeof iso);
+  if ((ms = js_ms_iso(iso)) <= 0) return 0;
+  desc_data_long(iso, exact, sizeof exact);
+  if (!strcmp(exact, e->data)) return 0;
+  for (int step = -1; e->data[0] && step <= 1; step += 2) {
+    time_t t = (time_t)(ms / 1000 + step * 86400);
+    struct tm d;
+    if (!gmtime_r(&t, &d)) return 0;
+    strftime(near, sizeof near, "%Y-%m-%d", &d);
+    desc_data_long(near, text, sizeof text);
+    if (!strcmp(text, e->data)) break;
+    if (step == 1) return 0;
+  }
+  snprintf(e->data, sizeof e->data, "%s", exact);
+  return 1;
+}
+
 // Publishes the critical part before any optional enrichment. That way the
 // episode row appears after the first answer, without waiting for the two TMDB
 // trips used for cast photos and characters.
@@ -4055,6 +4079,7 @@ int desc_tmdb_enrich_season(const char *json, CatEp *eps, int n,
               snprintf(eps[i].synopsis, sizeof eps[i].synopsis, "%s", synopsis);
               changed = 1;
             }
+            changed |= dayFromTmdb(p, f, &eps[i]);
             if (still[0] == '/') {
               char thumb[sizeof eps[i].thumb];
               snprintf(thumb, sizeof thumb, "https://image.tmdb.org/t/p/w780%s", still);
@@ -4217,12 +4242,13 @@ static int publishEpisodes(const char *body_text, int targetItem, const char *ti
   int n = 0;
   if (!eps) return 0;
   const char *p = js_array(body_text, NULL, "videos");
+  int american = air_american(body_text);
   while (p && n < VIDEOS_MAX) {
     const char *f = js_end(p);
     int t = (int)js_num(p, f, "season", -1);
     if (t > 0 && (!seasonSource || t == seasonSource)) {
       CatEp *e = &eps[n];
-      char d[24] = "";
+      char d[40] = "", day[12];
       memset(e, 0, sizeof *e);
       e->season = seasonSource ? 1 : t;
       e->episode2 = (int)js_num(p, f, "episode", 0);
@@ -4230,7 +4256,8 @@ static int publishEpisodes(const char *body_text, int targetItem, const char *ti
       js_text(p, f, "overview", e->synopsis, sizeof e->synopsis);
       js_text(p, f, "thumbnail", e->thumb, sizeof e->thumb);
       js_text(p, f, "released", d, sizeof d);
-      desc_data_long(d, e->data, sizeof e->data);
+      air_day(d, american, day);
+      desc_data_long(day, e->data, sizeof e->data);
       n++;
     }
     p = js_next(f);
