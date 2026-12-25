@@ -275,6 +275,17 @@ SEEN_FILMS, SEEN_SHOWS = (9, 12, 2, 28, 36), {21: 16, 39: 16, 27: 5, 33: 3, 15: 
 # With MOCK_AGAIN the first of them, seen in full, is being watched again: its third episode an
 # hour ago, everything else three months ago.
 AGAIN = 21 if os.environ.get("MOCK_AGAIN") else None
+# LG's Developer Mode: MOCK_DEVMODE is the hours left, "over" for no session at all, and with
+# ",stuck" behind the hours it can't be extended.
+DEVMODE = os.environ.get("MOCK_DEVMODE") or "1000"
+def devmode(p):
+    global DEVMODE
+    if DEVMODE == "over": return {"result": "fail", "errorCode": "ERR_005", "errorMsg": "Check user session"}
+    if "Reset" in p:
+        if "stuck" in DEVMODE: return {"result": "fail", "errorCode": "ERR_001", "errorMsg": "busy"}
+        DEVMODE = "999"
+        return {"result": "success", "errorCode": "200", "errorMsg": "GNL"}
+    return {"result": "success", "errorCode": "200", "errorMsg": "%d:59:59" % int(DEVMODE.split(",")[0])}
 def ago(j, e):
     t = datetime.datetime.now(datetime.timezone.utc) - (datetime.timedelta(hours=1) if j == AGAIN and e == 3 else datetime.timedelta(days=90))
     return t.strftime("%Y-%m-%dT%H:%M:%S.000Z")
@@ -305,6 +316,7 @@ class H(BaseHTTPRequestHandler):
         if p.startswith("/3/"):
             r = tmdb(p[3:], parse_qs(urlsplit(self.path).query))
             return self.out(json.dumps(r).encode(), "application/json") if r else self.send_error(404)
+        if p.startswith("/devmode/"): return self.out(json.dumps(devmode(p)).encode(), "application/json")
         if p.startswith("/trakt/sync/") and os.environ.get("MOCK_SEEN") and seen(p[12:]) is not None:
             return self.out(json.dumps(seen(p[12:])).encode(), "application/json")
         m = re.match(r"/trakt/shows/(\d+)/progress/watched$", p)

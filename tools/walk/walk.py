@@ -81,10 +81,7 @@ class App:
     def start(self):
         o, a = self.opts, self.a
         prev = os.path.join(a.src, "tools", "preview")
-        if "logged-out" not in o:
-            import base64
-            load = base64.urlsafe_b64encode(b'{"sub":"demo","exp":9999999999}').rstrip(b"=").decode()
-            open(self.data + "/sessao.txt", "w").write("eyJhbGciOiJub25lIn0.%s.x\nrefresh\n0\n" % load)
+        if "logged-out" not in o: self.session()
         if "fresh" not in o and "logged-out" not in o and os.path.exists(prev + "/seed.py"):
             subprocess.run([sys.executable, prev + "/seed.py", self.data], check=True, stdout=subprocess.DEVNULL,
                            env=dict(os.environ, NV_SEED_AWAY="21" if "away" in o else ""))
@@ -123,7 +120,8 @@ class App:
             if net: cmd[1:1] = [HERE + "/addon.py", net[0], str(len(self.name) * 7 + self.opts_seed)]
             self.procs.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=with_me,
                                                env=dict(os.environ, MOCK_TORRENTS="1" if "torrents" in o else "", MOCK_SEEN="1" if "seen" in o or "rewatch" in o else "",
-                                                        MOCK_AGAIN="1" if "rewatch" in o else "")))
+                                                        MOCK_AGAIN="1" if "rewatch" in o else "",
+                                                        MOCK_DEVMODE="".join(x[8:] for x in o if x.startswith("devmode:")))))
             wait_port(port)
             if "tmdb" in o:
                 for f, t in (("tmdb.txt", "0123456789abcdef0123456789abcdef\n"), ("trakt.txt", "mock\tmock\n")):
@@ -151,7 +149,12 @@ class App:
         if "trailers" in o: env["NV_TRAILERS"] = "1"
         if "trakt-mute" in o and not os.path.lexists(art + "/trakt.txt"): open(art + "/trakt.txt", "w").write("none\tnone\n")
         env.pop("NV_FAKE_NET", None)
-        if "tmdb" in o or "seekr" in o: env["NV_FAKE_NET"] = "http://127.0.0.1:%d" % port
+        dev = [x[8:] for x in o if x.startswith("devmode:")]
+        if "tmdb" in o or "seekr" in o or dev: env["NV_FAKE_NET"] = "http://127.0.0.1:%d" % port
+        if dev:             # a TV that deletes its apps, with a place that survives it
+            for d in ("/luna", "/tv"): os.makedirs(self.tmp + d)
+            if dev[0] != "hidden": open(self.tmp + "/luna/devmode_enabled", "w").write("0123456789abcdef" * 4)
+            env.update(NV_DEVMODE_DIR=self.tmp + "/luna", NV_BACKUP_DIR=self.tmp + "/tv")
         if "seekr" in o:    # the key lives in a file named after the account (src/seekr.c nameAccount)
             h = 1469598103934665603
             for b in b"demo": h = (h ^ b) * 1099511628211 & (1 << 64) - 1
@@ -163,6 +166,16 @@ class App:
             if x.startswith("env:"): env.update([x[4:].split("=", 1)])
         for k in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "all_proxy"): env.pop(k, None)
         self.launch([a.bin, art], env)
+
+    def session(self):
+        import base64
+        load = base64.urlsafe_b64encode(b'{"sub":"demo","exp":9999999999}').rstrip(b"=").decode()
+        open(self.data + "/sessao.txt", "w").write("eyJhbGciOiJub25lIn0.%s.x\nrefresh\n0\n" % load)
+
+    def reinstall(self):
+        """LG's Developer Mode ran out: the TV deleted the app with its folder, and it is installed again."""
+        def wipe(): shutil.rmtree(self.data); os.makedirs(self.data)
+        self.again(wipe)
 
     def launch(self, cmd, env):
         self.cmd, self.env = cmd, env
@@ -176,10 +189,10 @@ class App:
             except OSError: s.close(); time.sleep(0.05)
         raise Broken("the app never drew a frame")
 
-    def again(self):
+    def again(self, between=lambda: None):
         """The TV closes the app without a word, as it does behind another one, and it is opened again."""
         self.keys.append("again"); self.sock.close(); self.sock = None
-        self.app.kill(); self.app.wait()
+        self.app.kill(); self.app.wait(); between()
         for f in ("/s", "/data/sessao-viva.txt"):   # the second one asks about a crash, over everything
             if os.path.exists(self.tmp + f): os.unlink(self.tmp + f)
         if os.path.exists(self.dir + "/app.log"): os.replace(self.dir + "/app.log", self.dir + "/app-before.log")
@@ -319,6 +332,9 @@ def check(app, cond, s=None):
     s = s or app.state()
     neg = cond.startswith("!"); c = cond[1:] if neg else cond
     if c.startswith("log="): ok = re.search(c[4:], open(app.dir + "/app.log", errors="replace").read()) is not None
+    elif c.startswith("file="):   # file=ajustes.txt:REGEX - in the app's folder
+        name, what = c[5:].split(":", 1); p = os.path.join(app.data, name)
+        ok = os.path.exists(p) and re.search(what, open(p, errors="replace").read()) is not None
     elif c.startswith("open="): ok = c[5:] in s["open"]
     elif c.startswith("sub~"): ok = re.search(c[4:], s["sub"]) is not None
     elif ">" in c: k, v = c.split(">"); ok = float(s[k]) > float(v)
@@ -363,7 +379,7 @@ def journey(app, todo):
 def steps(app, todo):
     for st in todo:
         m = re.match(r"(\w+):(.*)", st)
-        k, v = (m[1], m[2]) if m else (st, "") if st in ("home", "controls", "keyboard-cut", "again", "hidden", "shown", "break") else ("press", st)
+        k, v = (m[1], m[2]) if m else (st, "") if st in ("home", "controls", "keyboard-cut", "again", "hidden", "shown", "break", "reinstall", "sign-in") else ("press", st)
         if k == "press":
             mm = re.match(r"(.+)\*(\d+)$", v); v, n = (mm[1], int(mm[2])) if mm else (v, 1)
             for _ in range(n): app.press(v)
@@ -391,6 +407,10 @@ def steps(app, todo):
             until(app, "controls=0"); app.press("OK"); app.press("OK")
         elif k == "wait": app.ask("wait " + v)
         elif k == "again": app.again(); boot(app)
+        elif k == "reinstall": app.reinstall(); boot(app); until(app, "screen=login")
+        elif k == "sign-in":
+            open(app.data + "/perfis.txt", "w").write("1\t0\t1\t0\t#E0A030\tSomebody\t\t\n2\t0\t0\t0\t#3080E0\tElse\t\t\n")
+            app.session(); app.ask("sign-in"); boot(app)
         elif k in ("hidden", "shown"): app.ask("window " + k); app.ask("settle 900")
         elif k == "break": app.ask("break"); app.ask("settle 900")
         elif k == "type": app.ask("text " + v); app.ask("settle 900")

@@ -12,6 +12,8 @@
 // read from the running screen.
 #include "queue.h"
 #include "settings.h"
+#include "backup.h"
+#include "devmode.h"
 #include "app.h"
 #include "screensaver.h"
 #include "restriction.h"
@@ -201,6 +203,8 @@ typedef enum {
   AJ_BAR_RIGHT, AJ_EP_THIN,
   // Trakt sync (trakt_watched.c): when it last ran, OK runs it now (Roro, 2026-12-09).
   AJ_TK_LAST,
+  // What keeps the app, and what was set up in it, on this TV (devmode.h, backup.h).
+  AJ_DEVMODE, AJ_SETUP_COPY,
   // 1.6.14: title page below the episodes as tabs (Details gathers the rest).
   AJ_PAGE_TABS,
   // 1.6.22: subtitles a step dimmer on HDR / Dolby Vision video (Nuvio-KE 1.1),
@@ -711,6 +715,8 @@ static const Option OPTIONS[AJ_N] = {
   [AJ_BAR_RIGHT] = ESC("Hide profile from the top bar", V_ON, 2),
   [AJ_EP_THIN] = ESC("Clean episode cards", V_ON, 2),
   [AJ_TK_LAST] = ACTION("Trakt sync"),
+  [AJ_DEVMODE] = ACTION("Developer Mode"),
+  [AJ_SETUP_COPY] = ACTION("Copy of your setup"),
   [AJ_PAGE_TABS] = ESC("Title page in tabs", V_ON, 2),
   [AJ_SUB_HDR] = ESC("Dimmer subtitles in HDR", V_ON, 2),
   [AJ_CTRL_HDR] = ESC("Dimmer controls in HDR", V_ON, 2),
@@ -868,6 +874,7 @@ static const char *KEY[AJ_N] = {
   [AJ_BG_OLED] = "fundoOledLocal",
   [AJ_BAR_RIGHT] = "barraDireitaLocal", [AJ_EP_THIN] = "epFinosLocal",
   [AJ_TK_LAST] = "-traktUltima",
+  [AJ_DEVMODE] = "-devmode", [AJ_SETUP_COPY] = "-setupCopy",
   [AJ_PAGE_TABS] = "paginaAbasLocal",
   [AJ_SUB_HDR] = "legendaHdrLocal",
   [AJ_CTRL_HDR] = "controlesHdrLocal",
@@ -1007,6 +1014,8 @@ static const Item SCREEN[] = {
   // All of it describes THIS TV, not the person's taste.
   SEC("This TV", "Version, picture quality, memory and logs", "aj_monitor-cog"),
     OPC(AJ_VERSION_I),
+    ROT("Staying installed"),
+      OPC(AJ_DEVMODE), OPC(AJ_SETUP_COPY),
     ROT("Picture"),
       OPC(AJ_RESOLUTION), OPC(AJ_QUALITY_IMG), OPC(AJ_TEX_MB),
     ROT("Help"),
@@ -2276,6 +2285,29 @@ static const char *textTrakt(void) {
 static const char *textRead(int op) {
   static char buf[64];
   if (op == AJ_TK_LAST) return textTrakt();
+  if (op == AJ_DEVMODE) {
+    long left = devmode_left();
+    int days = (int)(left / 86400);
+    if (devmode_busy()) return i18n("asking LG…");
+    switch (devmode_state()) {
+      case DEVMODE_KNOWN: break;
+      case DEVMODE_OVER:  return i18n("ended");
+      case DEVMODE_GUESS: return i18n("can't be read here");
+      default:            return i18n(devmode_extended() == 0 ? "no answer from LG" : "asking LG…");
+    }
+    if (days < 2) snprintf(buf, sizeof buf, i18n("%d hours left"), (int)(left / 3600));
+    else snprintf(buf, sizeof buf, i18n("%d days left"), days);
+    return buf;
+  }
+  if (op == AJ_SETUP_COPY) {
+    if (backup_busy()) return i18n("copying…");
+    switch (backup_state()) {
+      case BACKUP_TV:      return i18n("kept on the TV");
+      case BACKUP_USB:     return i18n("kept on a USB stick");
+      case BACKUP_NOWHERE: return i18n("no place for it");
+      default:             return i18n("not made yet");
+    }
+  }
   if (op == AJ_CLEAR_QUEUE) {
     int n = queue_n();
     if (!n) return i18n("Empty");
@@ -2451,6 +2483,8 @@ static int hiddenNow(int op) {
              settings_screensaver_source() >= SCREENSAVER_SO_CLOCK;
     case AJ_TMDB_LANG: case AJ_TMDB_ART: case AJ_TMDB_BASIC: return !settings_tmdb_on();
     case AJ_TK_LAST:      return !traktLinked();
+    case AJ_DEVMODE:      return devmode_state() == DEVMODE_ABSENT;
+    case AJ_SETUP_COPY:   return backup_state() == BACKUP_ABSENT;
     // Without either there is only this TV's list to save to.
     case AJ_SAVED_DEST:   return !traktLinked() && !simkl_auth_token()[0];
     // Only LG's sound system has this way out.
@@ -2717,8 +2751,10 @@ static const char *helpOption(int op) {
     case AJ_PLUGINS: return "The account's JavaScript repositories. Their sources appear alongside the addons' sources during playback.";
     case AJ_TRAKT: return "Connects your Trakt account to mark what you have watched and use your list.";
     case AJ_TK_LAST: return "When the app last read what you watched on Trakt. It checks by itself every 5 minutes. OK reads everything again right now.";
+    case AJ_DEVMODE: return "The TV keeps Roroflix only while LG's Developer Mode is on, and that runs out after 1000 hours. Roroflix extends it by itself. OK extends it now.";
+    case AJ_SETUP_COPY: return "If the TV ever deletes the app, this copy brings back your settings, rows, links and keys when you sign in again. It is locked to your Nuvio account. Signing out deletes it.";
     case AJ_SIMKL: return "Connects your Simkl account, an alternative to Trakt for tracking shows.";
-    case AJ_QUIT: return "Signs out on this TV and erases the stored session, add-ons and progress from here.";
+    case AJ_QUIT: return "Signs out on this TV and erases the stored session, add-ons, progress and the copy of your setup from here.";
     case AJ_TEX_MB: return "How much memory pictures may use. Automatic goes by what this TV has, and a value above what it supports is capped. Below: what is in use now.";
     case AJ_VERSION_I: return "App version. Roroflix is built on Better Nuvio and Nuvio, under the GPL-3 license.";
     case AJ_SEND_LOG: return "Uploads this session's and the previous session's logs (no passwords, keys or e-mails) to a temporary dpaste.com page that is deleted after 1 day, and shows the link here. Send that link to whoever is helping.";
@@ -2771,6 +2807,20 @@ static const char *effectOption(int op) {
       return extras_mdblist_has_key() ? "Your account has a key." : "There is no key in your account yet.";
     case AJ_VERSION_I:
       return update_new()[0] ? "OK shows what is new and installs it." : NULL;
+    case AJ_DEVMODE:
+      switch (devmode_state()) {
+        case DEVMODE_KNOWN:
+          return devmode_extended() == 0 ? "Extending it didn't work last time. LG's Developer Mode app on this TV can do it too: press Extend there."
+               : "LG's own app may show less time: its number only moves when you press Extend there.";
+        case DEVMODE_OVER:
+          return "The TV may delete Roroflix the next time it starts. OK opens LG's app: sign in there and turn it on again.";
+        case DEVMODE_GUESS:
+          return "This TV doesn't let the app see the time left. OK opens LG's Developer Mode app, which extends it.";
+        default: return NULL;
+      }
+    case AJ_SETUP_COPY:
+      return backup_state() == BACKUP_NOWHERE ? "This TV doesn't let the app write outside its own folder. Plug in a USB stick and press OK to keep it there."
+           : backup_state() == BACKUP_USB ? "The copy is only up to date while the stick is plugged in." : NULL;
     case AJ_ROW_LIMIT:
       return "Applies to this TV only. More rows make Home take longer to load.";
     case AJ_ROW_ORDER:
@@ -3576,6 +3626,8 @@ void settings_event(const SDL_Event *e) {
       return;
     }
     if (focusOp == AJ_VERSION_I) { update_open(); return; }
+    if (focusOp == AJ_DEVMODE) { devmode_extend(); return; }
+    if (focusOp == AJ_SETUP_COPY) { backup_now(); return; }
     if (focusOp == AJ_SEND_LOG) { notices_send_log_current(); return; }
     if (focusOp == AJ_PROFILE_ACTIVE) { askedSwapProfile = 1; return; }
     if (focusOp == AJ_ADDONS) { askedAddons = 1; return; }
@@ -3626,6 +3678,7 @@ void settings_event(const SDL_Event *e) {
       // Signing out erases the session from disk. It only gets here on the SECOND OK (see
       // asksConfirmation, above): the first arms and the row says what the
       // next does; any movement disarms (focar).
+      backup_forget();       // the account's number names it, so before the session goes
       session_quit();
       trakt_auth_forget();
       simkl_auth_forget();

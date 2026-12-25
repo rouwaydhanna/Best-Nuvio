@@ -255,6 +255,8 @@ void saved_start(void) {
   fflush(stdout);
 }
 
+void saved_reload(void) { loaded = 0; revision++; saved_start(); }
+
 static SavedItem gone;     // what the last unsave took out, and from where
 static int goneAt = -1;
 void saved_undo(const char *imdb) {

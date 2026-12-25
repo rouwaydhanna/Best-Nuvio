@@ -425,6 +425,27 @@ Work goes straight to `main` (no PRs). Several sessions push at once:
 `git pull --rebase` before pushing, and never commit while a rebase is in
 progress. CI fails on leftover `<<<<<<<` markers.
 
+## Staying on the TV
+
+A TV without root deletes sideloaded apps when LG's Developer Mode runs out, 1000 hours
+after it was last extended. Two modules deal with that; both have a row in Settings >
+This TV.
+
+- `src/devmode.c` reads the session's token (`/var/luna/preferences/devmode_enabled`), asks
+  `developer.lge.com` once a day how much is left and extends it below about 900 hours. It
+  only speaks up, in the bell, when that fails and there is little left. The token never
+  goes to the log or a file. When the token can't be read it estimates, and says so.
+  Log: `[devmode] ...`.
+- `src/backup.c` keeps a copy of what only this TV knows (Trakt link, Seekr key, settings,
+  rows, lists) in `/media/internal/roroflix`, or on a USB stick when the TV refuses that,
+  sealed (`src/seal.c`) with the Nuvio account's number. The first sign-in on a new
+  installation brings it back (`setupBack` in app.c); signing out deletes it. So the
+  account's number must not be printed. Log: `[backup] ...`.
+- **A new file in the data folder** needs a decision: the person's own choice goes into
+  `KEEP` in backup.c, anything that comes back by itself into the list in
+  `tests/backup.sh`, which fails until it has one.
+- Tests: `devmode`, `backup`, `seal`. Walks: `devmode`, `devstuck`, `devover`, `reinstall`.
+
 ## TV rules (webOS 24, LG C4)
 
 - **One media at a time per app.** A second audio or video element kills the

@@ -136,6 +136,7 @@ typedef enum {
 // Reads the active profile's cache and reminders. Call after data_start.
 // Repeating with the same profile costs nothing; with another profile, it reloads.
 void schedule_start(void);
+void schedule_reload(void);   // the files were put back from a copy (backup.h)
 
 // Classifies the raw `status` from TMDB OR from Trakt. Recognizes both
 // spellings because extras.c overwrites the TMDB status with Trakt's when there is a token.

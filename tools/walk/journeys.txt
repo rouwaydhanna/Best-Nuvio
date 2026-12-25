@@ -16,6 +16,7 @@
 #   expect:COND   wait up to 20 s for it, or fail. COND: screen=home, open=player,
 #                 !open=detail, corner=1, pos>5, title=tt9900000, log=REGEX,
 #                 audio=eng (the track that plays), sub~REGEX (the subtitle that is on),
+#                 file=NAME:REGEX (a file in the app's folder),
 #                 playing=0 (paused), and of the open title page: watched=1, left=0 (minutes)
 #   stays:COND    it holds now and for the next three seconds, or fail
 #   until:KEY:COND  press KEY until COND, four times at most, not at all if it already is
@@ -25,6 +26,8 @@
 #   home          Back until Home, or fail
 #   hidden        another app is in front; shown: this one again
 #   break         the video dies in the middle
+#   reinstall     the TV deleted the app and all it had stored, and it is installed again
+#   sign-in       somebody signs in on the sign-in screen, as the pretend account, which has two profiles
 #   again         the TV closes the app without a word, and it is opened again
 # Options: fresh (empty data folder), logged-out, no-addon, no-film,
 #          look:1.6, look:classic (Interface style), set:KEY=VALUE (a line of
@@ -44,6 +47,9 @@
 #          cards know their episodes, as with account),
 #          account (the add-ons are the account's: Continue Watching knows the next episode),
 #          queue (four titles are lined up to watch next),
+#          devmode:HOURS (a TV with LG's Developer Mode, which has that much left; devmode:90,stuck
+#          can't be extended, devmode:over has ended, devmode:hidden can't be read. It also has
+#          a folder that survives reinstall),
 #          net:subs (an add-on with subtitles, for who asks with the file's name),
 #          net:flaky, net:strange (see addon.py), tmdb (TMDB and Trakt answer
 #          too, from mock_addon.py: Find has all of its rows), seekr (thumbnails, an
@@ -245,3 +251,10 @@ dies     | only:2.0 | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:o
 # Closed by the TV while paused, resumed from Continue Watching and watched to the end: its
 # page says Watched, and not the minutes that were left when it was resumed.
 ended    | only:2.0 | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*30 wait:3000 OK wait:800 again Down wait:500 OK expect:open=player expect:pos>250 wait:1500 until:Back:controls=0 fast:Right*42 wait:6500 until:Back:!open=player wait:1500 expect:open=detail shot:page expect:watched=1 expect:left=0
+# LG's Developer Mode has little time left: it is extended, and nothing is said about it.
+devmode  | only:2.0 devmode:300 | expect:log=999.h.left..extended.just.now Up Right*8 OK expect:screen=settings Down*7 Right Down shot:days Down OK wait:600 shot:kept Back*2 home Blue shot:quiet home
+# It can't be extended: the bell says so, and OK there tries again.
+devstuck | only:2.0 devmode:90,stuck | expect:log=90.h.left..could.not.be.extended wait:3000 shot:toast Blue wait:900 shot:bell OK wait:900 shot:again home Up Right*8 OK Down*7 Right Down shot:row Back*2 home
+devover  | only:2.0 devmode:over | expect:log=LG.knows.no.session wait:3000 Blue wait:900 shot:bell home Up Right*8 OK Down*7 Right Down shot:row Back*2 home
+# The TV deletes the app. Installed again, the first sign-in brings the setup back.
+reinstall | only:2.0 devmode:600 set:animacoes=1 queue | Up Right*8 OK expect:screen=settings Down*7 Right Down*2 OK wait:900 shot:kept expect:log=backup..[0-9]+.files.*on.the.TV reinstall shot:login expect:!file=ajustes.txt:animacoes.1 sign-in expect:screen=profiles expect:log=new.installation:.[0-9]+.files shot:who OK expect:screen=home expect:file=ajustes.txt:animacoes.1 expect:file=fila-p1.txt:Prisoners wait:4000 shot:back Blue wait:900 shot:bell home Up Right*8 OK expect:screen=settings Down*7 Right Down*4 OK Down OK wait:600 shot:changed expect:file=ajustes.txt:qualidadeImagem.2 expect:file=ajustes.txt:animacoes.1 Back*2 home

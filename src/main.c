@@ -53,6 +53,7 @@
 #include "app.h"
 #include "log.h"
 #include "notices.h"
+#include "devmode.h"
 #include "video.h"
 #include "addons.h"
 #include "settings.h"
@@ -545,6 +546,7 @@ int main(int argc, char **argv) {
   printf("[light] diagnostics build: thread pool 12, no notices channel, no recommendations, no periodic sync, no focus GIF\n");
 #endif
   notices_start();   // reads the previous session's mark and writes this one's
+  devmode_start();
   crash_install();   // crash signals -> falha.txt (needs data_start's dir)
   crash_start(notices_crash_detected());
   // AND THE SETTINGS RIGHT BEHIND IT, for the same reason: settings_4k() reads `valor[]`, which

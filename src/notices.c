@@ -1,4 +1,6 @@
 #include "notices.h"
+#include "backup.h"
+#include "devmode.h"
 #include "data.h"
 #include "net.h"
 #include "js.h"
@@ -59,7 +61,7 @@
 // card on the other side of the screen takes a while to notice the corner.
 #define AV_TOAST_MS   20000.0f
 
-enum { AV_REC, AV_SCHEDULE, AV_UPDATE, AV_CHANNEL, AV_CRASH, AV_STREAM };
+enum { AV_REC, AV_SCHEDULE, AV_UPDATE, AV_CHANNEL, AV_CRASH, AV_STREAM, AV_TV };
 typedef struct {
   char id[72];
   int  kind;
@@ -172,6 +174,7 @@ static void markWatched(const char *id) {
   snprintf(watched2[nWatched++], sizeof watched2[0], "%s", id);
   watchedDirty = 1;
 }
+void notices_reload(void) { pthread_mutex_lock(&lock); nWatched = 0; watchedRead = watchedDirty = 0; watchedRead2(); pthread_mutex_unlock(&lock); }
 static void watchedWrite(void) {
   char buf[120 * 72 + 8];
   size_t u = 0;
@@ -218,6 +221,17 @@ static void take_out(const char *id) {
 // by the time the home appeared (measured in the Mac preview: 32 s startup,
 // 6 s toast).
 static int toastPending;
+// What is said about this TV has one place in the list, and its id changes with the news.
+static int about(const char *kind, const char *id, const char *title, const char *text) {
+  size_t k = strlen(kind);
+  for (int i = n - 1; i >= 0; i--)
+    if (!strncmp(items[i].id, kind, k) && (!id || strcmp(items[i].id, id))) {
+      char old[72];
+      snprintf(old, sizeof old, "%s", items[i].id);
+      take_out(old);
+    }
+  return id ? by(id, AV_TV, title, text, NULL) : 0;
+}
 static int demoNotice(const char *id, int kind, const char *t, const char *x, const char *target) { return by(id, kind, t, x, target); }
 static void toast(int new_ones) {
   if (new_ones <= 0) return;
@@ -881,6 +895,17 @@ static void harvestLocal(void) {
         snprintf(txt, sizeof txt, i18n("%s · now on %s"), ev[i].title_text, ev[i].prov);
       new_ones += by(id, AV_STREAM, i18n("Now streaming"), txt, ev[i].imdb);
     } }
+  // This TV: Developer Mode, when it is running out and nothing extends it; and the setup
+  // that came back after the app had been deleted.
+  { char id[72], title[160], text[420];
+    int say = devmode_notice(id, sizeof id, title, sizeof title, text, sizeof text);
+    new_ones += about("devmode:", say ? id : NULL, title, text); }
+  if (backup_came_back()) {
+    char id[72];
+    snprintf(id, sizeof id, "setup:%ld", backup_came_back());
+    new_ones += by(id, AV_TV, i18n("Your setup is back"),
+                   i18n("The app was new on this TV, so your settings, rows, links and keys came back from the copy it keeps."), NULL);
+  }
   pthread_mutex_unlock(&lock);
   toast(new_ones);
 }
@@ -961,6 +986,7 @@ static const char *icon(int kind) {
     case AV_REC:    return "recomendar";
     case AV_SCHEDULE: return "lembrete";
     case AV_STREAM: return "aj_circle-play";
+    case AV_TV:     return "aj_monitor-cog";
     case AV_UPDATE: return "avancar";
     case AV_CRASH:  return "fluxo";
     default:        return "menu_settings";
@@ -1039,7 +1065,7 @@ static void drawToast(Uint32 now) {
 // frame — the host's spring swallows the difference frame.
 #define AVL_LINES_CHANNEL 8
 static float heightChannelFocus = AVL_ROW + 4.0f * 27.0f;
-static int ehChannelExpandable(int i) { return i >= 0 && i < n && items[i].kind == AV_CHANNEL; }
+static int ehChannelExpandable(int i) { return i >= 0 && i < n && (items[i].kind == AV_CHANNEL || items[i].kind == AV_TV); }
 float notices_list_height_line(int line, int focusLine) {
   float h = AVL_ROW;
   pthread_mutex_lock(&lock);
@@ -1075,7 +1101,7 @@ void notices_list_draw(float x, float y0, float w, float a, int focusLine) {
   for (i = 0; i < n; i++) {
     const Notice *av = &items[i];
     int f = (i == focusLine);
-    int expands = f && av->kind == AV_CHANNEL;
+    int expands = f && ehChannelExpandable(i);
     float rowH = expands ? heightChannelFocus : AVL_ROW;
     GfxRect row = { x, y, w, rowH - 10.0f };
     const char *action = NULL;
@@ -1099,8 +1125,8 @@ void notices_list_draw(float x, float y0, float w, float a, int focusLine) {
     { TxtLine t = txt_line_cut(TXT_BODY, av->title_text, f ? tf : 240, f ? tf : 241, f ? tf : 245, 255, w - 116.0f);
       txt_draw_alpha(t, x + 92.0f, y + 16.0f, a); }
     if (expands) {
-      float h = txt_block(TXT_CAPTION, av->text, 60, 62, 70, x + 92.0f, y + 50.0f, w - 116.0f, 27.0f, a, AVL_LINES_CHANNEL);
-      float new2 = 50.0f + h + 34.0f;
+      float h = txt_block(TXT_CAPTION, av->text, ts, ts, ts, x + 92.0f, y + 50.0f, w - 116.0f, 27.0f, a, AVL_LINES_CHANNEL);
+      float new2 = 50.0f + h + (av->kind == AV_TV ? 68.0f : 34.0f);   // with a line for what OK does
       if (new2 < AVL_ROW) new2 = AVL_ROW;
       heightChannelFocus = new2;
     }
@@ -1113,6 +1139,10 @@ void notices_list_draw(float x, float y0, float w, float a, int focusLine) {
       case AV_UPDATE: action = i18n("OK opens the update"); break;
       case AV_CRASH:  action = sendState == 1 ? i18n("Sending…") : sendState == 2 ? i18n("Log sent. Thank you.")
                            : sendState == 3 ? i18n("Could not send. OK tries again.") : i18n("OK sends the log"); break;
+      case AV_TV:     if (!strncmp(av->id, "devmode:", 8))
+                        action = devmode_busy() ? i18n("Extending…")
+                               : devmode_state() == DEVMODE_KNOWN ? i18n("OK tries again") : i18n("OK opens LG's app");
+                      break;
       default: break;
     }
     if (action) {
@@ -1147,6 +1177,7 @@ int notices_list_ok(int line) {
         else sendState = 3;
       }
       return 0;
+    case AV_TV: if (!strncmp(a.id, "devmode:", 8)) devmode_extend(); return 0;
     default: return 0;
   }
 }

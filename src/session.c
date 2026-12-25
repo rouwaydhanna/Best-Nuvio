@@ -359,7 +359,9 @@ static void *threadPoll(void *u) {
     if (resp && st >= 200 && st < 300 && storeTokens(resp, 0)) {
       state = SES_LOGGED;
       code[0] = 0;
-      printf("[session] logged in as %s\n", sub[0] ? sub : "(no sub)");
+      // Not the account's number: it is what seals the copy of the setup (backup.h),
+      // and a log may be sent to somebody.
+      printf("[session] logged in%s\n", sub[0] ? "" : " (no sub)");
     } else {
       snprintf(error, sizeof error, i18n("code exchange refused (HTTP %d)"), st);
       state = SES_ERROR;
@@ -402,7 +404,7 @@ void session_start(void) {
   // screen and then fail on every sync with a 401 without explaining anything.
   if (access_[0] && !anonymous) {
     state = SES_LOGGED;
-    printf("[session] session restored (%s)\n", sub[0] ? sub : "no sub");
+    printf("[session] session restored%s\n", sub[0] ? "" : " (no sub)");
   }
 }
 

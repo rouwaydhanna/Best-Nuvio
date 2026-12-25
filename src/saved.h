@@ -60,6 +60,7 @@ typedef struct {
 // folder this is a silent no-op and the list starts empty (the log in data.c
 // already explained why there is no folder).
 void saved_start(void);
+void saved_reload(void);     // the file was put back from a copy (backup.h)
 
 int  saved_n(void);
 // Goes up on every change to the local list. Cheap to read per frame.

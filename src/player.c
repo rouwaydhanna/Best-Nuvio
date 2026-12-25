@@ -855,9 +855,11 @@ int player_aspect(void) { return aspect; }
 // player_dir() is called by main.c with data_dir() (the same value settings_dir
 // receives); SDL_GetBasePath()+"art" stays as last resort for whoever calls
 // player_open without going through main.c (tests).
+static int prefsLoaded;
 void player_dir(const char *dir) {
   if (!dir || !*dir) return;
   snprintf(dirPrefs, sizeof dirPrefs, "%s", dir);
+  prefsLoaded = 0;       // called again when the file came back from a copy (backup.h)
 }
 static const char *prefsFile(void) {
   static char path_str[600];
@@ -891,7 +893,6 @@ static void resetDelaySubtitle(void) {
 // can't last only until the TV is turned off.
 static int subPlayed = PLR_SUB_NOTHING;
 
-static int prefsLoaded;
 static void prefsRead(void) {
   FILE *f = fopen(prefsFile(), "r");
   char key2[64]; int v;

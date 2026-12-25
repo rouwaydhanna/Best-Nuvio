@@ -87,6 +87,10 @@
 #include "whatsnew148.h"
 #include "telemetry.h"
 #include "notices.h"
+#include "backup.h"
+#include "devmode.h"
+#include "data.h"
+#include "rows.h"
 #include "undo.h"
 #include "rec_intro.h"
 #include "update.h"
@@ -272,6 +276,30 @@ static void requestProfile(void) {
   snprintf(request->account,sizeof request->account,"%s",session_user());
   if (pthread_create(&t, NULL, loadProfile, request) == 0) pthread_detach(t);
   else { free(request); atomic_store(&profileLoad,0); profile_set_error("Could not start the search. Try again."); }
+}
+
+// THE SETUP CAME BACK from the copy that survives a reinstall (backup.h), right after the
+// sign-in: what was read while nobody was signed in is read again. Everything else reads
+// its file the first time it is needed, which is after this. The list is what the app opened
+// on the sign-in screen, watched with strace; the walk "reinstall" plays the whole of it.
+static void setupBack(void) {
+  int p = profiles_active();
+  settings_dir(data_dir());
+  player_dir(data_dir());
+  row_set_profile(0);         row_set_profile(p);
+  source_pref_set_profile(0); source_pref_set_profile(p);
+  art_pick_set_profile(0);    art_pick_set_profile(p);
+  saved_reload();
+  schedule_reload();
+  notices_reload();
+  lst_start();
+  restriction_load(p);
+  queue_load(p);
+  sub_pref_load(p);
+  sub_memo_load(p);
+  settings_sync_rating();
+  trakt_auth_load_profile(p);
+  simkl_auth_load_profile(p);
 }
 
 // The check makes one request per candidate source and blocks; on its own
@@ -1208,6 +1236,7 @@ int app_start(const char *dirArt) {
   // even go there — asking for the code on every startup would be the same as
   // not storing it.
   if (session_logged_in()) {
+    backup_start();
     screen = SCREEN_HOME;
     // With a stored session the cycle starts at startup: it brings the person's
     // addons and Trakt, without which Home shows only what came in the package.
@@ -1733,6 +1762,7 @@ void app_update(float dt, Uint32 now) {
       // profiles the account has, and without it the picker would have nothing
       // to show.
       sync_reapply_settings();
+      if (backup_restore()) setupBack();
       sync_start();
       screen = SCREEN_CHOICE_PROFILE;
       profileBefore = profiles_active();
@@ -3207,6 +3237,8 @@ void app_update(float dt, Uint32 now) {
   update_update(dt, now);
   schedule_notice_update(dt, now);
   notices_update(dt, now);
+  devmode_step(now);
+  backup_step(now);
   // Program reminders: only with someone inside the app (not on login nor the
   // profile picker), at most one check per second.
   if (session_logged_in() && screen != SCREEN_LOGIN && screen != SCREEN_CHOICE_PROFILE) {
@@ -3715,6 +3747,8 @@ int app_wants_quit(void) { return quit; }
 void app_end(void) {
   undo_flush();
   notices_end();   // clean exit: removes the live session mark
+  devmode_end();
+  backup_wait();
   if (threadSourceLive) {
     // Shutdown happens after the drawing loop: here we can wait for the
     // transport to close player/AVPlay and the other modules in a safe order.

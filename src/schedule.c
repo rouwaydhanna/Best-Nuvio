@@ -498,6 +498,11 @@ void schedule_start(void) {
   nList = 0; nFollows = 0;
 }
 
+void schedule_reload(void) {
+  pthread_mutex_lock(&lock); profileLoaded = -1; pthread_mutex_unlock(&lock);
+  schedule_start();
+}
+
 void schedule_forget(void) {
   int p;
   pthread_mutex_lock(&lock);

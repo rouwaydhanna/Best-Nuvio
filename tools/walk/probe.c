@@ -48,6 +48,8 @@
 #include "tracks.h"
 #include "video.h"
 #include "video_mac.h"
+#include "session.h"
+#include "profiles.h"
 #include "catalog.h"
 
 extern Screen_ nv_app_screen;   // app.c's static `screen`, renamed by objcopy
@@ -374,6 +376,8 @@ static void command(char *l) {
       SDL_PushEvent(&e);
     }
     say("ok\n");
+  } else if (!strcmp(l, "sign-in")) {   // the walk put a session in the folder, as the server's answer would
+    session_start(); profiles_load_active(); say("ok\n");
   } else if (!strcmp(l, "phone")) { say(phone_link_address ? phone_link_address() : ""); say("\n"); }
   else if (!strcmp(l, "state")) sayState();
   else if (!strcmp(l, "settle") || !strcmp(l, "wait")) {

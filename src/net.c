@@ -1066,13 +1066,14 @@ static int worthRepeat(int r, const Watchdog *v, size_t bytes) {
 #ifdef NV_MAC_VIDEO
 // THE PREVIEW ONLY (never in the TV's build): NV_FAKE_NET=http://127.0.0.1:PORT asks
 // tools/preview/mock_addon.py what TMDB, metahub, Trakt and Cinemeta (a title's
-// details only) would be asked.
+// details only) and LG's Developer Mode would be asked.
 static const char *fakeNet(const char *url, char *there, size_t size) {
   static const struct { const char *real, *fake; } TO[] = {
     { "https://api.themoviedb.org/3/", "/3/" }, { "https://image.tmdb.org/t/p/", "/t/p/" },
     { "https://images.metahub.space/", "/metahub/" }, { "https://api.trakt.tv/", "/trakt/" },
     { "https://api.seekr.tv/", "/seekr/" }, { "https://sprites.seekr.tv/", "/seekr/sheet/" },
     { "https://api.theintrodb.org/", "/introdb/" },
+    { "https://developer.lge.com/secure/", "/devmode/" },
     { "https://v3-cinemeta.strem.io/meta/", "/meta/" } };
   const char *base = getenv("NV_FAKE_NET");
   for (size_t i = 0; base && base[0] && i < sizeof TO / sizeof TO[0]; i++) {

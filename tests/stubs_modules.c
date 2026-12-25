@@ -28,6 +28,8 @@
 #include "orig_lang.h"
 #include "tonight.h"
 #include "rewatch.h"
+#include "devmode.h"
+#include "backup.h"
 
 #define W __attribute__((weak))
 
@@ -45,6 +47,20 @@ W int trakt_map_to_addon(const char *imdb, int s, int e, const char *meta, int *
   (void)imdb; (void)meta; if (os) *os = s; if (oe) *oe = e; return 0; }
 W int trakt_map_to_trakt(const char *imdb, int s, int e, int *os, int *oe) {
   (void)imdb; if (os) *os = s; if (oe) *oe = e; return 0; }
+
+/* devmode.c, backup.c: not a TV that deletes its apps. */
+W DevmodeState devmode_state(void) { return DEVMODE_ABSENT; }
+W int  devmode_busy(void) { return 0; }
+W long devmode_left(void) { return 0; }
+W int  devmode_extended(void) { return -1; }
+W void devmode_extend(void) {}
+W int  devmode_notice(char *id, unsigned nId, char *title, unsigned nTitle, char *text, unsigned nText) {
+  (void)id; (void)nId; (void)title; (void)nTitle; (void)text; (void)nText; return 0; }
+W BackupState backup_state(void) { return BACKUP_ABSENT; }
+W int  backup_busy(void) { return 0; }
+W void backup_now(void) {}
+W void backup_forget(void) {}
+W long backup_came_back(void) { return 0; }
 
 /* rewatch.c: nobody watches anything again. */
 W int rewatch_next(const char *body, int plays, long long nowMs, int *season, int *episode) {

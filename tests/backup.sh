@@ -1,0 +1,43 @@
+#!/bin/bash
+# The copy of the setup that survives a reinstall. See tests/backup.c. Then a question about
+# every file the app writes: is it the person's own choice (KEEP in backup.c), or does it
+# come back by itself? A new file name in src fails here until it has an answer.
+#
+#   bash tests/backup.sh
+set -eu
+cd "$(dirname "$0")/.."
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/nv-backup-XXXXXX")"
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/tv"
+cc -O1 -g -Wall -Wextra -Wno-format-truncation -fsanitize=address,undefined -Isrc -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 -I/usr/include/SDL2 \
+  src/backup.c src/seal.c src/data.c tests/backup.c -o "$tmp/backup" $(sdl2-config --libs) -lm -lpthread
+"$tmp/backup" "$tmp/tv" > "$tmp/log" || { cat "$tmp/log"; exit 1; }
+tail -1 "$tmp/log"
+
+# Not copied, and why (a number or a word filled in later is written 1):
+left='
+sessao.txt sessao-viva.txt cliente.txt perfil.txt perfis.txt setup-of.txt devmode.txt  # this installation and its session
+progresso.txt watch-progress-v3.json recomendacoes.txt recomendacoes-eu.txt recomendacoes-cursor.txt recomendacoes-cartao.txt  # the account, Trakt or the friends service has them
+home-catalog-settings-p1.json agenda.txt agenda-p1.txt addons-recomendados.txt  # asked for again
+title-about.txt origlang.txt noticias-1-1.txt frases-1.txt imdb-notas.bin vitrine-imdb.txt explorar-mapa.txt disponivel.txt guia-cache.bin guia-cache-p1.bin home-estado-v1.txt home-estado-1-p1.txt corviva.txt  # caches
+face-photos.txt face-looks.txt film-colors-1.txt  # learned from the pictures, and learned again
+falha.txt falha-term.txt diagnostico-otimizacao.txt aviso-log.txt  # about a crash or a measurement
+trakt.txt trakt-fluxo.txt trakt-fluxo-p1.txt simkl.txt  # from before there were profiles, or a link half made
+novidades-*.txt salvos-intro.txt recintro-social.txt trailer-1310.txt atualizacao-vista.txt  # cards already seen, of versions long gone
+'
+bad=0
+for n in $(grep -rhoE '"[a-zA-Z0-9%._-]+\.(txt|json|bin)"' src/*.c src/*.h | tr -d '"' | sort -u); do
+  case "$n" in %*) continue ;; esac                           # built from a name that is on its own elsewhere
+  f="$(sed -E 's/%[-.0-9]*[dsxu]/1/g' <<<"$n")"
+  "$tmp/backup" keeps "$f" && continue
+  found=0; set -f
+  while read -r line; do
+    for l in ${line%%#*}; do
+      # shellcheck disable=SC2254
+      case "$f" in $l) found=1 ;; esac
+    done
+  done <<<"$left"
+  set +f
+  if [ $found = 0 ]; then echo "$n: neither in KEEP (src/backup.c) nor among what is left out (tests/backup.sh)"; bad=1; fi
+done
+exit $bad
