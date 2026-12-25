@@ -112,6 +112,10 @@ void source_cache_yield(void) {}
 void avail_yield(void) {}
 void source_cache_advance(void) {}
 int plugins_active(void) { return 0; }
+// Whether a film is out matters only to "Hide bad sources", which is off here.
+int settings_hide_bad_sources(void) { return 0; }
+int source_home_copies(const Stream *l, int n, int enough) { (void)l; (void)n; return enough; }
+void home_release_ask(const char *imdb) { (void)imdb; }
 int plugins_query(const char *id, const char *kind, Stream **out2) {
   (void)id; (void)kind; *out2 = NULL; return 0;
 }

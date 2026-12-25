@@ -2,6 +2,8 @@
 #include "available.h"
 #include "source_cache.h"
 #include "source_filter.h"
+#include "home_release.h"
+#include "fake_sources.h"
 #include "plugins.h"
 #include "streams.h"
 #include "badges.h"
@@ -90,19 +92,28 @@ static const char *serviceOf(uint64_t m) {
 // "out on a streaming platform", which is the question Roro asked, so they never
 // count. With "Hide bad sources" the app does not show them either, and the card
 // says "No sources"; without it they get their own gray "CAM" pill.
-static void summarize(const Stream *l, int n, int hides, AvailInfo *o) {
+static void summarize(const char *id, const char *kind, Stream *l, int n, int hides, AvailInfo *o) {
   int i, cams = 0, votes[16] = {0}, k, best = -1;
   const char *names[16];
   int nNames = 0;
+  SourceHidden h;
   memset(o, 0, sizeof *o);
+  memset(&h, 0, sizeof h);
+  // The same rules as the list of the title (setList in streams.c).
+  if (hides) {
+    int film = !strcmp(kind, "movie");
+    SourceRules rules = { film, 0, film ? home_release_early(id) : 0, fake_sources_known, (void *)id };
+    int k = 0;
+    for (i = 0; i < n; i++) if (l[i].url[0] || debrid_active()) l[k++] = l[i];
+    n = source_filter(l, k, &rules, &h);
+  }
   for (i = 0; i < n; i++) {
     const Stream *s = &l[i];
     uint64_t m = s->badges;
     // Same rule as the source list: a torrent without a url only plays with a
     // debrid service (streams.c stream_set_list).
     if (!s->url[0] && !debrid_active()) continue;
-    if (source_is_cam(s)) { cams += !hides; continue; }
-    if (hides && source_few_seeders(s)) continue;
+    if (source_is_cam(s)) { cams++; continue; }
     o->sources++;
     if (s->height_px > o->height_px) o->height_px = s->height_px;
     if (s->dolbyVision || badges_has(m, "v-dv") || badges_has(m, "a-atmos-dv") ||
@@ -119,7 +130,7 @@ static void summarize(const Stream *l, int n, int hides, AvailInfo *o) {
   }
   // The same minimum as the list of the title (stream_set_found). The plugins are
   // not asked here: with them the title may still have enough.
-  if (hides && o->sources < SOURCE_MIN_GOOD && !plugins_active()) {
+  if (hides && !source_enough(l, n, &h) && !plugins_active()) {
     memset(o, 0, sizeof *o);
     nNames = 0;
   }
@@ -235,7 +246,7 @@ static void *thread(void *u) {
   pthread_mutex_lock(&lock);
   if (n >= 0 && cancel == p->gen) {
     if (n == 0 && replied == 0) memset(&info, 0, sizeof info);   // network, not title
-    else summarize(l, n, hides, &info);
+    else summarize(p->id, p->kind, l, n, hides, &info);
     store(p->id, &info, hides);
     if (info.state >= AVAIL_HAS) write_out();
     printf("[available] %s: %d sources, %d real, best %dp%s (%d addons answered)\n",

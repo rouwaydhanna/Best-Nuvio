@@ -21,6 +21,7 @@
 #include "discovery.h"
 #include "guests.h"
 #include "history.h"
+#include "home_release.h"
 #include "intro.h"
 #include "js.h"
 #include "lists.h"
@@ -65,6 +66,7 @@ static void rMap(const char *b) {
 static void rGuests(const char *b) { static Guest v[GUESTS_MAX]; guests_read(b, v, GUESTS_MAX); }
 static void rIntro(const char *b) { IntroSpan v[4]; intro_extract(b, v, N(v)); }
 static void rArrival(const char *b) { char d[16], p[24]; int flat; arrival_read_tmdb(b, "US", d, sizeof d, &flat, p, sizeof p); }
+static void rHome(const char *b) { int minutes; home_release_read(b, "2026-12-25", &minutes); }
 static void rArt(const char *b) {
   char u[120], o[120];
   af_tmdb_bgs(b, "/x.jpg", u, sizeof u, o, sizeof o); af_kitsu_cover(b, 2013, 1, u, sizeof u); af_anilist_banner(b, 2013, u, sizeof u);
@@ -105,7 +107,7 @@ static const struct { const char *name_str; void (*read)(const char *); const ch
   R(rJs, "meta streams tmdb_title collections"), R(rManifest, "manifest"), R(rStreams, "streams"), R(rLibrary, "library"),
   R(rWatched, "watched"), R(rCollections, "collections account_collections"), R(rHistory, "trakt_history"),
   R(rProgress, "trakt_progress"), R(rLists, "trakt_lists"), R(rSimkl, "simkl_playback simkl_lists"), R(rMap, "tmdb_title tmdb_person"),
-  R(rGuests, "tmdb_season tmdb_title"), R(rIntro, "skip_times"), R(rArrival, "tmdb_title"), R(rArt, "tmdb_title anime_art"),
+  R(rGuests, "tmdb_season tmdb_title"), R(rIntro, "skip_times"), R(rArrival, "tmdb_title"), R(rHome, "tmdb_title"), R(rArt, "tmdb_title anime_art"),
   R(rSeason, "tmdb_season meta"), R(rStills, "meta tmdb_season"), R(rPhotos, "tmdb_title"),
   R(rDetails, "tmdb_title"), R(rPerson, "tmdb_person"), R(rCredit, "tmdb_credit"), R(rSettings, "settings"), R(rSubtitles, "sample.srt sample.ass sample.vtt"),
 };

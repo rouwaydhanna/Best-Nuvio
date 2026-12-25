@@ -3,6 +3,9 @@
 #include "lang.h"
 #include "langs.h"
 #include "streams.h"
+#include "settings.h"
+#include "source_filter.h"
+#include "home_release.h"
 #include "debrid.h"
 #include "net.h"
 #include "js.h"
@@ -1375,6 +1378,11 @@ static int run_query(const char *id, const char *kind, const char *base, int thr
   pthread_mutex_destroy(&c.lock);
   // Cancelled, the list may be half done: it's not an answer, it's garbage.
   if (cancelled && cancelled(ctx)) { free(found); return -1; }
+  // Few sources that say where they come from: is the film out at all? Asked here, off
+  // the main thread, so that the answer is there when the list is judged (source_filter.h).
+  if (n > 0 && !strcmp(kind, "movie") && settings_hide_bad_sources() &&
+      source_home_copies(found, n, SOURCE_HOME_SURE) < SOURCE_HOME_SURE)
+    home_release_ask(id);
   *out2 = found;
   return n;
 }

@@ -102,6 +102,7 @@
 #include "debrid.h"
 #include "player.h"
 #include "streams.h"
+#include "fake_sources.h"
 #include "plugins.h"
 #include "stalker.h"
 #include "xtream.h"
@@ -212,6 +213,8 @@ static Uint32 channelSourceSince;            // when the current source was requ
 // the owner and must not be swapped for another source behind the screen.
 static int    sourceVODAuto;
 static int    sourceVODAttempts;
+static int    sourceVODFakes;           // skipped for being too short
+#define VOD_FAKES_MAX 8
 static Uint32 sourceVODSince;
 static void clearSourceVOD(void);
 #define CHANNEL_SOURCE_DEADLINE_MS 12000
@@ -361,6 +364,7 @@ static void clearSourcePending(void) {
 static void clearSourceVOD(void) {
   sourceVODAuto = 0;
   sourceVODAttempts = 0;
+  sourceVODFakes = 0;
   sourceVODSince = 0;
 }
 static int startSourceJob(int kind, unsigned gen, const char *id, int renewing) {
@@ -1087,6 +1091,43 @@ static int requestNextSourceVOD(void) {
     return 0;
   }
   return 1;
+}
+// THE FILE IS NOT THE TITLE: it opened and lasts a couple of minutes. It is remembered,
+// so it is not offered for this title again. Chosen by the app, the next one follows by
+// itself; picked by hand, the card says what it was and the person decides.
+static void refuseWrongLength(void) {
+  int forGood, current;
+  double sec;
+  const Stream *s;
+  char target[64], text[160];
+  if (waitingSource != 0 || !player_is_open() || player_wants_quit() || player_is_away() ||
+      !player_wrong_length(&sec, &forGood)) return;
+  current = stream_current();
+  s = stream_item(current);
+  targetPlayer(target, sizeof target);
+  printf("[source] %d is not the title: %.0f s long%s\n", current, sec, forGood ? ", a fake" : "");
+  fflush(stdout);
+  milestone("source: far too short for the title");
+  if (s && forGood) { fake_sources_add(target, s); stream_remove(current); }
+  else if (current >= 0) stream_auto_delete(current);
+  if (sourceVODAuto && sourceVODFakes < VOD_FAKES_MAX && stream_auto() >= 0) {
+    // It opened and was told apart at once: that is not one of the failed attempts.
+    if (sourceVODAttempts > 0) sourceVODAttempts--;
+    sourceVODFakes++;
+    if (forGood) snprintf(text, sizeof text, i18n("Skipped a fake, only %d minutes long"), (int)(sec / 60.0 + 0.5));
+    else snprintf(text, sizeof text, "%s", i18n("Skipped a source that only played a short notice"));
+    player_drop_source(text);
+    (void)requestNextSourceVOD();
+    return;
+  }
+  sourceVODAuto = 0;
+  player_drop_source(NULL);
+  if (forGood) {
+    snprintf(text, sizeof text, i18n("This source is a fake, only %d minutes long"), (int)(sec / 60.0 + 0.5));
+    player_error_source_reason(text, i18n("It won't be offered for this title again. Another source may be the real one."));
+  } else
+    player_error_source_reason(i18n("This source played a short notice, not the video"),
+        i18n("The service may still be fetching the file. Try again in a few minutes, or use another source."));
 }
 static void tryNextSourceVOD(void) {
   static int wasLoading;
@@ -2838,6 +2879,7 @@ void app_update(float dt, Uint32 now) {
     }
   }
 
+  refuseWrongLength();
   tryNextSourceVOD();
   processTorrentJob();
 

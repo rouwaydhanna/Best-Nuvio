@@ -369,6 +369,28 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   `allsrc`, `srctitle`, `related`, `saga`, `cornerrel`, `queued`; the option `seekr` gives every title thumbnails, an
   intro and credits, `queue` lines up four titles. The round buttons have `upnext`, `cast`, `sources2`.
 
+## Which sources are shown
+
+"Hide bad sources" (Settings > Playback, on by default) decides what the Sources sheet,
+Play and the badges on posters know of. The rules are in `src/source_filter.c`, without
+network or screen, and every number there has its reason in `source_filter.h`:
+
+- Out go cinema recordings, sources with fewer than 3 seeders, and fakes: a file called
+  `readme.mkv` and its like, or far too few MB for the film's length.
+- A film that is only in cinemas (`src/home_release.c` asks TMDB, and only when few sources
+  say WEB-DL, BluRay or the like) shows nothing but sources that say where they come from,
+  and only when there are 5 of them. Any other title needs 3. The same torrent from two
+  add-ons is one.
+- What gets past all that is found out when it opens: `player_wrong_length()` compares its
+  length with the running time. `refuseWrongLength()` in app.c takes the next source, or
+  says so on a card when the person had picked it. Nothing of it counts as watched.
+  `src/fake_sources.c` remembers it for three months, as a number and never as a link.
+- Under 125 seconds it may be the debrid service's own notice, so it is skipped but not
+  remembered.
+
+With the switch off everything is shown and played as it comes. Tests:
+`tests/source_filter.sh`; walks: `fakes`, `fakepick`, `nosource`.
+
 ## TrueHD to the soundbar (a test so far)
 
 LG's media pipeline, which plays every film here, has no Dolby TrueHD: such a film
