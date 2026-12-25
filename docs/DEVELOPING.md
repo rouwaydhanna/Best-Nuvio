@@ -261,6 +261,13 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   or web, release group, sound, languages (`source_languages()` in `source_pref.c`), seeders.
   Each line is a list with the most important first; drawing takes parts off its end until
   it fits. Test: `source_card`; walk: `torrents`.
+- `source_rank.c`: which source is "Best for this TV", which is also the one Play starts.
+  `source_facts()` reads a source's names once, when it arrives; `source_rank()` turns that
+  into one number; `source_why()` and `source_drawback()` put it into words. What works on
+  the TV comes first, then the audio language, then resolution, then picture and sound; the
+  comment in `source_rank.h` has the weights. `rankAgain()` in `streams.c` judges the list
+  again when the title's language or running time arrives. Test: `source_rank`; opening the
+  list writes `[source] best: ... because: ...` to the log.
 - `pause_screen.c`, `posplay.c` ("More like this"), `tracks.c` (all audio and subtitles, their
   style, the timing card) and `streams.c` (all sources and their filters) have a second
   drawing each, the functions named `...Light`, chosen by `player_light()`. The keys and

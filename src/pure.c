@@ -4,6 +4,7 @@
 // test can link just src/catalog.c + src/pure.c without pulling in
 // progress.c or discovery.c (and everything those depend on). Declarations
 // stay in the original headers.
+#include "catalog.h"
 #include "progress.h"
 #include "discovery.h"
 #include "source_badges.h"
@@ -33,6 +34,19 @@ void prog_content_id(char *dst, unsigned cap, const char *id, int *season, int *
   }
   if (length >= cap) length = cap - 1;
   memcpy(dst, id, length); dst[length] = 0;
+}
+
+// Declared in catalog.h. "131 min", "1 h 54 min", "2h 5m", "42".
+int cat_minutes(const char *txt) {
+  int total = 0, n = 0, has = 0;
+  if (!txt) return 0;
+  for (const char *p = txt; *p; p++) {
+    if (*p >= '0' && *p <= '9') { n = n * 10 + (*p - '0'); has = 1; continue; }
+    if (has && (*p == 'h' || *p == 'H')) { total += n * 60; n = 0; has = 0; }
+    else if (has && *p != ' ') { total += n; n = 0; has = 0; }
+  }
+  if (has) total += n;
+  return total;
 }
 
 // Declared in discovery.h. Undoes the HTML entities addon/TMDB text carries.

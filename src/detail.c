@@ -4074,19 +4074,6 @@ static void logoCinema(float a) {
   }
 }
 
-// Minutes in a runtime text: "131 min", "1 h 54 min", "2h 5m", "42". 0 = none.
-static int minutesOf(const char *txt) {
-  int total = 0, n = 0, has = 0;
-  if (!txt) return 0;
-  for (const char *p = txt; *p; p++) {
-    if (*p >= '0' && *p <= '9') { n = n * 10 + (*p - '0'); has = 1; continue; }
-    if (has && (*p == 'h' || *p == 'H')) { total += n * 60; n = 0; has = 0; }
-    else if (has && *p != ' ') { total += n; n = 0; has = 0; }
-  }
-  if (has) total += n;
-  return total;
-}
-
 // "READY" BESIDE PLAY (Nuvio Arc's tick, Nuvio KE's Ready line): what pressing
 // Play will start, without opening Sources. It says nothing while the addons
 // are still answering, because the best source can still change: one fade-in
@@ -4164,7 +4151,7 @@ static void howLong(char *d, size_t size, int min) {
 // The one that plays, how much of it has been watched (0..1), and how long it is from
 // the start. `dur` is the film's runtime.
 static float wordPlay(const CatItem *ci, const char *dur, TitleWord *w, char *whole, size_t nWhole) {
-  int t = 0, e = 0, of = 0, series = ehSeries(), min = series ? 0 : minutesOf(dur), pct = 0, left = 0;
+  int t = 0, e = 0, of = 0, series = ehSeries(), min = series ? 0 : cat_minutes(dur), pct = 0, left = 0;
   char time_[48] = "", code[24] = "";
   const char *word = "Play";
   memset(w, 0, sizeof *w);
@@ -4172,7 +4159,7 @@ static float wordPlay(const CatItem *ci, const char *dur, TitleWord *w, char *wh
     snprintf(code, sizeof code, i18n("S%d E%d"), t, e);
     for (int k = 0, n = cat_n_episodes(idx); k < n; k++) {
       const CatEp *ep = cat_episode(idx, k);
-      if (ep && ep->season == t && ep->episode2 == e) { min = minutesOf(ep->duration); break; }
+      if (ep && ep->season == t && ep->episode2 == e) { min = cat_minutes(ep->duration); break; }
     }
     if (of == 2) word = "Resume";
     else if (of == 3) word = "Play next";
@@ -4577,12 +4564,12 @@ static void heroWeb(float a, float offset) {
         snprintf(rot, sizeof rot, i18n("%s S%dE%d"), i18n("Play"), t, e);
       int pr = 0, minTot = 0;
       if (ci && ci->progress > 0 && ci->progress < 90) {
-        if (!ehSeries()) { pr = ci->progress; minTot = minutesOf(dur); }
+        if (!ehSeries()) { pr = ci->progress; minTot = cat_minutes(dur); }
         else if (of == 2 && ci->season == t && ci->episode2 == e) {
           pr = ci->progress;
           for (int k = 0, nk = cat_n_episodes(idx); k < nk; k++) {
             const CatEp *ek = cat_episode(idx, k);
-            if (ek && ek->season == t && ek->episode2 == e) { minTot = minutesOf(ek->duration); break; }
+            if (ek && ek->season == t && ek->episode2 == e) { minTot = cat_minutes(ek->duration); break; }
           }
         }
       }
@@ -7246,7 +7233,7 @@ static void drawEpWords(const CatItem *ci, const CatEp *ep, float a) {
       if (ni > 0) cx += 22.0f + badge_imdb(cx > x ? cx + 22.0f : cx, yc - BADGE_H * 0.5f, ni, 0, a);
     }
     if (ci->progress > 2 && ci->progress < 90 && ci->season == ep->season && ci->episode2 == ep->episode2) {
-      int tot = minutesOf(ep->duration), left = tot * (100 - ci->progress) / 100;
+      int tot = cat_minutes(ep->duration), left = tot * (100 - ci->progress) / 100;
       float ar, ag, ab; settings_accent(&ar, &ag, &ab);
       GfxRect tr = { cx + 26.0f, yc - 3.0f, 200.0f, 6.0f };
       gfx_color(tr, 0.5f, 1, 1, 1, 0.25f * a);

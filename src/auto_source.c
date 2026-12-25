@@ -68,27 +68,3 @@ int auto_source_first(const int *queue, int n, SourceVerify verify,
   if (played) *played = account;
   return chosen;
 }
-
-int auto_source_well_seeded(int seeders, int top) {
-  if ((long)seeders * 2 >= top) return 1;
-  return seeders >= AUTO_SOURCE_SEEDS_PLENTY && (long)seeders * 4 >= top;
-}
-
-void auto_source_seeds(int total, const int *group2, const int *seeders, long *points) {
-  int i, j;
-  if (!group2 || !seeders || !points) return;
-  for (i = 0; i < total; i++) {
-    int top = 0, found = 0;
-    long floor_ = 0;
-    if (group2[i] < 0) continue;
-    for (j = 0; j < total; j++)
-      if (group2[j] == group2[i] && seeders[j] > top) top = seeders[j];
-    if (auto_source_well_seeded(seeders[i], top)) continue;
-    // The ORIGINAL scores decide the floor, so the order of this loop does not
-    // matter: a source never lowered is the only kind that sets it.
-    for (j = 0; j < total; j++)
-      if (group2[j] == group2[i] && auto_source_well_seeded(seeders[j], top) &&
-          (!found || points[j] < floor_)) { floor_ = points[j]; found = 1; }
-    if (found && points[i] >= floor_) points[i] = floor_ - 1;
-  }
-}

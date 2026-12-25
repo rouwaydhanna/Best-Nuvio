@@ -18,7 +18,7 @@
 
 // The two "Fonte automatica" (Automatic source) modes in Settings. The INDEX is what is saved in
 // ajustes.txt (fonteAutoLocal): do not reorder.
-//   MELHOR   = the owner's scoring rule (MP4 4K DV > 4K > DV > height),
+//   MELHOR   = the highest score (source_rank.h: works, language, picture, sound),
 //              checking in series until one that serves is found.
 //   PRIMEIRA = the first of the list, in the ORDER THE ADDON SENT, and only it. It is
 //              Nuvio's "Auto-play first source": whoever filters and sorts in
@@ -41,21 +41,6 @@ int auto_source_queue(int mode, int total, int preferred, const long *points,
 // How many candidates the mode may check in one choice. PRIMEIRA = 1 always:
 // the #130 guarantee is that only the source that is going to play gets played.
 int auto_source_attempts(int mode, int requested);
-
-// WELL-SEEDED GUARD (Roro, 12/12): the score prefers MP4/DV, and once picked
-// an MP4 with 4 seeders over a same-quality MKV with hundreds. A source whose
-// seeders are far below the best-seeded source of its group drops just below
-// the lowest well-seeded source of that group, so the preference still decides
-// among sources that are all well seeded.
-//   grupo    sources compare only inside the same group (streams.c: resolution
-//            band + above the cap + not cached); < 0 = no seeder count, left alone
-//   seeders  seeder count of each source
-//   pontos   the scores, changed in place
-// Well seeded = at least half the group's top, or at least
-// AUTO_SOURCE_SEEDS_PLENTY and a quarter of the top.
-#define AUTO_SOURCE_SEEDS_PLENTY 100
-int  auto_source_well_seeded(int seeders, int top);
-void auto_source_seeds(int total, const int *group2, const int *seeders, long *points);
 
 // Checks the queue IN SERIES and STOPS at the first one that serves: verify() is never
 // called for a candidate after another one has served. *tocadas (if not

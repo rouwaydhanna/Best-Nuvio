@@ -30,7 +30,7 @@ int source_badges(const Stream *s, int line, SourceBadge *out, int max) {
     int dv = s->dolbyVision || HAS("v-dv") || HAS("a-atmos-dv") ||
              HAS("a-truehd-dv") || HAS("a-dd-dv");
     // MP4 keeps the accent pill the sheet has always given it (the container
-    // that plays best on LG, see points() in streams.c): the caller draws it.
+    // that plays best on LG, see source_rank.c): the caller draws it.
     if (s->height_px >= 2160) n = pos(out, n, max, "4K", 0xE8A317u, 1);
     else if (s->height_px >= 1440) n = pos(out, n, max, "1440p", 0x2F6FEDu, 0);
     else if (s->height_px >= 1080) n = pos(out, n, max, "1080p", 0x2F6FEDu, 0);

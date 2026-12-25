@@ -2802,7 +2802,7 @@ static const char *helpOption(int op) {
                                               : "How big the posters are on Home.";
     case AJ_M_CW_SHAPE: return "A wide picture, or an upright poster like the other rows.";
     case AJ_M_BADGES: return "The best quality your add-ons have for a title (4K, 1080p...), or No sources. They are asked when you stop on a poster, and the answer is kept for a few hours. Quiet: the badge takes its color only on the poster you are on.";
-    case AJ_M_ON_PLAY: return "Best source: prefers 4K, Dolby Vision and MP4, and checks one at a time. First in list: plays the first one your add-ons send, for people who already sort them there. Ask me: opens the list every time. Live channels never ask.";
+    case AJ_M_ON_PLAY: return "Best source: works on this TV, in your audio language, with the best picture and then the best sound, checking one at a time. First in list: plays the first one your add-ons send, for people who already sort them there. Ask me: opens the list every time. Live channels never ask.";
     case AJ_M_HDR: return "On HDR or Dolby Vision video, pure white glares on an OLED TV. This makes the subtitles, the player controls or both a little darker, on those videos only.";
     case AJ_M_TRAILERS: return "Where a title's trailer starts by itself, muted, a few seconds after you stop on it. Browsing is Home, Find and Yours. Moving on brings the picture back.";
     case AJ_SUB_STYLE: return "Size, color, font and background of the subtitles, with a preview. The same choices are in the player.";

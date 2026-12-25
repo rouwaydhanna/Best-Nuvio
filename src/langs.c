@@ -194,6 +194,7 @@ const char *lang_subtitle(void)  { return emEffect(localSub, accountSub); }
 // The secondary only exists in the account: the screen offers one choice, not two.
 const char *lang_subtitle2(void) { return localSub[0] ? "" : accountSub2; }
 const char *lang_audio(void)    { return emEffect(localAud, accountAud); }
+const char *lang_audio_for(const char *original) { return localAud[0] == '~' ? original : lang_audio(); }
 
 // ------------------------------------------------------------ UI list
 

@@ -1,0 +1,62 @@
+// WHICH SOURCE IS THE BEST ONE: "Best for this TV", and what Play starts by itself.
+//
+// Roro, 2026-12-25: "What I prioritize is first of all the source works, second of all
+// it has the audio and subtitles I wish, third of all it has the absolute best image and
+// audio." And on seeders: "too low is a warning sign but that's it. I would still pick
+// the better quality over many seeders."
+//
+// So a source is compared on three things, and the next one only counts between sources
+// that are equal on the one before:
+//
+//   1. WHAT IS AGAINST IT (SOURCE_NOT_*, the worst one first): over the "Maximum
+//      quality" setting, a file this TV can't play, not downloaded yet, sound this TV
+//      can't play, another language, too heavy to stream, few seeders.
+//   2. RESOLUTION, and in 4K HDR before SDR.
+//   3. QUALITY, one number: the data the picture gets for its format, where it was
+//      copied from, the sound, and a little for the seeders. Twice the data is worth
+//      100, the best sound 32 and all the seeders in the world 24: the picture decides,
+//      the sound decides between similar pictures and seeders between near equals.
+//
+// Everything is read from the names the add-on sends: a guess, like every badge.
+#ifndef NV_SOURCE_RANK_H
+#define NV_SOURCE_RANK_H
+#include "streams.h"
+
+// What the person wants, and what is known of the title.
+typedef struct {
+  char audio[16];       // the audio language wanted, "" = any
+  char original[16];    // the title's own language, "" = not known
+  int  minutes;         // how long it runs, 0 = not known
+  int  series;          // an episode, for a guess when `minutes` is 0
+  int  speedKbps;       // the most the speed test found the connection carries, 0 = never run
+  int  maxHeight;       // the "Maximum quality" setting, 0 = none
+} SourceWish;
+
+enum {
+  SOURCE_NOT_SEEDED   = 1,     // fewer than SOURCE_RANK_FEW seeders
+  SOURCE_NOT_CLEAN    = 2,     // somebody's subtitles are burned into the picture
+  SOURCE_NOT_LIGHT    = 4,     // more data per second than the TV or the connection takes
+  SOURCE_NOT_SURE     = 8,     // a dub is wanted and the name says nothing of it
+  SOURCE_NOT_LANGUAGE = 16,    // it names its languages, and the wanted one isn't there
+  SOURCE_NOT_HEARD    = 32,    // the only sound it names is one this TV can't play
+  SOURCE_NOT_READY    = 64,    // the debrid service has to download it first
+  SOURCE_NOT_PLAYABLE = 128,   // a picture this TV can't show, or a cinema recording
+  SOURCE_NOT_WANTED   = 256    // over the "Maximum quality" setting
+};
+// The red dot of the Sources list.
+#define SOURCE_RANK_FEW 5
+
+// Reads the texts of `s` into s->facts. Once per source, when it arrives.
+void source_facts(Stream *s);
+
+int  source_against(const Stream *s, const SourceWish *w);       // SOURCE_NOT_* together
+long source_rank(const Stream *s, const SourceWish *w);          // more is better
+// Average Mbps x 1000 of the file, 0 when its size or the running time is not known.
+int  source_kbps(const Stream *s, const SourceWish *w);
+
+// Why list[best] stands first, in a few words. "" when there is nothing to compare with.
+// out[i] = 1 leaves a source out of the comparison: it was tried and didn't work.
+void source_why(const Stream *list, int n, int best, const unsigned char *out, const SourceWish *w, char *dst, size_t size);
+// What keeps this one from being first: the worst of source_against(). "" for nothing.
+void source_drawback(const Stream *s, const SourceWish *w, char *dst, size_t size);
+#endif
