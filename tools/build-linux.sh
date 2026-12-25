@@ -72,7 +72,7 @@ if [ -n "${NV_PROBE:-}" ]; then
   for w in SDL_GL_SwapWindow SDL_GetTicks SDL_GetTicks64 SDL_GetPerformanceCounter SDL_Delay \
            glDrawArrays glBindTexture glUniform1f glUniform2f glUniform3f glUniform4f \
            glClear glTexImage2D glTexSubImage2D glCopyTexSubImage2D glGenerateMipmap glUseProgram \
-           glScissor glEnable glDisable glViewport glBindFramebuffer gfx_snap_start; do wraps+=("-Wl,--wrap=$w"); done
+           glScissor glEnable glDisable glViewport glBindFramebuffer gfx_snap_start addons_profile_da_list; do wraps+=("-Wl,--wrap=$w"); done
 fi
 lld=(); command -v ld.lld >/dev/null && lld=(-fuse-ld=lld)
 # shellcheck disable=SC2046

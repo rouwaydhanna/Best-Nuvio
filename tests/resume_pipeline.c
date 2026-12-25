@@ -104,6 +104,16 @@ char *net_download(const char *u, int t)    {
     return strdup("{\"meta\":{\"id\":\"tt13207736\",\"name\":\"Monster\",\"poster\":\"monster.jpg\"}}");
   if (strstr(u, "metadata.test/meta/series/tt13207736.json"))
     return strdup("{\"meta\":{\"id\":\"tt13207736\",\"name\":\"Monster\",\"poster\":\"monster.jpg\",\"runtime\":\"52 min\"}}");
+  // Two seasons of three, on air years ago, and a third that starts in the future.
+  if (strstr(u, "metadata.test/meta/series/ttAgain.json"))
+    return strdup("{\"meta\":{\"id\":\"ttAgain\",\"name\":\"Again\",\"poster\":\"again.jpg\",\"videos\":["
+      "{\"season\":0,\"episode\":9,\"title\":\"Special\",\"released\":\"2010-01-01T00:00:00.000Z\"},"
+      "{\"season\":1,\"episode\":1,\"title\":\"One\",\"released\":\"2010-01-01T00:00:00.000Z\"},"
+      "{\"season\":1,\"episode\":2,\"title\":\"Two\",\"released\":\"2010-01-02T00:00:00.000Z\"},"
+      "{\"season\":1,\"episode\":3,\"title\":\"Three\",\"released\":\"2010-01-03T00:00:00.000Z\"},"
+      "{\"season\":2,\"episode\":1,\"title\":\"Four\",\"released\":\"2011-01-01T00:00:00.000Z\"},"
+      "{\"season\":2,\"episode\":2,\"title\":\"Five\",\"released\":\"2011-01-02T00:00:00.000Z\"}"
+      ",{\"season\":3,\"episode\":1,\"title\":\"New\",\"released\":\"2999-01-01T00:00:00.000Z\"}]}}");
   if (strstr(u, "metadata.test/meta/"))
     return strdup("{\"meta\":{\"name\":\"Título do addon\",\"description\":\"Sinopse do addon\",\"poster\":\"poster.png\"}}");
   return NULL;
@@ -320,7 +330,95 @@ static void finishedFilm(void) {
   puts("ok finished film: its page forgets the minutes that were left");
 }
 
-int watched_ep_state(const char *id,int season,int episode){(void)id;(void)season;(void)episode;return 0;}
+// A SHOW SEEN IN FULL AND WATCHED AGAIN stays in the row, on the next episode in order
+// (Roro, 2026-12-25). One that is finished stays out.
+static int seenThrough;          // ttAgain: everything on air was seen (1), all but S2E2 (2)
+static long long trakt_last;     // when Trakt says it was watched last
+int watched_ep_state(const char *id, int season, int episode) {
+  if (strcmp(id, "ttAgain") || !seenThrough || season > 2) return 0;
+  return !(seenThrough == 2 && season == 2 && episode == 2);
+}
+long long trakt_resume_last_ms(const char *imdb) { return strcmp(imdb, "ttAgain") ? 0 : trakt_last; }
+static void playedAgain(int s, int e) {
+  ProgLog r = {0};
+  r.percent = -1; r.profile = 1; r.season = s; r.episode2 = e; r.posSec = r.durSec = 1290; r.again = 1;
+  snprintf(r.contentId, sizeof r.contentId, "ttAgain"); snprintf(r.kind, sizeof r.kind, "series");
+  assert(prog_write_log_local(&r));
+}
+static const CatItem *rowNow(void) {
+  static CatItem v[CONT_MAX];
+  return cardOf(v, cw_service_build(v, CONT_MAX, NULL), "ttAgain");
+}
+static void watchedAgain(void) {
+  static const Fake LISTED[] = { { "ttAgain:1:3", 1, 0, 900500, -4000 } };
+  const int sources[] = { AJ_CWF_BOTH, AJ_CWF_ACCOUNT, AJ_CWF_TRAKT };
+  const long long start = nowMs;
+  const CatItem *c;
+  modeTest = CWO_DEFAULT; notShownTest = 0;   // a season in the future stays out of this row
+  for (int k = 0; k < 3; k++) {
+    sourceTest = sources[k]; nowMs = start; trakt_last = 0; seenThrough = 1;
+    table = MODERN; nTable = 2;
+    prog_forget_all(); cw_service_reset();
+    playedAgain(1, 2);
+    c = rowNow();
+    if (!c) { fprintf(stderr, "source %d: the show left the row after an episode watched again\n", sourceTest); exit(1); }
+    assert(c->season == 1 && c->episode2 == 3 && !strcmp(c->nameEpisode, "Three") && c->resumeFollowing && c->progress == 0);
+    nowMs += 60000; playedAgain(1, 3);         // on to the next season
+    assert((c = rowNow()) && c->season == 2 && c->episode2 == 1);
+    // The last one: finished. Only the season to come is left.
+    nowMs += 60000; playedAgain(2, 2);
+    assert(!rowNow());
+    // Shown when episodes to come are, with its date.
+    notShownTest = 1; assert((c = rowNow()) && c->season == 3 && c->episode2 == 1 && cwo_e_future("ttAgain")); notShownTest = 0;
+
+    // While one on air is still unseen, that one, as Trakt has it.
+    prog_forget_all(); cw_service_reset(); seenThrough = 2;
+    playedAgain(1, 1);
+    assert((c = rowNow()) && c->season == 2 && c->episode2 == 2); seenThrough = 1;
+
+    // Finished somewhere else since, or left alone for more than a month.
+    prog_forget_all(); cw_service_reset();
+    playedAgain(1, 2); trakt_last = nowMs + 3600000;
+    assert(!rowNow()); trakt_last = nowMs + 1000;
+    assert(rowNow());
+    nowMs += 29 * DAY; assert(rowNow());
+    nowMs += 2 * DAY; assert(!rowNow());
+
+    // Seen for the first time, the one before last of all: nothing to watch again.
+    nowMs = start; trakt_last = 0;
+    prog_forget_all(); cw_service_reset();
+    playedHere("ttAgain", 1, 2, 1290, 1290);
+    assert(!rowNow());
+    // Taken off the row by hand: it stays out until it is played again.
+    playedAgain(1, 2); assert(rowNow());
+    prog_mark_removed("ttAgain"); assert(!rowNow());
+    nowMs += 60000; playedAgain(1, 3); assert(rowNow());
+  }
+  // Trakt has it too, before and after what this TV played.
+  sourceTest = AJ_CWF_TRAKT; nowMs = start; prog_forget_all(); cw_service_reset();
+  table = LISTED; nTable = 1;
+  assert((c = rowNow()) && c->season == 1 && c->episode2 == 3 && !strcmp(c->nameEpisode, "Three"));
+  playedAgain(1, 3);
+  assert((c = rowNow()) && c->season == 2 && c->episode2 == 1);
+  // An old one of the title does not enter by itself: only what was played last counts.
+  table = MODERN; nTable = 2;
+  nowMs += 60000; playedAgain(2, 2); assert(!rowNow());
+  // The record keeps it: written without it, sent by the account, or finished and started over.
+  { ProgLog r;
+    prog_forget_all();
+    playedAgain(1, 2); assert(prog_write_local("ttAgain", 1, 2, 1200, 1290));
+    assert(prog_by_key("ttAgain_s1e2", &r) && r.again);
+    r.again = 0; r.lastWatchedMs += 5000; r.posSec = 700; assert(prog_apply_remote(&r));
+    assert(prog_by_key("ttAgain_s1e2", &r) && r.again && r.posSec == 700);
+    playedHere("ttAgain", 1, 3, 600, 1290); playedHere("ttAgain", 1, 3, 1290, 1290);
+    assert(prog_by_key("ttAgain_s1e3", &r) && !r.again);
+    playedHere("ttAgain", 1, 3, 1250, 1290); assert(prog_by_key("ttAgain_s1e3", &r) && !r.again);
+    playedHere("ttAgain", 1, 3, 90, 1290); assert(prog_by_key("ttAgain_s1e3", &r) && r.again); }
+  nowMs = start; seenThrough = 0; notShownTest = 1;
+  prog_forget_all(); cw_service_reset();
+  table = FAKE; nTable = (int)(sizeof FAKE / sizeof *FAKE);
+  puts("ok watched again: the show stays on its next episode, a finished one leaves");
+}
 int main(void) {
   CatItem canonical;
   assert(ofMeta("{\"id\":\"tmdb:299939\",\"imdb_id\":\"tt13207736\",\"name\":\"Monstro: Lizzie Borden\",\"poster\":\"lizzie.jpg\"}",NULL,"series",&canonical));
@@ -339,6 +437,7 @@ int main(void) {
   assert(cat_item(1)->season==cards[1].season);
   fewSeconds();
   finishedFilm();
+  watchedAgain();
   prog_forget_all();sourceTest=AJ_CWF_ACCOUNT;modeTest=CWO_DEFAULT;notShownTest=1;
   // Full account history must survive selection, sorting, worker and publisher.
   {

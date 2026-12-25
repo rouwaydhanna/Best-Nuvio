@@ -326,6 +326,14 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   four seconds when a pipeline won't say loadCompleted without it (`held start` in the
   log). It comes once in six hours for a show. The log says `[recap] ...`. Test: `recap`;
   walks: `recap`, `recapnext`, `recaptime`, `recapold`, with the option `away`.
+- `rewatch.c`: a show seen in full and watched again stays in Continue Watching (and so in
+  Tonight) on the next episode in order. Trakt's `next_episode` is the first one never
+  watched, so `trakt_resume()` asks `rewatch_next()`: the episode after the one watched last,
+  when that one was seen before too and the show has more plays than episodes seen. A record
+  of this TV says it with `again` (progress.h; the player sets it, and it stays), which
+  `cw_next_episode()` in `watch_service.c` reads. A month without watching, the last episode,
+  or an episode watched later somewhere else ends it. Tests: `rewatch`, `resume_pipeline`;
+  walk: `rewatch`.
 - `known_from.c`: where you know an actor from, "Seen in Prisoners" (Title page > Where you
   know actors from; hidden without Trakt). It takes the person's credits from TMDB
   (`person_credits_read()`) and keeps the ones you watched: by the history of films and

@@ -75,6 +75,7 @@ static double perfFreq;
 Uint64 __real_SDL_GetPerformanceCounter(void);
 Uint64 __real_SDL_GetTicks64(void);
 void   __real_SDL_Delay(Uint32 ms);
+int    __real_addons_profile_da_list(void);
 __attribute__((constructor)) static void clockStart(void) {
   const char *s = getenv("NV_PROBE_SPEED");
   if (s && atof(s) > 0) speed = atof(s);
@@ -91,6 +92,13 @@ Uint64 __wrap_SDL_GetPerformanceCounter(void) {
 }
 Uint64 __wrap_SDL_GetTicks64(void) { if (film) return filmTime / 1000; return (Uint64)((double)__real_SDL_GetTicks64() * speed); }
 Uint32 __wrap_SDL_GetTicks(void) { return (Uint32)__wrap_SDL_GetTicks64(); }
+// NV_PROBE_ACCOUNT: the add-ons count as the account's own, as on the TV. Only then does
+// Continue Watching look up what a show is called and which episode comes next.
+int __wrap_addons_profile_da_list(void) {
+  static int account = -1;
+  if (account < 0) account = getenv("NV_PROBE_ACCOUNT") != NULL;
+  return account ? 1 : __real_addons_profile_da_list();
+}
 void __wrap_SDL_Delay(Uint32 ms) { __real_SDL_Delay((Uint32)(ms / speed + 0.5)); }
 
 // --------------------------------------------------------------- the picture

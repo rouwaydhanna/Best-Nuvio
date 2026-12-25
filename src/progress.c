@@ -64,7 +64,7 @@ static int find(int profile, const char *key) {
   return -1;
 }
 static int slot(void) {
-  if (count < PROG_MAX) return count++;
+  if (count < PROG_MAX) { rows[count] = (ProgLog){0}; return count++; }   // nothing left of a forgotten one
   int oldest = -1;
   for (int i = 0; i < count; i++) if (!rows[i].pending && (oldest < 0 || rows[i].lastWatchedMs < rows[oldest].lastWatchedMs)) oldest = i;
   return oldest;
@@ -83,6 +83,7 @@ static void readRow(const char *p, ProgLog *r) {
   r->percent=js_num(p,f,"progressPercent",-1);
   r->pending=(int)js_num(p,f,"pending",0); r->removed_one=(int)js_num(p,f,"deleted",0);
   r->revision=(uint64_t)js_num(p,f,"revision",0); r->remoteMs=(long long)js_num(p,f,"remoteAt",0);
+  r->again=(int)js_num(p,f,"again",0);
 }
 static int persist(void) {
   Jsw w; jsw_start(&w); jsw_arr_ini(&w);
@@ -94,7 +95,9 @@ static int persist(void) {
     jsw_ci(&w,"updatedAt",r->lastWatchedMs); jsw_ci(&w,"progressPercent",(long long)r->percent);
     jsw_ci(&w,"pending",r->pending); jsw_ci(&w,"deleted",r->removed_one); jsw_ci(&w,"revision",r->revision);
     jsw_ci(&w,"remoteAt",r->remoteMs); jsw_cs(&w,"title",r->title_text); jsw_cs(&w,"episodeTitle",r->nameEpisode);
-    jsw_cs(&w,"poster",r->poster); jsw_cs(&w,"backdrop",r->backdrop); jsw_cs(&w,"logo",r->logo); jsw_obj_end(&w);
+    jsw_cs(&w,"poster",r->poster); jsw_cs(&w,"backdrop",r->backdrop); jsw_cs(&w,"logo",r->logo);
+    if(r->again)jsw_ci(&w,"again",1);
+    jsw_obj_end(&w);
   }
   jsw_arr_end(&w); int ok=!w.error && data_write(STORE,jsw_text_final(&w)); jsw_free(&w); return ok;
 }
@@ -174,6 +177,8 @@ int prog_write_log_local(const ProgLog *input) {
     if(!rows[i].removed_one && !onlySeconds(&rows[i]) && onlySeconds(&r)){pthread_mutex_unlock(&mu);return 0;}
     preserveMetadata(&r,&rows[i]);r.remoteMs=rows[i].remoteMs;
     if(r.durSec<=0)r.durSec=rows[i].durSec;
+    /* Finished here before and started over: this is the second time. */
+    if(rows[i].again || (!rows[i].removed_one && prog_done(&rows[i]) && prog_fraction(&r)<.5))r.again=1;
   }
   r.lastWatchedMs=prog_now_ms();r.revision=++sequence;r.pending=1;rows[i]=r;version++;
   int ok=persist();pthread_mutex_unlock(&mu);return ok;
@@ -197,7 +202,7 @@ static int mergeRemote(ProgLog r,int profile) {
     if(rows[i].removed_one && rows[i].lastWatchedMs>=r.lastWatchedMs)return 0;
     if(rows[i].pending && rows[i].lastWatchedMs>=r.lastWatchedMs)return 0;
     if(!rows[i].removed_one && rows[i].lastWatchedMs>r.lastWatchedMs)return 0;
-    preserveMetadata(&r,&rows[i]);
+    preserveMetadata(&r,&rows[i]);r.again|=rows[i].again;
     if(rows[i].lastWatchedMs==r.lastWatchedMs && rows[i].posSec==r.posSec && rows[i].durSec==r.durSec && !rows[i].removed_one) { rows[i].remoteMs=r.lastWatchedMs;return 0; }
   } else { i=slot();if(i<0)return 0; }
   r.remoteMs=r.lastWatchedMs;r.revision=++sequence;rows[i]=r;version++;return 1;

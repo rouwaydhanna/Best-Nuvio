@@ -11,6 +11,7 @@
 #include "js.h"
 #include "cloud.h"
 #include "cw_order.h"
+#include "rewatch.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -968,7 +969,7 @@ static const char *storeProgress(long long traktId, long long watchedMs, const c
   return body_text;
 }
 
-typedef struct { char imdb[24]; long long traktId, watchedMs; const char *body_text; } TkCandidate;
+typedef struct { char imdb[24]; long long traktId, watchedMs; int plays; const char *body_text; } TkCandidate;
 typedef struct { TkCandidate *v; int n, next; const char *const *cab; pthread_mutex_t mu; } TkBatch;
 static void *fetchProgresses(void *arg) {
   TkBatch *l = arg;
@@ -1110,6 +1111,7 @@ static int tkCandidates(const char *const *cab, TkCandidate *v, int max) {
     }
     js_text(p, f, "last_watched_at", when, sizeof when);
     c.watchedMs = when[0] ? js_ms_iso(when) : 0;
+    c.plays = (int)js_num(p, sh, "plays", 0);
     if (c.traktId <= 0 || !c.imdb[0] || kickoff(c.imdb)) continue;
     // Keep the `max` most recent (insertion: the list is small).
     int at = n < max ? n++ : (c.watchedMs > v[max - 1].watchedMs ? max - 1 : -1);
@@ -1161,6 +1163,15 @@ static long long tkPremiere(const char *const *cab, long long traktId, int s, in
   return ms;
 }
 
+// The shows of the last trakt_resume(): written and read by the thread that builds Continue
+// Watching only.
+static TkCandidate cand[TK_CANDIDATES + 64];
+static int nCand;
+long long trakt_resume_last_ms(const char *imdb) {
+  const TkCandidate *c = on && imdb ? candidateOf(cand, nCand, imdb) : NULL;
+  return c && c->watchedMs > 0 ? c->watchedMs : 0;
+}
+
 int trakt_resume(CatItem *out2, int max) {
   const char *cab[4];
   char aut[200], key2[140];
@@ -1168,7 +1179,7 @@ int trakt_resume(CatItem *out2, int max) {
   const char *p;
   int n = 0, discarded = 0, nc;
   long long cut;
-  static TkCandidate cand[TK_CANDIDATES + 64];
+  nCand = 0;
   if (!on) return 0;
   snprintf(aut, sizeof aut, "Authorization: Bearer %s", token);
   snprintf(key2, sizeof key2, "trakt-api-key: %s", client);
@@ -1203,6 +1214,7 @@ int trakt_resume(CatItem *out2, int max) {
     c.watchedMs = -1;   // not a watched show: cached under its own key
     cand[nc++] = c;
   }
+  nCand = nc;
   { TkBatch batch = { cand, nc, 0, cab, PTHREAD_MUTEX_INITIALIZER };
     pthread_t threads[6]; int nf = 0;
     for (int i = 0; i < 6 && i < nc; i++) if (!pthread_create(&threads[nf], NULL, fetchProgresses, &batch)) nf++;
@@ -1276,28 +1288,34 @@ int trakt_resume(CatItem *out2, int max) {
 
   // UP NEXT: Trakt's own next_episode for each recently watched show that has
   // no paused episode in the row.
-  { int next2 = 0, finished = 0, future = 0;
+  { int next2 = 0, finished = 0, future = 0, again = 0;
+    long long now = (long long)time(NULL) * 1000;
     for (int i = 0; i < nc; i++) {
       const TkCandidate *c = &cand[i];
-      int s, e, k, already = 0, target;
+      int s = 0, e = 0, k, already = 0, target;
       char title_text[120];
       size_t L = strlen(c->imdb);
       if (c->watchedMs < 0 || !c->body_text) continue;
-      if (!tkNext(c->body_text, &s, &e, title_text, sizeof title_text)) { finished++; continue; }
+      const char *end_pos = js_end(c->body_text);
+      int hasNext = tkNext(c->body_text, &s, &e, title_text, sizeof title_text);
+      int allSeen = (int)js_num(c->body_text, end_pos, "completed", 0) >= (int)js_num(c->body_text, end_pos, "aired", 0);
+      // SEEN IN FULL AND WATCHED AGAIN: the next one in order (rewatch.h). Its name comes
+      // with the episode list, as every card's does.
+      int rewatch = (!hasNext || allSeen) && rewatch_next(c->body_text, c->plays, now, &s, &e);
+      if (rewatch) { title_text[0] = 0; again++; }
+      else if (!hasNext) { finished++; continue; }
       // NOT AIRED YET: Trakt's next_episode can be an announced episode
       // (Invincible S5E1 in months, A Knight of the Seven Kingdoms S2E1 with
       // no date). When every aired episode is watched, the next one is
       // upcoming: ask its air date and keep it only when it airs within a
       // week (it then shows with its date); no date (TBA) stays out.
-      { const char *end_pos = js_end(c->body_text);
-        int aired = (int)js_num(c->body_text, end_pos, "aired", 0), made_ones = (int)js_num(c->body_text, end_pos, "completed", 0);
-        if (made_ones >= aired) {
-          long long premiere = tkPremiere(cab, c->traktId, s, e), now = (long long)time(NULL) * 1000;
-          char id[48];
-          if (premiere <= 0 || premiere > now + 7LL * 24 * 3600 * 1000) { future++; continue; }
-          snprintf(id, sizeof id, "%s:%d:%d", c->imdb, s, e);
-          cwo_mark_premiere(id, premiere);
-        } }
+      if (allSeen && !rewatch) {
+        long long premiere = tkPremiere(cab, c->traktId, s, e);
+        char id[48];
+        if (premiere <= 0 || premiere > now + 7LL * 24 * 3600 * 1000) { future++; continue; }
+        snprintf(id, sizeof id, "%s:%d:%d", c->imdb, s, e);
+        cwo_mark_premiere(id, premiere);
+      }
       for (k = 0; k < n; k++)
         if (!strncmp(out2[k].imdb, c->imdb, L) && (out2[k].imdb[L] == 0 || out2[k].imdb[L] == ':')) { already = 1; break; }
       // A PAUSE OLDER THAN THE SHOW'S LAST WATCH is stale: Blue Planet III
@@ -1324,8 +1342,8 @@ int trakt_resume(CatItem *out2, int max) {
       next2++;
       printf("[trakt] up next: %s (%s)\n", d->imdb, title_text);
     }
-    printf("[trakt] %d series looked at: %d up next, %d finished or without a new episode, %d with the next one undated or more than 7 days away\n",
-           nc, next2, finished, future); }
+    printf("[trakt] %d series looked at: %d up next, %d of them watched again, %d finished or without a new episode, %d with the next one undated or more than 7 days away\n",
+           nc, next2, again, finished, future); }
   { int a, b;
     for (a = 1; a < n; a++) {
       CatItem t = out2[a];

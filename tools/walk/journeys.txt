@@ -40,6 +40,9 @@
 #          alone in English before the whole subtitle), dub-signs (without that whole one),
 #          torrents (every title has the same seven sources, written as Torrentio writes),
 #          seen (with tmdb: Trakt has watched films and shows, whole and in part),
+#          rewatch (the same, and one of the shows seen whole is being watched again; its
+#          cards know their episodes, as with account),
+#          account (the add-ons are the account's: Continue Watching knows the next episode),
 #          queue (four titles are lined up to watch next),
 #          net:subs (an add-on with subtitles, for who asks with the file's name),
 #          net:flaky, net:strange (see addon.py), tmdb (TMDB and Trakt answer
@@ -115,6 +118,8 @@ behind   | only:2.0 trailers | Up Right OK expect:screen=find Down wait:900 shot
 behind2  | only:2.0 trailers seen | Up Right*2 OK expect:screen=yours Down wait:3500 expect:open=trailer shot:yours burst:ChUp,Back wait:1200 shot:quick Right wait:3500 expect:open=trailer shot:second Up wait:900 shot:up home
 # An episode played again and left after a few seconds: its show stays in the row.
 seconds  | | Down Right*2 shot:before OK expect:open=player expect:title=tt9900015 expect:pos>1 home wait:2500 shot:after OK expect:open=player expect:title=tt9900015 home
+# A show seen in full and watched again: it stays in the row, on the episode after the last one.
+rewatch  | only:2.0 tmdb rewatch | expect:log=up.next:.tt9900021:1:4 wait:1500 Down wait:1500 shot:row OK expect:open=player expect:title=tt9900021 expect:pos>1 fast:Right*40 OK wait:2500 shot:end home expect:log=stop.tt9900021:1:4 wait:2500 shot:after OK expect:open=player expect:title=tt9900021 expect:log=addons.*tt9900021:1:5:.*from.cache expect:pos>1 home
 settings | | Up Right*8 OK expect:screen=settings Down shot:home Right Down OK shot:limit Up*3 Down OK*2 Back Left Down shot:title Right Down OK shot:ready OK Left Down shot:playback Right Down*7 OK shot:hdr Down OK shot:hdr2 Back Left Down shot:ratings Right Down*3 OK*2 Left Down shot:accounts Right Down*3 shot:signout Left Down*2 shot:tv Right Down*3 shot:memory Back*2
 # One row at a time off brings the rows of the older layout to the end of Look, and
 # on again takes them away; the list and its focus stay whole through both.

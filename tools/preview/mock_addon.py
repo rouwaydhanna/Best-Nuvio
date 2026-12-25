@@ -15,7 +15,7 @@ recommendations, details, services and a watch history.
 With FILM (preview.sh --film) every source plays that file, after a short wait
 like the one of a real source. Without it no source opens.
 """
-import json, os, random, re, sys, time, zlib
+import datetime, json, os, random, re, sys, time, zlib
 from urllib.parse import parse_qs, unquote, urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -272,12 +272,23 @@ def history():
 # What Trakt says has been watched, with MOCK_SEEN: films, and episodes of shows (all 16 of
 # the first two, some of the others).
 SEEN_FILMS, SEEN_SHOWS = (9, 12, 2, 28, 36), {21: 16, 39: 16, 27: 5, 33: 3, 15: 9}
+# With MOCK_AGAIN the first of them, seen in full, is being watched again: its third episode an
+# hour ago, everything else three months ago.
+AGAIN = 21 if os.environ.get("MOCK_AGAIN") else None
+def ago(j, e):
+    t = datetime.datetime.now(datetime.timezone.utc) - (datetime.timedelta(hours=1) if j == AGAIN and e == 3 else datetime.timedelta(days=90))
+    return t.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+def progress(j):
+    n = SEEN_SHOWS[j]
+    ep = lambda s, e: {"number": e, "completed": (s - 1) * 8 + e <= n, "last_watched_at": ago(j, (s - 1) * 8 + e) if (s - 1) * 8 + e <= n else None}
+    return {"aired": 16, "completed": n, "last_watched_at": ago(j, 3), "seasons": [{"number": s, "aired": 8, "completed": 8, "episodes": [ep(s, e) for e in range(1, 9)]} for s in (1, 2)],
+            "next_episode": None if n == 16 else {"season": n // 8 + 1, "number": n % 8 + 1, "title": "From Trakt"}}
 def seen(path):
     ids = lambda j: {"title": title(j)[0], "ids": {"trakt": j, "tmdb": 1000 + j, "imdb": "tt99%05d" % j}}
     if path == "last_activities": return {k: {"watched_at": "2026-12-01T00:00:00.000Z"} for k in ("movies", "episodes")}
     if path == "watched/movies": return [{"plays": 1, "movie": ids(j)} for j in SEEN_FILMS]
     if path == "watched/shows":
-        return [{"plays": n, "show": dict(ids(j), aired_episodes=16), "seasons": [{"number": s, "episodes": [
+        return [{"plays": n + (j == AGAIN), "last_watched_at": ago(j, 3), "show": dict(ids(j), aired_episodes=16), "seasons": [{"number": s, "episodes": [
                 {"number": e, "plays": 1, "completed": True} for e in range(1, 9) if (s - 1) * 8 + e <= n]} for s in (1, 2)]} for j, n in SEEN_SHOWS.items()]
 
 
@@ -296,6 +307,8 @@ class H(BaseHTTPRequestHandler):
             return self.out(json.dumps(r).encode(), "application/json") if r else self.send_error(404)
         if p.startswith("/trakt/sync/") and os.environ.get("MOCK_SEEN") and seen(p[12:]) is not None:
             return self.out(json.dumps(seen(p[12:])).encode(), "application/json")
+        m = re.match(r"/trakt/shows/(\d+)/progress/watched$", p)
+        if m and AGAIN and int(m[1]) in SEEN_SHOWS: return self.out(json.dumps(progress(int(m[1]))).encode(), "application/json")
         if p.startswith("/trakt/"): return self.out(json.dumps(history() if p == "/trakt/sync/history" else []).encode(), "application/json")
         if p.startswith("/seekr/") or p.startswith("/introdb/"): return self.scenes(p, parse_qs(urlsplit(self.path).query))
         m = re.match(r"/t/p/\w+/(?:\w+-)?face-(\d)\.jpg$", p)

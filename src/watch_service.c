@@ -10,6 +10,7 @@
 #include "cw_order.h"
 #include "series_alias.h"
 #include "watched_ep.h"
+#include "rewatch.h"
 #include "net.h"
 #include "js.h"
 #include <pthread.h>
@@ -126,6 +127,12 @@ static int cw_next_episode(CwCard *card,const char *meta) {
       item->season=ms;item->episode2=me;item->nameEpisode[0]=0;
     }
   }
+  /* WATCHED AGAIN: with everything after it seen too, or only an episode that has not aired
+   * left, the next one in order, as the title page has it. While something aired is still
+   * unseen, that one, as Trakt has it. */
+  long long now=prog_now_ms();
+  int again=seed && !provided && card->state.progress.again && fromS>0 && now-card->state.progress.lastWatchedMs<=REWATCH_MS;
+  int nextS=9999,nextE=99999;char nextName[120]="",nextReleased[64]="";
   int bestS=9999,bestE=99999;char bestName[120]="",bestReleased[64]="";
   const char *p=js_array(meta,js_end(meta),"videos");
   for(;p;p=js_next(js_end(p))) {
@@ -141,13 +148,22 @@ static int cw_next_episode(CwCard *card,const char *meta) {
       }continue;
     }
     if(s<fromS || (s==fromS && e<=fromE) || s==0)continue;
+    if(again && (s<nextS || (s==nextS && e<nextE))) {
+      nextS=s;nextE=e;nextName[0]=nextReleased[0]=0;js_text(p,f,"title",nextName,sizeof nextName);if(!nextName[0])js_text(p,f,"name",nextName,sizeof nextName);
+      js_text(p,f,"released",nextReleased,sizeof nextReleased);
+    }
     if(watched_ep_state(item->imdb,s,e)==1)continue;
     if(s<bestS || (s==bestS && e<bestE)) {
       bestS=s;bestE=e;js_text(p,f,"title",bestName,sizeof bestName);if(!bestName[0])js_text(p,f,"name",bestName,sizeof bestName);
       js_text(p,f,"released",bestReleased,sizeof bestReleased);
     }
   }
-  if(!seed)return 1;if(bestS==9999)return 0;
+  if(!seed)return 1;
+  if(again && nextS!=9999 && (bestS==9999 || js_ms_iso(bestReleased)>now)) {
+    bestS=nextS;bestE=nextE;snprintf(bestName,sizeof bestName,"%s",nextName);snprintf(bestReleased,sizeof bestReleased,"%s",nextReleased);
+    if(!bestReleased[0])cwo_mark_premiere(item->imdb,CWO_NO_DATA);
+  }
+  if(bestS==9999)return 0;
   item->season=bestS;item->episode2=bestE;item->posSec=0;item->durationSec=0;item->remainingMin=0;item->progress=0;item->resumeFollowing=1;
   snprintf(item->nameEpisode,sizeof item->nameEpisode,"%s",bestName);
   if(bestReleased[0])cwo_mark_premiere(item->imdb,js_ms_iso(bestReleased));
@@ -195,6 +211,9 @@ static void *cw_enrichment_worker(void *arg) {
   for(;;) {pthread_mutex_lock(&job->mu);int i=job->next++;pthread_mutex_unlock(&job->mu);if(i>=job->n)break;cw_enrich(&job->cards[i]);}
   return NULL;
 }
+/* The show went on elsewhere after this TV played that episode: what Trakt says of it is
+ * newer, and with no next episode there it is finished. */
+static int cw_moved_on(const ProgLog *r) { return trakt_resume_last_ms(r->contentId)>r->lastWatchedMs+2*60*1000; }
 int cw_service_build(CatItem *out,int max,unsigned char *localized) {
   if(!out || max<1)return 0;
   int profile=profiles_active(),source=settings_cw_source();unsigned revision=prog_revision();
@@ -227,14 +246,19 @@ int cw_service_build(CatItem *out,int max,unsigned char *localized) {
    * local progress optimistically for the same reason. Only for titles the
    * provider already has in the row, and only when the local record is newer,
    * so old progress from the Nuvio account never mixes in. A finished local
-   * episode becomes a seed and moves the card on to the next episode. */
+   * episode becomes a seed and moves the card on to the next episode. A show
+   * watched AGAIN enters by itself: seen in full, Trakt may not list it. */
   if(source==AJ_CWF_TRAKT || source==AJ_CWF_SIMKL) {
     int np=n,nr=prog_read_profile(profile,records,PROG_MAX);
     for(int i=0;i<nr && n<PROG_MAX+128;i++) {
-      const ProgLog *r=&records[i];int newer=0;
+      const ProgLog *r=&records[i];int newer=0,listed=0;
       for(int j=0;j<np;j++) {
         const ProgLog *q=&states[j].progress;
-        if(!strcmp(q->contentId,r->contentId) && !strcmp(q->kind,r->kind)){newer=r->lastWatchedMs>q->lastWatchedMs;if(!newer)break;}
+        if(!strcmp(q->contentId,r->contentId) && !strcmp(q->kind,r->kind)){listed=1;newer=r->lastWatchedMs>q->lastWatchedMs;if(!newer)break;}
+      }
+      if(!listed && r->again && prog_done(r) && !cw_moved_on(r)) {
+        /* The newest of the title only (they come newest first). */
+        newer=1;for(int j=0;j<i;j++)if(!strcmp(records[j].contentId,r->contentId)){newer=0;break;}
       }
       /* Unfinished, it counts as the provider's own record (in progress at any
        * position, like Trakt lists a few-second start): with the 2% account
@@ -244,6 +268,7 @@ int cw_service_build(CatItem *out,int max,unsigned char *localized) {
     }
     if(n>np)printf("[watch service] %d local record(s) newer than the provider\n",n-np);
   }
+  for(int i=0;i<n;i++)if(states[i].source2==CW_ACCOUNT && states[i].progress.again && cw_moved_on(&states[i].progress))states[i].progress.again=0;
   int *selected=calloc(n?n:1,sizeof *selected);
   if(!selected){free(records);free(states);free(provider);return 0;}
   int nc=cw_select(states,n,selected,n),k=0;

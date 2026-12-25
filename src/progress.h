@@ -16,6 +16,7 @@ typedef struct {
   uint64_t revision;
   long long remoteMs;
   double percent; /* -1 = absent, 0..100 = provider percentage */
+  int again; /* it had been watched before this time. Only known on this TV; it stays with the record */
   char title_text[160], nameEpisode[120];
   char poster[512], backdrop[512], logo[512];
 } ProgLog;

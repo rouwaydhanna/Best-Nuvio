@@ -122,7 +122,8 @@ class App:
             net = [x[4:] for x in o if x.startswith("net:")]
             if net: cmd[1:1] = [HERE + "/addon.py", net[0], str(len(self.name) * 7 + self.opts_seed)]
             self.procs.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=with_me,
-                                               env=dict(os.environ, MOCK_TORRENTS="1" if "torrents" in o else "", MOCK_SEEN="1" if "seen" in o else "")))
+                                               env=dict(os.environ, MOCK_TORRENTS="1" if "torrents" in o else "", MOCK_SEEN="1" if "seen" in o or "rewatch" in o else "",
+                                                        MOCK_AGAIN="1" if "rewatch" in o else "")))
             wait_port(port)
             if "tmdb" in o:
                 for f, t in (("tmdb.txt", "0123456789abcdef0123456789abcdef\n"), ("trakt.txt", "mock\tmock\n")):
@@ -155,6 +156,7 @@ class App:
             h = 1469598103934665603
             for b in b"demo": h = (h ^ b) * 1099511628211 & (1 << 64) - 1
             open("%s/seekr-%016x-key.txt" % (self.data, h), "w").write("sk_live_" + "0" * 64)
+        if "rewatch" in o or "account" in o: env["NV_PROBE_ACCOUNT"] = "1"
         if a.film: env["NV_PROBE_FILM"] = self.tmp + "/film"
         for x in o:
             if x.startswith("hitch:"): env["NV_PROBE_HITCH"] = x[6:]

@@ -678,6 +678,7 @@ void player_set_episode(int t, int e) {
   if (epE < 1) epE = c->episode2 > 0 ? c->episode2 : 1;
   if (openingSession || epT != episodePrevT || epE != episodePrevE) {
     previewUntil = 0;
+    watchSession.again = watched_ep_state(cat_id_source(c), epT, epE) == 1;
     seekr_prepare(cat_id_source(c), c->imdbSource[0] ? 0 : c->tmdb, epT, epE);
   }
   watchSession.season=c->imdbSource[0]&&c->seasonSource>0&&epT==c->seasonSource?1:epT;
@@ -1583,6 +1584,10 @@ static void tellPlace(double pos, double dur) {
   // THE LOCAL RECORD SAYS THE SAME. watchCheckpoint left it at the credits: a film left
   // there was finished for Trakt and "5 min left" on its own page. Not in a clip of three
   // minutes, where the rule's two last ones are nearly all of it.
+  // Asked again before the check is set below: when it opened, what was watched may not have
+  // been known yet.
+  if (finished && !toldFinished && ci && epT > 0 && epE > 0 && watched_ep_state(cat_id_source(ci), epT, epE) == 1)
+    watchSession.again = 1;
   if (finished && nearEnd && watchSession.contentId[0] && watchSession.profile == profiles_active()) {
     watchSession.posSec = watchSession.durSec = dur; watchSession.percent = -1;
     if (prog_write_log_local(&watchSession)) cat_reapply_progress();

@@ -88,6 +88,9 @@ char *trakt_download_pages(const char *base, int limit, const char *const *cab);
 int trakt_episodes_mark(const char *imdb, const WatchedPair *pairs, int count,
                            int watched);
 int  trakt_resume(CatItem *out2, int max);
+// When this show was watched last, per the last trakt_resume(); 0 = not known. Only from the
+// thread that called it.
+long long trakt_resume_last_ms(const char *imdb);
 // The id ("tt:S:E") is an "up next" item from the last read — next episode of a
 // series whose last watched one ended. Enters the row with progress 0.
 int trakt_e_a_follow(const char *id);

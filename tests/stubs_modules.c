@@ -27,6 +27,7 @@
 #include "langs.h"
 #include "orig_lang.h"
 #include "tonight.h"
+#include "rewatch.h"
 
 #define W __attribute__((weak))
 
@@ -39,10 +40,15 @@ W int trakt_headers_public(const char **cab, char *key2, size_t nKey) {
 W int trakt_row(const char *which, const char *kind, CatItem *out2, int max, int *answered) {
   (void)which; (void)kind; (void)out2; (void)max; if (answered) *answered = 0; return 0; }
 W int trakt_lists_personal(TraktListInfo *v, int max) { (void)v; (void)max; return 0; }
+W long long trakt_resume_last_ms(const char *imdb) { (void)imdb; return 0; }
 W int trakt_map_to_addon(const char *imdb, int s, int e, const char *meta, int *os, int *oe) {
   (void)imdb; (void)meta; if (os) *os = s; if (oe) *oe = e; return 0; }
 W int trakt_map_to_trakt(const char *imdb, int s, int e, int *os, int *oe) {
   (void)imdb; if (os) *os = s; if (oe) *oe = e; return 0; }
+
+/* rewatch.c: nobody watches anything again. */
+W int rewatch_next(const char *body, int plays, long long nowMs, int *season, int *episode) {
+  (void)body; (void)plays; (void)nowMs; (void)season; (void)episode; return 0; }
 
 /* rows.c: no Trakt rows, no local switches. */
 W int row_eh_trakt(const char *key2) { (void)key2; return 0; }
