@@ -9,6 +9,7 @@
 #include "source_filter.h"
 #include "home_release.h"
 #include "fake_sources.h"
+#include "source_notice.h"
 #include "data.h"
 #include "settings.h"
 #include "debrid.h"
@@ -271,6 +272,88 @@ static void fakes(void) {
   stream_set_target("");
 }
 
+// The clip an add-on plays when the debrid service hasn't got the file. The addresses are
+// Torrentio's, asked for on 2026-12-25, and the ones seen on the TV before.
+static void notices(void) {
+#define T "https://torrentio.strem.fun/videos/"
+  is("couldn't open", source_notice(T "failed_opening_v3.mp4"), NOTICE_FAILED);
+  is("download failed", source_notice(T "download_failed_v3.mp4"), NOTICE_FAILED);
+  is("unexpected", source_notice(T "failed_unexpected_v3.mp4"), NOTICE_FAILED);
+  is("downloading", source_notice(T "downloading_v3.mp4"), NOTICE_LOADING);
+  is("taken down", source_notice(T "failed_infringement_v3.mp4"), NOTICE_GONE);
+  is("rar", source_notice(T "failed_rar_v3.mp4"), NOTICE_GONE);
+  is("no access", source_notice(T "failed_access_v3.mp4"), NOTICE_ACCOUNT);
+  is("limits", source_notice(T "limits_exceeded_v2.mp4"), NOTICE_ACCOUNT);
+  is("blocked", source_notice(T "blocked_access_v2.mp4"), NOTICE_ACCOUNT);
+  is("the next version", source_notice(T "failed_opening_v12.mp4?x=1"), NOTICE_FAILED);
+  is("a new one of theirs", source_notice(T "failed_moon_v1.mp4"), NOTICE_FAILED);
+  is("Debridio's", source_notice("https://a.b/c/downloading.mp4"), NOTICE_LOADING);
+  is("Debridio's numbers", source_notice("https://static.debridio.com/scraperV2/500.mp4"), NOTICE_OTHER);
+  is("ElfHosted's", source_notice("https://slate.elfhosted.com/x.mp4"), NOTICE_OTHER);
+  is("AIOStreams'", source_notice("https://aio.x/static/slate.mp4"), NOTICE_OTHER);
+  is("a film", source_notice("https://cdn.real-debrid.com/d/ABC/filme.mkv"), NOTICE_NONE);
+  is("a film with such a name", source_notice("https://cdn.x/d/ABC/Failed.Opening.2024.1080p.mp4"), NOTICE_NONE);
+  is("one that begins like it", source_notice("https://cdn.x/d/ABC/failed_state.mp4"), NOTICE_NONE);
+  is("a folder called so", source_notice("https://cdn.x/downloading.mp4/film.mkv"), NOTICE_NONE);
+  is("nothing", source_notice(NULL) + source_notice("") + source_notice("https://a.b/"), NOTICE_NONE);
+#undef T
+  is("Harry Potter, 6.7 GB in 30 s", source_notice_by_size(30, 6860), 1);
+  is("the same in two minutes", source_notice_by_size(118, 6860), 1);
+  is("a short of 40 MB", source_notice_by_size(100, 40), 0);
+  is("a short in 4K", source_notice_by_size(100, 900), 0);
+  is("size not known", source_notice_by_size(30, 0), 0);
+  is("an episode", source_notice_by_size(44 * 60, 60000), 0);
+  is("nothing to ask", source_notice_look("/home/film.mkv") + source_notice_look(NULL), NOTICE_NONE);
+  is("known by its own address", source_notice_look("https://x.invalid/videos/failed_rar_v3.mp4"), NOTICE_GONE);
+  source_notice_learn("https://x.invalid/1", NOTICE_FAILED);
+  is("asked before", source_notice_look("https://x.invalid/1"), NOTICE_FAILED);
+
+  // Harry Potter S1E1: the recommended one played the clip. It goes behind the others, now
+  // and in the next search, until it has been seen to play.
+  { const char *l[][2] = {
+      { "[TB+] Torrentio\\n4k DV", "Harry.Potter.S01E01.2160p.HMAX.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-FLUX" TORRENT("1267", "6.7") },
+      { "[TB+] Torrentio\\n4k", "Harry.Potter.S01E01.2160p.HMAX.WEB-DL.DDP5.1.HDR.H.265-NTb" TORRENT("210", "5.9") },
+      { "[TB+] Torrentio\\n1080p", "Harry.Potter.S01E01.1080p.WEB-DL.DDP5.1.H.264-NTb" TORRENT("90", "3.1") } };
+    char *kept;
+    unsigned shown;
+    stream_set_target("tt9:1:1");
+    listed("three", l, 3, 1, 3);
+    is("the best one", stream_auto(), 0);
+    is("nobody has tried any", stream_last_notice(), NOTICE_NONE);
+    shown = stream_shown_gen();
+    stream_mark_trouble(0, NOTICE_FAILED);
+    is("said on its row", stream_shown_gen() != shown, 1);
+    is("not the best one now", stream_auto(), 1);
+    is("why nothing played", stream_last_notice(), NOTICE_FAILED);
+    is("not a fake", fake_sources_has("tt9:1:1", stream_item(0)), 0);
+    listed("the next search", l, 3, 1, 3);
+    is("still behind", stream_auto(), 1);
+    is("the reason starts again", stream_last_notice(), NOTICE_NONE);
+    stream_mark_trouble(1, NOTICE_LOADING);
+    is("still downloading = not cached", stream_item(1)->outsideCache, 1);
+    is("the third", stream_auto(), 2);
+    stream_mark_trouble(2, NOTICE_ACCOUNT);
+    is("the account is not the source's fault", stream_item(2)->trouble, NOTICE_NONE);
+    stream_set_target("tt9:1:2");
+    listed("the next episode", l, 3, 1, 3);
+    is("knows nothing against it", stream_auto(), 0);
+    stream_set_target("tt9:1:1");
+    listed("the first again", l, 3, 1, 3);
+    stream_mark_trouble(0, NOTICE_NONE);
+    stream_mark_trouble(1, NOTICE_NONE);
+    is("played after all", stream_auto(), 0);
+    is("and cached", stream_item(1)->outsideCache, 0);
+    kept = data_read("fake-sources.txt");
+    is("forgotten", kept && !strstr(kept, "wait"), 1);
+    free(kept);
+    // A fake stays a fake, whatever it is said to be later.
+    fake_sources_add("tt9:1:1", stream_item(2));
+    fake_sources_set_trouble("tt9:1:1", stream_item(2), NOTICE_FAILED);
+    is("still a fake", fake_sources_has("tt9:1:1", stream_item(2)), 1);
+    is("and nothing else", fake_sources_trouble("tt9:1:1", stream_item(2)), NOTICE_NONE); }
+  stream_set_target("");
+}
+
 #define SEEDS(n) "\\n\xf0\x9f\x91\xa4 " n " \xf0\x9f\x92\xbe 8 GB"
 int main(void) {
   char dir[] = "/tmp/nuvio-source-filter-XXXXXX";
@@ -352,6 +435,7 @@ int main(void) {
     homeReleases();
     wrongLength();
     fakes();
+    notices();
 
     // --- and off: everything the add-ons sent
     settings(dir, 0);

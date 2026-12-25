@@ -76,6 +76,7 @@ static void notifyShellIsOpen(int v) { (void)v; }
 #include "episodes.h"
 #include "streams.h"
 #include "source_filter.h"
+#include "source_notice.h"
 #include "home_release.h"
 #include "badges.h"
 #include "subtitle.h"
@@ -559,28 +560,46 @@ static int runtimeMin(void) {
     // The show's own is a rough guide: for a short series it is often all of it together.
     // Half an hour is enough to tell two minutes of something else.
     min = (int)(durationOfMeta(c->meta) / 60.0f);
+    if (min <= 0) min = stream_minutes();
     return min > 30 ? 30 : min;
   }
   if (!strcmp(c->kind, "series")) return 0;
   min = (int)(durationOfMeta(c->meta) / 60.0f);
   return min > 0 ? min : home_release_minutes(cat_id_source(c));
 }
+// WHAT A VIDEO OF UNDER TWO MINUTES IS (source_notice.h): NOTICE_*, or -1 while it is being
+// found out where its link leads. The running time alone doesn't tell: opened from Find or
+// from a row of TMDB's, a show has only its year.
+static int noticeOn(void) {
+  double sec = video_duration();
+  const Stream *s = sec >= 1.0 && sec < NOTICE_MAX_SEC ? stream_item(stream_current()) : NULL;
+  return s ? source_notice_look(s->url) : NOTICE_NONE;
+}
 static int lengthOff(void) {
-  // A playlist can still be growing: its length says nothing. And with "Hide bad sources"
-  // off everything is taken as it comes: the way in when the running time is what's wrong.
-  if (!withVideo || !video_ready() || channelSession || !settings_hide_bad_sources() ||
-      strstr(video_url_current(), "m3u8")) return 0;
-  return source_wrong_length(video_duration(), runtimeMin(), epT > 0);
+  const Stream *s;
+  // A playlist can still be growing: its length says nothing.
+  if (!withVideo || !video_ready() || channelSession || strstr(video_url_current(), "m3u8")) return 0;
+  if (noticeOn()) return 1;
+  // With "Hide bad sources" off everything else is taken as it comes: the way in when the
+  // running time is what's wrong.
+  if (!settings_hide_bad_sources()) return 0;
+  s = stream_item(stream_current());
+  return source_wrong_length(video_duration(), runtimeMin(), epT > 0) ||
+         (s && source_notice_by_size(video_duration(), s->sizeMB));
 }
 static Uint32 lengthOffSince;
-int player_wrong_length(double *sec, int *forGood) {
+int player_wrong_length(double *sec, int *forGood, int *notice) {
   Uint32 now = SDL_GetTicks();
   if (!is_open || errorSource || !lengthOff()) { lengthOffSince = 0; return 0; }
   if (!lengthOffSince) lengthOffSince = now ? now : 1;
   if (now - lengthOffSince < 800u) return 0;      // the TV may correct itself
+  if ((*notice = noticeOn()) < 0) return 0;       // the card will say what it was
   *sec = video_duration();
   *forGood = source_fake_for_good(*sec, runtimeMin(), epT > 0);
   return 1;
+}
+int player_length_right(void) {
+  return is_open && withVideo && video_ready() && !channelSession && video_duration() >= NOTICE_MAX_SEC && !lengthOff();
 }
 // What the opening screen says instead of "Finding a source", until a video plays.
 static char waitNote[160];

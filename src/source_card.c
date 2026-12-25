@@ -5,6 +5,7 @@
 #include "lang.h"
 #include "langs.h"
 #include "source_pref.h"
+#include "source_notice.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
@@ -100,7 +101,9 @@ void source_card(const Stream *s, SourceCard *c) {
   source_card_group(name, group, sizeof group);
   add(c->picture, sizeof c->picture, group);
   sound(s, c);
-  if (s->outsideCache) { snprintf(c->people, sizeof c->people, "%s", i18n("Not cached yet")); c->health = 0xF2A93B; }
+  if (s->trouble && s->trouble != NOTICE_LOADING) {
+    snprintf(c->people, sizeof c->people, "%s", i18n("Didn't open before")); c->health = 0xE86A5E;
+  } else if (s->outsideCache) { snprintf(c->people, sizeof c->people, "%s", i18n("Not cached yet")); c->health = 0xF2A93B; }
   else if (s->hasSeeders) {
     snprintf(c->people, sizeof c->people, s->seeders == 1 ? i18n("%d seeder") : i18n("%d seeders"), s->seeders);
     c->health = s->seeders >= 100 ? 0x4CC97E : s->seeders >= 20 ? 0xA5D65C : s->seeders >= 5 ? 0xF2A93B : 0xE86A5E;
@@ -114,7 +117,8 @@ const SourceCard *source_card_of(int i) {
   static unsigned gen;
   const Stream *s = stream_item(i);
   int k = i >= 0 ? i % 48 : 0;
-  if (gen != stream_list_gen()) { gen = stream_list_gen(); memset(of, 0, sizeof of); }
+  unsigned now = stream_shown_gen();
+  if (gen != now) { gen = now; memset(of, 0, sizeof of); }
   if (!s) { memset(&kept[k], 0, sizeof kept[k]); of[k] = 0; }
   else if (of[k] != i + 1) { source_card(s, &kept[k]); of[k] = i + 1; }
   return &kept[k];

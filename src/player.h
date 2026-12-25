@@ -56,9 +56,12 @@ void player_error_source(void);
 // `titulo` replaces "Nao foi possivel abrir a fonte" and `dica` the line
 // below. Both already translated; "" or NULL keeps the generic phrase.
 void player_error_source_reason(const char *title_text, const char *hint);
-// 1 when what plays can't be the title: far too short for it (source_filter.h). `sec` =
-// how long it is; `forGood` = 1 a fake, 0 perhaps a notice of the debrid service.
-int  player_wrong_length(double *sec, int *forGood);
+// 1 when what plays can't be the title: far too short for it (source_filter.h), or an
+// add-on's notice. `sec` = how long it is; `forGood` = 1 a fake; `notice` = which one, when
+// it is known (source_notice.h).
+int  player_wrong_length(double *sec, int *forGood, int *notice);
+// 1 when a video plays that is long enough to be one, and none of the above.
+int  player_length_right(void);
 // Stops it: the player waits for the next source, and says `why` meanwhile (translated).
 void player_drop_source(const char *why);
 // Short notice at the top of the player screen (the same pill as the aspect

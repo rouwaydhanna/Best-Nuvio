@@ -54,13 +54,6 @@ void throughput_fmt_gb(char *dst, size_t n, double gb, char sep) {
   fmtOneMatch(dst, n, gb, sep);
 }
 
-int throughput_url_notice(const char *u) {
-  if (!u) return 0;
-  return strstr(u, "downloading.mp4") || strstr(u, "/slate") ||
-         strstr(u, "slate.mp4") || strstr(u, "slate.m3u8") ||
-         strstr(u, "slate.elfhosted.com") || strstr(u, "static.debridio.com") ? 1 : 0;
-}
-
 int throughput_host(const char *u, char *h, size_t n) {
   const char *p = u ? strstr(u, "://") : NULL;
   size_t k;

@@ -13,4 +13,10 @@ void fake_sources_add(const char *title, const Stream *s);
 int  fake_sources_has(const char *title, const Stream *s);
 // For SourceRules.known, with the title as `ctx`.
 int  fake_sources_known(const Stream *s, void *title);
+
+// NOT A FAKE, BUT NOT NOW: the debrid service couldn't open it, or was still fetching it.
+// `kind` is one of source_notice.h, remembered for as long as it is worth knowing (an hour
+// to a month); NOTICE_NONE forgets it, because it has just played.
+void fake_sources_set_trouble(const char *title, const Stream *s, int kind);
+int  fake_sources_trouble(const char *title, const Stream *s);
 #endif

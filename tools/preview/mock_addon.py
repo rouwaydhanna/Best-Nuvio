@@ -134,10 +134,23 @@ def fakes(i, n):
              "url": "%s/fake.mkv?%d" % (BASE, k)} for k, (f, name, gb, s) in enumerate(FAKES)]
 
 
+# The two that look best lead to the add-on's half a minute of text instead of the film, as
+# Torrentio does when the debrid service couldn't open a torrent or is still fetching it.
+# MOCK_NOTICE=plain: the link itself is the clip, so nothing in its address says so.
+NOTICES = [("2160p.WEB-DL.DV.HDR.DDP5.1.Atmos.H.265-FLUX", 19.6, 1267, "failed_opening_v3"), ("2160p.WEB-DL.DV.HDR.DDP5.1.H.265-NTb", 19.2, 480, "downloading_v3")]
+
+
+def notices(i, n):
+    plain = os.environ["MOCK_NOTICE"] == "plain"
+    return [{"name": "[TB+] Torrentio\n4k DV", "behaviorHints": {"filename": "%s.%s.%s.mkv" % (n, title(i)[2], f)},
+             "title": "%s.%s.%s\n\U0001f464 %d \U0001f4be %.2f GB \u2699\ufe0f 1337x" % (n, title(i)[2], f, s, gb),
+             "url": "%s/%s/%s" % (BASE, "plain" if plain else "resolve", c)} for f, gb, s, c in NOTICES]
+
+
 def streams(kind, ident):
     i = int(re.search(r"tt99(\d{5})", ident).group(1))
     n = re.sub(r"\W+", ".", title(i)[0])
-    fake = fakes(i, n) if os.environ.get("MOCK_FAKES") else []
+    fake = fakes(i, n) if os.environ.get("MOCK_FAKES") else notices(i, n) if os.environ.get("MOCK_NOTICE") else []
     if os.environ.get("MOCK_WRONG"):   # the best one by its name: an English flag, and only a dub inside
         fake = [{"name": "Mock\n2160p", "url": BASE + "/wrong.mkv",
                  "title": "%s.%s.2160p.WEB-DL.DV.HDR.DDP5.1.Atmos.H.265-DUBS\n\U0001f464 900 \U0001f4be 24.00 GB\n\U0001f1ec\U0001f1e7" % (n, title(i)[2])}]
@@ -381,6 +394,12 @@ class H(BaseHTTPRequestHandler):
                                "extra": [{"name": "search", "isRequired": True}]} for t in ("movie", "series")]}
         elif parts[0] == "film.mkv" and FILM: return self.film(FILM)
         elif parts[0] == "fake.mkv" and FILM: return self.film(os.environ["MOCK_FAKES"])
+        elif parts[0] == "resolve":
+            self.send_response(302)
+            self.send_header("Location", "%s/videos/%s.mp4" % (BASE, parts[1]))
+            self.send_header("Content-Length", "0")
+            return self.end_headers()
+        elif parts[0] in ("videos", "plain") and FILM: return self.film(os.environ["MOCK_CLIP"])
         elif parts[0] == "wrong.mkv" and FILM: return self.film(os.environ["MOCK_WRONG"])
         elif parts[0] == "catalog" and len(parts) == 4 and parts[3].startswith("search="):
             q = unquote(parts[3][7:]).lower()

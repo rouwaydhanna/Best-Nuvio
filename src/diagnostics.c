@@ -50,6 +50,7 @@
 #include "auto_source.h"
 #include "streams.h"
 #include "source_filter.h"
+#include "source_notice.h"
 #include "throughput.h"
 #include "tex_cache.h"
 #include "text.h"
@@ -1204,7 +1205,7 @@ static const char *const *vecHeaders(const char *cab, char *copy, size_t n,
 
 static int candidateMeasurable(const Stream *s) {
   return s->url[0] && !strncmp(s->url, "http", 4) && !s->outsideCache &&
-         !throughput_url_notice(s->url) &&
+         !source_notice(s->url) &&
          !(settings_hide_bad_sources() && (source_is_cam(s) || source_is_lure(s) || source_few_seeders(s)));
 }
 
@@ -1318,7 +1319,7 @@ static int measureOneSource(const EmptyCand *c, char hosts[][96], int nHosts) {
       return 0;
     }
   }
-  if (throughput_url_notice(target)) {
+  if (source_notice(target)) {
     vz.failures[VR_NOTICE]++;
     printf("[throughput] source %d/%d: notice link, not measured\n", vz.tried, EMPTY_ATTEMPTS);
     fflush(stdout);
@@ -1338,7 +1339,7 @@ static int measureOneSource(const EmptyCand *c, char hosts[][96], int nHosts) {
                          (volatile int *)&vz.cancelled, f->kbps, THROUGHPUT_SEC_MAX, &r,
                          end2, sizeof end2);
   if (r.cancelled) { atomic_store(&vz.cancelled, 1); return 0; }
-  if (n > 0 && end2[0] && throughput_url_notice(end2)) {
+  if (n > 0 && end2[0] && source_notice(end2)) {
     vz.failures[VR_NOTICE]++;
     printf("[throughput] source %d/%d: redirected to a notice, discarded\n", vz.tried, EMPTY_ATTEMPTS);
     fflush(stdout);

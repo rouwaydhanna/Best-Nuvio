@@ -124,6 +124,8 @@ class App:
                                                env=dict(os.environ, MOCK_TORRENTS="1" if "torrents" in o else "", MOCK_SEEN="1" if "seen" in o or "rewatch" in o else "",
                                                         MOCK_AGAIN="1" if "rewatch" in o else "", MOCK_SAVED=self.tmp + "/watchlist" if phone else "",
                                                         MOCK_FAKES=short(a, self.tmp) if "fakes" in o else "",
+                                                        MOCK_NOTICE="plain" if "notice-plain" in o else "1" if "notice" in o else "",
+                                                        MOCK_CLIP=short(a, self.tmp, 30) if {"notice", "notice-plain"} & set(o) else "",
                                                         MOCK_IN_CINEMAS="1" if "in-cinemas" in o else "",
                                                         MOCK_WRONG=only_dub(a, self.tmp) if "wrong" in o else "",
                                                         MOCK_DEVMODE="".join(x[8:] for x in o if x.startswith("devmode:")))))
@@ -332,10 +334,10 @@ def only_dub(a, folder):
     return p
 
 
-def short(a, folder):
-    """What a fake source plays: the first two minutes and a half of it."""
+def short(a, folder, sec=150):
+    """What a fake source plays: the first two minutes and a half of it. An add-on's notice: 30 seconds."""
     p = folder + "/fake.mkv"
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", film(a, still=a.film), "-map", "0", "-c", "copy", "-t", "150", p], check=True)
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", film(a, still=a.film), "-map", "0", "-c", "copy", "-t", str(sec), p], check=True)
     return p
 
 

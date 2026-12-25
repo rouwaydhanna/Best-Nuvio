@@ -4,6 +4,7 @@
 #include "lang.h"
 #include "langs.h"
 #include "source_filter.h"
+#include "source_notice.h"
 #include "source_pref.h"
 #include <ctype.h>
 #include <math.h>
@@ -201,6 +202,7 @@ int source_against(const Stream *s, const SourceWish *w) {
   if (f->silent) bad |= SOURCE_NOT_HEARD;
   if (colorsOff(s)) bad |= SOURCE_NOT_COLORED;
   if (s->outsideCache) bad |= SOURCE_NOT_READY;
+  if (s->trouble && s->trouble != NOTICE_LOADING) bad |= SOURCE_NOT_OPENED;
   if (f->unplayable || f->cam) bad |= SOURCE_NOT_PLAYABLE;
   if (w->maxHeight && s->height_px > w->maxHeight) bad |= SOURCE_NOT_WANTED;
   return bad;
@@ -263,7 +265,7 @@ long source_rank(const Stream *s, const SourceWish *w) {
 #ifndef __EMSCRIPTEN__
   if (s->mp4) q += 12;
 #endif
-  return (1023 - source_against(s, w)) * 100000L + (band * 2 + (band == 4 && hdrOf(s))) * 10000L + (q < 0 ? 0 : q > 9999 ? 9999 : q);
+  return (2047 - source_against(s, w)) * 100000L + (band * 2 + (band == 4 && hdrOf(s))) * 10000L + (q < 0 ? 0 : q > 9999 ? 9999 : q);
 }
 
 // --- in words ------------------------------------------------------------------
@@ -332,7 +334,7 @@ void source_why(const Stream *list, int n, int best, const unsigned char *out, c
   }
   if (!others) return;
   if (!equal) {
-    snprintf(dst, size, "%s", i18n(all & SOURCE_NOT_READY ? "The only one ready to play"
+    snprintf(dst, size, "%s", i18n(all & (SOURCE_NOT_READY | SOURCE_NOT_OPENED) ? "The only one ready to play"
                                  : all & SOURCE_NOT_COLORED ? "The only one sure to have the right colors"
                                  : all & SOURCE_NOT_HEARD ? "The only one with sound this TV can play"
                                  : "The only one with nothing against it"));
@@ -352,7 +354,7 @@ void source_why(const Stream *list, int n, int best, const unsigned char *out, c
   }
   lead = !better ? (sound > topSound && name[0] ? "Best picture and sound" : "Best picture")
        : because & SOURCE_NOT_WANTED ? "Best picture within your maximum quality"
-       : because & SOURCE_NOT_READY ? "Best picture that is ready now"
+       : because & (SOURCE_NOT_READY | SOURCE_NOT_OPENED) ? "Best picture that is ready now"
        : because & SOURCE_NOT_COLORED ? "Best picture in true colors"
        : because & SOURCE_NOT_HEARD ? "Best picture that has sound here"
        : because & (SOURCE_NOT_LANGUAGE | SOURCE_NOT_SURE) ? "Best picture in your language"
@@ -371,6 +373,9 @@ void source_drawback(const Stream *s, const SourceWish *w, char *dst, size_t siz
   if (bad & SOURCE_NOT_WANTED) snprintf(dst, size, "%s", i18n("Above your maximum quality"));
   else if (bad & SOURCE_NOT_PLAYABLE)
     snprintf(dst, size, "%s", i18n(s->facts.cam ? "Recorded in a cinema" : "This TV can't play this kind of file"));
+  else if (bad & SOURCE_NOT_OPENED)
+    snprintf(dst, size, "%s", i18n(s->trouble == NOTICE_OTHER ? "Played only a short notice last time"
+                                                               : "Your debrid service couldn't open it last time"));
   else if (bad & SOURCE_NOT_READY) snprintf(dst, size, "%s", i18n("Has to be downloaded first"));
   else if (bad & SOURCE_NOT_COLORED) snprintf(dst, size, "%s", i18n("May turn green and purple: Dolby Vision without HDR10 behind it"));
   else if (bad & SOURCE_NOT_HEARD)

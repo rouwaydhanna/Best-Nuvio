@@ -52,13 +52,6 @@ double throughput_gb(int kbps, int seconds);
 void throughput_fmt_mbps(char *dst, size_t n, int kbps, char sep);
 void throughput_fmt_gb(char *dst, size_t n, double gb, char sep);
 
-// A WARNING address and not a content one, the same criterion as the source
-// check (streams.c) plus the error clips the player discards by duration:
-// slate from AIOStreams/ElfHosted, downloading.mp4 from Debridio and the error-code
-// clips from static.debridio.com. Measuring one of these would measure the warning
-// server, not the source.
-int throughput_url_notice(const char *url);
-
 // "https://a.b:443" from "https://a.b:443/x?y" — the key of "different hosts".
 // Only the scheme and the host; the path (where the debrid key goes) never leaves
 // here. Returns 0 without "://".

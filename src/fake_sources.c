@@ -2,6 +2,7 @@
 #include "fake_sources.h"
 #include "data.h"
 #include "source_filter.h"
+#include "source_notice.h"
 #include <ctype.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -9,11 +10,12 @@
 #include <string.h>
 #include <time.h>
 
-#define FAKE_FILE   "fake-sources.txt"      // number \t when
+// "number \t when" is a fake, "wait kind when number" one that had trouble (since 2.13).
+#define FAKE_FILE   "fake-sources.txt"
 #define FAKE_MAX    400
 #define FAKE_KEEP_S (90L * 24 * 3600)
 
-static struct { unsigned long long id; long when; } fakes[FAKE_MAX];
+static struct { unsigned long long id; long when; int kind; } fakes[FAKE_MAX];   // kind 0 = a fake
 static int nFakes, next, loaded;
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 
@@ -36,6 +38,11 @@ static unsigned long long idOf(const char *title, const Stream *s) {
   return mix(h, s->file, sizeof s->file);
 }
 
+// How long it is worth knowing.
+static long keepFor(int kind) {
+  return kind == NOTICE_NONE ? FAKE_KEEP_S : kind == NOTICE_GONE ? 30L * 24 * 3600 : kind == NOTICE_FAILED ? 6L * 3600 : 3600L;
+}
+
 static void load(void) {
   char *t, *line, *ctx = NULL;
   long now = (long)time(NULL);
@@ -45,15 +52,38 @@ static void load(void) {
   for (line = strtok_r(t, "\n", &ctx); line && nFakes < FAKE_MAX; line = strtok_r(NULL, "\n", &ctx)) {
     unsigned long long id;
     long when;
-    if (sscanf(line, "%llx %ld", &id, &when) != 2 || now - when > FAKE_KEEP_S) continue;
-    fakes[nFakes].id = id; fakes[nFakes++].when = when;
+    int kind = 0;
+    if (sscanf(line, "wait %d %ld %llx", &kind, &when, &id) == 3) { if (kind <= NOTICE_NONE) continue; }
+    else if (sscanf(line, "%llx %ld", &id, &when) != 2) continue;
+    if (now - when > keepFor(kind)) continue;
+    fakes[nFakes].id = id; fakes[nFakes].kind = kind; fakes[nFakes++].when = when;
   }
   free(t);
 }
-static int has(unsigned long long id) {
+static int find(unsigned long long id) {
   int i;
-  for (i = 0; i < nFakes; i++) if (fakes[i].id == id) return 1;
-  return 0;
+  for (i = 0; i < nFakes; i++) if (fakes[i].id == id) return i;
+  return -1;
+}
+static int has(unsigned long long id) { int i = find(id); return i >= 0 && !fakes[i].kind; }
+static void save(void) {
+  static char t[FAKE_MAX * 48];
+  size_t k = 0;
+  int i;
+  t[0] = 0;
+  for (i = 0; i < nFakes; i++)
+    k += (size_t)(fakes[i].kind ? snprintf(t + k, sizeof t - k, "wait %d %ld %016llx\n", fakes[i].kind, fakes[i].when, fakes[i].id)
+                                : snprintf(t + k, sizeof t - k, "%016llx\t%ld\n", fakes[i].id, fakes[i].when));
+  data_write(FAKE_FILE, t);
+}
+static void put(unsigned long long id, int kind) {
+  int i = find(id);
+  if (i < 0) {
+    i = nFakes < FAKE_MAX ? nFakes++ : next;
+    if (nFakes == FAKE_MAX) next = (i + 1) % FAKE_MAX;
+  }
+  fakes[i].id = id; fakes[i].kind = kind; fakes[i].when = (long)time(NULL);
+  save();
 }
 
 int fake_sources_has(const char *title, const Stream *s) {
@@ -68,22 +98,35 @@ int fake_sources_has(const char *title, const Stream *s) {
 int fake_sources_known(const Stream *s, void *title) { return fake_sources_has(title, s); }
 
 void fake_sources_add(const char *title, const Stream *s) {
-  static char t[FAKE_MAX * 32];
   unsigned long long id;
-  size_t k = 0;
+  if (!title || !*title || !s) return;
+  id = idOf(title, s);
+  pthread_mutex_lock(&lock);
+  load();
+  if (!has(id)) put(id, 0);
+  pthread_mutex_unlock(&lock);
+}
+
+int fake_sources_trouble(const char *title, const Stream *s) {
+  int i, r = NOTICE_NONE;
+  if (!title || !*title || !s) return r;
+  pthread_mutex_lock(&lock);
+  load();
+  if (nFakes > 0 && (i = find(idOf(title, s))) >= 0 && fakes[i].kind &&
+      (long)time(NULL) - fakes[i].when <= keepFor(fakes[i].kind)) r = fakes[i].kind;
+  pthread_mutex_unlock(&lock);
+  return r;
+}
+void fake_sources_set_trouble(const char *title, const Stream *s, int kind) {
+  unsigned long long id;
   int i;
   if (!title || !*title || !s) return;
   id = idOf(title, s);
   pthread_mutex_lock(&lock);
   load();
-  if (!has(id)) {
-    i = nFakes < FAKE_MAX ? nFakes++ : next;
-    if (nFakes == FAKE_MAX) next = (i + 1) % FAKE_MAX;
-    fakes[i].id = id; fakes[i].when = (long)time(NULL);
-    t[0] = 0;
-    for (i = 0; i < nFakes; i++)
-      k += (size_t)snprintf(t + k, sizeof t - k, "%016llx\t%ld\n", fakes[i].id, fakes[i].when);
-    data_write(FAKE_FILE, t);
-  }
+  i = find(id);
+  if (i >= 0 && !fakes[i].kind) {}                 // a fake stays one
+  else if (kind > NOTICE_NONE) put(id, kind);
+  else if (i >= 0) { fakes[i] = fakes[--nFakes]; next = 0; save(); }
   pthread_mutex_unlock(&lock);
 }

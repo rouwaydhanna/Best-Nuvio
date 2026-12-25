@@ -107,6 +107,7 @@
 #include "stalker.h"
 #include "xtream.h"
 #include "source_pref.h"
+#include "source_notice.h"
 #include "video.h"
 #include "addons.h"
 #include "lang.h"
@@ -221,6 +222,7 @@ static int    sourceVODDub = -1;        // the first of those, in case nothing e
 static unsigned sourceVODDubGen;        // and the list it was in
 #define VOD_DUBS_MAX 2
 static Uint32 sourceVODSince;
+static int    sourceNoticeCard;         // the card on screen is about a source that played a notice
 static void clearSourceVOD(void);
 #define CHANNEL_SOURCE_DEADLINE_MS 12000
 // SHORT DEADLINE for a source that ALREADY PROVED bad. The playlist check
@@ -372,6 +374,7 @@ static void clearSourceVOD(void) {
   sourceVODFakes = 0;
   sourceVODDubs = 0; sourceVODDub = -1;
   sourceVODSince = 0;
+  sourceNoticeCard = 0;
 }
 static int startSourceJob(int kind, unsigned gen, const char *id, int renewing) {
   SourceJob *job = &sourceJob;
@@ -955,7 +958,12 @@ static void errorNoSource(void) {
   } else if (!channel && stream_reason_hidden(reason, sizeof reason))
     player_error_source_reason(reason,
         i18n("To see them anyway, turn off \"Hide bad sources\" in Settings, Playback."));
-  else if (addons_reason_empty(reason, sizeof reason))
+  else if (!channel && stream_last_notice()) {
+    // Every one that was tried led to the debrid service's notice.
+    const char *what, *hint;
+    source_notice_words(stream_last_notice(), &what, &hint);
+    player_error_source_reason(i18n(what), i18n(hint));
+  } else if (addons_reason_empty(reason, sizeof reason))
     player_error_source_reason(reason, channel
         ? i18n("Pick another channel in the guide or try again later.")
         : i18n("Open Sources to pick another option or reload."));
@@ -1098,30 +1106,37 @@ static int requestNextSourceVOD(void) {
   }
   return 1;
 }
-// THE FILE IS NOT THE TITLE: it opened and lasts a couple of minutes. It is remembered,
-// so it is not offered for this title again. Chosen by the app, the next one follows by
-// itself; picked by hand, the card says what it was and the person decides.
+// THE FILE IS NOT THE TITLE: it opened and lasts a couple of minutes. A fake is remembered,
+// so it is not offered for this title again. A notice of the debrid service (source_notice.h)
+// only puts the source behind the others for a while. Chosen by the app, the next one follows
+// by itself; picked by hand, the card says what it was and the person decides.
 static void refuseWrongLength(void) {
-  int forGood, current;
+  static const char *NOTICE[] = { "", ", a notice: couldn't open", ", a notice: still downloading", ", a notice: gone", ", a notice: account", ", a notice" };
+  int forGood, current, notice = NOTICE_NONE;
   double sec;
   const Stream *s;
+  const char *what, *hint;
   char target[64], text[160];
-  if (waitingSource != 0 || !player_is_open() || player_wants_quit() || player_is_away() ||
-      !player_wrong_length(&sec, &forGood)) return;
+  if (waitingSource != 0 || !player_is_open() || player_wants_quit() || player_is_away()) return;
+  if (!player_wrong_length(&sec, &forGood, &notice)) {
+    if (player_length_right()) stream_mark_trouble(stream_current(), NOTICE_NONE);
+    return;
+  }
+  if (!forGood && !notice) notice = NOTICE_OTHER;
   current = stream_current();
   s = stream_item(current);
   targetPlayer(target, sizeof target);
-  printf("[source] %d is not the title: %.0f s long%s\n", current, sec, forGood ? ", a fake" : "");
+  printf("[source] %d is not the title: %.0f s long%s\n", current, sec, forGood ? ", a fake" : NOTICE[notice]);
   fflush(stdout);
   milestone("source: far too short for the title");
   if (s && forGood) { fake_sources_add(target, s); stream_remove(current); }
-  else if (current >= 0) stream_auto_delete(current);
+  else if (current >= 0) { stream_mark_trouble(current, notice); stream_auto_delete(current); }
   if (sourceVODAuto && sourceVODFakes < VOD_FAKES_MAX && stream_auto() >= 0) {
     // It opened and was told apart at once: that is not one of the failed attempts.
     if (sourceVODAttempts > 0) sourceVODAttempts--;
     sourceVODFakes++;
     if (forGood) snprintf(text, sizeof text, i18n("Skipped a fake, only %d minutes long"), (int)(sec / 60.0 + 0.5));
-    else snprintf(text, sizeof text, "%s", i18n("Skipped a source that only played a short notice"));
+    else snprintf(text, sizeof text, "%s", i18n(source_notice_skipped(notice)));
     player_drop_source(text);
     (void)requestNextSourceVOD();
     return;
@@ -1131,9 +1146,11 @@ static void refuseWrongLength(void) {
   if (forGood) {
     snprintf(text, sizeof text, i18n("This source is a fake, only %d minutes long"), (int)(sec / 60.0 + 0.5));
     player_error_source_reason(text, i18n("It won't be offered for this title again. Another source may be the real one."));
-  } else
-    player_error_source_reason(i18n("This source played a short notice, not the video"),
-        i18n("The service may still be fetching the file. Try again in a few minutes, or use another source."));
+  } else {
+    source_notice_words(notice, &what, &hint);
+    player_error_source_reason(i18n(what), i18n(hint));
+    sourceNoticeCard = 1;
+  }
 }
 // None of the others will do: back to the first one refused, which was the best but for its
 // language. It is not refused again.
@@ -2940,7 +2957,14 @@ void app_update(float dt, Uint32 now) {
     int currentF = stream_current(), nx;
     if (currentF >= 0) stream_auto_delete(currentF);
     nx = stream_auto();
-    if (nx >= 0 && nx != currentF) stream_sheet_force(nx);
+    // After a notice the next one may lead to the same: the app looks where the links go
+    // and starts the first that is a video, as Play does.
+    if (nx >= 0 && nx != currentF && sourceNoticeCard) {
+      clearSourceVOD();
+      player_drop_source(NULL);
+      (void)requestNextSourceVOD();
+    }
+    else if (nx >= 0 && nx != currentF) stream_sheet_force(nx);
     else {
       char base[24];
       idBaseOfTitle(base, sizeof base);

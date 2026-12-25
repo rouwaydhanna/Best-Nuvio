@@ -48,6 +48,8 @@
 #          saved:5+33 (with tmdb: the Trakt watchlist has these titles),
 #          fakes (three more sources in front of every title's own, all of them something else of
 #          two and a half minutes: one says nothing about it, two are called readme.mkv),
+#          notice (the two best sources lead to the debrid service's "couldn't open" clips),
+#          notice-plain (the same, and nothing in their address says so),
 #          in-cinemas (with tmdb: two films are not out digitally, one has a day for it),
 #          seen (with tmdb: Trakt has watched films and shows, whole and in part),
 #          rewatch (the same, and one of the shows seen whole is being watched again; its
@@ -120,6 +122,13 @@ nosource | only:2.0 | Up Right OK expect:screen=find Right OK expect:open=field 
 fakes    | only:2.0 fakes | Down*2 OK expect:open=detail expect:log=0.cinema.recordings,.2.fakes wait:1500 shot:title OK expect:log=is.not.the.title:.150.s.long,.a.fake wait:300 shot:skipped expect:pos>1 wait:600 shot:real expect:file=fake-sources.txt:^[0-9a-f]{16} home again expect:screen=home Down*2 OK expect:open=detail expect:log=0.cinema.recordings,.3.fakes OK expect:open=player expect:pos>1 expect:!log=is.not.the.title home
 # Picked by hand it is not swapped behind the person's back: a card says what it was.
 fakepick | only:2.0 fakes | Down*3 OK expect:open=detail wait:1500 Down*2 Right hold:OK Down*3 OK expect:open=stream_sheet shot:sheet OK expect:open=player expect:log=is.not.the.title wait:1200 shot:card expect:file=fake-sources.txt:. Right OK wait:800 shot:others home
+# The two best sources lead to the debrid service's "Failed opening torrent" and "still
+# downloading" clips. Play goes past them without showing either; picked by hand, a card says
+# what happened, "Try next source" goes on until one plays, and the two stay behind the
+# others, also after a restart. Nothing of the clip counts as watched.
+notice   | only:2.0 notice | Down*2 OK expect:open=detail wait:1500 OK expect:open=player expect:log=0.is.a.notice expect:log=1.is.a.notice expect:pos>1 expect:!log=is.not.the.title shot:real home
+notiplay | only:2.0 notice-plain | Down*2 OK expect:open=detail wait:1500 OK expect:log=is.not.the.title:.30.s.long,.a.notice wait:300 shot:skipped expect:pos>1 shot:real home
+notipick | only:2.0 notice | Down*2 Right*2 OK expect:open=detail wait:1500 Right*3 OK expect:open=stream_sheet wait:600 shot:sheet OK expect:open=player expect:log=is.not.the.title:.30.s.long,.a.notice:.couldn't.open wait:1200 shot:card expect:file=fake-sources.txt:^wait.1 OK expect:log=1.is.a.notice expect:pos>1 shot:next home again Down*2 Right*2 OK expect:open=detail wait:1500 Right*3 OK expect:open=stream_sheet wait:800 shot:after home
 cancel   | net:slow | Down OK Back shot:out Down OK Back OK Back OK expect:pos>1 shot:play home
 corner   | only:2.0 | Down OK expect:open=player expect:pos>1 until:Back:corner=1 shot:corner Down Right*3 shot:title until:Back:!open=detail Up*3 Right OK expect:screen=find Down*2 Right*3 shot:find Blue expect:open=player shot:full until:Back:corner=1 home until:Back:corner=0
 # Find: letters on the page, into the wall and back to the same letter; then the

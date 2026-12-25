@@ -47,12 +47,6 @@ static void account(void) {
   throughput_fmt_mbps(s, sizeof s, 38400, ','); check(!strcmp(s, "38"), "38,4 Mbps vira 38");
   throughput_fmt_mbps(s, sizeof s, 820, ','); check(!strcmp(s, "0,8"), "820 kbps vira 0,8 Mbps");
 
-  check(throughput_url_notice("https://slate.elfhosted.com/x.mp4") &&
-           throughput_url_notice("https://static.debridio.com/scraperV2/500.mp4") &&
-           throughput_url_notice("https://a.b/c/downloading.mp4") &&
-           throughput_url_notice("https://aio.x/static/slate.mp4") &&
-           !throughput_url_notice("https://cdn.real-debrid.com/d/ABC/filme.mkv"),
-           "notice links stay out; the CDN one doesn't");
   throughput_host("https://cdn.x.com:8443/d/CHAVE-SECRETA/filme.mkv?t=1", s, sizeof s);
   check(!strcmp(s, "https://cdn.x.com:8443") && !strstr(s, "CHAVE"),
            "host = scheme + host + port; the path key doesn't go out");

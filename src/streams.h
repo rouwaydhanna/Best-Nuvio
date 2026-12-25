@@ -95,6 +95,8 @@ typedef struct {
   // so a zeroed Stream (memset) is "unknown" and never "0 seeders".
   int  seeders;
   int  hasSeeders;
+  // WHAT IT PLAYED LAST TIME, a while ago, instead of the video: NOTICE_* of source_notice.h.
+  int  trouble;
   SourceFacts facts;
 } Stream;
 
@@ -119,6 +121,14 @@ int  stream_set_found(const Stream *list, int n, int complete);
 // Why the list is empty although the add-ons had sources: "Hide bad sources"
 // took them all out. 0 when that is not the reason.
 int  stream_reason_hidden(char *dst, unsigned size);
+
+// Source i played an add-on's notice (NOTICE_*, source_notice.h) instead of the video: it
+// goes behind the others now and in the next searches. NOTICE_NONE = it has just played.
+void stream_mark_trouble(int i, int kind);
+// When none of the list worked: what the best one that was tried played instead.
+int  stream_last_notice(void);
+// How long the open list's title runs, in minutes. 0 = not known.
+int  stream_minutes(void);
 
 // WHOSE LIST IS IN MEMORY — issue #101.
 //
@@ -227,6 +237,8 @@ int  stream_fits_no_ceiling(const Stream *s);
 // DEBRID_DOWNLOADING: `servico` and `pct` say who's downloading and how much is
 // left 0  -> didn't work; -1 -> list swapped
 unsigned stream_list_gen(void);
+// The same, and it also rises when only what is said about the sources changed.
+unsigned stream_shown_gen(void);
 int  stream_resolve_chosen(int i, unsigned gen, char *url, unsigned nu,
                                char *service, unsigned ns, int *pct);
 

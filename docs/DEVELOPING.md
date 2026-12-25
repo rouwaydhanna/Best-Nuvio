@@ -391,11 +391,31 @@ network or screen, and every number there has its reason in `source_filter.h`:
   length with the running time. `refuseWrongLength()` in app.c takes the next source, or
   says so on a card when the person had picked it. Nothing of it counts as watched.
   `src/fake_sources.c` remembers it for three months, as a number and never as a link.
-- Under 125 seconds it may be the debrid service's own notice, so it is skipped but not
-  remembered.
+- Under 125 seconds it is no fake but a notice, see below.
 
 With the switch off everything is shown and played as it comes. Tests:
 `tests/source_filter.sh`; walks: `fakes`, `fakepick`, `nosource`.
+
+### Clips instead of the video
+
+When the debrid service hasn't got the file, the add-on plays half a minute of text:
+"Failed opening torrent due to low seeds". Nothing fails, it is a good video.
+`src/source_notice.c` knows it by where the link leads (Torrentio's nine names, and those of
+Debridio, AIOStreams and ElfHosted) or by its size: 30 seconds can't be the 6.7 GB the
+source said. This does not need the running time, which a show opened from Find or a TMDB
+row doesn't have, and the address counts with "Hide bad sources" off too.
+
+- Play looks where the links lead before it starts one (`verifyOne()` in streams.c) and goes
+  past the notices. A source picked by hand starts at once; only when it lasts under two
+  minutes is its address asked for, behind the cover.
+- The card says what happened: couldn't open, still downloading, taken down, or the account.
+  "Try next source" then goes on as Play does, past any others that lead to a notice.
+- The source ranks behind the others (`SOURCE_NOT_OPENED`, `Stream.trouble`) for 6 hours, or
+  for an hour while it is downloading, and says "Didn't open before" in the list. It is
+  forgotten as soon as it plays. A refused account is not held against the source.
+- Nothing of the clip counts: no place, no "watched", no "Next episode".
+
+Tests: `tests/source_filter.sh`; walks: `notice`, `notiplay`, `notipick`.
 
 ## Playing in the right language
 

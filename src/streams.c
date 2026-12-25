@@ -25,6 +25,7 @@
 #include "source_rank.h"
 #include "home_release.h"
 #include "fake_sources.h"
+#include "source_notice.h"
 #include "orig_lang.h"
 #include "progress.h"
 #include "data.h"
@@ -143,7 +144,7 @@ int stream_auto_speaks(int but) {
   for (int i = 0; i < n && !r; i++)
     r = i != but && !autoDeleted(i) &&
         !(source_against(&list[i], &wish) & (SOURCE_NOT_LANGUAGE | SOURCE_NOT_SURE | SOURCE_NOT_HEARD | SOURCE_NOT_COLORED |
-                                             SOURCE_NOT_READY | SOURCE_NOT_PLAYABLE | SOURCE_NOT_WANTED));
+                                             SOURCE_NOT_READY | SOURCE_NOT_OPENED | SOURCE_NOT_PLAYABLE | SOURCE_NOT_WANTED));
   pthread_mutex_unlock(&seeLock);
   return r;
 }
@@ -219,6 +220,33 @@ static int minutesOfTarget(void) {
   return min > 0 ? min : home_release_minutes(targetRequest);
 }
 
+// --- sources that played a notice instead of the video (source_notice.h) ------------
+
+static int lastNotice;     // of the best one tried in this list
+int stream_last_notice(void) { return lastNotice; }
+int stream_minutes(void) { return wish.minutes; }
+static void setTrouble(Stream *s, int kind) {
+  // "Still downloading" is what the add-on's own mark says as well.
+  if (kind == NOTICE_LOADING) s->outsideCache = 1;
+  else if (kind == NOTICE_NONE && s->trouble == NOTICE_LOADING) s->outsideCache = 0;
+  s->trouble = kind;
+}
+// With seeLock held, from any thread. The refused account is not the source's trouble.
+static void markTrouble(int i, int kind) {
+  if (!lastNotice) lastNotice = kind;
+  if (kind == NOTICE_ACCOUNT) return;
+  setTrouble(&list[i], kind);
+  fake_sources_set_trouble(targetList, &list[i], kind);
+  if (rank) rank[i] = source_rank(&list[i], &wish);
+  wishGen++;       // what the sheet says about it and about the best one changed
+}
+void stream_mark_trouble(int i, int kind) {
+  if (i < 0 || i >= n || (kind == NOTICE_NONE && !list[i].trouble)) return;
+  pthread_mutex_lock(&seeLock);
+  if (i < n) markTrouble(i, kind);
+  pthread_mutex_unlock(&seeLock);
+}
+
 // `answer` = what the add-ons said about a movie or episode, which goes through
 // "Hide bad sources"; `complete` = nobody is still answering.
 static void setList(const Stream *l, int count, int answer, int complete) {
@@ -230,6 +258,8 @@ static void setList(const Stream *l, int count, int answer, int complete) {
   // it would be a line that never plays (the web's shouldListStream).
   for (i = 0; i < count && new2; i++)
     if (l[i].url[0] || debrid_active()) new2[k++] = l[i];
+  lastNotice = NOTICE_NONE;
+  for (i = 0; i < k && answer; i++) setTrouble(&new2[i], fake_sources_trouble(targetRequest, &new2[i]));
   if (new2 && count - k) printf("[source] %d torrents without debrid discarded\n", count - k);
   discardedNoDebrid = new2 ? count - k : 0;
   memset(&hidden, 0, sizeof hidden);
@@ -441,15 +471,6 @@ long stream_points(const Stream *s) {
 }
 int  stream_fits_no_ceiling(const Stream *s) { return s ? fitsNoCeiling(s) : 1; }
 
-// A notice address and not content. These two were MEASURED on the device:
-// AIOStreams sends to slate.m3u8/slate.mp4 ("This playback link couldn't be
-// verified") when the link expired, and Debridio to downloading.mp4 when the
-// file isn't cached on Real-Debrid yet. Both are valid ~120s MP4s that PLAY
-// NORMALLY — there's no error to detect, only the address.
-static int addressOfNotice(const char *u) {
-  return strstr(u, "downloading.mp4") || strstr(u, "/slate") ||
-         strstr(u, "slate.mp4") || strstr(u, "slate.m3u8") ? 1 : 0;
-}
 
 // AN HLS PLAYLIST WITHOUT A SINGLE SEGMENT is a DEAD source, and it passed
 // verification.
@@ -560,7 +581,7 @@ void stream_check_stop(int yes) { checkStop = yes; }
 
 static int verifyOne(int i, Check *c) {
   char end_pos[900], url[4096], cab[512];
-  int fileIdx, ok = 0;
+  int fileIdx, notice, ok = 0;
   char infoHash[48];
   pthread_mutex_lock(&seeLock);
   // Copy what's needed, under the lock: outside it `lista[]` can be swapped.
@@ -592,11 +613,14 @@ static int verifyOne(int i, Check *c) {
     ok = 0;
   } else if (!net_url_final_cancel(url, 10, end_pos, sizeof end_pos, &checkStop)) {
     printf("[source] %d didn't resolve\n", i);
-  } else if (addressOfNotice(end_pos)) {
+  } else if ((notice = source_notice(end_pos)) != NOTICE_NONE) {
     printf("[source] %d is a notice (%.60s)\n", i, end_pos);
+    pthread_mutex_lock(&seeLock);
+    if (listGen == c->gen && i < n) markTrouble(i, notice);
+    pthread_mutex_unlock(&seeLock);
   } else if (playlistEmpty(end_pos, cab)) {
     printf("[source] %d has an empty playlist (channel off the air)\n", i);
-  } else ok = 1;
+  } else { ok = 1; source_notice_learn(url, NOTICE_NONE); }
   return ok;
 }
 
@@ -624,6 +648,14 @@ unsigned stream_list_gen(void) {
   unsigned g;
   pthread_mutex_lock(&seeLock);
   g = listGen;
+  pthread_mutex_unlock(&seeLock);
+  return g;
+}
+
+unsigned stream_shown_gen(void) {
+  unsigned g;
+  pthread_mutex_lock(&seeLock);
+  g = listGen + wishGen;
   pthread_mutex_unlock(&seeLock);
   return g;
 }
@@ -970,7 +1002,7 @@ int stream_would_play(const char *idBase) {
   int i;
   if (n < 1 || !listIsOf(idBase)) return -1;
   i = stream_preferred();
-  if (i >= 0 && i < n) return i;
+  if (i >= 0 && i < n && !autoDeleted(i)) return i;
   if (settings_source_first()) return 0;
   return stream_auto();
 }
