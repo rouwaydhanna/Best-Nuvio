@@ -1643,7 +1643,8 @@ static void filtersInLight(int ptr, float a, Uint32 now) {
 static void drawInLight(Uint32 now) {
   static RevealFocus side;
   static int shown = -1;
-  static unsigned shownGen;
+  static unsigned shownGen, sideGen;
+  static int sideNew = -1, sideWaited;
   static float sideK, filterK;
   static Uint32 last;
   GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
@@ -1754,7 +1755,18 @@ static void drawInLight(Uint32 now) {
   if (dt <= 0.0f || anim_policy_reduced) { shown = want; sideK = 1.0f; }
   else if (shown != want) { sideK -= dt / .09f; if (sideK <= 0.0f) { sideK = 0.0f; shown = want; } }
   else sideK = anim_clamp(sideK + dt / .16f, 0, 1);
-  if (shown >= 0 && shown < n) sideInLight(shown, sideY, a * sideK * (1.0f - filterK));
+  // Its words show together, once all of them are there: a note that got its second line
+  // later pushed the ones under it down.
+  if (shown >= 0 && shown < n) {
+    unsigned long before = txt_refused;
+    if (sideNew != shown || sideGen != listGen) { sideNew = shown; sideGen = listGen; sideWaited = 0; }
+    if (sideWaited >= 0 && sideWaited < 12) {
+      txt_boost(4);
+      sideInLight(shown, sideY, 0.0f);
+      if (txt_refused == before) sideWaited = -1; else { sideWaited++; sideK = 0.0f; }
+    }
+    if (sideK > 0.0f) sideInLight(shown, sideY, a * sideK * (1.0f - filterK));
+  }
 
   if (filterK > .003f) filtersInLight(ptr && filtersOpen, a * filterK, now);
 }
