@@ -145,6 +145,9 @@ removed  | only:2.0 | Down*2 Right*6 OK expect:open=detail expect:title=tt990000
 seconds  | | Down Right*2 shot:before OK expect:open=player expect:title=tt9900015 expect:pos>1 home wait:2500 shot:after OK expect:open=player expect:title=tt9900015 home
 # A show seen in full and watched again: it stays in the row, on the episode after the last one.
 rewatch  | only:2.0 tmdb rewatch | expect:log=up.next:.tt9900021:1:4 wait:1500 Down wait:1500 shot:row OK expect:open=player expect:title=tt9900021 expect:pos>1 fast:Right*40 OK wait:2500 shot:end home expect:log=stop.tt9900021:1:4 wait:2500 shot:after OK expect:open=player expect:title=tt9900021 expect:log=addons.*tt9900021:1:5:.*from.cache expect:pos>1 home
+# A next episode is taken out from its own menu, Undo brings it back, and taken out again it
+# stays out.
+nextout  | only:2.0 tmdb rewatch | expect:log=up.next:.tt9900021:1:4 wait:2000 shot:before hold:OK expect:open=ctx Down*3 shot:remove OK wait:1500 shot:after Down shot:cw Up ChUp expect:log=undo..tt9900021 wait:1500 shot:undone hold:OK expect:open=ctx Down*3 OK wait:2000 shot:again wait:9000 shot:later OK wait:1500 expect:!title=tt9900021 home
 settings | | Up Right*8 OK expect:screen=settings Down shot:home Right Down OK shot:limit Up*3 Down OK*2 Back Left Down shot:title Right Down OK shot:ready OK Left Down shot:playback Right Down*7 OK shot:hdr Down OK shot:hdr2 Back Left Down shot:ratings Right Down*3 OK*2 Left Down shot:accounts Right Down*3 shot:signout Left Down*2 shot:tv Right Down*3 shot:memory Back*2
 # One row at a time off brings the rows of the older layout to the end of Look, and
 # on again takes them away; the list and its focus stay whole through both.

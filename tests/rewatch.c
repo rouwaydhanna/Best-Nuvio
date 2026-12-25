@@ -4,6 +4,7 @@
 #include "../src/rewatch.h"
 #include "../src/trakt.h"
 #include "../src/progress.h"
+#include "../src/cw_order.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -98,6 +99,7 @@ static void theRule(void) {
 static Show shows[8];
 static int nShows;
 static const char *playback = "[]", *premiere;
+static const char *premiereLast;   // of the episode watched last, when it has its own
 char *net_download_with(const char *u, int s, const char *const *c) {
   (void)s; (void)c;
   char part[64];
@@ -107,9 +109,9 @@ char *net_download_with(const char *u, int s, const char *const *c) {
     for (int i = 0; i < nShows; i++) {
       time_t last = 0;
       for (int t = 0; t < 4; t++) for (int e = 0; e < 8; e++) if (shows[i].seen[t][e] > last) last = shows[i].seen[t][e];
-      n += sprintf(b + n, "%s{\"plays\":%d,\"last_watched_at\":\"%s\",\"reset_at\":null,\"show\":{\"title\":\"Show %d\",\"ids\":{\"trakt\":%d,\"imdb\":\"tt%07d\"}},"
+      n += sprintf(b + n, "%s{\"plays\":%d,\"last_watched_at\":\"%s\",\"reset_at\":null,\"show\":{\"title\":\"Show %d\",\"ids\":{\"trakt\":%d,\"imdb\":\"tt%07d\",\"tmdb\":%d}},"
                           "\"seasons\":[{\"number\":1,\"episodes\":[{\"number\":1,\"plays\":77}]}]}",
-                   i ? "," : "", shows[i].plays, iso(last), shows[i].id, shows[i].id, shows[i].id);
+                   i ? "," : "", shows[i].plays, iso(last), shows[i].id, shows[i].id, shows[i].id, 500 + shows[i].id);
     }
     sprintf(b + n, "]");
     return b;
@@ -119,6 +121,8 @@ char *net_download_with(const char *u, int s, const char *const *c) {
     snprintf(part, sizeof part, "/shows/%d/progress/watched", shows[i].id);
     if (strstr(u, part)) return progressOf(&shows[i]);
     snprintf(part, sizeof part, "/shows/%d/seasons/", shows[i].id);
+    char last[48]; snprintf(last, sizeof last, "/seasons/%d/episodes/%d?", shows[i].seasons, shows[i].perSeason);
+    if (strstr(u, part) && strstr(u, last) && premiereLast) { char b[120]; snprintf(b, sizeof b, "{\"first_aired\":\"%s\"}", premiereLast); return strdup(b); }
     if (strstr(u, part) && premiere) { char b[120]; snprintf(b, sizeof b, "{\"first_aired\":\"%s\"}", premiere); return strdup(b); }
   }
   return strdup("[]");
@@ -160,7 +164,7 @@ static void theRow(void) {
   shows[2].plays = 9; shows[2].seen[1][1] = now - 1800;
   shows[3] = seenInFull(4); shows[3].next = "{\"season\":3,\"number\":1,\"title\":\"Back\"}"; again(&shows[3], 2, 1, now - 600);
   shows[4] = seenInFull(5); shows[4].next = shows[3].next;
-  nShows = 5; premiere = strdup(iso(now + 90 * DAY));
+  nShows = 5; premiere = strdup(iso(now + 90 * DAY)); premiereLast = strdup(iso(now - 400 * DAY));
   n = trakt_resume(v, 64);
   assert(n == 3);
   assert((c = cardOf(v, n, 1)) && !strcmp(c->imdb, "tt0000001:1:3") && c->season == 1 && c->episode2 == 3 && c->progress == 0);
@@ -190,10 +194,50 @@ static void theRow(void) {
   puts("ok the row: a show watched again stays, a finished one and one without its new season don't");
 }
 
+// ONE EPISODE SEEN, THE NEXT ONE OUT WITH IT, and Trakt's date for both some hours away
+// (Harry Potter; Roro, 2026-12-25).
+static Show firstSeen(int id) {
+  Show s = { .id = id, .perSeason = 1, .seasons = 1, .aired = 0, .plays = 1, .next = "{\"season\":1,\"number\":2,\"title\":\"Two\"}" };
+  s.seen[1][1] = now - 600;
+  return s;
+}
+static void outTogether(void) {
+  static CatItem v[64];
+  const CatItem *c;
+  int n;
+  playback = "[]"; nShows = 1;
+  shows[0] = firstSeen(20); premiere = premiereLast = strdup(iso(now + 5 * 3600));
+  n = trakt_resume(v, 64);
+  assert(n == 1 && (c = cardOf(v, n, 20)) && !strcmp(c->imdb, "tt0000020:1:2"));
+  assert(cwo_premiere(c->imdb) <= (long long)now * 1000);
+  // The next one is a week later: to come, with its own date.
+  shows[0] = firstSeen(21); premiereLast = strdup(iso(now - DAY)); premiere = strdup(iso(now + 6 * DAY));
+  n = trakt_resume(v, 64);
+  assert(n == 1 && cwo_premiere(v[0].imdb) / 1000 == now + 6 * DAY);
+  // An hour apart on the same evening counts, four hours don't. Unknown stays as it is.
+  assert(cwo_same_release(1000, 1000 + 3600000) && !cwo_same_release(1000, 1000 + 4 * 3600000LL));
+  assert(!cwo_same_release(0, 5) && !cwo_same_release(CWO_NO_DATA, 5) && !cwo_same_release(9000, 5));
+  puts("ok out together: the second of two episodes released at once is not to come");
+}
+
+// WHAT HAS BEEN WATCHED, per the read that made the row: by either id.
+static void whatWasSeen(void) {
+  static CatItem v[64];
+  shows[0] = seenInFull(30); shows[1] = seenInFull(31); shows[1].seen[2][4] = 0;
+  shows[1].next = "{\"season\":2,\"number\":4,\"title\":\"The last\"}"; nShows = 2;
+  trakt_resume(v, 64);
+  assert(trakt_resume_seen("tt0000030", 2, 4) && trakt_resume_seen("tmdb:530", 2, 4));
+  assert(trakt_resume_seen("tt0000031", 2, 3) && !trakt_resume_seen("tt0000031", 2, 4) && !trakt_resume_seen("tmdb:531", 2, 4));
+  assert(!trakt_resume_seen("tt0000030", 3, 1) && !trakt_resume_seen("tt0000099", 1, 1) && !trakt_resume_seen("tmdb:9", 1, 1) && !trakt_resume_seen(NULL, 1, 1));
+  puts("ok what was seen: the last episode of a finished show is known at once");
+}
+
 int main(void) {
   now = time(NULL);
   setenv("TZ", "UTC", 1);
   theRule();
   theRow();
+  outTogether();
+  whatWasSeen();
   return 0;
 }

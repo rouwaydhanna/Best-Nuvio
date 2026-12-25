@@ -44,6 +44,8 @@ W int trakt_row(const char *which, const char *kind, CatItem *out2, int max, int
   (void)which; (void)kind; (void)out2; (void)max; if (answered) *answered = 0; return 0; }
 W int trakt_lists_personal(TraktListInfo *v, int max) { (void)v; (void)max; return 0; }
 W long long trakt_resume_last_ms(const char *imdb) { (void)imdb; return 0; }
+W int trakt_resume_seen(const char *id, int s, int e) { (void)id; (void)s; (void)e; return 0; }
+W unsigned watched_ep_revision(void) { return 0; }
 W int trakt_list_whole(void) { return 0; }
 W long long trakt_watchlist_ms(const char *imdb) { (void)imdb; return 0; }
 W int trakt_map_to_addon(const char *imdb, int s, int e, const char *meta, int *os, int *oe) {

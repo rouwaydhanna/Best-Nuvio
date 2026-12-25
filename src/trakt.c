@@ -1062,7 +1062,7 @@ static const char *storeProgress(long long traktId, long long watchedMs, const c
   return body_text;
 }
 
-typedef struct { char imdb[24]; long long traktId, watchedMs; int plays; const char *body_text; } TkCandidate;
+typedef struct { char imdb[24]; long tmdb; long long traktId, watchedMs; int plays; const char *body_text; } TkCandidate;
 typedef struct { TkCandidate *v; int n, next; const char *const *cab; pthread_mutex_t mu; } TkBatch;
 static void *fetchProgresses(void *arg) {
   TkBatch *l = arg;
@@ -1201,6 +1201,7 @@ static int tkCandidates(const char *const *cab, TkCandidate *v, int max) {
       const char *io = strchr(ids, '{'), *iff = js_end(io);
       c.traktId = (long long)js_num(io, iff, "trakt", 0);
       js_text(io, iff, "imdb", c.imdb, sizeof c.imdb);
+      c.tmdb = (long)js_num(io, iff, "tmdb", 0);
     }
     js_text(p, f, "last_watched_at", when, sizeof when);
     c.watchedMs = when[0] ? js_ms_iso(when) : 0;
@@ -1264,6 +1265,23 @@ long long trakt_resume_last_ms(const char *imdb) {
   const TkCandidate *c = on && imdb ? candidateOf(cand, nCand, imdb) : NULL;
   return c && c->watchedMs > 0 ? c->watchedMs : 0;
 }
+int trakt_resume_seen(const char *id, int s, int e) {
+  long tmdb = id && !strncmp(id, "tmdb:", 5) ? atol(id + 5) : 0;
+  if (!on || !id) return 0;
+  for (int i = 0; i < nCand; i++)
+    if (tmdb > 0 ? cand[i].tmdb == tmdb : !strcmp(cand[i].imdb, id))
+      return cand[i].body_text && tkEpisodeWatchedEm(cand[i].body_text, s, e) > 0;
+  return 0;
+}
+
+// When the episode watched last was to air; 0 = not known.
+static long long tkLastPremiere(const char *const *cab, const TkCandidate *c) {
+  const char *end_pos = js_end(c->body_text), *k = strstr(c->body_text, "\"last_episode\"");
+  const char *o = k && k < end_pos ? strchr(k, '{') : NULL;
+  if (!o || o > k + 20 || o >= end_pos) return 0;
+  int s = (int)js_num(o, js_end(o), "season", -1), e = (int)js_num(o, js_end(o), "number", -1);
+  return s > 0 && e > 0 ? tkPremiere(cab, c->traktId, s, e) : 0;
+}
 
 int trakt_resume(CatItem *out2, int max) {
   const char *cab[4];
@@ -1303,6 +1321,7 @@ int trakt_resume(CatItem *out2, int max) {
     TkCandidate c; memset(&c, 0, sizeof c);
     c.traktId = (long long)js_num(io, iff, "trakt", 0);
     js_text(io, iff, "imdb", c.imdb, sizeof c.imdb);
+    c.tmdb = (long)js_num(io, iff, "tmdb", 0);
     if (c.traktId <= 0 || !c.imdb[0] || candidateOf(cand, nc, c.imdb)) continue;
     c.watchedMs = -1;   // not a watched show: cached under its own key
     cand[nc++] = c;
@@ -1414,6 +1433,7 @@ int trakt_resume(CatItem *out2, int max) {
       if (allSeen && !rewatch) {
         long long premiere = tkPremiere(cab, c->traktId, s, e);
         char id[48];
+        if (premiere > now && cwo_same_release(tkLastPremiere(cab, c), premiere)) premiere = c->watchedMs;
         if (premiere <= 0 || premiere > now + 7LL * 24 * 3600 * 1000) { future++; continue; }
         snprintf(id, sizeof id, "%s:%d:%d", c->imdb, s, e);
         cwo_mark_premiere(id, premiere);

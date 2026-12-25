@@ -95,6 +95,7 @@ void  addons_manifest_read(int i, const char *body_text) { (void)i; (void)body_t
 static int exactLizzieMetadata;
 static int tmdbLizzieTest;
 static int cinemetaMonster;
+static char together[800];   // ttPair: two episodes out together in five hours, a third next week
 char *net_download(const char *u, int t)    {
   (void)t;
   if(exactLizzieMetadata&&strstr(u,"tmdb%3A299939"))return strdup("{\"meta\":{\"id\":\"tmdb:299939\",\"name\":\"Monstro: A História de Lizzie Borden\",\"poster\":\"lizzie-fresh.jpg\"}}");
@@ -114,6 +115,7 @@ char *net_download(const char *u, int t)    {
       "{\"season\":2,\"episode\":1,\"title\":\"Four\",\"released\":\"2011-01-01T00:00:00.000Z\"},"
       "{\"season\":2,\"episode\":2,\"title\":\"Five\",\"released\":\"2011-01-02T00:00:00.000Z\"}"
       ",{\"season\":3,\"episode\":1,\"title\":\"New\",\"released\":\"2999-01-01T00:00:00.000Z\"}]}}");
+  if (strstr(u, "metadata.test/meta/series/ttPair.json")) return strdup(together);
   if (strstr(u, "metadata.test/meta/"))
     return strdup("{\"meta\":{\"name\":\"Título do addon\",\"description\":\"Sinopse do addon\",\"poster\":\"poster.png\"}}");
   return NULL;
@@ -334,7 +336,12 @@ static void finishedFilm(void) {
 // (Roro, 2026-12-25). One that is finished stays out.
 static int seenThrough;          // ttAgain: everything on air was seen (1), all but S2E2 (2)
 static long long trakt_last;     // when Trakt says it was watched last
+static unsigned mapRev;          // the map of everything watched: its revision
+static int mapHas, traktHas;     // ttAgain S2E2 is in it; Trakt's own answer has it
+unsigned watched_ep_revision(void) { return mapRev; }
+int trakt_resume_seen(const char *id, int s, int e) { return traktHas && !strcmp(id, "ttAgain") && s == 2 && e == 2; }
 int watched_ep_state(const char *id, int season, int episode) {
+  if (mapHas && !strcmp(id, "ttAgain") && season == 2 && episode == 2) return 1;
   if (strcmp(id, "ttAgain") || !seenThrough || season > 2) return 0;
   return !(seenThrough == 2 && season == 2 && episode == 2);
 }
@@ -419,6 +426,103 @@ static void watchedAgain(void) {
   table = FAKE; nTable = (int)(sizeof FAKE / sizeof *FAKE);
   puts("ok watched again: the show stays on its next episode, a finished one leaves");
 }
+
+static void settle(void) {
+  for (int k = 0; k < 2000; k++) {
+    pthread_mutex_lock(&snapshotMu); int busy = running; pthread_mutex_unlock(&snapshotMu);
+    if (!busy) return;
+    usleep(1000);
+  }
+  assert(!"the row never finished");
+}
+static const CatItem *rowShown(const char *id) {
+  static CatItem v[CONT_MAX];
+  return cardOf(v, cw_service_snapshot(v, CONT_MAX), id);
+}
+// THE LAST EPISODE, WATCHED ELSEWHERE (Blue Planet III S1E6; Roro, 2026-12-25). After the app
+// was installed again, all that was left here was the account's older record: the one before
+// it, finished. Trakt says nothing about a show seen in full, so that record won.
+static void lastOneSeen(void) {
+  sourceTest = AJ_CWF_BOTH; modeTest = CWO_DEFAULT; notShownTest = 0;
+  table = MODERN; nTable = 2;
+  prog_forget_all(); cw_service_reset();
+  playedHere("ttAgain", 2, 1, 1290, 1290);
+  const CatItem *c = rowNow();
+  assert(c && c->season == 2 && c->episode2 == 2 && c->resumeFollowing);   // nobody says it was seen
+  // Trakt's answer for the show has it: never shown. Not asked when the account is the only source.
+  traktHas = 1; cw_service_reset();
+  assert(!rowNow());
+  sourceTest = AJ_CWF_ACCOUNT; assert(rowNow()); sourceTest = AJ_CWF_BOTH;
+  traktHas = 0; cw_service_reset();
+
+  // The map of everything watched comes after the row: the card leaves by itself, once.
+  cw_service_pump(0); settle();
+  assert(rowShown("ttAgain") && rowShown("tt1442437"));
+  mapHas = 1; mapRev++;
+  cw_service_pump(0); settle();
+  assert(!rowShown("ttAgain") && rowShown("tt1442437"));
+  // Nothing new in it: the row is left alone.
+  { unsigned before = requested; cw_service_pump(0); cw_service_pump(0); assert(requested == before);
+    mapRev++; cw_service_pump(0); assert(requested == before); }
+  // While the row was being built counts too.
+  mapHas = 0; cw_service_refresh(); settle(); assert(rowShown("ttAgain"));
+  mapHas = 1; mapRev++; pthread_mutex_lock(&snapshotMu); running = 1; pthread_mutex_unlock(&snapshotMu);
+  cw_service_pump(0); assert(rowShown("ttAgain"));
+  pthread_mutex_lock(&snapshotMu); running = 0; revision++; pthread_mutex_unlock(&snapshotMu);
+  cw_service_pump(0); settle(); assert(!rowShown("ttAgain"));
+  // A show watched again keeps its card, and asks for one new row per change, not for ever.
+  seenThrough = 1; mapHas = 0; prog_forget_all(); cw_service_reset(); playedAgain(1, 2);
+  cw_service_pump(0); settle(); assert(rowShown("ttAgain"));
+  mapRev++;
+  { unsigned before = requested;
+    for (int k = 0; k < 5; k++) { cw_service_pump(0); settle(); }
+    assert(requested == before + 1 && rowShown("ttAgain")); }
+  seenThrough = 0;
+
+  // TAKEN OUT BY HAND: a next episode leaves, Undo brings it back, and it stays out until
+  // the show is played again.
+  prog_forget_all(); cw_service_reset(); playedHere("ttAgain", 2, 1, 1290, 1290);
+  cw_service_pump(0); settle(); assert(rowShown("ttAgain"));
+  nowMs += 60000; cw_service_remove("ttAgain", 2, 2); settle();
+  assert(!rowShown("ttAgain") && prog_taken_ms("ttAgain") && !rowNow());
+  assert(cw_service_restore("ttAgain")); settle();
+  assert((c = rowShown("ttAgain")) && c->season == 2 && c->episode2 == 2 && !prog_taken_ms("ttAgain"));
+  nowMs += 60000; cw_service_remove("ttAgain", 2, 2); settle(); assert(!rowNow());
+  // Trakt's own next episode too: it comes with the day the show was last watched.
+  assert(rowShown("tt1442437")); cw_service_remove("tt1442437", 6, 13); settle();
+  assert(!rowShown("tt1442437"));
+  cw_service_refresh(); settle(); assert(!rowShown("tt1442437"));
+  nowMs += 60000; playedHere("ttAgain", 2, 1, 1290, 1290); assert(rowNow());
+  prog_forget_all(); cw_service_reset(); notShownTest = 1;
+  table = FAKE; nTable = (int)(sizeof FAKE / sizeof *FAKE);
+  puts("ok last one seen: a next episode already watched is not offered, and any can be taken out");
+}
+
+// TWO EPISODES OUT TOGETHER, dated some hours too late (Harry Potter; Roro, 2026-12-25): with
+// the first one watched, the second is not "to come".
+static void outTogether(void) {
+  char at[3][32];
+  const long long in[] = { 5 * 3600, 5 * 3600, 9 * 86400 };
+  for (int k = 0; k < 3; k++) {
+    time_t t = (time_t)(nowMs / 1000 + in[k]); struct tm d; gmtime_r(&t, &d);
+    strftime(at[k], sizeof at[k], "%Y-%m-%dT%H:%M:%S.000Z", &d);
+  }
+  snprintf(together, sizeof together, "{\"meta\":{\"id\":\"ttPair\",\"name\":\"Pair\",\"poster\":\"p.jpg\",\"country\":\"United Kingdom\",\"videos\":["
+    "{\"season\":1,\"episode\":1,\"title\":\"One\",\"released\":\"%s\"},{\"season\":1,\"episode\":2,\"title\":\"Two\",\"released\":\"%s\"},"
+    "{\"season\":1,\"episode\":3,\"title\":\"Three\",\"released\":\"%s\"}]}}", at[0], at[1], at[2]);
+  CatItem v[CONT_MAX]; const CatItem *c;
+  sourceTest = AJ_CWF_ACCOUNT; modeTest = CWO_DEFAULT; notShownTest = 1;
+  prog_forget_all(); cw_service_reset();
+  playedHere("ttPair", 1, 1, 1290, 1290);
+  c = cardOf(v, cw_service_build(v, CONT_MAX, NULL), "ttPair");
+  assert(c && c->episode2 == 2 && !cwo_e_future("ttPair"));
+  nowMs += 60000; playedHere("ttPair", 1, 2, 1290, 1290);
+  c = cardOf(v, cw_service_build(v, CONT_MAX, NULL), "ttPair");
+  assert(c && c->episode2 == 3 && cwo_e_future("ttPair"));   // next week's is still to come
+  prog_forget_all(); cw_service_reset();
+  puts("ok out together: the second of two episodes released at once can be watched");
+}
+
 int main(void) {
   CatItem canonical;
   assert(ofMeta("{\"id\":\"tmdb:299939\",\"imdb_id\":\"tt13207736\",\"name\":\"Monstro: Lizzie Borden\",\"poster\":\"lizzie.jpg\"}",NULL,"series",&canonical));
@@ -438,6 +542,8 @@ int main(void) {
   fewSeconds();
   finishedFilm();
   watchedAgain();
+  lastOneSeen();
+  outTogether();
   prog_forget_all();sourceTest=AJ_CWF_ACCOUNT;modeTest=CWO_DEFAULT;notShownTest=1;
   // Full account history must survive selection, sorting, worker and publisher.
   {

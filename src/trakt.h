@@ -94,6 +94,9 @@ int  trakt_resume(CatItem *out2, int max);
 // When this show was watched last, per the last trakt_resume(); 0 = not known. Only from the
 // thread that called it.
 long long trakt_resume_last_ms(const char *imdb);
+// Has this episode been watched, per that same read? `id` is the show's ("tt..." or
+// "tmdb:..."); 0 also when it was not among the shows read.
+int trakt_resume_seen(const char *id, int season, int episode);
 // The id ("tt:S:E") is an "up next" item from the last read — next episode of a
 // series whose last watched one ended. Enters the row with progress 0.
 int trakt_e_a_follow(const char *id);

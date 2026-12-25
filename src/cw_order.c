@@ -10,6 +10,10 @@ int cwo_future(const CwoItem *it, long long nowMs) {
   return it && it->aFollow && it->premiereMs != CWO_NO_DATA && it->premiereMs > nowMs;
 }
 
+int cwo_same_release(long long watched, long long next) {
+  return watched > 0 && watched != CWO_NO_DATA && next >= watched && next - watched <= 3LL * 3600 * 1000;
+}
+
 int cwo_sort(const CwoItem *v, int n, int mode, long long nowMs, int *perm) {
   int i, k, w = 0, main_;
   if (!v || !perm || n <= 0) return 0;

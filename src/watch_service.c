@@ -25,6 +25,7 @@ static CatItem *snapshot;
 static int snapshotCount,snapshotProfile,snapshotSource,running,readyProfile,readySource;
 static unsigned requested,revision,applied,readyAddons,lastRepo,lastAddons;
 static int lastProfile,lastSource;
+static unsigned builtWatched,checkedWatched,checkedRow;
 static unsigned lastCatalog;
 static int cw_cached_identity(int profile,const char *id,CatItem *out) {
   int found=0;pthread_mutex_lock(&snapshotMu);
@@ -135,6 +136,11 @@ static int cw_next_episode(CwCard *card,const char *meta) {
   int again=seed && !provided && card->state.progress.again && fromS>0 && now-card->state.progress.lastWatchedMs<=REWATCH_MS;
   int nextS=9999,nextE=99999;char nextName[120]="",nextReleased[64]="";
   int bestS=9999,bestE=99999;char bestName[120]="",bestReleased[64]="";
+  /* Trakt's answer for these very shows. The map of everything watched (watched_ep) comes
+   * later, and before it an older record of the account put the last episode of a show
+   * seen in full back as the next one (Blue Planet III S1E6; Roro, 2026-12-25). */
+  int source=settings_cw_source(),asked=source==AJ_CWF_BOTH || source==AJ_CWF_TRAKT;
+  char fromReleased[64]="";
   const char *p=js_array(meta,js_end(meta),"videos");
   for(;p;p=js_next(js_end(p))) {
     const char *f=js_end(p);int s=(int)js_num(p,f,"season",-1),e=(int)js_num(p,f,"episode",-1);
@@ -148,12 +154,13 @@ static int cw_next_episode(CwCard *card,const char *meta) {
         if(released[0] && !(card->state.following && card->state.source2==CW_TRAKT))cwo_mark_premiere(item->imdb,air_ms(released,american));
       }continue;
     }
+    if(s==fromS && e==fromE)js_text(p,f,"released",fromReleased,sizeof fromReleased);
     if(s<fromS || (s==fromS && e<=fromE) || s==0)continue;
     if(again && (s<nextS || (s==nextS && e<nextE))) {
       nextS=s;nextE=e;nextName[0]=nextReleased[0]=0;js_text(p,f,"title",nextName,sizeof nextName);if(!nextName[0])js_text(p,f,"name",nextName,sizeof nextName);
       js_text(p,f,"released",nextReleased,sizeof nextReleased);
     }
-    if(watched_ep_state(item->imdb,s,e)==1)continue;
+    if(watched_ep_state(item->imdb,s,e)==1 || (asked && trakt_resume_seen(item->imdb,s,e)))continue;
     if(s<bestS || (s==bestS && e<bestE)) {
       bestS=s;bestE=e;js_text(p,f,"title",bestName,sizeof bestName);if(!bestName[0])js_text(p,f,"name",bestName,sizeof bestName);
       js_text(p,f,"released",bestReleased,sizeof bestReleased);
@@ -167,7 +174,12 @@ static int cw_next_episode(CwCard *card,const char *meta) {
   if(bestS==9999)return 0;
   item->season=bestS;item->episode2=bestE;item->posSec=0;item->durationSec=0;item->remainingMin=0;item->progress=0;item->resumeFollowing=1;
   snprintf(item->nameEpisode,sizeof item->nameEpisode,"%s",bestName);
-  if(bestReleased[0])cwo_mark_premiere(item->imdb,air_ms(bestReleased,american));
+  if(bestReleased[0]) {
+    long long airs=air_ms(bestReleased,american);
+    /* Out together with the one just watched, whatever the hour says. */
+    if(airs>now && fromReleased[0] && cwo_same_release(air_ms(fromReleased,american),airs))airs=item->resumedMs;
+    cwo_mark_premiere(item->imdb,airs);
+  }
   return 1;
 }
 static void cw_enrich(CwCard *card) {
@@ -314,7 +326,7 @@ static void *refreshWorker(void *unused) {
   (void)unused;
   for(;;) {
     pthread_mutex_lock(&snapshotMu);unsigned captured=requested;pthread_mutex_unlock(&snapshotMu);
-    int profile=profiles_active(),source=settings_cw_source();unsigned addonsVersion=addons_version(),repoVersion=prog_revision();
+    int profile=profiles_active(),source=settings_cw_source();unsigned addonsVersion=addons_version(),repoVersion=prog_revision(),watched=watched_ep_revision();
     int capacity=cw_capacity(profile,source);
     CatItem *cards=calloc((size_t)capacity,sizeof *cards);
     if(!cards){pthread_mutex_lock(&snapshotMu);running=0;pthread_mutex_unlock(&snapshotMu);return NULL;}
@@ -323,7 +335,7 @@ static void *refreshWorker(void *unused) {
     int current=captured==requested && repoVersion==prog_revision() && profile==profiles_active() && addonsVersion==addons_version() && source==settings_cw_source();
     if(n>=0 && current) {
       free(snapshot);snapshot=cards;cards=NULL;snapshotCount=n;snapshotProfile=profile;snapshotSource=source;
-      readyProfile=profile;readySource=source;readyAddons=addonsVersion;revision++;
+      readyProfile=profile;readySource=source;readyAddons=addonsVersion;builtWatched=watched;revision++;
     }
     free(cards);
     if(!current || n<0){pthread_mutex_unlock(&snapshotMu);continue;}
@@ -343,11 +355,25 @@ int cw_service_snapshot(CatItem *out,int max) {
   pthread_mutex_lock(&snapshotMu);int n=snapshotProfile==profiles_active() && snapshotSource==settings_cw_source()?snapshotCount:0;
   if(out){if(n>max)n=max;if(n>0)memcpy(out,snapshot,(size_t)n*sizeof *out);}pthread_mutex_unlock(&snapshotMu);return n;
 }
+/* Does the row have a next episode that turned out to have been watched since the row was
+ * built? What was watched elsewhere arrives on its own, often after the row. Once per
+ * change: a show being watched again keeps such a card on purpose. */
+static int nextWasWatched(void) {
+  int found=0;unsigned watched=watched_ep_revision();
+  pthread_mutex_lock(&snapshotMu);
+  if(!running && builtWatched!=watched && (checkedWatched!=watched || checkedRow!=revision)) {
+    checkedWatched=watched;checkedRow=revision;
+    for(int i=0;i<snapshotCount && !found;i++)
+      found=snapshot[i].resumeFollowing && watched_ep_state(snapshot[i].imdb,snapshot[i].season,snapshot[i].episode2)==1;
+  }
+  pthread_mutex_unlock(&snapshotMu);return found;
+}
 void cw_service_pump(int canPublish) {
   int profile=profiles_active(),source=settings_cw_source();unsigned repo=prog_revision(),addonsVersion=addons_version();
   if(profile!=lastProfile || source!=lastSource || repo!=lastRepo || addonsVersion!=lastAddons) {
     lastProfile=profile;lastSource=source;lastRepo=repo;lastAddons=addonsVersion;cw_service_refresh();
   }
+  if(nextWasWatched())cw_service_refresh();
   if(!canPublish || profiles_needs_choose())return;
   pthread_mutex_lock(&snapshotMu);
   unsigned see=revision;int current=snapshotProfile==profile && snapshotSource==source;

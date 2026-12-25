@@ -285,10 +285,10 @@ static void build(void) {
   }
   // REMOVE FROM "CONTINUE WATCHING".
   //
-  // Only shows on an item that HAS progress — it is the only case where the action
-  // means anything, and offering it on every card would clutter the menu with a button
-  // that does nothing. `progresso` is the field the home uses to decide whether to
-  // draw the bar, so the condition here is the same one that puts the item in the row.
+  // Only shows on an item that HAS progress, or is the next episode of a show in the
+  // row: the only cases where the action means anything, and offering it on every card
+  // would clutter the menu with a button that does nothing. A next episode has no
+  // progress, and until 2.12.1 nothing here could take one out (Roro, 2026-12-25).
   //
   // Distinct from "mark as watched": that one is history on Trakt and applies to
   // the title; this one erases the local RESUME POSITION, which is what makes the
@@ -296,7 +296,7 @@ static void build(void) {
   // midway wants only this one.
   // The panel's menu is the short one the owner asked for (remove, more info,
   // watched): this one and the one below are the home poster's actions.
-  if (!ofPanel && ci->progress > 0 && ci->imdb[0]) {
+  if (!ofPanel && (ci->progress > 0 || ci->resumeFollowing) && ci->imdb[0]) {
     join("Remove from Continue Watching", OP_REMOVE_RESUME);
   }
   // ONLY EXISTS IF THE PACKAGE HAS THE SERVICE. Without NUVIO_REC_URL compiled in,

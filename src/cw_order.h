@@ -55,6 +55,12 @@ typedef struct {
 // With no date it counts as aired, like the web's `hasAired !== false`.
 int cwo_future(const CwoItem *it, long long nowMs);
 
+// 1 when the next episode came out together with one that has been watched: both dated within
+// three hours. A date is often only announced, or some hours off: Harry Potter's first two
+// episodes came out together, and with the first one watched the second still had hours to go,
+// so it stayed out of Tonight (Roro, 2026-12-25). What could be watched is out.
+int cwo_same_release(long long watchedMs, long long nextMs);
+
 // Reorders `perm` (indices into `v`, which arrive in the order by instant) according to the
 // mode. Stable: within each group the entry order is kept, and the
 // future ones go by premiere (tie: entry order). Returns how many items
