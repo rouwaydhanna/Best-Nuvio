@@ -303,6 +303,20 @@ def seen(path):
                 {"number": e, "plays": 1, "completed": True} for e in range(1, 9) if (s - 1) * 8 + e <= n]} for s in (1, 2)]} for j, n in SEEN_SHOWS.items()]
 
 
+# The Trakt watchlist, with MOCK_SAVED: a file with the numbers of its titles, which a walk
+# changes while the app is open (somebody saves on the phone).
+def watchlist(path):
+    f = os.environ["MOCK_SAVED"]
+    if path == "last_activities":
+        return {"movies": {"watched_at": "2026-12-01T00:00:00.000Z"}, "episodes": {"watched_at": "2026-12-01T00:00:00.000Z"},
+                "watchlist": {"updated_at": "%d" % os.stat(f).st_mtime_ns}}
+    kind = {"watchlist/movies": "movie", "watchlist/shows": "series"}.get(path)
+    if not kind: return None
+    return [{"listed_at": "2026-12-%02dT10:00:00.000Z" % (1 + k), "type": "x", ("movie" if kind == "movie" else "show"): {
+             "title": title(j)[0], "ids": {"trakt": j, "tmdb": 1000 + j, "imdb": "tt99%05d" % j}}}
+            for k, j in enumerate(map(int, open(f).read().split())) if title(j)[1] == kind]
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
@@ -319,6 +333,8 @@ class H(BaseHTTPRequestHandler):
         if p.startswith("/devmode/"): return self.out(json.dumps(devmode(p)).encode(), "application/json")
         if p.startswith("/trakt/sync/") and os.environ.get("MOCK_SEEN") and seen(p[12:]) is not None:
             return self.out(json.dumps(seen(p[12:])).encode(), "application/json")
+        if p.startswith("/trakt/sync/") and os.environ.get("MOCK_SAVED") and watchlist(p[12:]) is not None:
+            return self.out(json.dumps(watchlist(p[12:])).encode(), "application/json")
         m = re.match(r"/trakt/shows/(\d+)/progress/watched$", p)
         if m and AGAIN and int(m[1]) in SEEN_SHOWS: return self.out(json.dumps(progress(int(m[1]))).encode(), "application/json")
         if p.startswith("/trakt/"): return self.out(json.dumps(history() if p == "/trakt/sync/history" else []).encode(), "application/json")

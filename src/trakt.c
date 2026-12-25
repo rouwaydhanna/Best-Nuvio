@@ -73,23 +73,39 @@ int trakt_collection_state(void) { return stateRead(&collectionState); }
 // Replaced only by a complete answer, and kept in step with the "+" writes.
 static pthread_mutex_t lockWl = PTHREAD_MUTEX_INITIALIZER;
 typedef struct { char id[24]; char rel[12]; int noDay; long long ms; } WlId;
-static WlId *wlIds;
+static WlId *wlIds;              // sorted by id
 static int nWlIds, wlKnown;
 static unsigned wlGen;
+static char (*wlGone)[24];       // left the list since the last read, for trakt_watchlist_gone
+static int nWlGone;
 
+static int wlById(const void *a, const void *b) {
+  return strcmp(((const WlId *)a)->id, ((const WlId *)b)->id);
+}
 static void wlForget(void) {
   pthread_mutex_lock(&lockWl);
   free(wlIds); wlIds = NULL; nWlIds = 0; wlKnown = 0;
+  free(wlGone); wlGone = NULL; nWlGone = 0;
   __atomic_add_fetch(&wlGen, 1, __ATOMIC_RELEASE);
   pthread_mutex_unlock(&lockWl);
 }
 unsigned trakt_watchlist_gen(void) { return __atomic_load_n(&wlGen, __ATOMIC_ACQUIRE); }
 // Takes ownership of `ids`.
 static void wlStore(WlId *ids, int n) {
+  int i;
+  qsort(ids, (size_t)n, sizeof *ids, wlById);
   pthread_mutex_lock(&lockWl);
   // Only a real difference bumps the generation: this runs on every pass.
-  if (!wlKnown || n != nWlIds || memcmp(ids, wlIds, sizeof *ids * (size_t)n))
+  if (!wlKnown || n != nWlIds || memcmp(ids, wlIds, sizeof *ids * (size_t)n)) {
+    char (*gone)[24] = nWlIds ? realloc(wlGone, sizeof *gone * (size_t)(nWlGone + nWlIds)) : NULL;
+    if (gone) {
+      wlGone = gone;
+      for (i = 0; i < nWlIds; i++)
+        if (!bsearch(&wlIds[i], ids, (size_t)n, sizeof *ids, wlById))
+          memcpy(wlGone[nWlGone++], wlIds[i].id, sizeof *wlGone);
+    }
     __atomic_add_fetch(&wlGen, 1, __ATOMIC_RELEASE);
+  }
   free(wlIds); wlIds = ids; nWlIds = n; wlKnown = 1;
   pthread_mutex_unlock(&lockWl);
 }
@@ -99,11 +115,12 @@ static size_t wlIdLen(const char *imdb) {
   return p + strcspn(imdb + p, ":");
 }
 static int wlFind(const char *imdb) {
+  WlId k, *at;
   size_t L = wlIdLen(imdb);
-  int i;
-  for (i = 0; i < nWlIds; i++)
-    if (!strncmp(wlIds[i].id, imdb, L) && !wlIds[i].id[L]) return i;
-  return -1;
+  if (!nWlIds || L >= sizeof k.id) return -1;
+  memcpy(k.id, imdb, L); k.id[L] = 0;
+  at = bsearch(&k, wlIds, (size_t)nWlIds, sizeof *wlIds, wlById);
+  return at ? (int)(at - wlIds) : -1;
 }
 static void wlMark(const char *imdb, int add) {
   int i;
@@ -112,7 +129,7 @@ static void wlMark(const char *imdb, int add) {
     i = wlFind(imdb);
     if (!add && i >= 0) {
       nWlIds--;
-      if (i != nWlIds) wlIds[i] = wlIds[nWlIds];
+      memmove(&wlIds[i], &wlIds[i + 1], sizeof *wlIds * (size_t)(nWlIds - i));
     } else if (add && i < 0) {
       WlId *bigger = realloc(wlIds, sizeof *wlIds * (size_t)(nWlIds + 1));
       if (bigger) {
@@ -121,6 +138,7 @@ static void wlMark(const char *imdb, int add) {
         snprintf(wlIds[nWlIds].id, sizeof wlIds->id, "%.*s",
                  (int)wlIdLen(imdb), imdb);
         wlIds[nWlIds++].ms = (long long)time(NULL) * 1000LL;
+        qsort(wlIds, (size_t)nWlIds, sizeof *wlIds, wlById);
       }
     }
   }
@@ -131,6 +149,23 @@ int trakt_in_watchlist(const char *imdb) {
   if (!on || !imdb || !imdb[0]) return 0;
   pthread_mutex_lock(&lockWl);
   r = wlKnown ? wlFind(imdb) >= 0 : -1;
+  pthread_mutex_unlock(&lockWl);
+  return r;
+}
+
+int trakt_watchlist_count(void) {
+  int r;
+  pthread_mutex_lock(&lockWl);
+  r = on && wlKnown ? nWlIds : -1;
+  pthread_mutex_unlock(&lockWl);
+  return r;
+}
+
+int trakt_watchlist_gone(char id[24]) {
+  int r;
+  pthread_mutex_lock(&lockWl);
+  r = nWlGone > 0;
+  if (r) memcpy(id, wlGone[--nWlGone], sizeof *wlGone);
   pthread_mutex_unlock(&lockWl);
   return r;
 }
@@ -2071,6 +2106,8 @@ static int tkRowItem(const char *p, const char *f, const char *kindDefault,
 // account with the account's date (Roro, 2026-12-22: Saved out of order). Every
 // page comes now, and what does not fit in `max` is what was added longest ago,
 // not whatever the server put last (it used to be the shows, all of them).
+static _Thread_local int listWhole;
+int trakt_list_whole(void) { return listWhole; }
 int trakt_list(const char *which, CatItem *out2, int max) {
   const char *cab[4];
   char aut[200], key2[140], url[160], tokenIni[sizeof token], *body[2] = { 0, 0 };
@@ -2078,6 +2115,7 @@ int trakt_list(const char *which, CatItem *out2, int max) {
   TkElem *el;
   WlId *ids = NULL;
   int nIds = 0;
+  listWhole = 0;
   if (!on || max < 1) return 0;
   el = malloc(sizeof *el * (size_t)capE);
   if (!el) return 0;
@@ -2154,6 +2192,7 @@ int trakt_list(const char *which, CatItem *out2, int max) {
     else if (!isWl && whole == 2 && ne == 0) stateWrite(&collectionState, TRAKT_COL_EMPTY);
   }
   free(ids);
+  listWhole = whole == 2;
   printf("[trakt] %s: %d of %d%s\n", which, n, ne, whole == 2 ? "" : " (incomplete)");
   fflush(stdout);
   return n;

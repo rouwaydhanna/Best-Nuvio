@@ -19,6 +19,10 @@
 // state. Call on logout, together with addons_forget/row_forget: the cache
 // belongs to the account that left and must not leak into the next one.
 void desc_forget(void);
+// Reads the Trakt watchlist again and puts it over the catalog on screen: what
+// was saved on the phone is marked (and there) without starting the app again.
+// 1 when Trakt gave the whole list. BLOCKS: never on the drawing thread.
+int desc_refresh_watchlist(void);
 // Release date ("YYYY-MM-DD") of the title whose /meta was read last, from
 // Cinemeta's `released`; empty when `imdb` is another title or has none.
 void desc_release(const char *imdb, char *dst, size_t size);

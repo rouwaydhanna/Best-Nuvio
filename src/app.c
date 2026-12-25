@@ -1652,30 +1652,73 @@ static void swapOfTitleIfRequested(void) {
     if (new_one >= 0) { if (player_is_open()) player_end(); openByIndex(new_one); } }
 }
 
-// WHAT WAS UNSAVED HERE STAYS UNSAVED (see saved_removed_ms). A republish, the
-// cached catalog or a Trakt read that started before the removal mark the title
-// again; this takes the mark off unless some source got it after the removal.
-static void unsavedReconcile(void) {
-  static unsigned seen;
-  unsigned rev = cat_revision_items();
-  int i, n = cat_n();
-  if (rev == seen) return;
+// WHAT WAS UNSAVED HERE STAYS UNSAVED (see saved_removed_ms), unless some source
+// got it after the removal.
+static int accountHas(const char *imdb, long long after) {
+  int k;
+  for (k = 0; k < account_lib_n(); k++) {
+    const AccountLibItem *s = account_lib_item(k);
+    if (s->addedMs > after && saved_same_title(s->id, imdb)) return 1;
+  }
+  return 0;
+}
+static int unsavedHere(const char *imdb) {
+  long long ms = saved_removed_ms(imdb);
+  if (!ms || trakt_watchlist_ms(imdb) > ms) return 0;
+  // Simkl gives no date. A confirmed removal leaves its list by itself.
+  if (simkl_active() && simkl_in_plantowatch(imdb) &&
+      (long long)time(NULL) * 1000LL - ms > 600000LL) return 0;
+  return !accountHas(imdb, ms);
+}
+
+// SAVED IS A FACT ABOUT THE TITLE, AND EVERY COPY OF IT SAYS THE SAME.
+//
+// A title is in the catalog once per row it is in, plus once for the Trakt
+// watchlist, and only that last copy (or the first one, for this TV's list and the
+// account's) carried the mark: a saved show opened from any other row said "Not
+// saved" (Roro, 2026-12-25). A republish, the cached catalog or a Trakt read that
+// started before a removal also bring marks that are no longer true. Whatever
+// changed the catalog or the watchlist, this puts all of them right.
+typedef struct { char id[64]; } SavedId;   // as long as CatItem.imdb: a channel's id is
+static int savedIdCmp(const void *a, const void *b) { return strcmp(((const SavedId *)a)->id, ((const SavedId *)b)->id); }
+static void savedMarks(void) {
+  static unsigned seen, seenList;
+  static SavedId *marked;
+  static int cap;
+  unsigned list = trakt_watchlist_gen();
+  int i, k = 0, n = cat_n();
+  char gone[24];
+  if (cat_revision_items() == seen && list == seenList) return;
+  // Left the Trakt watchlist on another device, and nobody else has it.
+  while (trakt_watchlist_gone(gone)) {
+    if (saved_has(gone) || accountHas(gone, saved_removed_ms(gone) - 1) || trakt_in_watchlist(gone) > 0 ||
+        (simkl_active() && simkl_in_plantowatch(gone))) continue;
+    for (i = 0; i < n; i++) {
+      const CatItem *c = cat_item(i);
+      if (c && c->inList && saved_same_title(c->imdb, gone)) cat_set_in_list(i, 0);
+    }
+  }
+  if (n > cap) {
+    SavedId *bigger = realloc(marked, sizeof *marked * (size_t)n);
+    if (!bigger) return;
+    marked = bigger; cap = n;
+  }
   for (i = 0; i < n; i++) {
     const CatItem *c = cat_item(i);
-    long long ms;
-    if (!c || !c->inList || !(ms = saved_removed_ms(c->imdb))) continue;
-    if (trakt_watchlist_ms(c->imdb) > ms) continue;
-    // Simkl gives no date. A confirmed removal leaves its list by itself.
-    if (simkl_active() && simkl_in_plantowatch(c->imdb) &&
-        (long long)time(NULL) * 1000LL - ms > 600000LL) continue;
-    { int k, back = 0;
-      for (k = 0; k < account_lib_n() && !back; k++) {
-        const AccountLibItem *s = account_lib_item(k);
-        back = s->addedMs > ms && saved_same_title(s->id, c->imdb);
-      }
-      if (!back) cat_set_in_list(i, 0); }
+    if (!c || !c->inList || !c->imdb[0]) continue;
+    if (unsavedHere(c->imdb)) cat_set_in_list(i, 0);
+    else saved_id_title(c->imdb, marked[k++].id, sizeof marked->id);
   }
-  seen = cat_revision_items();
+  if (k > 1) qsort(marked, (size_t)k, sizeof *marked, savedIdCmp);
+  for (i = 0; i < n; i++) {
+    const CatItem *c = cat_item(i);
+    SavedId id;
+    if (!c || c->inList || !c->imdb[0]) continue;
+    saved_id_title(c->imdb, id.id, sizeof id.id);
+    if ((k && bsearch(&id, marked, (size_t)k, sizeof *marked, savedIdCmp)) ||
+        (trakt_in_watchlist(id.id) > 0 && !unsavedHere(id.id))) cat_set_in_list(i, 1);
+  }
+  seen = cat_revision_items(); seenList = list;
 }
 
 // ANOTHER EPISODE FROM INSIDE THE PLAYER. The film goes down to black first and
@@ -2098,7 +2141,7 @@ void app_update(float dt, Uint32 now) {
   // cycle; this one must be per frame because the local list also changes by the
   // owner's actions, not only when sync ends).
   saved_reconcile();
-  unsavedReconcile();
+  savedMarks();
 
   // During the check, don't replace the list the workers query.
   if (waitingSource != 2) addons_state();
@@ -3020,6 +3063,13 @@ void app_update(float dt, Uint32 now) {
   }
 
   cw_service_pump(!player_is_open() && !detail_is_open());
+  // A title page or the Library came up: what the phone changed is asked for now, and
+  // not at the next round, minutes away.
+  { static int was;
+    int look = detail_is_open() ? 1 + detail_index()
+             : screen == SCREEN_LIBRARY || screen == SCREEN_YOURS ? -(int)screen - 1 : 0;
+    if (look != was && look) trakt_watched_look();
+    was = look; }
   trakt_watched_pump();
   playerDetails();
   player_update(dt, now);

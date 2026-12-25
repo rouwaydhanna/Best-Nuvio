@@ -2801,6 +2801,14 @@ static CatItem *listFetch(const char *which, int *n) {
   return smaller ? smaller : v;
 }
 
+int desc_refresh_watchlist(void) {
+  int n;
+  CatItem *v = listFetch("watchlist", &n);
+  if (v && cat_n_rows() > 0) cat_merge_lists(v, n);
+  free(v);
+  return trakt_list_whole();
+}
+
 static void *threadLists(void *u) {
   ListsTrakt *j = u;
   int nw = 0, nc = 0;

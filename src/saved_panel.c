@@ -371,6 +371,26 @@ static int sectionOf(const SPLine *l, const CatItem *c) {
 // twice, both at the same episode, because the local row pulled the progress
 // from that copy and the copy came in again on its own. saved_union compares by
 // title, and it is the same rule that tests/saved.sh enforces.
+// The catalog's part goes by the day Trakt says, newest first: any copy of a title can
+// be the one that stands for it, so its place in the catalog says nothing.
+typedef struct { SavedEntry e; long long ms; int seq; } Dated;
+static int newer(const void *a, const void *b) {
+  const Dated *x = a, *y = b;
+  return x->ms != y->ms ? (x->ms < y->ms ? 1 : -1) : x->seq - y->seq;
+}
+static void newestFirst(SavedEntry *u, int n) {
+  int i, first = 0;
+  Dated *d;
+  while (first < n && u[first].local >= 0) first++;
+  if (n - first < 2 || !(d = malloc(sizeof *d * (size_t)(n - first)))) return;
+  for (i = first; i < n; i++) {
+    const CatItem *c = cat_item(u[i].cat);
+    d[i - first] = (Dated){ u[i], c ? trakt_watchlist_ms(c->imdb) : 0, i };
+  }
+  qsort(d, (size_t)(n - first), sizeof *d, newer);
+  for (i = first; i < n; i++) u[i] = d[i - first].e;
+  free(d);
+}
 static void subtitlesDaBar(SPLine *l);
 static void rebuild(void) {
   static SavedEntry *union_;
@@ -392,6 +412,7 @@ static void rebuild(void) {
     if (new_one) { union_ = new_one; capUnion = n; }
   }
   n = saved_union(union_, capUnion);
+  newestFirst(union_, n);
   for (i = 0; i < n && nLines < SP_MAX; i++) {
     const SavedItem *s = union_[i].local >= 0 ? saved_item(union_[i].local) : NULL;
     const CatItem *c = union_[i].cat >= 0 ? cat_item(union_[i].cat) : NULL;

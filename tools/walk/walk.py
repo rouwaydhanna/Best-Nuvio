@@ -117,10 +117,12 @@ class App:
             cmd = [sys.executable, prev + "/mock_addon.py", str(port), real + "/art"]
             if "no-film" not in o: cmd.append(dubbed(a, self.tmp, "dub" in o) if {"dub", "dub-signs"} & set(o) else film(a, still=a.film))
             net = [x[4:] for x in o if x.startswith("net:")]
+            phone = [x[6:] for x in o if x.startswith("saved:")]
+            if phone: self.phone_saves(phone[0])
             if net: cmd[1:1] = [HERE + "/addon.py", net[0], str(len(self.name) * 7 + self.opts_seed)]
             self.procs.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=with_me,
                                                env=dict(os.environ, MOCK_TORRENTS="1" if "torrents" in o else "", MOCK_SEEN="1" if "seen" in o or "rewatch" in o else "",
-                                                        MOCK_AGAIN="1" if "rewatch" in o else "",
+                                                        MOCK_AGAIN="1" if "rewatch" in o else "", MOCK_SAVED=self.tmp + "/watchlist" if phone else "",
                                                         MOCK_DEVMODE="".join(x[8:] for x in o if x.startswith("devmode:")))))
             wait_port(port)
             if "tmdb" in o:
@@ -171,6 +173,10 @@ class App:
         import base64
         load = base64.urlsafe_b64encode(b'{"sub":"demo","exp":9999999999}').rstrip(b"=").decode()
         open(self.data + "/sessao.txt", "w").write("eyJhbGciOiJub25lIn0.%s.x\nrefresh\n0\n" % load)
+
+    def phone_saves(self, titles):
+        """The Trakt watchlist is now these titles (5+33), whoever changed it."""
+        open(self.tmp + "/watchlist", "w").write(titles.replace("+", " "))
 
     def reinstall(self):
         """LG's Developer Mode ran out: the TV deleted the app with its folder, and it is installed again."""
@@ -328,7 +334,7 @@ def go_home(app, tries=14):
 
 
 def check(app, cond, s=None):
-    """screen=home  open=player  !open=detail  corner=1  log=REGEX  title  pos>5  playing=0  watched=1  left=0  audio=eng  sub~REGEX"""
+    """screen=home  open=player  !open=detail  corner=1  log=REGEX  title  pos>5  playing=0  watched=1  saved=1  left=0  audio=eng  sub~REGEX"""
     s = s or app.state()
     neg = cond.startswith("!"); c = cond[1:] if neg else cond
     if c.startswith("log="): ok = re.search(c[4:], open(app.dir + "/app.log", errors="replace").read()) is not None
@@ -405,6 +411,7 @@ def steps(app, todo):
             until(app, cond, 5000)
         elif k == "controls":   # hidden, OK pauses and shows them with Play in focus; the second one goes on
             until(app, "controls=0"); app.press("OK"); app.press("OK")
+        elif k == "pause": time.sleep(float(v))
         elif k == "wait": app.ask("wait " + v)
         elif k == "again": app.again(); boot(app)
         elif k == "reinstall": app.reinstall(); boot(app); until(app, "screen=login")
@@ -412,6 +419,7 @@ def steps(app, todo):
             open(app.data + "/perfis.txt", "w").write("1\t0\t1\t0\t#E0A030\tSomebody\t\t\n2\t0\t0\t0\t#3080E0\tElse\t\t\n")
             app.session(); app.ask("sign-in"); boot(app)
         elif k in ("hidden", "shown"): app.ask("window " + k); app.ask("settle 900")
+        elif k == "saves": app.phone_saves(v)
         elif k == "break": app.ask("break"); app.ask("settle 900")
         elif k == "type": app.ask("text " + v); app.ask("settle 900")
         elif k == "phone":   # what the phone sends to the page behind the QR code, and what it hears back

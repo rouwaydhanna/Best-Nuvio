@@ -15,6 +15,8 @@ char *net_download_with(const char *u, int s, const char *const *c) { (void)u;(v
 char *net_download_st(const char *u, int s, const char *const *c, int *st) { (void)u;(void)s;(void)c;(void)st; return NULL; }
 char *trakt_download_pages(const char *u, int l, const char *const *c) { (void)u;(void)l;(void)c; return NULL; }
 void cat_history_set_id(const char *i, const char *t, int v) { (void)i;(void)t;(void)v; }
+int trakt_watchlist_count(void) { return -1; }
+int desc_refresh_watchlist(void) { return 0; }
 
 static const char *MOVIES =
   "[{\"plays\":1,\"last_watched_at\":\"2014-03-01T20:00:00.000Z\",\"movie\":{\"title\":\"The Dark Knight\",\"year\":2008,"

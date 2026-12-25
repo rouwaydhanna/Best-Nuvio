@@ -13,11 +13,12 @@
 #                 (phone:cut: only its beginning, which must be refused)
 #   keyboard-cut  that key pasted into the TV's keyboard, which delivers 31 characters
 #   wait:MS       wait (app time)
+#   pause:SEC     wait, by the clock on the wall
 #   expect:COND   wait up to 20 s for it, or fail. COND: screen=home, open=player,
 #                 !open=detail, corner=1, pos>5, title=tt9900000, log=REGEX,
 #                 audio=eng (the track that plays), sub~REGEX (the subtitle that is on),
 #                 file=NAME:REGEX (a file in the app's folder),
-#                 playing=0 (paused), and of the open title page: watched=1, left=0 (minutes)
+#                 playing=0 (paused), and of the open title page: watched=1, saved=1, left=0 (minutes)
 #   stays:COND    it holds now and for the next three seconds, or fail
 #   until:KEY:COND  press KEY until COND, four times at most, not at all if it already is
 #   controls      after a film starts: the player's buttons, with Play in focus
@@ -25,6 +26,7 @@
 #   shot:NAME     a picture (fails when the screen is black)
 #   home          Back until Home, or fail
 #   hidden        another app is in front; shown: this one again
+#   saves:5+33    somebody saves on the phone: these are the titles on Trakt now (with saved:)
 #   break         the video dies in the middle
 #   reinstall     the TV deleted the app and all it had stored, and it is installed again
 #   sign-in       somebody signs in on the sign-in screen, as the pretend account, which has two profiles
@@ -42,6 +44,7 @@
 #          dub (every film starts with a Czech dub, English second, and has the signs
 #          alone in English before the whole subtitle), dub-signs (without that whole one),
 #          torrents (every title has the same seven sources, written as Torrentio writes),
+#          saved:5+33 (with tmdb: the Trakt watchlist has these titles),
 #          seen (with tmdb: Trakt has watched films and shows, whole and in part),
 #          rewatch (the same, and one of the shows seen whole is being watched again; its
 #          cards know their episodes, as with account),
@@ -255,6 +258,10 @@ dies     | only:2.0 | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:o
 # Closed by the TV while paused, resumed from Continue Watching and watched to the end: its
 # page says Watched, and not the minutes that were left when it was resumed.
 ended    | only:2.0 | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*30 wait:3000 OK wait:800 again Down wait:500 OK expect:open=player expect:pos>250 wait:1500 until:Back:controls=0 fast:Right*42 wait:6500 until:Back:!open=player wait:1500 expect:open=detail shot:page expect:watched=1 expect:left=0
+# Saved on Trakt, and opened from a row that is not the watchlist: the page says Saved.
+savedrow | only:2.0 tmdb saved:5+33 | Down*2 Right*2 OK expect:open=detail expect:title=tt9900005 wait:1500 expect:saved=1 shot:page home
+# Saved on the phone while the app is open, and taken away there again: the page follows.
+savedphone | only:2.0 tmdb saved:33 | Down*2 Right*2 OK expect:open=detail expect:title=tt9900005 wait:1500 expect:saved=0 home saves:33+5 pause:16 OK expect:open=detail expect:saved=1 shot:saved home saves:33 pause:16 OK expect:open=detail expect:saved=0 shot:gone home
 # LG's Developer Mode has little time left: it is extended, and nothing is said about it.
 devmode  | only:2.0 devmode:300 | expect:log=999.h.left..extended.just.now Up Right*8 OK expect:screen=settings Down*7 Right Down shot:days Down OK wait:600 shot:kept Back*2 home Blue shot:quiet home
 # It can't be extended: the bell says so, and OK there tries again.

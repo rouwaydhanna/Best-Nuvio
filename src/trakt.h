@@ -113,6 +113,8 @@ void trakt_mark(const char *imdb, double posSec, double durSec);
 // The owner's watchlist ("Minha Lista") and collection ("Comprados"). `qual` is
 // "watchlist" or "collection". BLOCKS — call from the discovery thread.
 int  trakt_list(const char *which, CatItem *out2, int max);
+// 1 when this thread's last trakt_list was answered whole.
+int  trakt_list_whole(void);
 
 // What Trakt last said about the owner's collection (its "Library"). EMPTY only
 // when both the movies and the shows request answered with an empty list: a
@@ -126,6 +128,11 @@ int  trakt_collection_state(void);
 int  trakt_in_watchlist(const char *imdb);
 // When it entered the watchlist (epoch ms); 0 when absent or not known.
 long long trakt_watchlist_ms(const char *imdb);
+// How many titles it has, or -1 while Trakt has not answered. Any thread.
+int  trakt_watchlist_count(void);
+// The titles that left it since the last read (unsaved on another device, or
+// watched), one per call; 0 when there is none left. UI thread.
+int  trakt_watchlist_gone(char id[24]);
 // The release day Trakt gives a watchlist title (movie: released, show: first
 // episode). 1 = `day` holds an ISO day, -1 = Trakt has no date for it, 0 = not in
 // the known watchlist.

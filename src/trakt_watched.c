@@ -10,10 +10,13 @@
 #include <time.h>
 
 extern void cat_history_set_id(const char *imdb, const char *kind, int watched);
+extern int  desc_refresh_watchlist(void);
 
 // How often /sync/last_activities is asked (a few hundred bytes). The big
 // lists are only downloaded when it says they changed.
 #define TV_INTERVAL 300
+// ... and when somebody opens a page that shows it (trakt_watched_look).
+#define TV_INTERVAL_LOOK 15
 
 // ------------------------------------------------------------------ parsers
 
@@ -235,6 +238,7 @@ static int threadLive, request = 1;
 static time_t lastTurn;
 static char credUsed[220];              // the Authorization line of the last read
 static char brandMovies[40], brandEps[40], brandList[40];  // last_activities of the last good read
+static int listSeen;    // brandList says something: discovery was reading the list by then
 static TvState state;                  // what Settings shows (trakt_watched_state)
 static struct {
   int moviesNew, seriesNew;
@@ -276,12 +280,6 @@ static void activity(const char *body_text, const char *group2, const char *fiel
   js_text(g, js_end(g), field, dst, size);
 }
 
-static int countItems(const char *json) {
-  int n = 0;
-  for (const char *p = js_root_array(json); p; p = js_next(js_end(p))) n++;
-  return n;
-}
-
 static void *thread(void *arg) {
   TvCab *c = arg;
   char mf[40] = "", me[40] = "", ml[40] = "";
@@ -312,11 +310,13 @@ static void *thread(void *arg) {
   pthread_mutex_lock(&lock);
   int wantsMovies = !mf[0] || strcmp(mf, brandMovies);
   int wantsEps = !me[0] || strcmp(me, brandEps);
-  int wantsList = !ml[0] || strcmp(ml, brandList);
+  // The first answer only says where the watchlist stands: discovery is reading it.
+  int wantsList = listSeen && (!ml[0] || strcmp(ml, brandList) || trakt_watchlist_count() < 0);
+  if (!listSeen) { snprintf(brandList, sizeof brandList, "%s", ml); listSeen = 1; }
   pthread_mutex_unlock(&lock);
 
   TvTitle *movies = NULL, *series = NULL; TvEpisode *eps = NULL; TvLast *last = NULL;
-  int nf = 0, ns = 0, ne = 0, nw = 0, okF = 0, okS = 0, okL = 0, nl = 0, failed = 0;
+  int nf = 0, ns = 0, ne = 0, nw = 0, okF = 0, okS = 0, okL = 0, failed = 0;
   if (wantsMovies) {
     // Paginated since July 2026 (trakt.c trakt_download_pages): one plain
     // request only brought the 100 most recent.
@@ -337,10 +337,8 @@ static void *thread(void *arg) {
     if (!okS) failed = 1;
   }
   if (wantsList) {
-    // Only for the Settings count (the watchlist rows read it themselves).
-    char *b = trakt_download_pages("https://api.trakt.tv/sync/watchlist", 250, c->cab);
-    if (b) { nl = countItems(b); okL = 1; free(b); }
-    else failed = 1;
+    okL = desc_refresh_watchlist();
+    if (!okL) failed = 1;
   }
   pthread_mutex_lock(&lock);
   if (okF) {
@@ -357,10 +355,7 @@ static void *thread(void *arg) {
     state.completed_ones = ns;
     state.episodes = ultEpisodes;
   } else { free(series); free(eps); free(last); }
-  if (okL) {
-    snprintf(brandList, sizeof brandList, "%s", ml);
-    state.list = nl;
-  }
+  if (okL) snprintf(brandList, sizeof brandList, "%s", ml);
   state.state = failed ? TV_ERROR : TV_OK;
   state.errorHttp = failed ? -1 : 0;
   if (!failed) state.when = time(NULL);
@@ -378,6 +373,14 @@ static void *thread(void *arg) {
 void trakt_watched_state(TvState *out) {
   pthread_mutex_lock(&lock);
   *out = state;
+  pthread_mutex_unlock(&lock);
+  out->list = trakt_watchlist_count();
+  if (out->list < 0) out->list = 0;
+}
+
+void trakt_watched_look(void) {
+  pthread_mutex_lock(&lock);
+  if (time(NULL) - lastTurn >= TV_INTERVAL_LOOK) request = 1;
   pthread_mutex_unlock(&lock);
 }
 
@@ -449,6 +452,7 @@ void trakt_watched_pump(void) {
     free(ready.movies); free(ready.series); free(ready.eps); free(ready.last);
     memset(&ready, 0, sizeof ready);
     brandMovies[0] = brandEps[0] = brandList[0] = 0;
+    listSeen = 0;
     memset(&state, 0, sizeof state);
     snprintf(credUsed, sizeof credUsed, "%s", cred);
     request = 1;

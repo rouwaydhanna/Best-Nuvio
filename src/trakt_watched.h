@@ -13,7 +13,10 @@
 //                                        show's aired_episodes, so a show whose
 //                                        aired episodes are all watched counts
 //                                        as watched (Trakt's own rule)
-// and re-reads them only when /sync/last_activities says they changed.
+// and re-reads them only when /sync/last_activities says they changed. The
+// watchlist goes by the same answer: discovery reads it once, as the app starts,
+// and what is saved on the phone afterwards is fetched from here
+// (desc_refresh_watchlist).
 //
 // The network runs on its own thread; what it learned is applied on the UI
 // thread (trakt_watched_pump), into cat_historico (titles: Home check, context
@@ -39,6 +42,9 @@ void trakt_watched_state(TvState *out);
 // milliseconds since 1970; 0 when Trakt doesn't know the show. `id` is the IMDb id or
 // "tmdb:<n>". UI thread.
 long long trakt_watched_last_ms(const char *id);
+// Somebody is looking at what is saved or watched (a title page, the Library): asks
+// Trakt on the next frame if anything changed, unless it was asked moments ago. UI thread.
+void trakt_watched_look(void);
 // "Sync now": every list is downloaded again on the next frame.
 void trakt_watched_sync_now(void);
 
