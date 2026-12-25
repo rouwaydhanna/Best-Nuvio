@@ -1,15 +1,15 @@
 {
   "id": "com.bestnuvio.app",
-  "version": "2.8.0",
+  "version": "2.9.0",
   "type": "native",
   "title": "Roroflix",
   "appDescription": "Roroflix for LG webOS",
   "iconUri": "https://raw.githubusercontent.com/rouwaydhanna/Best-Nuvio/main/homebrew/icon.png",
   "sourceUrl": "https://github.com/rouwaydhanna/Best-Nuvio",
   "rootRequired": false,
-  "ipkUrl": "https://github.com/rouwaydhanna/Best-Nuvio/releases/download/v2.8.0/com.bestnuvio.app_2.8.0_arm.ipk",
+  "ipkUrl": "https://github.com/rouwaydhanna/Best-Nuvio/releases/download/v2.9.0/com.bestnuvio.app_2.9.0_arm.ipk",
   "ipkHash": {
-    "sha256": "506f601c4fdf9aa397d652f6c3d8e27c090504ecbedd54a4a84d3adc98dc7cd4"
+    "sha256": "775a35c1bad637ed604374fd0f1fd146fe19d1746d15b920b77dcbe53ddd596c"
   },
-  "ipkSize": 61122258
+  "ipkSize": 61125296
 }
