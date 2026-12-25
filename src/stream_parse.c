@@ -1,6 +1,7 @@
 #include "streams.h"
 #include "badges.h"
 #include "source_badges.h"
+#include "source_rank.h"
 #include "js.h"
 #include <ctype.h>
 #include <stdio.h>
@@ -191,6 +192,7 @@ int stream_extract(const char *json, const char *provider, Stream **out2) {
           if (ini < u) s.sizeMB = (long)(atof(ini) * scale);
         }
       }
+      source_facts(&s);
       if (n == cap) {
         int new2 = cap ? cap * 2 : 32;
         Stream *tmp = realloc(v, (size_t)new2 * sizeof *tmp);

@@ -49,6 +49,9 @@ int lang_match(const char *code, const char *pref);
 const char *lang_subtitle(void);
 const char *lang_subtitle2(void);
 const char *lang_audio(void);
+// The audio preference for a title whose own language is `original`, for a title that is
+// not the one in the player.
+const char *lang_audio_for(const char *original);
 
 // Coming from the ACCOUNT (settings blob). They do not override a local choice.
 void lang_account_subtitle(const char *v);

@@ -202,7 +202,7 @@ static const char *afterTitle(const char *s) {
   }
   return at;
 }
-int source_languages(const Stream *s, char cod[][6], int max, int *many) {
+static int languagesOf(const Stream *s, char cod[][6], int max, int *many, int all) {
   char raw[6000], text[6000];
   int n = 0, len;
   const char *tail;
@@ -222,10 +222,10 @@ int source_languages(const Stream *s, char cod[][6], int max, int *many) {
     if ((dual || (!strcmp(TERMS[j].cod, "MULTI") && strcmp(TERMS[j].term, "multi-subs"))) && tokenEm(text, TERMS[j].term))
       if (!*many || !dual) *many = dual ? 2 : 1;
   }
-  if (n) return n;
+  if (n && !all) return n;
   snprintf(raw, sizeof raw, "%.*s", (int)strcspn(s->file[0] ? s->file : s->description, "\n"), s->file[0] ? s->file : s->description);
   normalize(raw, text, sizeof text);
-  if ((tail = afterTitle(text)) == NULL) return 0;
+  if ((tail = afterTitle(text)) == NULL) return n;
   if (!*many && tokenEm(tail, "multi")) *many = 1;
   for (int j = 0; j < N_TERMS && n < max; j++) {
     const char *k = TERMS[j].cod;
@@ -236,6 +236,8 @@ int source_languages(const Stream *s, char cod[][6], int max, int *many) {
   }
   return n;
 }
+int source_languages(const Stream *s, char cod[][6], int max, int *many) { return languagesOf(s, cod, max, many, 0); }
+int source_languages_all(const Stream *s, char cod[][6], int max, int *many) { return languagesOf(s, cod, max, many, 1); }
 
 // --- tabela -----------------------------------------------------------------
 

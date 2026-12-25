@@ -18,6 +18,19 @@
 
 // A lista cresce conforme a resposta dos addons; a UI virtualiza as linhas.
 
+// What the names of a source say about its picture and its sound, read once when it
+// arrives (source_facts() in source_rank.c). All zero = nothing known.
+#define SOURCE_FACTS_LANGS 8
+typedef struct {
+  unsigned char from, codec, sound;   // where it was copied from, see source_rank.c
+  unsigned char again;                // compressed again by somebody: 2 = yes, 1 = maybe
+  unsigned char hdr, upscaled, channels;
+  unsigned char silent, unplayable, cam, burned;
+  unsigned char many, dub, subbed;
+  unsigned char nLangs;
+  char langs[SOURCE_FACTS_LANGS][4];
+} SourceFacts;
+
 typedef struct {
   char label2[192];     // Short source name
   char provider[96];
@@ -74,7 +87,7 @@ typedef struct {
   // DOWNLOAD, and what plays before it finishes is a ~8 s notice clip (logs
   // 1136, 2191,
   // 2501). It serves two things: automatic puts these at the end of the queue
-  // (points() in streams.c), and manual choice warns on screen that the service
+  // (source_rank.h), and manual choice warns on screen that the service
   // is downloading. Excludes nothing: picked by hand, it plays as in 1.3.5.
   int  outsideCache;
   // SEEDERS the addon wrote in its text ("👤 152", "Seeders: 9"): see
@@ -82,6 +95,7 @@ typedef struct {
   // so a zeroed Stream (memset) is "unknown" and never "0 seeders".
   int  seeders;
   int  hasSeeders;
+  SourceFacts facts;
 } Stream;
 
 // Parser without network: the caller frees *saida. Returns -1 if allocation
@@ -184,11 +198,14 @@ void stream_check_stop(int yes);
 // for the parser and the test; the list already comes with the field filled.
 int  stream_text_outside_of_cache(const char *text);
 
-// THE AUTOMATIC SOURCE'S SCORE ("Best source" mode) and the "Maximum quality"
-// ceiling, for whoever needs to sort a list that ISN'T the
+// THE AUTOMATIC SOURCE'S SCORE ("Best source" mode, source_rank.h) and the "Maximum
+// quality" ceiling, for whoever needs to sort a list that ISN'T the
 // open title's: the diagnostics speed test first measures the source automatic
 // would choose, with the same rule, without copying it.
 long stream_points(const Stream *s);
+// The most the speed test found this connection carries. Kept on the disk: a source that
+// needs more is not the best one.
+void stream_set_speed(int kbps);
 int  stream_fits_no_ceiling(const Stream *s);
 
 // A TORRENT WITHOUT URL PICKED BY HAND IN THE SHEET. Manual choice called

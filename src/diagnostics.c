@@ -1405,6 +1405,7 @@ static int throughputWorker(void *arg) {
     for (k = VR_NOTICE; k < VR_N; k++)
       if (vz.failures[k] > bigger) { bigger = vz.failures[k]; vz.result = (EmptyResult)k; }
   }
+  if (vz.result == VR_OK) stream_set_speed(vz.summary.maxKbps);
   if (vz.result == VR_OK)
     printf("[throughput] result: optimal %.1f Mbps, max %.1f Mbps (median %.1f, p20 %.1f, %d samples, %d source(s))\n",
            vz.summary.greatKbps / 1000.0, vz.summary.maxKbps / 1000.0,

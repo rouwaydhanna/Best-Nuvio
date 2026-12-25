@@ -22,6 +22,11 @@
 #include "debrid.h"
 #include "auto_source.h"
 #include "source_filter.h"
+#include "source_rank.h"
+#include "orig_lang.h"
+#include "progress.h"
+#include "data.h"
+#include <stdatomic.h>
 #include "video.h"
 #include "buttons.h"
 #include "pointer.h"
@@ -45,6 +50,11 @@
 
 static Stream *list;
 static int n = 0;
+// How good each source of the list is (source_rank.h), and what that was judged by.
+// Written by the UI thread under seeLock, like the list.
+static long *rank;
+static SourceWish wish;
+static unsigned wishGen;
 #define AUTO_EXCL_MAX 32
 static int autoRemovedOnes[AUTO_EXCL_MAX];
 static int nAutoDeleted;
@@ -65,8 +75,12 @@ static char titleScreen[160], logoScreen[512], bgScreen[512];
 // list in memory. 64 is the same size app.c uses to build "tt1234567:99:99" and
 // for stalker/xtream channel ids, which are the largest that pass through here.
 static char targetRequest[64], targetList[64];
+static void rankAgain(int anyway);
 void stream_set_target(const char *id) {
+  int other = strcmp(targetRequest, id ? id : "");
   snprintf(targetRequest, sizeof targetRequest, "%s", id ? id : "");
+  // "Original" as the audio language: the best source depends on which one that is.
+  if (other && !strncmp(targetRequest, "tt", 2)) orig_lang_request(targetRequest, strchr(targetRequest, ':') != NULL, 0);
 }
 int stream_list_of_target(const char *id) {
   if (!id || !*id || !targetList[0] || n < 1) return 0;
@@ -181,8 +195,10 @@ static void setList(const Stream *l, int count, int answer, int complete) {
       printf("[source] bad ones hidden: %d cinema recordings, %d with few seeders, %d too few to trust; %d of %d stay\n",
              hidden.cam, hidden.seeds, hidden.few, k, before);
   }
+  long *newRank = new2 && k > 0 ? calloc((size_t)k, sizeof *newRank) : NULL;
   pthread_mutex_lock(&seeLock);
   free(list); list = new2; n = new2 ? k : 0; current = -1;
+  free(rank); rank = newRank;
   listGen++;
   pthread_mutex_unlock(&seeLock);
   pthread_mutex_lock(&autoExclLock);
@@ -198,6 +214,7 @@ static void setList(const Stream *l, int count, int answer, int complete) {
   // when the response arrives. The stamp comes from whoever asked, in app.c,
   // and it's what lets any consumer ask "is this list for the episode I want?".
   snprintf(targetList, sizeof targetList, "%s", targetRequest);
+  rankAgain(1);
 }
 
 void stream_set_list(const Stream *l, int count) { setList(l, count, 0, 1); }
@@ -236,14 +253,6 @@ const Stream *stream_item(int i) {
   return i >= 0 && i < n ? &list[i] : NULL;
 }
 
-// Score of the owner's rule, strongest to weakest:
-// MP4 4K Dolby Vision  >  4K Dolby Vision (any container) >  4K  >  Dolby
-// Vision  >  resolution  >  arrival order
-//
-// Summing weights instead of comparing field by field keeps the rule in one
-// place and
-// readable: changing the preference is touching a number, not rewriting a chain
-// of ifs where the order of comparisons becomes the hidden rule.
 // QUALITY CEILING CHOSEN IN SETTINGS, which until now did nothing.
 //
 // "Maximum quality" (Automatic / 4K / 1080p / 720p) was saved, synced with the
@@ -270,80 +279,103 @@ static int fitsNoCeiling(const Stream *s) {
   return !ceiling || !s->height_px || s->height_px <= ceiling;
 }
 
-static long points(const Stream *s) {
-  long p = 0;
-  // DOLBY VISION ONLY SCORES IN MP4 — and this is measurement, not theory.
-  //
-  // Marked on the owner's device (LG C9, webOS 4.10) playing an MKV the addon
-  // announced as DV:
-  // pipeline hdr: HDR10 (source DV=1) THE TV DOWNGRADED to HDR10. It's the
-  // behaviour already reported for Matroska — webOS triggers native DV on MP4
-  // and falls to HDR10 on MKV — now confirmed here instead of cited.
-  //
-  // What that means in practice: on profile 5 the base layer is NOT HDR10
-  // compatible (it's IPT-PQ), so decoding it as HDR10 produces exactly the
-  // washed-out colors the owner reported. Preferring the DV version in MKV was
-  // choosing, on purpose, the file that looks WORSE on this TV.
-  //
-  // There's no way to fix decoding through the URI path: Kodi only solves it by
-  // discarding the enhancement layer and rewriting the RPU, which requires
-  // demuxing and feeding the pipeline by buffer — another project, already
-  // recorded in video.c. What IS within reach is to stop rewarding the source
-  // that doesn't work.
-  if (s->mp4 && s->height_px >= 2160 && s->dolbyVision) p += 100000;
-  if (s->height_px >= 2160)                             p +=  20000;
-  if (s->mp4 && s->dolbyVision)                      p +=  10000;
-  // MP4 FIRST WITHIN THE SAME RESOLUTION TIER, owner's request (19/09):
-  // on LG MP4 is the container that really plays Dolby Vision and stutters
-  // least in the pipeline; between an MP4 and an MKV of the same height, the
-  // MP4. It stays BELOW the 4K tier (20000) on purpose: a 1080p MP4 doesn't
-  // jump ahead of a 4K MKV — trading resolution for container is another
-  // decision.
-  // Doesn't apply on Tizen: there AVPlay reads MKV without that downgrade.
-#ifndef __EMSCRIPTEN__
-  if (s->mp4)                                        p +=   5000;
-#endif
-  if (s->dolbyAtmos)                                 p +=   2000;
-  p += s->height_px;
-  // ABOVE THE CEILING goes to the end of the queue, not out of it: the ceiling
-  // is a preference, not a filter. A list with only 4K and a 1080p ceiling must
-  // keep playing — in 4K, with a log line saying why.
-  if (!fitsNoCeiling(s)) p -= 1000000;
-  // UNCACHED ON DEBRID goes after the cached ones, and also doesn't leave
-  // the queue: automatic prefers what PLAYS NOW. Log 1163 (1.3.12,
-  // AIOStreams+TorBox): verification accepted "⏳ FHD", the AIOStreams link
-  // tells TorBox to download and returns an 8 s notice clip — which
-  // verification can't tell apart from a movie. With the addon's own mark, the
-  // cached one in the same list comes first. Smaller than the ceiling
-  // (1000000):
-  // a cached one above the ceiling still loses to an uncached one within it, as
-  // it already lost to any source within it.
-  if (s->outsideCache) p -= 500000;
-  return p;
-}
+// --- WHAT THE LIST IS JUDGED BY (source_rank.h) --------------------------------
 
-// THE SCORES OF THE WHOLE LIST, with the well-seeded guard (auto_source.c):
-// a much worse-seeded source of the same quality does not win on MP4/DV alone.
-// Same groups as the sheet (4K/1080p/720p/other), and a source above the cap
-// or not cached is only compared with its own kind. Caller holds what it needs
-// of the list steady (as before: points() read it unlocked in stream_auto).
-static void pointsDaList(long *pts, int total) {
-  int *grp = malloc(sizeof *grp * (size_t)(total > 0 ? total : 1));
-  int *no = malloc(sizeof *no * (size_t)(total > 0 ? total : 1));
-  int q;
-  for (q = 0; q < total; q++) pts[q] = points(&list[q]);
-  if (!grp || !no) { free(grp); free(no); return; }
-  for (q = 0; q < total; q++) {
-    const Stream *s = &list[q];
-    int track = s->height_px >= 2160 ? 0 : s->height_px >= 1080 ? 1 : s->height_px >= 720 ? 2 : 3;
-    no[q] = s->seeders;
-    grp[q] = s->hasSeeders ? track * 4 + (!fitsNoCeiling(s)) * 2 + (s->outsideCache ? 1 : 0) : -1;
+#define SPEED_FILE "speed.txt"   // kbps, from the speed test
+static atomic_int speedKnown = -1;
+static int speedKbps(void) {
+  int k = atomic_load(&speedKnown);
+  if (k < 0) {
+    char *t = data_read(SPEED_FILE);
+    k = t ? atoi(t) : 0;
+    if (k < 0) k = 0;
+    free(t);
+    atomic_store(&speedKnown, k);
   }
-  auto_source_seeds(total, grp, no, pts);
-  free(grp); free(no);
+  return k;
+}
+void stream_set_speed(int kbps) {
+  char t[16];
+  if (kbps <= 0) return;
+  atomic_store(&speedKnown, kbps);
+  snprintf(t, sizeof t, "%d\n", kbps);
+  data_write(SPEED_FILE, t);
 }
 
-long stream_points(const Stream *s) { return s ? points(s) : 0; }
+// How long a title runs, in minutes. 0 = not known yet. An episode that doesn't say it
+// runs as long as its show's episodes do. A title can be in the catalog twice, and only
+// the one whose page was opened knows more than the year.
+static int minutesOf(const char *base, int season, int episode) {
+  int usual = 0;
+  for (int i = 0, all = cat_n(); i < all; i++) {
+    const CatItem *c = cat_item(i);
+    const char *t;
+    if (!c || strcmp(cat_id_source(c), base)) continue;
+    // "2006 · 130 min", but also "2022 · 3 seasons".
+    if (!usual && strstr(c->meta, "min") && (t = strstr(c->meta, "\xc2\xb7")) != NULL) usual = cat_minutes(t + 2);
+    for (int k = 0, m = episode ? cat_n_episodes(i) : 0; k < m; k++) {
+      const CatEp *e = cat_episode(i, k);
+      if (e && e->season == season && e->episode2 == episode && cat_minutes(e->duration)) return cat_minutes(e->duration);
+    }
+  }
+  return usual;
+}
+
+// Judges the list again when what it is judged by changed: the title's language and its
+// running time arrive after the sources, and the settings may be changed meanwhile.
+static void rankAgain(int anyway) {
+  SourceWish w;
+  char base[64];
+  int season = 0, episode = 0;
+  const char *id = n > 0 && targetList[0] ? targetList : targetRequest;
+  memset(&w, 0, sizeof w);
+  prog_content_id(base, sizeof base, id, &season, &episode);
+  if (!strncmp(base, "tt", 2)) {
+    char own[8];
+    orig_lang_of(base, own, sizeof own);
+    snprintf(w.original, sizeof w.original, "%s", own);
+    snprintf(w.audio, sizeof w.audio, "%s", lang_audio_for(own));
+    w.series = episode > 0;
+    w.minutes = minutesOf(base, season, episode);
+  }
+  w.speedKbps = speedKbps();
+  w.maxHeight = heightMax();
+  if (!anyway && !memcmp(&w, &wish, sizeof w)) return;
+  pthread_mutex_lock(&seeLock);
+  wish = w;
+  wishGen++;
+  for (int i = 0; rank && i < n; i++) rank[i] = source_rank(&list[i], &wish);
+  pthread_mutex_unlock(&seeLock);
+}
+
+// WHY THE BEST ONE IS THE BEST, and what is against the others: worked out when the
+// list, what it is judged by or the source asked about changes, not in every frame.
+static const char *aboutSource(int i, int best) {
+  static struct { unsigned list, wish; int i, best, out, english; char text[160]; } kept[2];
+  int k = i == best, out, english = settings_lang_english();
+  pthread_mutex_lock(&autoExclLock); out = nAutoDeleted; pthread_mutex_unlock(&autoExclLock);
+  if (i < 0 || i >= n) return "";
+  if (kept[k].list == listGen && kept[k].wish == wishGen && kept[k].i == i && kept[k].best == best &&
+      kept[k].out == out && kept[k].english == english) return kept[k].text;
+  kept[k].list = listGen; kept[k].wish = wishGen; kept[k].i = i; kept[k].best = best;
+  kept[k].out = out; kept[k].english = english;
+  if (i == best) {
+    unsigned char *failed = calloc((size_t)n, 1);
+    for (int j = 0; failed && j < n; j++) failed[j] = (unsigned char)autoDeleted(j);
+    source_why(list, n, best, failed, &wish, kept[k].text, sizeof kept[k].text);
+    free(failed);
+  } else source_drawback(&list[i], &wish, kept[k].text, sizeof kept[k].text);
+  return kept[k].text;
+}
+
+// For a list that is not the open title's: only what the names say.
+long stream_points(const Stream *s) {
+  SourceWish w;
+  if (!s) return 0;
+  memset(&w, 0, sizeof w);
+  w.maxHeight = heightMax();
+  return source_rank(s, &w);
+}
 int  stream_fits_no_ceiling(const Stream *s) { return s ? fitsNoCeiling(s) : 1; }
 
 // A notice address and not content. These two were MEASURED on the device:
@@ -595,8 +627,8 @@ int stream_first_good(int attempts) {
     free(pts); free(above); free(excl);
     return -1;
   }
-  pointsDaList(pts, total);
   for (q = 0; q < total; q++) {
+    pts[q] = rank ? rank[q] : 0;
     above[q] = (unsigned char)!fitsNoCeiling(&list[q]);
     excl[q] = (unsigned char)autoDeleted(q);
   }
@@ -881,21 +913,14 @@ int stream_would_play(const char *idBase) {
 }
 
 int stream_auto(void) {
-  if (!stream_n()) return -1;
   int best = -1, total = n;
-  long bigger = 0, *pts = malloc(sizeof *pts * (size_t)total);
-  if (!pts) return -1;
-  pointsDaList(pts, total);
-  for (int i = 1; i < total; i++) {
-    if (autoDeleted(i)) continue;
-    // `>` and not `>=`: on a tie the FIRST in the list stays, which is the
-    // order the addon returned — and it usually knows something the score
-    // doesn't see.
-    if (best < 0 || pts[i] > bigger) { bigger = pts[i]; best = i; }
-  }
-  if (!autoDeleted(0) && (best < 0 || pts[0] > bigger))
-    best = 0;
-  free(pts);
+  unsigned char *failed;
+  if (total < 1 || !(failed = calloc((size_t)total, 1))) return -1;
+  for (int i = 0; i < total; i++) failed[i] = (unsigned char)autoDeleted(i);
+  // The same queue Play walks (stream_first_good): what the sheet calls the best one is
+  // what starts by itself. On a tie the first of the list stays, the add-on's own order.
+  if (auto_source_queue(AUTO_SOURCE_BEST, total, -1, rank, NULL, failed, 1, &best) < 1) best = -1;
+  free(failed);
   return best;
 }
 
@@ -953,7 +978,7 @@ static int passesQuality(const Stream *s, int q) {
   if (q == 4 && (s->height_px <= 0 || s->height_px >= 720)) return 0;
   return 1;
 }
-// Show: 0 all, 1 MP4 only (what plays Dolby Vision on LG, see points()),
+// Show: 0 all, 1 MP4 only (what plays Dolby Vision on LG, see source_rank.c),
 // 2 cached (not marked as "the debrid service will download it first"),
 // 3 dubbed.
 static int passesExtra(const Stream *s, int x) {
@@ -1128,6 +1153,7 @@ void stream_sheet_open(void) {
   filtersOpen=0;
   offsetAddon=velAddon=0;
   kindFilter=0; qualityFilter=0; extraFilter=0; filterAux=0; reload=0;
+  rankAgain(0);
   updateProviders();
   buildVisible();
   for(int k=0;current>=0 && k<nVis;k++) if(vis[k]==current) { focus=k; break; }
@@ -1144,6 +1170,10 @@ void stream_sheet_open(void) {
          "discarded; %d bad one(s) hidden; %d already refused by auto, still in the sheet)\n",
          nFiltered(), n, nProviders - 1, discardedNoDebrid,
          hidden.cam + hidden.seeds + hidden.few, excl);
+  if (bestVis >= 0)
+    printf("[source] best: %d (%dp, %ld MB, against=%d) because: %s; audio wanted '%s', original '%s', %d min, %d kbps measured\n",
+           bestVis, list[bestVis].height_px, list[bestVis].sizeMB, source_against(&list[bestVis], &wish),
+           aboutSource(bestVis, bestVis), wish.audio, wish.original, wish.minutes, wish.speedKbps);
   fflush(stdout);
 }
 int stream_sheet_is_open(void) { return is_open_f; }
@@ -1232,7 +1262,8 @@ void stream_sheet_event(const SDL_Event *e) {
   }
 }
 void stream_sheet_update(float dt, Uint32 now) {
-  (void)now;
+  static Uint32 judged;
+  if (now - judged >= 500u) { judged = now; if (n > 0) rankAgain(0); }
   anim=anim_spring(anim,is_open_f?1:0,dt,NV_SPRING_SCREEN);
   listIn=anim_ramp(listIn,1.0f,dt,260.0f);
   // With a film open the player keeps the light; here it is the title picture's.
@@ -1408,7 +1439,7 @@ static void drawSourceLine(int i, int sel, int auto_f, float x, float y, float a
   int ns, ni;
   float wInfo = 0.0f;
   // MP4 HIGHLIGHTED: filled pill in the accent color, because on LG it's the
-  // container worth choosing (see points()). Over the light focused row it
+  // container worth choosing (see source_rank.c). Over the light focused row it
   // wears the resting surface, like the "Sua escolha anterior" mark.
   { float ar, ag, ab;
     int ehMp4 = !strcmp(cont, "MP4"), ink;
@@ -1563,6 +1594,8 @@ static void sideInLight(int i, float y, float a) {
   }
   nameRelease(s, text, sizeof text);
   y += txt_block(TXT_DK_LABEL, text, 255, 255, 255, LT_SIDE, y, NV_SCREEN_W - 96 - LT_SIDE, 40, a, 5) + 24;
+  // Why the best one is the best stands over the list, beside its name.
+  if (i != bestVis) y = factLight(y, "On this TV", aboutSource(i, bestVis), a);
   snprintf(text, sizeof text, "%s", containerDa(s));
   for (int k = 0; k < nt; k++)
     if (!strcmp(tag[k].txt, "HEVC") || !strcmp(tag[k].txt, "AV1") || !strcmp(tag[k].txt, "AVC"))
@@ -1674,9 +1707,13 @@ static void drawInLight(Uint32 now) {
         if (y + LT_H < LT_TOP - 60 || y - SHEET_CAB > NV_SCREEN_H) continue;
         // Under the add-ons a line fades, instead of being cut.
         k = listA * anim_clamp((y - LT_TOP + 70) / 66, 0, 1);
-        if (!pass && visCab[row] >= 0)
-          film_ink_on(film_line(TXT_DK_LABEL, i18n(GROUPS[(int)visCab[row]]), 0), LT_X + 6, y - 10, 38,
-                      visCab[row] ? FILM_SOFT : film_light(FILM_LIT), listA * anim_clamp((y - LT_TOP) / 40, 0, 1));
+        if (!pass && visCab[row] >= 0) {
+          TxtLine head = film_line(TXT_DK_LABEL, i18n(GROUPS[(int)visCab[row]]), 0);
+          float headA = listA * anim_clamp((y - LT_TOP) / 40, 0, 1);
+          film_ink_on(head, LT_X + 6, y - 10, 38, visCab[row] ? FILM_SOFT : film_light(FILM_LIT), headA);
+          if (!visCab[row])
+            film_ink_on(film_line(TXT_DK_SUB, aboutSource(i, i), LT_W - head.w - 40), LT_X + 6 + head.w + 28, y - 10, 38, FILM_SOFT, headA);
+        }
         if (sel != pass) continue;               // the one in focus last, its light over the others
         f = reveal_focus(&lineFocus[row % SHEET_FOCUS_N], sel, now);
         rowInLight(i, y, f, 1.0f - .3f * inList * (1 - f), k);
@@ -1875,6 +1912,8 @@ void stream_sheet_draw(Uint32 now) {
         TxtLine l=txt_line(TXT_COND_PG_END,names[0],(int)(ar*255),(int)(ag*255),(int)(ab*255),255);
         gfx_color((GfxRect){x+46,y-SHEET_CAB+24,10,10},.5f,ar,ag,ab,anim);
         txt_draw_alpha(l,x+66,y-SHEET_CAB+14,anim);
+        txt_draw_alpha(txt_line_cut(TXT_COND_PG_END,aboutSource(filtered(row),filtered(row)),176,181,190,255,SHEET_W-160-l.w),
+                       x+66+l.w+24,y-SHEET_CAB+14,anim);
       }
     }
     if(y+SHEET_LINE<SHEET_TOP || y>NV_SCREEN_H-32) continue;

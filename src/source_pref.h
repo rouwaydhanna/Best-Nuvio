@@ -198,4 +198,7 @@ int source_pref_choose(const char *id);
 // `*many` = 1 for "Multi Audio", 2 for "Dual Audio". Returns how many.
 #define SOURCE_LANGS_MAX 10
 int source_languages(const Stream *s, char cod[][6], int max, int *many);
+// The same, with the words of the file name added to the flags: a file called
+// "ITA.ENG" has English although the add-on only shows the Italian flag.
+int source_languages_all(const Stream *s, char cod[][6], int max, int *many);
 #endif

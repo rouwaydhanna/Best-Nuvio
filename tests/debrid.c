@@ -172,6 +172,7 @@ char *net_download_st(const char *url, int s, const char *const *cab, int *st) {
 }
 
 // o parser puxa badges; duble
+void source_facts(Stream *s) { (void)s; }   // which one is best: tests/source_rank.c
 unsigned long long badges_detect(const char *t) { (void)t; return 0; }
 
 // ---------------------------------------------------------------- testes

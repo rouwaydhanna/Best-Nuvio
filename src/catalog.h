@@ -284,6 +284,8 @@ int  cat_blocks_retired(void);
 void cat_dir_recording(const char *dir);
 
 int cat_index_by_imdb(const char *imdb);
+// Minutes in a running time as Cinemeta writes it ("1 h 54 min"). 0 = none.
+int cat_minutes(const char *txt);
 
 // Appends a title at the END and returns its index, or -1. For titles from
 // outside the catalog (actor filmography, "More like this"). See the block-swap

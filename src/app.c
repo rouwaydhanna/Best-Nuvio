@@ -2405,8 +2405,8 @@ void app_update(float dt, Uint32 now) {
   // Detail page buttons: the router knows the player and library exist, not the
   // detail page.
   if (detail_is_open()) {
-    // Play without choosing = automatic mode: the stream_auto rule (MP4 4K
-    // Dolby Vision first, else the first in the list) decides alone. Without a
+    // Play without choosing = automatic mode: the stream_auto rule
+    // (source_rank.h) decides alone. Without a
     // list, the player opens without video instead of not opening — a screen
     // saying there's no source is better than a button that seems not to
     // respond. When opening a title, ask for sources RIGHT AWAY — the search
