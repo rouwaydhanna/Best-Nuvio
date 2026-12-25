@@ -80,7 +80,10 @@ rg -q 'target = focus\.columnRemembered\[r\];' src/detail.c
 # page downloads. Any attempt to deduce it from the episode's DATE runs back
 # into CatEp.data, which arrives spelled out and goes through i18n.
 rg -q 'static int epNotShown\(const CatEp \*ep\)' src/detail.c
-rg -q 'extras_schedule_season\(\).*extras_schedule_episode\(\)' src/detail.c
+# (episodes_unaired_from: the page, the season's menu and the whole show share it)
+rg -q 'extras_schedule_season\(\).*extras_schedule_episode\(\)' src/episodes.c
+rg -q 'if \(!ep \|\| !episodes_unaired_from\(idx, &t, &e\)\) return 0;' src/detail.c
+rg -q 'if \(nt <= 0 \|\| ne <= 0\) return 0;' src/episodes.c
 # WITHOUT A SCHEDULE NOTHING IS ASSERTED: 0 is "we don't know", and then the
 # episode is an ordinary one.
 if ! rg -q 'if \(!ep \|\| t <= 0 \|\| e <= 0\) return 0;' src/detail.c; then
