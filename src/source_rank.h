@@ -9,8 +9,8 @@
 // that are equal on the one before:
 //
 //   1. WHAT IS AGAINST IT (SOURCE_NOT_*, the worst one first): over the "Maximum
-//      quality" setting, a file this TV can't play, not downloaded yet, sound this TV
-//      can't play, another language, too heavy to stream, few seeders.
+//      quality" setting, a file this TV can't play, not downloaded yet, Dolby Vision that
+//      turns green and purple, sound this TV can't play, another language, too heavy to stream, few seeders.
 //   2. RESOLUTION, and in 4K HDR before SDR.
 //   3. QUALITY, one number: the data the picture gets for its format, where it was
 //      copied from, the sound, and a little for the seeders. Twice the data is worth
@@ -39,9 +39,10 @@ enum {
   SOURCE_NOT_SURE     = 8,     // a dub is wanted and the name says nothing of it
   SOURCE_NOT_LANGUAGE = 16,    // it names its languages, and the wanted one isn't there
   SOURCE_NOT_HEARD    = 32,    // the only sound it names is one this TV can't play
-  SOURCE_NOT_READY    = 64,    // the debrid service has to download it first
-  SOURCE_NOT_PLAYABLE = 128,   // a picture this TV can't show, or a cinema recording
-  SOURCE_NOT_WANTED   = 256    // over the "Maximum quality" setting
+  SOURCE_NOT_COLORED  = 64,    // its colors may come out green and purple
+  SOURCE_NOT_READY    = 128,   // the debrid service has to download it first
+  SOURCE_NOT_PLAYABLE = 256,   // a picture this TV can't show, or a cinema recording
+  SOURCE_NOT_WANTED   = 512    // over the "Maximum quality" setting
 };
 // The red dot of the Sources list.
 #define SOURCE_RANK_FEW 5

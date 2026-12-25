@@ -149,13 +149,15 @@ static int bandOf(const Stream *s) {
 // announced as Dolby Vision played as HDR10 ("THE TV DOWNGRADED to HDR10"). webOS
 // triggers native Dolby Vision on MP4 and falls to HDR10 on MKV.
 static int visionOf(const Stream *s) { return s->dolbyVision && s->mp4; }
-// Behind Dolby Vision a disc always has HDR10 to fall back to. A streaming service's
-// file has it only when its name says HDR as well: without it (profile 5) the colors
-// came out washed on that TV, so such an MKV is not better than one without HDR.
-static int hdrOf(const Stream *s) {
+static int hdrOf(const Stream *s) { return s->facts.hdr || s->dolbyVision || badges_source_hdr(s->badges) != NULL; }
+// GREEN AND PURPLE. Behind Dolby Vision a disc always has HDR10 to fall back to. A
+// streaming service's file has it only when its name says HDR as well: without it
+// (profile 5) the picture is stored in colors only a Dolby Vision decoder understands,
+// and an MKV doesn't reach that one. Roro has seen it happen on the C4 (2026-12-25).
+static int colorsOff(const Stream *s) {
   const SourceFacts *f = &s->facts;
-  return f->hdr || badges_source_hdr(s->badges) != NULL || visionOf(s) ||
-         (s->dolbyVision && (f->from == FROM_REMUX || f->from == FROM_BLURAY));
+  return s->dolbyVision && !s->mp4 && !f->hdr && !badges_source_hdr(s->badges) &&
+         f->from != FROM_REMUX && f->from != FROM_BLURAY;
 }
 
 int source_kbps(const Stream *s, const SourceWish *w) {
@@ -197,6 +199,7 @@ int source_against(const Stream *s, const SourceWish *w) {
     else if (!k && w->original[0] && !lang_match(w->audio, w->original)) bad |= SOURCE_NOT_SURE;
   }
   if (f->silent) bad |= SOURCE_NOT_HEARD;
+  if (colorsOff(s)) bad |= SOURCE_NOT_COLORED;
   if (s->outsideCache) bad |= SOURCE_NOT_READY;
   if (f->unplayable || f->cam) bad |= SOURCE_NOT_PLAYABLE;
   if (w->maxHeight && s->height_px > w->maxHeight) bad |= SOURCE_NOT_WANTED;
@@ -221,7 +224,6 @@ static int pictureOf(const Stream *s, const SourceWish *w) {
   if (kbps < 100) kbps = USUAL[band][f->from == FROM_REMUX ? 0 : f->from == FROM_BLURAY || (f->from == FROM_WEB && !f->again) ? 1 : 2];
   p = (int)(100.0 * log2(kbps * WORTH[codec] / 50.0) + .5) + FROM[f->from] - (f->again == 2 ? 25 : f->again ? 10 : 0);
   if (visionOf(s)) p += 70;
-  else if (s->dolbyVision && !hdrOf(s)) p -= 30;
   if (hdrOf(s) && band < 4) p += 60;
   // LG names AV1 for 4K, but not inside an MKV or MP4.
   if (codec == CODEC_AV1 && s->height_px >= 2160) p -= 50;
@@ -247,7 +249,7 @@ long source_rank(const Stream *s, const SourceWish *w) {
 #ifndef __EMSCRIPTEN__
   if (s->mp4) q += 12;
 #endif
-  return (511 - source_against(s, w)) * 100000L + (band * 2 + (band == 4 && hdrOf(s))) * 10000L + (q < 0 ? 0 : q > 9999 ? 9999 : q);
+  return (1023 - source_against(s, w)) * 100000L + (band * 2 + (band == 4 && hdrOf(s))) * 10000L + (q < 0 ? 0 : q > 9999 ? 9999 : q);
 }
 
 // --- in words ------------------------------------------------------------------
@@ -317,6 +319,7 @@ void source_why(const Stream *list, int n, int best, const unsigned char *out, c
   if (!others) return;
   if (!equal) {
     snprintf(dst, size, "%s", i18n(all & SOURCE_NOT_READY ? "The only one ready to play"
+                                 : all & SOURCE_NOT_COLORED ? "The only one sure to have the right colors"
                                  : all & SOURCE_NOT_HEARD ? "The only one with sound this TV can play"
                                  : "The only one with nothing against it"));
     return;
@@ -336,6 +339,7 @@ void source_why(const Stream *list, int n, int best, const unsigned char *out, c
   lead = !better ? (sound > topSound && name[0] ? "Best picture and sound" : "Best picture")
        : because & SOURCE_NOT_WANTED ? "Best picture within your maximum quality"
        : because & SOURCE_NOT_READY ? "Best picture that is ready now"
+       : because & SOURCE_NOT_COLORED ? "Best picture in true colors"
        : because & SOURCE_NOT_HEARD ? "Best picture that has sound here"
        : because & (SOURCE_NOT_LANGUAGE | SOURCE_NOT_SURE) ? "Best picture in your language"
        : because & SOURCE_NOT_LIGHT ? "Best picture that won't stall"
@@ -354,6 +358,7 @@ void source_drawback(const Stream *s, const SourceWish *w, char *dst, size_t siz
   else if (bad & SOURCE_NOT_PLAYABLE)
     snprintf(dst, size, "%s", i18n(s->facts.cam ? "Recorded in a cinema" : "This TV can't play this kind of file"));
   else if (bad & SOURCE_NOT_READY) snprintf(dst, size, "%s", i18n("Has to be downloaded first"));
+  else if (bad & SOURCE_NOT_COLORED) snprintf(dst, size, "%s", i18n("May turn green and purple: Dolby Vision without HDR10 behind it"));
   else if (bad & SOURCE_NOT_HEARD)
     snprintf(dst, size, i18n("May have no sound: this TV can't play %s"), s->facts.silent == 2 ? "FLAC" : "Dolby TrueHD");
   else if (bad & SOURCE_NOT_LANGUAGE) snprintf(dst, size, i18n("No %s audio, going by its name"), lang);
