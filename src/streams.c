@@ -17,6 +17,7 @@
 #include <math.h>
 #include <ctype.h>
 #include <strings.h>
+#include <unistd.h>
 #include "addons.h"
 #include "milestone.h"
 #include "debrid.h"
@@ -574,14 +575,75 @@ static int playlistEmpty(const char *url, const char *headers) {
 // outside the lock. The generation says whether the index is still from the
 // same list; without it, one episode's resolved url ended up on the
 // same-numbered line of the next episode.
-typedef struct { unsigned gen; int aborted; } Check;
+typedef struct { unsigned gen; int aborted, waited; } Check;
 
 static volatile int checkStop;
 void stream_check_stop(int yes) { checkStop = yes; }
 
+// A LINK IS ASKED FOR ONCE, BY ITSELF, AND AGAIN WHEN THE ANSWER CAME TOO EARLY.
+//
+// Roro, 2026-12-25, Harry Potter S1E1: a source TorBox had ready played "Failed opening
+// torrent", and TorBox says it was added to the account in that same minute. The first
+// request for a link is what makes the add-on add the torrent, and for a moment it is there
+// without its files (resolveTB in debrid.c looks three times, a second apart, for the same
+// reason). Picked by hand, the link was asked for twice in the same instant, by the subtitle
+// search and by the TV's player: one added it, the other was told that it had failed.
+//
+// So: one request, and nobody else gets the link before it has been answered. When a source
+// that is said to be ready (`patient`) leads to a notice, it is asked again after 2 and 4 s.
+//
+// 1 = leads to a video, 0 = no answer, -1 = to a notice, in `*notice`.
+static int askLink(const char *url, int patient, char *end, unsigned size, int *notice, volatile int *stop, volatile int *waiting) {
+  int times, ms;
+  for (times = 1; ; times++) {
+    if (!net_url_final_cancel(url, 10, end, size, stop)) return 0;
+    *notice = source_notice(end);
+    if (*notice == NOTICE_NONE) return 1;
+    if (!patient || times == 3 || (*notice != NOTICE_FAILED && *notice != NOTICE_LOADING)) return -1;
+    printf("[source] said to be ready and leads to a notice (%.60s): asking again\n", end);
+    fflush(stdout);
+    if (waiting) *waiting = 1;
+    for (ms = 0; ms < times * 2000; ms += 50) {
+      if (stop && *stop) return -1;
+      usleep(50000);
+    }
+  }
+}
+// The way around the add-on: the account's own debrid key, when there is one.
+static int askDebrid(int i, unsigned gen, char *url, unsigned size) {
+  char hash[41] = "", direct[4096];
+  int fileIdx = -1;
+  if (!debrid_active()) return 0;
+  pthread_mutex_lock(&seeLock);
+  if (listGen == gen && i < n) { source_hash(&list[i], hash); fileIdx = list[i].fileIdx; }
+  pthread_mutex_unlock(&seeLock);
+  if (!hash[0] || !debrid_resolve(hash, fileIdx, direct, sizeof direct)) return 0;
+  pthread_mutex_lock(&seeLock);
+  if (listGen == gen && i < n) snprintf(list[i].url, sizeof list[i].url, "%s", direct);
+  pthread_mutex_unlock(&seeLock);
+  snprintf(url, size, "%s", direct);
+  printf("[source] %d: the add-on couldn't, the debrid service itself could\n", i);
+  return 1;
+}
+int stream_ask_chosen(int i, unsigned gen, char *url, unsigned size, volatile int *stop, volatile int *waiting) {
+  char end[900];
+  int r, ready = 0, notice = NOTICE_NONE;
+  if (strncmp(url, "http", 4)) return NOTICE_NONE;
+  pthread_mutex_lock(&seeLock);
+  if (listGen == gen && i >= 0 && i < n) ready = !list[i].outsideCache;
+  pthread_mutex_unlock(&seeLock);
+  r = askLink(url, ready, end, sizeof end, &notice, stop, waiting);
+  if (r > 0) source_notice_learn(url, NOTICE_NONE);
+  if (r >= 0 || (stop && *stop)) return NOTICE_NONE;
+  if (askDebrid(i, gen, url, size)) return NOTICE_NONE;
+  printf("[source] %d is a notice (%.60s)\n", i, end);
+  fflush(stdout);
+  return notice;
+}
+
 static int verifyOne(int i, Check *c) {
   char end_pos[900], url[4096], cab[512];
-  int fileIdx, notice, ok = 0;
+  int fileIdx, ready, r = 1, waited = 0, notice = NOTICE_NONE, ok = 0;
   char infoHash[48];
   pthread_mutex_lock(&seeLock);
   // Copy what's needed, under the lock: outside it `lista[]` can be swapped.
@@ -597,6 +659,8 @@ static int verifyOne(int i, Check *c) {
   snprintf(cab, sizeof cab, "%s", list[i].headers);
   snprintf(infoHash, sizeof infoHash, "%s", list[i].infoHash);
   fileIdx = list[i].fileIdx;
+  // Only the two best ones are worth waiting for: a whole list of failures would take minutes.
+  ready = !list[i].outsideCache && c->waited < 2;
   pthread_mutex_unlock(&seeLock);
 
   if (!url[0] && infoHash[0]) {
@@ -611,9 +675,13 @@ static int verifyOne(int i, Check *c) {
     } else printf("[source] %d torrent didn't resolve on debrid\n", i);
   } else if (!url[0]) {
     ok = 0;
-  } else if (!net_url_final_cancel(url, 10, end_pos, sizeof end_pos, &checkStop)) {
+  } else if (!(r = askLink(url, ready, end_pos, sizeof end_pos, &notice, &checkStop, &waited))) {
     printf("[source] %d didn't resolve\n", i);
-  } else if ((notice = source_notice(end_pos)) != NOTICE_NONE) {
+  } else if (r < 0 && checkStop) {
+    // Not asked to the end: nothing is known against it.
+  } else if (r < 0 && ready && askDebrid(i, c->gen, url, sizeof url)) {
+    ok = 1;
+  } else if (r < 0) {
     printf("[source] %d is a notice (%.60s)\n", i, end_pos);
     pthread_mutex_lock(&seeLock);
     if (listGen == c->gen && i < n) markTrouble(i, notice);
@@ -621,6 +689,7 @@ static int verifyOne(int i, Check *c) {
   } else if (playlistEmpty(end_pos, cab)) {
     printf("[source] %d has an empty playlist (channel off the air)\n", i);
   } else { ok = 1; source_notice_learn(url, NOTICE_NONE); }
+  c->waited += waited;
   return ok;
 }
 
@@ -705,7 +774,7 @@ int stream_first_good(int attempts) {
   int mode = settings_source_first() ? AUTO_SOURCE_FIRST : AUTO_SOURCE_BEST;
   long *pts;
   unsigned char *above, *excl;
-  Check c = { 0, 0 };
+  Check c = { 0, 0, 0 };
   attempts = auto_source_attempts(mode, attempts);
   pthread_mutex_lock(&seeLock);
   total = n;

@@ -124,8 +124,8 @@ class App:
                                                env=dict(os.environ, MOCK_TORRENTS="1" if "torrents" in o else "", MOCK_SEEN="1" if "seen" in o or "rewatch" in o else "",
                                                         MOCK_AGAIN="1" if "rewatch" in o else "", MOCK_SAVED=self.tmp + "/watchlist" if phone else "",
                                                         MOCK_FAKES=short(a, self.tmp) if "fakes" in o else "",
-                                                        MOCK_NOTICE="plain" if "notice-plain" in o else "1" if "notice" in o else "",
-                                                        MOCK_CLIP=short(a, self.tmp, 30) if {"notice", "notice-plain"} & set(o) else "",
+                                                        MOCK_NOTICE="".join(x[7:] or "always" for x in o if x.split("-")[0] == "notice"),
+                                                        MOCK_CLIP=short(a, self.tmp, 30) if any(x.split("-")[0] == "notice" for x in o) else "",
                                                         MOCK_IN_CINEMAS="1" if "in-cinemas" in o else "",
                                                         MOCK_WRONG=only_dub(a, self.tmp) if "wrong" in o else "",
                                                         MOCK_DEVMODE="".join(x[8:] for x in o if x.startswith("devmode:")))))

@@ -995,6 +995,9 @@ typedef struct {
   _Atomic int state;           // 0 livre, 1 rodando, 2 pronto
   int idx_, result, pct;
   unsigned genList, session;
+  int notice;                  // NOTICE_*: where the link leads, when not to a video
+  int ask;                     // 1 = look at that at all (a channel's link isn't asked for)
+  volatile int stop, waiting;  // the choice is no longer wanted; the link is asked for again
   char url[4096], service[32];
 } TorrentJob;
 static TorrentJob torrentJob;
@@ -1009,18 +1012,22 @@ static void *resolveTorrentChosen(void *u) {
   j->result = stream_resolve_chosen(j->idx_, j->genList, j->url,
                                            sizeof j->url, j->service,
                                            sizeof j->service, &j->pct);
+  if (j->result == 1 && j->ask)
+    j->notice = stream_ask_chosen(j->idx_, j->genList, j->url, sizeof j->url, &j->stop, &j->waiting);
   atomic_store_explicit(&j->state, 2, memory_order_release);
   return NULL;
 }
 static int startTorrentJob(int idx_, unsigned genList) {
   TorrentJob *j = &torrentJob;
   if (threadTorrentLive) {
+    j->stop = 1;
     torrentPending = idx_;
     torrentPendingGen = genList;
     return 1;
   }
   j->idx_ = idx_; j->genList = genList; j->session = torrentSession;
   j->result = 0; j->pct = -1; j->url[0] = 0; j->service[0] = 0;
+  j->notice = NOTICE_NONE; j->ask = !player_id_channel()[0]; j->stop = j->waiting = 0;
   atomic_store_explicit(&j->state, 1, memory_order_release);
   if (pthread_create(&threadTorrent, NULL, resolveTorrentChosen, j) != 0) {
     atomic_store_explicit(&j->state, 0, memory_order_release);
@@ -1030,22 +1037,38 @@ static int startTorrentJob(int idx_, unsigned genList) {
   return 0;
 }
 // Manual choice of a torrent: opens the player on "loading" (the caller already
-// opened it) and asks debrid for the url.
+// opened it) and asks debrid for the url. Of a link: asks where it leads, before the player
+// and the subtitle search do so at the same time (askLink in streams.c).
 static void requestTorrentChosen(int idx_) {
+  const Stream *s = stream_item(idx_);
   torrentSession++;
   torrentPending = -1;
   if (startTorrentJob(idx_, stream_list_gen()) < 0) {
     player_error_source();
     return;
   }
-  player_toast(i18n("Asking the debrid service for the torrent…"), 5000);
+  if (s && !s->url[0]) player_toast(i18n("Asking the debrid service for the torrent…"), 5000);
+}
+// The card for a source that led to an add-on's notice. It goes behind the others for a while.
+static void cardOfNotice(int current, int notice) {
+  const char *what, *hint;
+  if (current >= 0) { stream_mark_trouble(current, notice); stream_auto_delete(current); }
+  source_notice_words(notice, &what, &hint);
+  player_error_source_reason(i18n(what), i18n(hint));
+  sourceNoticeCard = 1;
 }
 static void processTorrentJob(void) {
   TorrentJob *j = &torrentJob;
   int valid;
-  if (!threadTorrentLive ||
-      atomic_load_explicit(&j->state, memory_order_acquire) != 2)
+  if (!threadTorrentLive) return;
+  if (atomic_load_explicit(&j->state, memory_order_acquire) != 2) {
+    if (j->session != torrentSession || !player_is_open() || player_wants_quit()) j->stop = 1;
+    else if (j->waiting == 1) {
+      j->waiting = 2;
+      player_wait_note(i18n("Your debrid service is getting it ready"));
+    }
     return;
+  }
   pthread_join(threadTorrent, NULL);
   threadTorrentLive = 0;
   atomic_store_explicit(&j->state, 0, memory_order_release);
@@ -1055,8 +1078,18 @@ static void processTorrentJob(void) {
   valid = j->session == torrentSession && player_is_open() && !player_wants_quit() &&
            stream_current() == j->idx_ && stream_list_gen() == j->genList;
   if (valid) {
-    if (j->result == 1 && j->url[0]) {
+    if (j->result == 1 && j->notice) cardOfNotice(j->idx_, j->notice);
+    else if (j->result == 1 && j->url[0]) {
+      const Stream *s = stream_item(j->idx_);
       player_set_source(j->url);
+      // A SOURCE THE ADDON MARKS AS UNCACHED ("⏳", "[TB download]"):
+      // playing the link is what tells the service to download, and what the
+      // addon returns while downloading is a ~8 s notice clip (logs 1136,
+      // 2191,
+      // 2501). The clip closes the player with nothing on screen; the notice
+      // says what's happening and what to do.
+      if (s && s->outsideCache)
+        player_toast(i18n("Source not cached: the debrid service starts downloading it. If a short notice plays, try again in a few minutes."), 9000);
     } else if (j->result == DEBRID_DOWNLOADING) {
       char title_text[160];
       const char *serv = j->service[0] ? j->service : "debrid";
@@ -1115,7 +1148,6 @@ static void refuseWrongLength(void) {
   int forGood, current, notice = NOTICE_NONE;
   double sec;
   const Stream *s;
-  const char *what, *hint;
   char target[64], text[160];
   if (waitingSource != 0 || !player_is_open() || player_wants_quit() || player_is_away()) return;
   if (!player_wrong_length(&sec, &forGood, &notice)) {
@@ -1146,11 +1178,7 @@ static void refuseWrongLength(void) {
   if (forGood) {
     snprintf(text, sizeof text, i18n("This source is a fake, only %d minutes long"), (int)(sec / 60.0 + 0.5));
     player_error_source_reason(text, i18n("It won't be offered for this title again. Another source may be the real one."));
-  } else {
-    source_notice_words(notice, &what, &hint);
-    player_error_source_reason(i18n(what), i18n(hint));
-    sourceNoticeCard = 1;
-  }
+  } else cardOfNotice(current, notice);
 }
 // None of the others will do: back to the first one refused, which was the best but for its
 // language. It is not refused again.
@@ -3021,19 +3049,9 @@ void app_update(float dt, Uint32 now) {
       stream_set_current(source2);
       // Qualquer escolha nova invalida a resposta de um torrent anterior.
       torrentSession++;
-      if (!s->url[0] && s->infoHash[0]) {
+      if ((!s->url[0] && s->infoHash[0]) || (!strncmp(s->url, "http", 4) && !player_id_channel()[0]))
         requestTorrentChosen(source2);
-      } else {
-        player_set_source(s->url);
-        // A SOURCE THE ADDON MARKS AS UNCACHED ("⏳", "[TB download]"):
-        // playing the link is what tells the service to download, and what the
-        // addon returns while downloading is a ~8 s notice clip (logs 1136,
-        // 2191,
-        // 2501). The clip closes the player with nothing on screen; the notice
-        // says what's happening and what to do.
-        if (s->outsideCache)
-          player_toast(i18n("Source not cached: the debrid service starts downloading it. If a short notice plays, try again in a few minutes."), 9000);
-      }
+      else player_set_source(s->url);
       // A manual choice on a channel also goes into the watchdog: a hand-picked
       // live source can die just the same.
       if (player_id_channel()[0]) { channelSourceIdx = source2; channelSourceSince = SDL_GetTicks(); }

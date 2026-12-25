@@ -12,7 +12,7 @@
 // Kept in fake-sources.txt: add new ones at the end.
 enum {
   NOTICE_NONE,      // not a notice, or not known to be one
-  NOTICE_FAILED,    // the debrid service couldn't get the file
+  NOTICE_FAILED,    // the add-on couldn't get it from the debrid service, or asked too early
   NOTICE_LOADING,   // it is still fetching it
   NOTICE_GONE,      // it won't have it: taken down, or packed in a way it can't play
   NOTICE_ACCOUNT,   // the account was refused or is at its limit: nothing to do with the file

@@ -59,8 +59,9 @@ int source_notice_by_size(double sec, long sizeMB) {
 void source_notice_words(int kind, const char **what, const char **hint) {
   switch (kind) {
     case NOTICE_FAILED:
-      *what = "Your debrid service couldn't open this source";
-      *hint = "The trouble is on its side. Another source is the quickest way, and this one may work again later."; break;
+      // Not "your debrid service couldn't": it may well have the file ready.
+      *what = "The add-on couldn't open this source";
+      *hint = "It answered with a notice instead of the video. Try it again in a minute, or use another source."; break;
     case NOTICE_LOADING:
       *what = "Your debrid service is still downloading this file";
       *hint = "It isn't ready to play yet. Try again in a few minutes, or use another source."; break;
@@ -76,7 +77,7 @@ void source_notice_words(int kind, const char **what, const char **hint) {
   }
 }
 const char *source_notice_skipped(int kind) {
-  return kind == NOTICE_FAILED || kind == NOTICE_GONE ? "Skipped a source your debrid service couldn't open"
+  return kind == NOTICE_FAILED || kind == NOTICE_GONE ? "Skipped a source the add-on couldn't open"
        : kind == NOTICE_LOADING ? "Skipped a source that isn't downloaded yet"
        : "Skipped a source that only played a short notice";
 }

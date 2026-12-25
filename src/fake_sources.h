@@ -15,8 +15,9 @@ int  fake_sources_has(const char *title, const Stream *s);
 int  fake_sources_known(const Stream *s, void *title);
 
 // NOT A FAKE, BUT NOT NOW: the debrid service couldn't open it, or was still fetching it.
-// `kind` is one of source_notice.h, remembered for as long as it is worth knowing (an hour
-// to a month); NOTICE_NONE forgets it, because it has just played.
+// `kind` is one of source_notice.h, remembered for as long as it is worth knowing: ten minutes
+// when it couldn't be opened, because that can pass at once, six hours when it happens again,
+// a month when it is gone. NOTICE_NONE forgets it, because it has just played.
 void fake_sources_set_trouble(const char *title, const Stream *s, int kind);
 int  fake_sources_trouble(const char *title, const Stream *s);
 #endif

@@ -38,10 +38,14 @@ static unsigned long long idOf(const char *title, const Stream *s) {
   return mix(h, s->file, sizeof s->file);
 }
 
-// How long it is worth knowing.
+// How long it is worth knowing, and how long it stays in the file: a second failure within a
+// day counts for more than the first.
+#define AGAIN 16                 // added to the kind
 static long keepFor(int kind) {
-  return kind == NOTICE_NONE ? FAKE_KEEP_S : kind == NOTICE_GONE ? 30L * 24 * 3600 : kind == NOTICE_FAILED ? 6L * 3600 : 3600L;
+  return kind == NOTICE_NONE ? FAKE_KEEP_S : (kind & ~AGAIN) == NOTICE_GONE ? 30L * 24 * 3600
+       : kind & AGAIN ? 6L * 3600 : kind == NOTICE_FAILED ? 600L : 3600L;
 }
+static long storeFor(int kind) { long k = keepFor(kind); return kind && k < 24L * 3600 ? 24L * 3600 : k; }
 
 static void load(void) {
   char *t, *line, *ctx = NULL;
@@ -55,7 +59,7 @@ static void load(void) {
     int kind = 0;
     if (sscanf(line, "wait %d %ld %llx", &kind, &when, &id) == 3) { if (kind <= NOTICE_NONE) continue; }
     else if (sscanf(line, "%llx %ld", &id, &when) != 2) continue;
-    if (now - when > keepFor(kind)) continue;
+    if (now - when > storeFor(kind)) continue;
     fakes[nFakes].id = id; fakes[nFakes].kind = kind; fakes[nFakes++].when = when;
   }
   free(t);
@@ -113,7 +117,7 @@ int fake_sources_trouble(const char *title, const Stream *s) {
   pthread_mutex_lock(&lock);
   load();
   if (nFakes > 0 && (i = find(idOf(title, s))) >= 0 && fakes[i].kind &&
-      (long)time(NULL) - fakes[i].when <= keepFor(fakes[i].kind)) r = fakes[i].kind;
+      (long)time(NULL) - fakes[i].when <= keepFor(fakes[i].kind)) r = fakes[i].kind & ~AGAIN;
   pthread_mutex_unlock(&lock);
   return r;
 }
@@ -126,7 +130,11 @@ void fake_sources_set_trouble(const char *title, const Stream *s, int kind) {
   load();
   i = find(id);
   if (i >= 0 && !fakes[i].kind) {}                 // a fake stays one
-  else if (kind > NOTICE_NONE) put(id, kind);
+  else if (kind > NOTICE_NONE) {
+    // One look at a list can come across it twice: that is still the same time.
+    int before = i >= 0 && (fakes[i].kind & ~AGAIN) == kind;
+    put(id, before && kind != NOTICE_LOADING && (fakes[i].kind & AGAIN || (long)time(NULL) - fakes[i].when > 60) ? kind | AGAIN : kind);
+  }
   else if (i >= 0) { fakes[i] = fakes[--nFakes]; next = 0; save(); }
   pthread_mutex_unlock(&lock);
 }

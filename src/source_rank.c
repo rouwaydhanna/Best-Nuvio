@@ -375,7 +375,7 @@ void source_drawback(const Stream *s, const SourceWish *w, char *dst, size_t siz
     snprintf(dst, size, "%s", i18n(s->facts.cam ? "Recorded in a cinema" : "This TV can't play this kind of file"));
   else if (bad & SOURCE_NOT_OPENED)
     snprintf(dst, size, "%s", i18n(s->trouble == NOTICE_OTHER ? "Played only a short notice last time"
-                                                               : "Your debrid service couldn't open it last time"));
+                                                               : "The add-on couldn't open it last time"));
   else if (bad & SOURCE_NOT_READY) snprintf(dst, size, "%s", i18n("Has to be downloaded first"));
   else if (bad & SOURCE_NOT_COLORED) snprintf(dst, size, "%s", i18n("May turn green and purple: Dolby Vision without HDR10 behind it"));
   else if (bad & SOURCE_NOT_HEARD)

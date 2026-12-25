@@ -606,6 +606,7 @@ static char waitNote[160];
 static const char *waitText(void) {
   return waitNote[0] ? waitNote : i18n(waitingSource ? "Finding a source" : "Opening source");
 }
+void player_wait_note(const char *text) { snprintf(waitNote, sizeof waitNote, "%s", text ? text : ""); }
 // The source leaves and the player waits for another one, as when it opened. `why` is told
 // meanwhile, already translated.
 void player_drop_source(const char *why) {

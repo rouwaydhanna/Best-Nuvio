@@ -405,17 +405,26 @@ Debridio, AIOStreams and ElfHosted) or by its size: 30 seconds can't be the 6.7 
 source said. This does not need the running time, which a show opened from Find or a TMDB
 row doesn't have, and the address counts with "Hide bad sources" off too.
 
-- Play looks where the links lead before it starts one (`verifyOne()` in streams.c) and goes
-  past the notices. A source picked by hand starts at once; only when it lasts under two
-  minutes is its address asked for, behind the cover.
+- A link is asked for once, by itself, before anybody else gets it (`askLink()` in streams.c):
+  by Play for the source it is about to start, and for one picked by hand
+  (`stream_ask_chosen()`). The first request is what makes the add-on add the torrent to the
+  account, and for a moment it is there without its files. The subtitle search and the TV's
+  player used to ask in the same instant, and one of them was told that it had failed, for a
+  file the debrid service had ready.
+- When a source that is said to be ready still leads to a notice, it is asked again after 2
+  and 4 seconds, and then the account's own debrid key is tried, when there is one. Play does
+  that for the two best sources and goes past the others.
+- A clip that gets through all that is known once it plays: under two minutes, its address is
+  asked for behind the cover.
 - The card says what happened: couldn't open, still downloading, taken down, or the account.
   "Try next source" then goes on as Play does, past any others that lead to a notice.
-- The source ranks behind the others (`SOURCE_NOT_OPENED`, `Stream.trouble`) for 6 hours, or
-  for an hour while it is downloading, and says "Didn't open before" in the list. It is
-  forgotten as soon as it plays. A refused account is not held against the source.
+- The source ranks behind the others (`SOURCE_NOT_OPENED`, `Stream.trouble`) for ten minutes,
+  for 6 hours when it fails again that day, or for an hour while it is downloading, and says
+  "Didn't open before" in the list. It is forgotten as soon as it plays. A refused account is
+  not held against the source.
 - Nothing of the clip counts: no place, no "watched", no "Next episode".
 
-Tests: `tests/source_filter.sh`; walks: `notice`, `notiplay`, `notipick`.
+Tests: `tests/source_filter.sh`; walks: `notice`, `notiplay`, `notipick`, `notiadd`, `notiearl`.
 
 ## Playing in the right language
 

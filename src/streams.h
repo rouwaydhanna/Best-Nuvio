@@ -125,6 +125,11 @@ int  stream_reason_hidden(char *dst, unsigned size);
 // Source i played an add-on's notice (NOTICE_*, source_notice.h) instead of the video: it
 // goes behind the others now and in the next searches. NOTICE_NONE = it has just played.
 void stream_mark_trouble(int i, int kind);
+// ASKS WHERE THE LINK OF A SOURCE PICKED BY HAND LEADS, once and by itself, before the player
+// gets it; `url` is that link, and comes back as the one to play. BLOCKS, up to half a minute.
+// NOTICE_NONE = play it (also when nobody answers: the TV may know better), anything else =
+// it leads to that notice, and asking again didn't help. `*waiting` = 1 while it asks again.
+int  stream_ask_chosen(int i, unsigned gen, char *url, unsigned size, volatile int *stop, volatile int *waiting);
 // When none of the list worked: what the best one that was tried played instead.
 int  stream_last_notice(void);
 // How long the open list's title runs, in minutes. 0 = not known.

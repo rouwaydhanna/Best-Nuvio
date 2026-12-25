@@ -140,6 +140,19 @@ def fakes(i, n):
 NOTICES = [("2160p.WEB-DL.DV.HDR.DDP5.1.Atmos.H.265-FLUX", 19.6, 1267, "failed_opening_v3"), ("2160p.WEB-DL.DV.HDR.DDP5.1.H.265-NTb", 19.2, 480, "downloading_v3")]
 
 
+# MOCK_NOTICE=adding: the first request for one of them adds the torrent to the account, which
+# takes a moment, and whoever else asks meanwhile is told that it failed. early: that goes for
+# the first one too, for two seconds. Both play after that (Harry Potter S1E1, 2026-12-25).
+ADDED = {}
+
+
+def leads_to(clip):
+    how, now = os.environ["MOCK_NOTICE"], time.time()
+    first = ADDED.setdefault(clip, now)
+    if how == "adding" and first == now: time.sleep(1.2)
+    return "film.mkv" if how == "adding" and (first == now or now - first > 1.2) or how == "early" and now - first > 2 else "videos/%s.mp4" % clip
+
+
 def notices(i, n):
     plain = os.environ["MOCK_NOTICE"] == "plain"
     return [{"name": "[TB+] Torrentio\n4k DV", "behaviorHints": {"filename": "%s.%s.%s.mkv" % (n, title(i)[2], f)},
@@ -395,8 +408,9 @@ class H(BaseHTTPRequestHandler):
         elif parts[0] == "film.mkv" and FILM: return self.film(FILM)
         elif parts[0] == "fake.mkv" and FILM: return self.film(os.environ["MOCK_FAKES"])
         elif parts[0] == "resolve":
+            to = leads_to(parts[1])
             self.send_response(302)
-            self.send_header("Location", "%s/videos/%s.mp4" % (BASE, parts[1]))
+            self.send_header("Location", "%s/%s" % (BASE, to))
             self.send_header("Content-Length", "0")
             return self.end_headers()
         elif parts[0] in ("videos", "plain") and FILM: return self.film(os.environ["MOCK_CLIP"])

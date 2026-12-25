@@ -346,6 +346,16 @@ static void notices(void) {
     kept = data_read("fake-sources.txt");
     is("forgotten", kept && !strstr(kept, "wait"), 1);
     free(kept);
+    // The first failure can pass at once and is forgotten after ten minutes, the second one of
+    // a day after six hours.
+    { char *was;
+      fake_sources_set_trouble("tt9:1:1", stream_item(0), NOTICE_FAILED);
+      fake_sources_set_trouble("tt9:1:1", stream_item(0), NOTICE_FAILED);
+      is("twice in a minute is once", fake_sources_trouble("tt9:1:1", stream_item(0)), NOTICE_FAILED);
+      was = data_read("fake-sources.txt");
+      is("and says so", was && strstr(was, "wait 1 ") != NULL, 1);
+      free(was);
+      fake_sources_set_trouble("tt9:1:1", stream_item(0), NOTICE_NONE); }
     // A fake stays a fake, whatever it is said to be later.
     fake_sources_add("tt9:1:1", stream_item(2));
     fake_sources_set_trouble("tt9:1:1", stream_item(2), NOTICE_FAILED);

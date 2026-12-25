@@ -62,6 +62,8 @@ void player_error_source_reason(const char *title_text, const char *hint);
 int  player_wrong_length(double *sec, int *forGood, int *notice);
 // 1 when a video plays that is long enough to be one, and none of the above.
 int  player_length_right(void);
+// What the opening screen says until a video plays (translated), "" = the usual.
+void player_wait_note(const char *text);
 // Stops it: the player waits for the next source, and says `why` meanwhile (translated).
 void player_drop_source(const char *why);
 // Short notice at the top of the player screen (the same pill as the aspect
