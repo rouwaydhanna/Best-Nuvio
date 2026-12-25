@@ -25,8 +25,9 @@ left='
 sessao.txt sessao-viva.txt cliente.txt perfil.txt perfis.txt setup-of.txt setup-forget.txt devmode.txt  # this installation and its session
 progresso.txt watch-progress-v3.json recomendacoes.txt recomendacoes-eu.txt recomendacoes-cursor.txt recomendacoes-cartao.txt  # the account, Trakt or the friends service has them
 home-catalog-settings-p1.json agenda.txt agenda-p1.txt addons-recomendados.txt  # asked for again
-title-about.txt origlang.txt noticias-1-1.txt frases-1.txt imdb-notas.bin vitrine-imdb.txt explorar-mapa.txt disponivel.txt guia-cache.bin guia-cache-p1.bin home-estado-v1.txt home-estado-1-p1.txt corviva.txt  # caches
+title-about.txt origlang.txt noticias-1-1.txt frases-1.txt imdb-notas.bin vitrine-imdb.txt explorar-mapa.txt disponivel.txt guia-cache.bin guia-cache-p1.bin home-estado-v1.txt home-estado-1-p1.txt corviva.txt home-releases.txt  # caches
 face-photos.txt face-looks.txt film-colors-1.txt scene-books.txt scene-book-1.txt  # learned from the pictures, and learned again
+fake-sources.txt  # found out by playing them, and found out again
 screensaver-seen.txt  # which titles the screensaver showed last: written at every picture, and only an order
 falha.txt falha-term.txt diagnostico-otimizacao.txt aviso-log.txt speed.txt  # about a crash or a measurement
 trakt.txt trakt-fluxo.txt trakt-fluxo-p1.txt simkl.txt  # from before there were profiles, or a link half made

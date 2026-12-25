@@ -30,6 +30,7 @@
 #include "rewatch.h"
 #include "devmode.h"
 #include "backup.h"
+#include "home_release.h"
 
 #define W __attribute__((weak))
 
@@ -49,6 +50,11 @@ W int trakt_map_to_addon(const char *imdb, int s, int e, const char *meta, int *
   (void)imdb; (void)meta; if (os) *os = s; if (oe) *oe = e; return 0; }
 W int trakt_map_to_trakt(const char *imdb, int s, int e, int *os, int *oe) {
   (void)imdb; if (os) *os = s; if (oe) *oe = e; return 0; }
+
+/* home_release.c: nobody knows whether a film is out. */
+W int  home_release_early(const char *imdb) { (void)imdb; return -1; }
+W int  home_release_minutes(const char *imdb) { (void)imdb; return 0; }
+W void home_release_ask(const char *imdb) { (void)imdb; }
 
 /* devmode.c, backup.c: not a TV that deletes its apps. */
 W DevmodeState devmode_state(void) { return DEVMODE_ABSENT; }

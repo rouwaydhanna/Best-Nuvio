@@ -119,11 +119,24 @@ TORRENTS = [("TB+", "2160p.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-FLUX", 412, 18.4, "\
             ("TB+", "1080p.WEB.h264", 57, 2.7, ""), ("TB+", "720p.HDTV.x264-LOL", 4, 0.9, "")]
 
 
+# What is on offer the day a film opens in cinemas: files that say one thing and play two
+# minutes of another. The first gives nothing away, the other two are called readme.mkv.
+FAKES = [("2160p.WEB-DL.DV.HDR.DDP5.1.Atmos.HEVC-FLUX", "", 18.4, 905), ("1080p.WEB.h264-SYNCOPY", "readme.mkv", 1.86, 48),
+         ("1080p.WEB.h264-KOGi", "readme.mkv", 1.56, 27)]
+
+
+def fakes(i, n):
+    return [{"name": "Mock\n" + f.split(".")[0], "behaviorHints": {"filename": name or "%s.%s.mkv" % (n, f)},
+             "title": "%s.%s.%s%s\n\U0001f464 %d \U0001f4be %.2f GB" % (n, title(i)[2], f, "\nreadme/" + name if name else "", s, gb),
+             "url": "%s/fake.mkv?%d" % (BASE, k)} for k, (f, name, gb, s) in enumerate(FAKES)]
+
+
 def streams(kind, ident):
     i = int(re.search(r"tt99(\d{5})", ident).group(1))
     n = re.sub(r"\W+", ".", title(i)[0])
+    fake = fakes(i, n) if os.environ.get("MOCK_FAKES") else []
     if os.environ.get("MOCK_TORRENTS"):
-        return [{"name": "[%s] Torrentio\n%s" % (c, "4k" if "2160" in f else f[:5]), "behaviorHints": {"filename": "%s.%s.%s.mkv" % (n, title(i)[2], f)},
+        return fake + [{"name": "[%s] Torrentio\n%s" % (c, "4k" if "2160" in f else f[:5]), "behaviorHints": {"filename": "%s.%s.%s.mkv" % (n, title(i)[2], f)},
                  "title": "%s.%s.%s\n\U0001f464 %d \U0001f4be %.2f GB \u2699\ufe0f 1337x%s" % (n, title(i)[2], f, s, gb, "\n" + l if l else ""),
                  "url": "%s/%s.mkv" % (BASE, "film" if FILM else "none")} for c, f, s, gb, l in TORRENTS]
     tags = [["2160p WEB-DL DV HDR DDP5.1 Atmos HEVC NF-FLUX", 18.4], ["2160p BluRay REMUX HDR10 TrueHD 7.1-FraMeSToR", 54.0],
@@ -136,7 +149,7 @@ def streams(kind, ident):
     if tags:
         bad.append(["2160p WEB-DL HEVC", 21.0, 1])
     tags = [[t, gb, 40 + i] for t, gb in tags] + bad
-    return [{"name": "Mock\n" + t.split()[0], "title": "%s.%s\n\U0001f4be %.1f GB \U0001f464 %d" % (
+    return fake + [{"name": "Mock\n" + t.split()[0], "title": "%s.%s\n\U0001f4be %.1f GB \U0001f464 %d" % (
              n, t.replace(" ", "."), gb, seeds), "url": "%s/%s.mkv" % (BASE, "film" if FILM else "none")} for t, gb, seeds in tags]
 
 
@@ -355,7 +368,8 @@ class H(BaseHTTPRequestHandler):
                  "catalogs": [{"id": c, "type": t, "name": l} for c, t, l in CATALOGS] +
                              [{"id": "find", "type": t, "name": "Search",
                                "extra": [{"name": "search", "isRequired": True}]} for t in ("movie", "series")]}
-        elif parts[0] == "film.mkv" and FILM: return self.film()
+        elif parts[0] == "film.mkv" and FILM: return self.film(FILM)
+        elif parts[0] == "fake.mkv" and FILM: return self.film(os.environ["MOCK_FAKES"])
         elif parts[0] == "catalog" and len(parts) == 4 and parts[3].startswith("search="):
             q = unquote(parts[3][7:]).lower()
             r = {"metas": [item(i) for i in n if TITLES[i][1] == parts[1] and q in TITLES[i][0].lower()]}
@@ -395,8 +409,8 @@ class H(BaseHTTPRequestHandler):
         else: return self.out(open(ART + "/ep/00_1_%02d.jpg" % int(p.split("/")[-1][:-4]), "rb").read(), "image/jpeg")
         self.out(json.dumps(r).encode(), "application/json")
 
-    def film(self):
-        size, m = os.path.getsize(FILM), re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
+    def film(self, path):
+        size, m = os.path.getsize(path), re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
         a = int(m.group(1)) if m else 0
         b = min(int(m.group(2)) if m and m.group(2) else size - 1, size - 1)
         if a == 0: time.sleep(1.5)
@@ -407,7 +421,7 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(b - a + 1))
         self.end_headers()
         try:
-            with open(FILM, "rb") as f:
+            with open(path, "rb") as f:
                 f.seek(a)
                 left = b - a + 1
                 while left > 0:

@@ -75,6 +75,8 @@ static void notifyShellIsOpen(int v) { (void)v; }
 #include "parental.h"
 #include "episodes.h"
 #include "streams.h"
+#include "source_filter.h"
+#include "home_release.h"
 #include "badges.h"
 #include "subtitle.h"
 #include "ass_render.h"
@@ -486,9 +488,12 @@ static Uint32 awaySince, rescuedAt, playAskedAt;
 static double playAskedPos;
 static double toldPos;            // the last place Trakt was told
 static int    toldFinished;
+static int lengthOff(void);
+static float durationOfMeta(const char *meta);
 static void watchCheckpoint(int force) {
   if (recap_holds()) return;      // nothing of it was watched yet
   if (!withVideo || !video_ready() || scrubbing || !watchSession.contentId[0] || ehChannel() || watchSession.profile != profiles_active()) return;
+  if (lengthOff()) return;
   double pos=video_pos(),dur=video_duration();
   if (pos<1 || (dur>0&&dur<60) || (!resumedApplied&&!noResumed) || comeBack>0) return;
   if (landsUntil) {
@@ -537,6 +542,63 @@ static int castHeader(void) {
 int player_asked_sources(void) { int p = pedSources; pedSources = 0; return p; }
 int player_chose_source(void) { int p = pedSource; pedSource = 0; return p - 1; }
 int player_asked_next_source(void) { int p = pedNextSource; pedNextSource = 0; return p; }
+// IS WHAT OPENED THE TITLE AT ALL? (Roro, 2026-12-25, "Werwulf": three sources, each a
+// couple of minutes of something else.) Its length against the running time, by the rule
+// in source_filter.h. Until the app has moved on (app.c, refuseWrongLength), nothing of
+// it counts: no place to resume, no check, no "up next" after two minutes.
+static int runtimeMin(void) {
+  const CatItem *c = item();
+  int min;
+  if (!c) return 0;
+  if (epT > 0 && epE > 0) {
+    for (int i = 0; i < cat_n_episodes(idx); i++) {
+      const CatEp *p = cat_episode(idx, i);
+      if (p && p->season == epT && p->episode2 == epE && (min = (int)(durationOfMeta(p->duration) / 60.0f)) > 0)
+        return min;
+    }
+    // The show's own is a rough guide: for a short series it is often all of it together.
+    // Half an hour is enough to tell two minutes of something else.
+    min = (int)(durationOfMeta(c->meta) / 60.0f);
+    return min > 30 ? 30 : min;
+  }
+  if (!strcmp(c->kind, "series")) return 0;
+  min = (int)(durationOfMeta(c->meta) / 60.0f);
+  return min > 0 ? min : home_release_minutes(cat_id_source(c));
+}
+static int lengthOff(void) {
+  // A playlist can still be growing: its length says nothing. And with "Hide bad sources"
+  // off everything is taken as it comes: the way in when the running time is what's wrong.
+  if (!withVideo || !video_ready() || channelSession || !settings_hide_bad_sources() ||
+      strstr(video_url_current(), "m3u8")) return 0;
+  return source_wrong_length(video_duration(), runtimeMin(), epT > 0);
+}
+static Uint32 lengthOffSince;
+int player_wrong_length(double *sec, int *forGood) {
+  Uint32 now = SDL_GetTicks();
+  if (!is_open || errorSource || !lengthOff()) { lengthOffSince = 0; return 0; }
+  if (!lengthOffSince) lengthOffSince = now ? now : 1;
+  if (now - lengthOffSince < 800u) return 0;      // the TV may correct itself
+  *sec = video_duration();
+  *forGood = source_fake_for_good(*sec, runtimeMin(), epT > 0);
+  return 1;
+}
+// What the opening screen says instead of "Finding a source", until a video plays.
+static char waitNote[160];
+static const char *waitText(void) {
+  return waitNote[0] ? waitNote : i18n(waitingSource ? "Finding a source" : "Opening source");
+}
+// The source leaves and the player waits for another one, as when it opened. `why` is told
+// meanwhile, already translated.
+void player_drop_source(const char *why) {
+  snprintf(waitNote, sizeof waitNote, "%s", why ? why : "");
+  if (withVideo) video_stop();
+  video_recover_by_app(0);
+  withVideo = 0; waitingSource = 1; errorSource = 0; is_playing = 1;
+  startImage = 0; posSec = 0.0f; endSince = 0; endHandled = 0; lengthOffSince = 0;
+  coverShot = 0; coverA = 1.0f; coverLine = 0.0f; coverSince = 0;
+  { int min = runtimeMin(); durationSec = min > 0 ? min * 60.0f : PLR_DUR_DEFAULT; }
+}
+
 int player_asked_next(int *t,int *e) {
   if(!pedNextT||!pedNextE)return 0;
   if(t)*t=pedNextT;if(e)*e=pedNextE;pedNextT=pedNextE=0;return 1;
@@ -1414,7 +1476,7 @@ void player_open(int indexCatalog, const char *url) {
   // episode should inherit the sync. The native pipeline keeps a copy of the
   // style.
   resetDelaySubtitle();
-  toastUntil = 0; toastText[0] = 0; warnedAudio = 0;
+  toastUntil = 0; toastText[0] = 0; warnedAudio = 0; waitNote[0] = 0;
   // A show that was left alone for weeks: the source loads, but waits for the card.
   recap_open(idx); recapHeld = recap_holds(); video_hold(recapHeld);
   withVideo = (url && *url && video_play(url));
@@ -1669,7 +1731,7 @@ void player_end(void) {
   // ehChannel() just below, and its duration isn't even comparable.
   const int neverSeen = recap_holds();      // left from the "Where were we?" card
   // With the source dead, or loading again, the place is the last one that was seen.
-  const int live = withVideo && video_ready() && video_duration() >= 60.0 && comeBack <= 0.0;
+  const int live = withVideo && video_ready() && video_duration() >= 60.0 && comeBack <= 0.0 && !lengthOff();
   if (!neverSeen && withVideo && video_ready() && durationSec > 1.0f && durationSec < 120.0f &&
       !ehChannel()) {
     printf("[player] %.0f s stream: too short to be the title, "
@@ -3053,8 +3115,9 @@ static int coverOn(void) { return settings_one_row() && !channelSession && !ehCh
 // the first frame, and a resume still has to jump to its place. A source that
 // never moves (paused right away) does not hold it for more than two seconds.
 static void coverStep(float dt, Uint32 now) {
-  if (!coverOn()) { coverA = 0.0f; return; }
-  if (player_loading() || (errorSource && !startImage)) {
+  if (!coverOn()) { coverA = 0.0f; if (!player_loading() && !lengthOff()) waitNote[0] = 0; return; }
+  // One that is far too short leaves in a moment: nobody has to see it.
+  if (player_loading() || (errorSource && !startImage) || lengthOff()) {
     float to = waitingSource ? 0.45f : 0.86f;
     coverA = 1.0f; coverSince = 0; coverShot = 0;
     coverLine = anim_spring(coverLine, to, dt, waitingSource ? 0.55f : 1.1f);
@@ -3067,7 +3130,7 @@ static void coverStep(float dt, Uint32 now) {
   if (now - coverSince < 200u || app_snap_active()) return;
   if (now - coverSince < 2000u && fabs(video_pos() - coverPos) < 0.08) return;
   coverA = anim_policy_reduced ? 0.0f : coverA - dt / 0.45f;
-  if (coverA <= 0.0f) { coverA = 0.0f; coverLine = 0.0f; recap_seen(); }
+  if (coverA <= 0.0f) { coverA = 0.0f; coverLine = 0.0f; waitNote[0] = 0; recap_seen(); }
 }
 // What is left of it on the screen: slow at both ends.
 static float coverSeen(void) { return anim_smooth(coverA); }
@@ -3258,12 +3321,13 @@ void player_update(float dt, Uint32 now) {
     // SCRUBBING, the position is the one the owner chose. Reading video_pos()
     // here was what made the bar jump back on each key repeat.
     if (!scrubbing) posSec = (float)video_pos();
+    int off = lengthOff();
     if (d > 1.0) {
       durationSec = (float)d;
-      seekr_duration(d);
-      if (!scrubbing) seekr_prefetch(posSec);
+      if (!off) seekr_duration(d);
+      if (!scrubbing && !off) seekr_prefetch(posSec);
     }
-    resumeStep(d);
+    if (!off) resumeStep(d);
     is_playing = video_playing();
   } else if (is_playing && !waitingSource && !errorSource) {
     posSec += dt;
@@ -3282,7 +3346,7 @@ void player_update(float dt, Uint32 now) {
     // cross 90% at ~1h42 of viewing and open the related panel in the middle of
     // programming.
     // Nor over a row the person is looking at: it comes up when they close it.
-    if (!ehChannel() && !recap_holds() && (posplay_visible() || !deck_row_is_open()))
+    if (!ehChannel() && !recap_holds() && !lengthOff() && (posplay_visible() || !deck_row_is_open()))
       posplay_update(dt, now, posSec, durationSec, eSeries, idx,
                         eSeries ? offerNext() : 0); }
   // END OF STREAM, whatever the end panel did (Roro, 1.5.35: "when an episode
@@ -3293,7 +3357,7 @@ void player_update(float dt, Uint32 now) {
   { const CatItem *ci = item();
     int eSeries = ci && !strcmp(ci->kind, "series");
     int end_pos = withVideo && video_ready() && video_finished() && !leaving && !ehChannel() &&
-              !waitingSource && !errorSource;
+              !waitingSource && !errorSource && !lengthOff();
     if (!end_pos) { endSince = 0; endHandled = 0; }
     else if (!endHandled) {
       if (!endSince) endSince = now ? now : 1;
@@ -4355,7 +4419,7 @@ static void drawCover(const CatItem *c, float a, Uint32 now) {
   if (errorSource) return;               // its own texts go in the middle
   recap_draw_back(a, now);
   drawCoverLogo(c, at, now);
-  status = i18n(waitingSource ? "Finding a source" : "Opening source");
+  status = waitText();
   recap_draw(at, waitingSource || !withVideo || !video_ready() ? status : NULL, now);
   at *= recap_cover_text();
   if (at <= 0.003f) return;
@@ -4446,7 +4510,7 @@ static void drawLoading(const CatItem *c, Uint32 now) {
     gfx_color(pt,.5f,fr,fg,fb,br*entry);
     }
   }
-  { TxtLine lc = txt_line(TXT_COND_CALLOUT, "Opening source", 236, 237, 242, 255);
+  { TxtLine lc = txt_line(TXT_COND_CALLOUT, waitNote[0] ? waitNote : "Opening source", 236, 237, 242, 255);
     txt_draw_alpha(lc, NV_SCREEN_W * 0.5f - lc.w * 0.5f,
                        NV_SCREEN_H * 0.5f + 50, 0.85f * entry); }
   if (lineEp[0]) {
@@ -4457,7 +4521,7 @@ static void drawLoading(const CatItem *c, Uint32 now) {
   if (c && recap_shown() > 0.0f) {
     recap_draw_back(entry, now);
     drawCoverLogo(c, entry * recap_shown(), now);
-    recap_draw(entry, waitingSource || !withVideo || !video_ready() ? i18n(waitingSource ? "Finding a source" : "Opening source") : NULL, now);
+    recap_draw(entry, waitingSource || !withVideo || !video_ready() ? waitText() : NULL, now);
   }
 }
 // Both, for the photograph that fades out over the first frames.

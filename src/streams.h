@@ -158,6 +158,8 @@ int  stream_auto(void);
 // pipeline. The exclusion only applies to the current list; a new response
 // clears the memory.
 int  stream_auto_delete(int idx_);
+// Takes a source out of the list: it was found to be a fake.
+void stream_remove(int i);
 
 // THIS TITLE'S REMEMBERED SOURCE, when it exists in this list. Who decides
 // which one it is (provider + audio track) is source_pref.c; here it's an index

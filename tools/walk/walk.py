@@ -123,6 +123,7 @@ class App:
             self.procs.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=with_me,
                                                env=dict(os.environ, MOCK_TORRENTS="1" if "torrents" in o else "", MOCK_SEEN="1" if "seen" in o or "rewatch" in o else "",
                                                         MOCK_AGAIN="1" if "rewatch" in o else "", MOCK_SAVED=self.tmp + "/watchlist" if phone else "",
+                                                        MOCK_FAKES=short(a, self.tmp) if "fakes" in o else "",
                                                         MOCK_DEVMODE="".join(x[8:] for x in o if x.startswith("devmode:")))))
             wait_port(port)
             if "tmdb" in o:
@@ -318,6 +319,13 @@ def dubbed(a, folder, whole=True):
                     *(["-map", "0:s:0"] if whole else []), "-c", "copy", "-metadata:s:a:0", "language=cze", "-metadata:s:a:1", "language=eng",
                     "-metadata:s:s:0", "language=cze", "-metadata:s:s:1", "language=eng", "-metadata:s:s:1", "title=Forced", "-disposition:s:1", "forced",
                     *(["-metadata:s:s:2", "language=eng"] if whole else []), p], check=True)
+    return p
+
+
+def short(a, folder):
+    """What a fake source plays: the first two minutes and a half of it."""
+    p = folder + "/fake.mkv"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", film(a, still=a.film), "-map", "0", "-c", "copy", "-t", "150", p], check=True)
     return p
 
 

@@ -2,7 +2,14 @@
 // than 3 seeders, and fewer than 3 good sources counts as none. The rules
 // (source_filter.c), the list the app plays from (stream_set_found) and the words
 // the empty sheet and the error card use. The replies go through the real parser.
+//
+// Fakes (Roro, 2026-12-25, "Werwulf" on the day it opened): what the add-ons had for it
+// and for others that week, word for word; whether a film is out (home_release.c, with a
+// pretend TMDB); the length that gives the rest away, and what is remembered of it.
 #include "source_filter.h"
+#include "home_release.h"
+#include "fake_sources.h"
+#include "data.h"
 #include "settings.h"
 #include "debrid.h"
 #include "lang.h"
@@ -62,6 +69,206 @@ static void listed(const char *what, const char *lines[][2], int n, int complete
     failures++;
   }
   free(l);
+}
+
+// --- fakes --------------------------------------------------------------------
+#define TORRENT(seeds, gb) "\\n\xf0\x9f\x91\xa4 " seeds " \xf0\x9f\x92\xbe " gb " GB \xe2\x9a\x99\xef\xb8\x8f TorrentGalaxy"
+#define NAMED(file) "\",\"behaviorHints\":{\"filename\":\"" file "\"},\"x\":\""
+static void is(const char *what, int got, int expected) {
+  if (got == expected) return;
+  printf("FAILED %s: %d, expected %d\n", what, got, expected);
+  failures++;
+}
+static int lure(const char *title, const char *file) {
+  Stream s;
+  memset(&s, 0, sizeof s);
+  snprintf(s.title_text, sizeof s.title_text, "%s", title);
+  snprintf(s.file, sizeof s.file, "%s", file);
+  return source_is_lure(&s);
+}
+static int small(int height, long mb, int minutes) {
+  Stream s;
+  memset(&s, 0, sizeof s);
+  s.height_px = height; s.sizeMB = mb;
+  return source_too_small(&s, minutes);
+}
+
+// TMDB as it answers: the find by IMDb id, then the film.
+static int asked;
+static const char *film;
+static char *tmdb(const char *url, int seconds) {
+  (void)seconds;
+  asked++;
+  if (strstr(url, "/find/")) return strdup("{\"movie_results\":[{\"id\":77,\"title\":\"A Film\"}],\"tv_results\":[]}");
+  assert(strstr(url, "/movie/77?") && strstr(url, "release_dates"));
+  return film ? strdup(film) : NULL;
+}
+static char *release(const char *cinema, const char *more, const char *providers) {
+  static char b[2048];
+  snprintf(b, sizeof b, "{\"id\":77,\"release_date\":\"%s\",\"runtime\":121,\"status\":\"Released\",\"release_dates\":{\"results\":["
+    "{\"iso_3166_1\":\"US\",\"release_dates\":[{\"certification\":\"R\",\"release_date\":\"%sT00:00:00.000Z\",\"type\":3}%s]}]},"
+    "\"watch/providers\":{\"results\":{%s}}}", cinema, cinema, more, providers);
+  return b;
+}
+static void early(const char *what, const char *body, int expected) {
+  int minutes = -5;
+  is(what, home_release_read(body, "2026-12-25", &minutes), expected);
+}
+static void homeReleases(void) {
+  int minutes;
+  early("in cinemas since today", release("2026-12-25", "", ""), 1);
+  early("in cinemas, with a date for home", release("2026-11-20",
+    ",{\"release_date\":\"2027-02-01T00:00:00.000Z\",\"type\":4}", ""), 1);
+  early("in cinemas, shops take orders", release("2026-11-20", "", "\"US\":{\"buy\":[{\"provider_id\":2}]}"), 1);
+  early("digital since last week", release("2026-10-01", ",{\"release_date\":\"2026-12-18T00:00:00.000Z\",\"type\":4}", ""), 0);
+  early("on a service", release("2026-11-20", "", "\"US\":{\"link\":\"x\",\"flatrate\":[{\"provider_id\":8}]}"), 0);
+  early("on a service, written with spaces", "{\"release_date\": \"2026-11-20\", \"status\": \"Released\", \"watch/providers\": {\"results\": "
+    "{\"US\": {\"flatrate\": [ {\"provider_id\": 8}]}}}}", 0);
+  early("to rent", release("2026-11-20", "", "\"US\":{\"rent\":[{\"provider_id\":2}]}"), 0);
+  early("an old one nobody wrote down", release("2026-02-01", "", ""), 0);
+  early("still being made", "{\"id\":7,\"release_date\":\"\",\"status\":\"Post Production\",\"runtime\":0}", 1);
+  early("not an answer", "{\"success\":false,\"status_code\":34}", -1);
+  early("nothing", NULL, -1);
+  home_release_read(release("2026-12-25", "", ""), "2026-12-25", &minutes);
+  is("running time", minutes, 121);
+
+  home_release_test(tmdb, "k");
+  film = release("2006-10-20", "", "");
+  is("not asked yet", home_release_early("tt1"), -1);
+  home_release_ask("tt1");
+  is("out", home_release_early("tt1"), 0);
+  is("its minutes", home_release_minutes("tt1"), 121);
+  home_release_ask("tt1"); home_release_ask("tt1");
+  is("asked once", asked, 2);
+  home_release_ask("addon:77");
+  is("only IMDb ids are asked", asked, 2);
+  film = NULL;
+  home_release_ask("tt2"); home_release_ask("tt2");
+  is("no answer is unknown", home_release_early("tt2"), -1);
+  is("and not asked again at once", asked, 4);
+}
+
+static void wrongLength(void) {
+  is("Werwulf's fakes", source_fake_for_good(171, 121, 0), 1);
+  is("not known yet", source_wrong_length(0, 121, 0), 0);
+  is("the film", source_wrong_length(7250, 121, 0), 0);
+  is("a shorter cut", source_wrong_length(90 * 60, 121, 0), 0);
+  is("the first of two files", source_wrong_length(61 * 60, 121, 0), 0);
+  is("a long film's first half", source_wrong_length(45 * 60, 230, 0), 0);
+  is("a sample of half an hour", source_wrong_length(30 * 60, 121, 0), 1);
+  is("a service's notice", source_wrong_length(118, 121, 0), 1);
+  is("...which may play tomorrow", source_fake_for_good(118, 121, 0), 0);
+  is("a short film", source_wrong_length(9 * 60, 9, 0), 0);
+  is("a very short one", source_wrong_length(100, 2, 0), 0);
+  is("a short one with a wrong running time", source_wrong_length(11 * 60, 30, 0), 0);
+  is("running time unknown", source_wrong_length(171, 0, 0), 0);
+  is("a clip, running time unknown", source_wrong_length(20, 0, 0), 0);
+  is("an episode", source_wrong_length(44 * 60, 60, 1), 0);
+  is("a short episode of an hour's show", source_wrong_length(14 * 60, 60, 1), 0);
+  is("a fake episode", source_wrong_length(171, 45, 1), 1);
+  is("a cartoon of 11 minutes", source_wrong_length(11 * 60, 23, 1), 0);
+}
+
+static void fakes(void) {
+  is("readme.mkv", lure("Werwulf.2026.1080p.WEB.h264-SYNCOPY", "readme.mkv"), 1);
+  is("with its folder", lure("Werwulf.2026.1080p.WEB.h264-KOGi", "readme/README.mkv"), 1);
+  is("dat/video.mkv", lure("Film.2025.1080p.WEB-DL\ndat/video.mkv", "video.mkv"), 1);
+  is("video.mkv alone", lure("Film.2025.1080p.WEB-DL", "video.mkv"), 0);
+  is("sample.mkv", lure("Film.2025.1080p.WEB-DL", "sample.mkv"), 1);
+  is("a film called Trailer", lure("Trailer.2019.1080p.WEB-DL", "Trailer.mkv"), 0);
+  is("a film called Codec", lure("Codec 2021 720p", "codec.mp4"), 0);
+  is("the film's own name", lure("Movie.2026.1080p.WEB-DL", "Movie.2026.1080p.WEB-DL.mkv"), 0);
+  is("no file name", lure("Movie.2026.1080p.WEB-DL", ""), 0);
+  is("232 MB of film", small(1080, 232, 121), 1);
+  is("4K in 500 MB", small(2160, 500, 121), 1);
+  is("a small encode", small(1080, 700, 100), 0);
+  is("a small 480p", small(480, 180, 100), 0);
+  is("size unknown", small(1080, 0, 121), 0);
+  is("minutes unknown", small(1080, 100, 0), 0);
+
+  // "Werwulf" on 2026-12-25, as Torrentio had it. Nobody had to be asked.
+  { const char *l[][2] = {
+      { "Torrentio\\n1080p", "Werwulf.2026.1080p.WEB.h264-SYNCOPY\\nreadme/readme.mkv" TORRENT("48", "1.86") NAMED("readme.mkv") },
+      { "Torrentio\\n1080p", "Werwulf.2026.1080p.WEB.h264-KOGi\\nreadme/readme.mkv" TORRENT("27", "1.56") NAMED("readme.mkv") } };
+    stream_set_target("tt35514120");
+    listed("Werwulf", l, 2, 1, 0);
+    reason("Werwulf", "Every source found so far is a fake"); }
+  // The same day TMDB says it is only in cinemas: that is the better reason, and the four
+  // that sound right are not believed.
+  { const char *l[][2] = {
+      { "Torrentio\\n1080p", "Werwulf.2026.1080p.WEB.h264-SYNCOPY\\nreadme/readme.mkv" TORRENT("48", "1.86") NAMED("readme.mkv") },
+      { "Torrentio\\n1080p", "Werwulf (2026) (1080P)" TORRENT("300", "2.1") },
+      { "Torrentio\\n1080p", "Werwulf.2026.1080p.WEB-DL.A" TORRENT("48", "4.8") },
+      { "Torrentio\\n1080p", "Werwulf.2026.1080p.WEB-DL.B" TORRENT("48", "5.8") },
+      { "Torrentio\\n1080p", "Werwulf.2026.1080p.WEB-DL.C" TORRENT("48", "6.8") },
+      { "Torrentio\\n4k", "Werwulf.2026.2160p.WEB-DL.D" TORRENT("48", "16.8") },
+      { "Torrentio\\n4k", "Werwulf.2026.2160p.WEB-DL.E" TORRENT("48", "18.8") } };
+    film = release("2099-01-01", "", "");         // stays "not yet" whatever today is
+    home_release_ask("tt35514120");
+    listed("only in cinemas", l, 6, 1, 0);
+    reason("only in cinemas", "Still only in cinemas, no real copy is out yet");
+    listed("a leak that everybody has", l, 7, 1, 5); }
+  // Nobody knows, but the list does: recordings, and one that says nothing.
+  { const char *l[][2] = {
+      { "Torrentio\\n1080p", "Doomsday 2026 1080p HDTS" TORRENT("2000", "4") }, { "Torrentio\\n1080p", "Doomsday 2026 HDCAM" TORRENT("900", "3") },
+      { "Torrentio\\n720p", "Doomsday 2026 CAMRip" TORRENT("500", "2") }, { "Torrentio\\n1080p", "Doomsday (2026) (1080P)" TORRENT("90", "3") },
+      { "Torrentio\\n1080p", "Doomsday 2026 [1080p] x264" TORRENT("80", "3.5") }, { "Torrentio\\n720p", "Doomsday.2026.720p" TORRENT("70", "2.5") } };
+    stream_set_target("tt5");
+    listed("recordings in disguise", l, 6, 1, 0);
+    stream_set_target("tt5:1:2");
+    listed("an episode is not judged so", l, 6, 1, 3); }
+  // Three rows, one torrent: the add-ons repeat each other. The hash is in the link of a
+  // debrid source (a made-up one), or the file has the same name and size.
+  { Stream s[3];
+    SourceHidden h;
+    char hash[41];
+    int i;
+    memset(s, 0, sizeof s); memset(&h, 0, sizeof h);
+    snprintf(s[0].url, sizeof s[0].url, "https://torrentio.invalid/resolve/torbox/0f0f-key/0123456789abcdef0123456789abcdef01234567/null/0/a.mkv");
+    snprintf(s[1].url, sizeof s[1].url, "https://comet.invalid/x/playback/0123456789ABCDEF0123456789ABCDEF01234567/n/n/n?name=b");
+    snprintf(s[2].infoHash, sizeof s[2].infoHash, "0123456789abcdef0123456789abcdef01234567");
+    source_hash(&s[1], hash);
+    is("the hash in a link", strcmp(hash, "0123456789abcdef0123456789abcdef01234567"), 0);
+    is("one torrent three times", source_enough(s, 3, &h), 0);
+    s[1].url[60] = '7'; s[2].infoHash[0] = 'f';
+    is("three torrents", source_enough(s, 3, &h), 1);
+    snprintf(s[0].url, sizeof s[0].url, "https://x.invalid/0123456789abcdef0123456789abcdef0123456789");
+    source_hash(&s[0], hash);
+    is("a longer key is not a hash", hash[0], 0);
+    for (i = 0; i < 3; i++) { memset(&s[i], 0, sizeof s[i]); snprintf(s[i].file, sizeof s[i].file, "Movie.2024.mkv"); s[i].sizeMB = 4000 + i; }
+    is("one file three times", source_enough(s, 3, &h), 0);
+    s[1].sizeMB = 9000; s[2].sizeMB = 14000;
+    is("three sizes", source_enough(s, 3, &h), 1); }
+
+  // Found out by playing it: gone from the list, not listed again for that title, and
+  // what is kept of it is a number.
+  { const char *l[][2] = {
+      { "Torrentio", "Movie.2024.2160p.WEB-DL.X" TORRENT("90", "14") }, { "Torrentio", "Movie.2024.1080p.WEB-DL.Y" TORRENT("50", "4") },
+      { "Torrentio", "Movie.2024.1080p.WEB-DL.Z" TORRENT("40", "5") }, { "Torrentio", "Movie.2024.720p.WEB-DL.W" TORRENT("30", "2") } };
+    unsigned gen;
+    Stream bad;
+    char *kept;
+    stream_set_target("tt7");
+    listed("four", l, 4, 1, 4);
+    bad = *stream_item(0);
+    is("new to us", fake_sources_has("tt7", &bad), 0);
+    fake_sources_add("tt7", &bad);
+    stream_prefer(2); stream_auto_delete(0); stream_auto_delete(3); gen = stream_list_gen();
+    stream_remove(0);
+    is("three left", stream_n(), 3);
+    is("the first is the next one", strstr(stream_item(0)->title_text, "1080p.WEB-DL.Y") != NULL, 1);
+    is("the preferred one moved up", stream_preferred(), 1);
+    is("a refused one too", stream_auto_delete(2), 0);
+    is("not the one that took its place", stream_auto_delete(0), 1);
+    is("checks under way are void", stream_list_gen() != gen, 1);
+    stream_remove(9);
+    listed("the next search", l, 4, 1, 3);
+    stream_set_target("tt8");
+    listed("another title", l, 4, 1, 4);
+    kept = data_read("fake-sources.txt");
+    is("only a number is kept", kept && strlen(kept) < 40 && !strstr(kept, "invalid") && !strstr(kept, "Movie"), 1);
+    free(kept); }
+  stream_set_target("");
 }
 
 #define SEEDS(n) "\\n\xf0\x9f\x91\xa4 " n " \xf0\x9f\x92\xbe 8 GB"
@@ -140,11 +347,18 @@ int main(void) {
     assert(stream_set_found(NULL, 0, 1) == 0);
     reason("the add-ons had nothing", NULL);
 
+    setenv("NUVIO_DADOS", dir, 1);
+    data_start(NULL);
+    homeReleases();
+    wrongLength();
+    fakes();
+
     // --- and off: everything the add-ons sent
     settings(dir, 0);
     listed("switched off", l, 2, 1, 2);
     reason("switched off", NULL); }
 
+  fflush(stdout);
   if (failures) return 1;
   puts("source_filter: ok");
   return 0;

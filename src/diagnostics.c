@@ -1205,7 +1205,7 @@ static const char *const *vecHeaders(const char *cab, char *copy, size_t n,
 static int candidateMeasurable(const Stream *s) {
   return s->url[0] && !strncmp(s->url, "http", 4) && !s->outsideCache &&
          !throughput_url_notice(s->url) &&
-         !(settings_hide_bad_sources() && (source_is_cam(s) || source_few_seeders(s)));
+         !(settings_hide_bad_sources() && (source_is_cam(s) || source_is_lure(s) || source_few_seeders(s)));
 }
 
 // Up to EMPTY_BY_ADDON sources of this addon, in the order the automatic mode

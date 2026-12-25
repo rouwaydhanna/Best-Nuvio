@@ -23,6 +23,8 @@
 #include "auto_source.h"
 #include "source_filter.h"
 #include "source_rank.h"
+#include "home_release.h"
+#include "fake_sources.h"
 #include "orig_lang.h"
 #include "progress.h"
 #include "data.h"
@@ -76,6 +78,7 @@ static char titleScreen[160], logoScreen[512], bgScreen[512];
 // for stalker/xtream channel ids, which are the largest that pass through here.
 static char targetRequest[64], targetList[64];
 static void rankAgain(int anyway);
+static int minutesOf(const char *base, int season, int episode);
 void stream_set_target(const char *id) {
   int other = strcmp(targetRequest, id ? id : "");
   snprintf(targetRequest, sizeof targetRequest, "%s", id ? id : "");
@@ -124,6 +127,26 @@ int stream_auto_delete(int idx_) {
   pthread_mutex_unlock(&autoExclLock);
   return result;
 }
+// Takes one out of the list for good: found out to be a fake while playing. The others
+// move up, so whoever is checking an index of the old list has to start again (listGen).
+void stream_remove(int i) {
+  int q, k = 0;
+  if (i < 0 || i >= n) return;
+  pthread_mutex_lock(&seeLock);
+  memmove(list + i, list + i + 1, sizeof *list * (size_t)(n - i - 1));
+  if (rank) memmove(rank + i, rank + i + 1, sizeof *rank * (size_t)(n - i - 1));
+  n--;
+  listGen++;
+  pthread_mutex_unlock(&seeLock);
+  pthread_mutex_lock(&autoExclLock);
+  for (q = 0; q < nAutoDeleted; q++)
+    if (autoRemovedOnes[q] != i) autoRemovedOnes[k++] = autoRemovedOnes[q] - (autoRemovedOnes[q] > i);
+  nAutoDeleted = k;
+  pthread_mutex_unlock(&autoExclLock);
+  current = -1;
+  if (preferred == i) preferred = -1;
+  else if (preferred > i) preferred--;
+}
 void stream_sheet_context(const char *s) { snprintf(context, sizeof context, "%s", s ? s : ""); }
 void stream_sheet_identity(const CatItem *item) {
   snprintf(titleScreen, sizeof titleScreen, "%s", item ? item->title_text : "");
@@ -170,6 +193,12 @@ Uint32 stream_age_ms(void) {
   return receivedEm ? SDL_GetTicks() - receivedEm : 0xFFFFFFFFu;
 }
 
+// The film's running time in minutes, 0 when nobody has said.
+static int minutesOfTarget(void) {
+  int min = minutesOf(targetRequest, 0, 0);
+  return min > 0 ? min : home_release_minutes(targetRequest);
+}
+
 // `answer` = what the add-ons said about a movie or episode, which goes through
 // "Hide bad sources"; `complete` = nobody is still answering.
 static void setList(const Stream *l, int count, int answer, int complete) {
@@ -186,14 +215,20 @@ static void setList(const Stream *l, int count, int answer, int complete) {
   memset(&hidden, 0, sizeof hidden);
   if (new2 && answer && settings_hide_bad_sources()) {
     int before = k;
-    k = source_filter(new2, k, &hidden);
+    int film = !strchr(targetRequest, ':');
+    SourceRules rules = { film, film ? minutesOfTarget() : 0,
+                          film ? home_release_early(targetRequest) : 0,
+                          fake_sources_known, targetRequest };
+    k = source_filter(new2, k, &rules, &hidden);
     // TOO FEW TO TRUST counts as none. While the plugins are still answering it
     // is only "not yet": the list waits empty and the search goes on.
-    if (k < SOURCE_MIN_GOOD) { hidden.few = k; k = 0; }
+    if (!source_enough(new2, k, &hidden)) { hidden.few = k; k = 0; }
     if (!k && !complete) memset(&hidden, 0, sizeof hidden);
     else if (k < before)
-      printf("[source] bad ones hidden: %d cinema recordings, %d with few seeders, %d too few to trust; %d of %d stay\n",
-             hidden.cam, hidden.seeds, hidden.few, k, before);
+      printf("[source] bad ones hidden: %d cinema recordings, %d fakes, %d with few seeders, "
+             "%d that say nothing%s, %d too few to trust; %d of %d stay\n",
+             hidden.cam, hidden.fake, hidden.seeds, hidden.early,
+             hidden.onlyCinema ? " (the film is only in cinemas)" : "", hidden.few, k, before);
   }
   long *newRank = new2 && k > 0 ? calloc((size_t)k, sizeof *newRank) : NULL;
   pthread_mutex_lock(&seeLock);
@@ -225,8 +260,15 @@ int stream_set_found(const Stream *l, int count, int complete) {
 
 int stream_reason_hidden(char *dst, unsigned size) {
   if (!dst || !size || n > 0) return 0;
-  if (hidden.few == 1) snprintf(dst, size, "%s", i18n("Only 1 good source found, too few to trust"));
+  // The film's fault, not the sources': whatever is out there today is not worth a look.
+  if (hidden.onlyCinema)
+    snprintf(dst, size, "%s", i18n("Still only in cinemas, no real copy is out yet"));
+  else if (hidden.few == 1) snprintf(dst, size, "%s", i18n("Only 1 good source found, too few to trust"));
   else if (hidden.few) snprintf(dst, size, i18n("Only %d good sources found, too few to trust"), hidden.few);
+  else if (hidden.fake && hidden.cam) snprintf(dst, size, "%s", i18n("Only fakes and cinema recordings so far"));
+  else if (hidden.fake && hidden.seeds)
+    snprintf(dst, size, "%s", i18n("Only fakes and sources with fewer than 3 seeders"));
+  else if (hidden.fake) snprintf(dst, size, "%s", i18n("Every source found so far is a fake"));
   else if (hidden.cam && hidden.seeds)
     snprintf(dst, size, "%s", i18n("Only cinema recordings and sources with fewer than 3 seeders"));
   else if (hidden.cam) snprintf(dst, size, "%s", i18n("Only cinema recordings (CAM) so far"));
