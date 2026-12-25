@@ -18,7 +18,8 @@
 #                 !open=detail, corner=1, pos>5, title=tt9900000, log=REGEX,
 #                 audio=eng (the track that plays), sub~REGEX (the subtitle that is on),
 #                 file=NAME:REGEX (a file in the app's folder),
-#                 playing=0 (paused), and of the open title page: watched=1, saved=1, left=0 (minutes)
+#                 playing=0 (paused), and of the open title page: watched=1, saved=1, left=0 (minutes),
+#                 season=1/8+6 (the line over the season: watched, of all, still to air)
 #   stays:COND    it holds now and for the next three seconds, or fail
 #   until:KEY:COND  press KEY until COND, four times at most, not at all if it already is
 #   controls      after a film starts: the player's buttons, with Play in focus
@@ -54,6 +55,7 @@
 #          is told they failed), notice-early (even the first, for two seconds),
 #          in-cinemas (with tmdb: two films are not out digitally, one has a day for it),
 #          seen (with tmdb: Trakt has watched films and shows, whole and in part),
+#          premiere (with tmdb: a show came out today, and its first episode was watched),
 #          rewatch (the same, and one of the shows seen whole is being watched again; its
 #          cards know their episodes, as with account),
 #          account (the add-ons are the account's: Continue Watching knows the next episode),
@@ -158,6 +160,9 @@ behind2  | only:2.0 trailers seen | Up Right*2 OK expect:screen=yours Down wait:
 removed  | only:2.0 | Down*2 Right*6 OK expect:open=detail expect:title=tt9900009 OK expect:open=player expect:pos>1 fast:Right*10 OK wait:2500 home until:Back:corner=0 Up*3 Down wait:1000 shot:before hold:OK expect:open=ctx Down*5 shot:remove OK wait:1500 shot:after ChUp expect:log=undo..tt9900009 wait:1500 shot:undone hold:OK expect:open=ctx Down*5 OK wait:2000 shot:again wait:9000 shot:later OK expect:!title=tt9900009 home
 # An episode played again and left after a few seconds: its show stays in the row.
 seconds  | | Down Right*2 shot:before OK expect:open=player expect:title=tt9900015 expect:pos>1 home wait:2500 shot:after OK expect:open=player expect:title=tt9900015 home
+# A show on its first day, two episodes at once: TMDB still calls the first one "next", and
+# it was watched. It counts, and the other one of that day is not "to air".
+premiere | only:2.0 tmdb premiere | expect:log=trakt_watched.*episodes Down*3 OK expect:open=detail wait:2500 Down wait:800 expect:season=1/8+6 shot:line Down Left*3 wait:800 shot:cards home
 # A show seen in full and watched again: it stays in the row, on the episode after the last one.
 rewatch  | only:2.0 tmdb rewatch | expect:log=up.next:.tt9900021:1:4 wait:1500 Down wait:1500 shot:row OK expect:open=player expect:title=tt9900021 expect:pos>1 fast:Right*40 OK wait:2500 shot:end home expect:log=stop.tt9900021:1:4 wait:2500 shot:after OK expect:open=player expect:title=tt9900021 expect:log=addons.*tt9900021:1:5:.*from.cache expect:pos>1 home
 # A next episode is taken out from its own menu, Undo brings it back, and taken out again it

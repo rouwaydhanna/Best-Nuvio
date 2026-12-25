@@ -77,6 +77,9 @@ The Beginning|Everybody reaches the observatory, and Lucy hears what her father 
 # With MOCK_IN_CINEMAS, films that are not out digitally: days from today to the theaters and to
 # the digital release. Not for every walk: "Hide bad sources" leaves such a film with no source.
 NOT_OUT = {6: (-20, 45), 8: (-10, None)} if os.environ.get("MOCK_IN_CINEMAS") else {}
+# With MOCK_PREMIERE this show came out today, two episodes at once and then one a week. TMDB
+# still says the first is the next to air, and Trakt has it as watched.
+PREMIERE = 0 if os.environ.get("MOCK_PREMIERE") else None
 CATALOGS = [("popular", "movie", "Popular"), ("popular", "series", "Popular"),
             ("new", "movie", "New releases"), ("top", "series", "Top rated")]
 
@@ -110,6 +113,10 @@ def item(i, full=False):
                             "released": "%d-0%d-1%dT00:00:00.000Z" % (int(year) + s - 1, s, e),
                             "thumbnail": "%s/art/%s" % (BASE, still(s, e))}
                            for s in (1, 2) for e in range(1, 9)]
+            if i == PREMIERE:
+                m["videos"] = m["videos"][:8]
+                for e, v in enumerate(m["videos"]):
+                    v["released"] = "%sT00:00:00.000Z" % (datetime.date.today() + datetime.timedelta(7 * max(0, e - 1)))
     return m
 
 
@@ -299,6 +306,7 @@ def tmdb(path, q):
     if j in (5, 45, 85): d["belongs_to_collection"] = {"id": 9005, "name": "Frequency Collection"}
     if tv: d.update(number_of_seasons=j % 5 + 1, content_ratings={"results": [{"iso_3166_1": "US", "rating": rate}]})
     else: d.update(runtime=92 + j % 60, release_dates={"results": [{"iso_3166_1": "US", "release_dates": [{"certification": rate}]}]})
+    if tv and j == PREMIERE: d.update(status="Returning Series", next_episode_to_air={"season_number": 1, "episode_number": 1, "name": "One", "air_date": str(datetime.date.today())})
     if at[0] == "movie" and j in NOT_OUT:      # in theaters, and with or without a digital day
         cinema, digital = (n and str(datetime.date.today() + datetime.timedelta(n)) for n in NOT_OUT[j])
         d.update(release_date=cinema, release_dates={"results": [{"iso_3166_1": "US", "release_dates": [
@@ -322,6 +330,7 @@ def history():
 # What Trakt says has been watched, with MOCK_SEEN: films, and episodes of shows (all 16 of
 # the first two, some of the others).
 SEEN_FILMS, SEEN_SHOWS = (9, 12, 2, 28, 36), {21: 16, 39: 16, 27: 5, 33: 3, 15: 9}
+if PREMIERE is not None: SEEN_SHOWS[PREMIERE] = 1
 # With MOCK_AGAIN the first of them, seen in full, is being watched again: its third episode an
 # hour ago, everything else three months ago.
 AGAIN = 21 if os.environ.get("MOCK_AGAIN") else None

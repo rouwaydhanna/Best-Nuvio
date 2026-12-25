@@ -172,21 +172,50 @@ int episodes_season_watched(int idxCat, int t) {
   return total > 0;
 }
 
-// A regular episode that has already aired, by the open title's schedule.
-static int epAired(const CatEp *e) {
-  int t = extras_schedule_season(), n = extras_schedule_episode();
-  if (!e || e->season < 1 || e->episode2 < 1) return 0;
-  if (t <= 0 || n <= 0) return 1;
+static int before(const CatEp *e, int t, int n) {
   return e->season != t ? e->season < t : e->episode2 < n;
+}
+// TMDB calls an episode "next" until its day is over, so on the day a show came out
+// the page counted none of it as aired, watched or not (Harry Potter, 2026-12-25). An
+// episode that was watched is out, and so are the others with its date. Without one
+// watched nothing changes: the hour is not known, and tonight's episode is still to air.
+int episodes_unaired_from(int idxCat, int *t, int *e) {
+  const CatItem *c = cat_item(idxCat);
+  int nt = extras_schedule_season(), ne = extras_schedule_episode();
+  int i, k, n = cat_n_episodes(idxCat), any = 0;
+  *t = *e = 0;
+  if (nt <= 0 || ne <= 0) return 0;
+  for (i = 0; c && c->imdb[0] && i < n; i++) {
+    const CatEp *ep = cat_episode(idxCat, i);
+    int out = 0;
+    if (!ep || before(ep, nt, ne)) continue;
+    any = 1;
+    for (k = 0; k < n && !out; k++) {
+      const CatEp *o = cat_episode(idxCat, k);
+      out = o && !before(o, nt, ne) && (k == i || (ep->data[0] && !strcmp(o->data, ep->data))) &&
+            watched_ep_state(cat_id_source(c), o->season, o->episode2) == 1;
+    }
+    if (!out) { *t = ep->season; *e = ep->episode2; return 1; }
+  }
+  if (any) return 0;     // all of them are out
+  *t = nt; *e = ne;
+  return 1;
+}
+
+// A regular episode that has already aired; `t` and `n` from episodes_unaired_from.
+static int epAired(const CatEp *e, int t, int n) {
+  if (!e || e->season < 1 || e->episode2 < 1) return 0;
+  return t <= 0 || before(e, t, n);
 }
 
 int episodes_show_complete(int idxCat) {
   const CatItem *c = cat_item(idxCat);
-  int i, n = cat_n_episodes(idxCat), total = 0;
+  int i, n = cat_n_episodes(idxCat), total = 0, ut, ue;
   if (!c || !c->imdb[0]) return 0;
+  episodes_unaired_from(idxCat, &ut, &ue);
   for (i = 0; i < n; i++) {
     const CatEp *e = cat_episode(idxCat, i);
-    if (!epAired(e)) continue;
+    if (!epAired(e, ut, ue)) continue;
     if (watched_ep_state(cat_id_source(c), e->season, e->episode2) != 1) return 0;
     total++;
   }
@@ -195,12 +224,13 @@ int episodes_show_complete(int idxCat) {
 
 void episodes_show_marked(int idxCat, int watched) {
   const CatItem *c = cat_item(idxCat);
-  int i, n = cat_n_episodes(idxCat);
+  int i, n = cat_n_episodes(idxCat), ut, ue;
   if (!c || !c->imdb[0] || !strcmp(c->kind, "movie")) return;
   if (!watched) { watched_ep_unmark_show(cat_id_source(c)); return; }
+  episodes_unaired_from(idxCat, &ut, &ue);   // before the first mark, which would move it
   for (i = 0; i < n; i++) {
     const CatEp *e = cat_episode(idxCat, i);
-    if (epAired(e)) watched_ep_set(cat_id_source(c), e->season, e->episode2, 1);
+    if (epAired(e, ut, ue)) watched_ep_set(cat_id_source(c), e->season, e->episode2, 1);
   }
 }
 
@@ -226,7 +256,7 @@ void episodes_show_marked(int idxCat, int watched) {
 static int buildBatch(int idx, int mode, int t, int e, WatchedPair *out2, int max) {
   static WatchedPair cat[VM_BATCH * 4];
   const CatItem *ci = cat_item(idx);
-  int i, nc = 0;
+  int i, nc = 0, ut, ue;
   if (!ci || !ci->imdb[0]) return 0;
   if (mode == VM_THIS) {
     if (out2 && max > 0) { out2[0].season = (short)t; out2[0].episode2 = (short)e; }
@@ -239,9 +269,8 @@ static int buildBatch(int idx, int mode, int t, int e, WatchedPair *out2, int ma
     cat[nc].episode2 = (short)ce->episode2;
     nc++;
   }
-  return watched_ep_batch(cat_id_source(ci), mode == VM_UNTIL, t, e, cat, nc,
-                      extras_schedule_season(), extras_schedule_episode(),
-                      out2, max);
+  episodes_unaired_from(idx, &ut, &ue);
+  return watched_ep_batch(cat_id_source(ci), mode == VM_UNTIL, t, e, cat, nc, ut, ue, out2, max);
 }
 
 // Applies the gesture: builds the batch, changes the local state at once, and

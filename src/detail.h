@@ -34,6 +34,8 @@ int  detail_settled(void);
 int  detail_index(void);
 // Season and episode in focus (1 = there is an episode; 0 = title without episodes).
 int  detail_ep_focus(int *season, int *episode2);
+// What the season's line counts, for the walks (tools/walk): "1/8+6".
+const char *detail_season_line(void);
 int  detail_asked_play(void);   // consome o pedido
 void detail_request_play(void);   // arms the request (OK on the resume card)
 

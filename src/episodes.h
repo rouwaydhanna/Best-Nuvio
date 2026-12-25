@@ -51,6 +51,9 @@ int  episodes_season_watched(int idxCat, int season);
 // 1 when every episode that has AIRED is watched (specials don't count). Only
 // for the title whose page is open: the airing schedule comes from extras.h.
 int  episodes_show_complete(int idxCat);
+// The first episode of the open title that has not come out: TMDB's next one, past
+// those that were watched and the others of the same day. 0 (and 0, 0) = none known.
+int  episodes_unaired_from(int idxCat, int *season, int *episode2);
 // The person marked or unmarked the WHOLE show: its episodes follow at once, on
 // this TV only (the server is told by the caller). Marking needs the episode
 // list, so call it from the title page; unmarking works anywhere.

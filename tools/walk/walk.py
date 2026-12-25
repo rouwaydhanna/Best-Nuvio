@@ -121,12 +121,12 @@ class App:
             if phone: self.phone_saves(phone[0])
             if net: cmd[1:1] = [HERE + "/addon.py", net[0], str(len(self.name) * 7 + self.opts_seed)]
             self.procs.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=with_me,
-                                               env=dict(os.environ, MOCK_TORRENTS="1" if "torrents" in o else "", MOCK_SEEN="1" if "seen" in o or "rewatch" in o else "",
+                                               env=dict(os.environ, MOCK_TORRENTS="1" if "torrents" in o else "", MOCK_SEEN="1" if {"seen", "rewatch", "premiere"} & set(o) else "",
                                                         MOCK_AGAIN="1" if "rewatch" in o else "", MOCK_SAVED=self.tmp + "/watchlist" if phone else "",
                                                         MOCK_FAKES=short(a, self.tmp) if "fakes" in o else "",
                                                         MOCK_NOTICE="".join(x[7:] or "always" for x in o if x.split("-")[0] == "notice"),
                                                         MOCK_CLIP=short(a, self.tmp, 30) if any(x.split("-")[0] == "notice" for x in o) else "",
-                                                        MOCK_IN_CINEMAS="1" if "in-cinemas" in o else "",
+                                                        MOCK_IN_CINEMAS="1" if "in-cinemas" in o else "", MOCK_PREMIERE="1" if "premiere" in o else "",
                                                         MOCK_WRONG=only_dub(a, self.tmp) if "wrong" in o else "",
                                                         MOCK_DEVMODE="".join(x[8:] for x in o if x.startswith("devmode:")))))
             wait_port(port)
@@ -360,7 +360,7 @@ def go_home(app, tries=14):
 
 
 def check(app, cond, s=None):
-    """screen=home  open=player  !open=detail  corner=1  log=REGEX  title  pos>5  playing=0  watched=1  saved=1  left=0  audio=eng  sub~REGEX"""
+    """screen=home  open=player  !open=detail  corner=1  log=REGEX  title  pos>5  playing=0  watched=1  saved=1  left=0  season=1/8+6  audio=eng  sub~REGEX"""
     s = s or app.state()
     neg = cond.startswith("!"); c = cond[1:] if neg else cond
     if c.startswith("log="): ok = re.search(c[4:], open(app.dir + "/app.log", errors="replace").read()) is not None

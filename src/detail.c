@@ -5092,11 +5092,17 @@ static float widthTabInfo(int i) {
 // episode goes back to being an ordinary episode. Saying "nao exibido" without
 // a source would be inventing metadata, which is what PRODUCT.md forbids and
 // what already took the fixed "14" rating out of here.
-static int epNotShown(const CatEp *ep) {
-  int t = extras_schedule_season(), e = extras_schedule_episode();
+static int fromUnaired(const CatEp *ep, int t, int e) {
   if (!ep || t <= 0 || e <= 0) return 0;
   if (ep->season != t) return ep->season > t;
   return ep->episode2 >= e;
+}
+static int epNotShown(const CatEp *ep) {
+  int t, e;
+  const CatItem *ci = cat_item(idx);
+  if (!ep || !episodes_unaired_from(idx, &t, &e)) return 0;
+  return fromUnaired(ep, t, e) &&
+         !(ci && watched_ep_state(cat_id_source(ci), ep->season, ep->episode2) == 1);
 }
 
 // WHAT THE SEASONS ROW DID NOT SAY.
@@ -5127,8 +5133,9 @@ static int epNotShown(const CatEp *ep) {
 // was missing at the moment of choosing.
 static void countSeason(int *total, int *watched2, int *future, int *knows) {
   const CatItem *ci = cat_item(idx);
-  int target = seasonEm(season), n = cat_n_episodes(idx), i;
+  int target = seasonEm(season), n = cat_n_episodes(idx), i, ut, ue;
   *total = *watched2 = *future = 0;
+  episodes_unaired_from(idx, &ut, &ue);
   // TRI-STATE, and that is the whole point: vistoep separates "not seen" from
   // "we do not know" (see watched_ep.h). Without a map for this series the line
   // does NOT write "0 assistidos" — it omits the clause, because zero would be
@@ -5139,14 +5146,23 @@ static void countSeason(int *total, int *watched2, int *future, int *knows) {
     const CatEp *e = cat_episode(idx, i);
     if (!e || e->season != target) continue;
     (*total)++;
-    // Not aired WINS over seen: an episode that is yet to air cannot enter the
-    // count of what you watched, even if the map says it did (Trakt accepts
-    // marking anything). Without this order the same episode would be counted
-    // twice and the sum of the clauses would exceed the total.
-    if (epNotShown(e)) { (*future)++; continue; }
+    // SEEN WINS over not aired, as the check on the card does. It was the other way
+    // round, and TMDB calls an episode "next" all through its first day: "0 of 8
+    // watched" with the first one watched (Roro, 2026-12-25). Each counts once, so
+    // the clauses never add up to more than the total.
     if (*knows && watched_ep_state(cat_id_source(ci), e->season, e->episode2) == 1)
       (*watched2)++;
+    else if (fromUnaired(e, ut, ue)) (*future)++;
   }
+}
+
+// What the season's line says, for the walks: "1/8+6" is one watched of eight, six to air.
+const char *detail_season_line(void) {
+  static char s[40];
+  int total = 0, watched2 = 0, future = 0, knows = 0;
+  if (idx >= 0 && ehSeries()) countSeason(&total, &watched2, &future, &knows);
+  snprintf(s, sizeof s, knows ? "%d/%d+%d" : "?%d/%d+%d", watched2, total, future);
+  return s;
 }
 
 static void summarySeason(float x, float yPills, float a) {
