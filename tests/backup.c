@@ -39,11 +39,20 @@ static int holds(const char *word) {
   return !system(c);
 }
 
+// The app's own service answers behind NV_SERVICE, with the pretend TV of tests/webos.
+static char db[300];
+static void tv(const char *mode) { char p[320]; FILE *f; snprintf(p, sizeof p, "%s.mode", db); assert((f = fopen(p, "w"))); fputs(mode, f); fclose(f); }
+static int inDb(const char *word) { char c[900]; snprintf(c, sizeof c, "grep -aq -- '%s' '%s'", word, db); return !system(c); }
+static int until(int (*yes)(void)) { for (int i = 0; i < 1500; i++) { if (yes()) return 1; usleep(10000); } return 0; }
+static int noFiles(void) { return !copies() && access(place, F_OK); }
+static int noneInDb(void) { char n[17]; seal_name("11111111-aaaa-bbbb-cccc-222222222222", n); return !inDb(n); }
+
 int main(int argc, char **argv) {
   char p[400];
   // One name per argument: 0 when it is part of the copy (tests/backup.sh asks).
   if (argc == 3 && !strcmp(argv[1], "keeps")) return !backup_keeps(argv[2]);
-  assert(argc == 2);
+  assert(argc == 3);
+  snprintf(db, sizeof db, "%s", argv[2]);
   snprintf(base, sizeof base, "%s", argv[1]);
   snprintf(home, sizeof home, "%s/home", base);
   snprintf(place, sizeof place, "%s/tv/roroflix", base);
@@ -102,13 +111,44 @@ int main(int argc, char **argv) {
   // Signing out takes the copy along.
   minute(); assert(copies());
   backup_forget(); user = "";
-  assert(!copies() && backup_state() == BACKUP_ABSENT && access(place, F_OK));
+  assert(backup_state() == BACKUP_ABSENT && until(noFiles));
   minute(); assert(!copies());
 
-  // A TV that refuses the folder: said as it is, and nothing breaks.
+  // THE C4: the folder is there, and refuses. The copy is in the TV's database, sealed.
   user = "11111111-aaaa-bbbb-cccc-222222222222";
   setenv("NV_BACKUP_DIR", "/proc/nothing", 1);
-  backup_start(); minute(); assert(backup_state() == BACKUP_NOWHERE);
+  { static char big[90001]; for (int i = 0; i < 90000; i++) big[i] = (char)(33 + rand() % 90); data_write("buscas-p1.txt", big); }
+  backup_start(); assert(!backup_when()); minute();
+  assert(backup_state() == BACKUP_TV && backup_when() && !noneInDb() && backup_said() == -1);
+  assert(!inDb("secret-of-trakt") && !inDb("ajustes") && !inDb("11111111"));
+  // The next start knows it before it asked, and a change goes there too.
+  backup_start(); assert(backup_state() == BACKUP_TV && backup_when()); minute();
+  usleep(20000); data_write("ajustes.txt", "a 4\n"); minute(); assert(backup_state() == BACKUP_TV);
+  // OK in Settings has something to say.
+  backup_now(); ended(); assert(backup_said() == 1);
+
+  // Deleted, installed again: the sign-in screen looks, the sign-in gets it.
+  fresh(); user = ""; backup_look();
+  user = "11111111-aaaa-bbbb-cccc-222222222222";
+  assert(backup_restore() == 5 && backup_came_back() && is("ajustes.txt", "a 4\n") && is("trakt-p1.txt", "access\tsecret-of-trakt\n"));
+  minute(); assert(!backup_step(0));
+
+  // The database doesn't answer at that moment: the copy is not lost, it comes a little later.
+  fresh(); tv("refuse"); backup_look();
+  assert(!backup_restore() && !backup_came_back() && is("trakt-p1.txt", NULL));
+  data_write("ajustes.txt", "a 0\n"); minute(); assert(backup_state() == BACKUP_NOWHERE);
+  { char why[160]; backup_refusal(why, sizeof why); assert(strstr(why, "Not permitted")); }
+  backup_now(); ended(); assert(backup_said() == 0 && backup_state() == BACKUP_NOWHERE);
+  // ... not even when the app is closed before that.
+  tv(""); backup_start(); assert(backup_state() == BACKUP_WAITING); minute();
+  assert(is("ajustes.txt", "a 4\n") && backup_came_back() && backup_step(SDL_GetTicks()) && !backup_step(SDL_GetTicks()));
+  data_write("ajustes.txt", "a 5\n"); minute(); minute(); assert(backup_state() == BACKUP_TV);
+
+  // Signing out while the database is away: it is deleted as soon as it can be.
+  tv("refuse"); backup_forget(); user = ""; usleep(3000000); assert(!noneInDb());
+  tv(""); backup_look(); assert(until(noneInDb));
+  user = "11111111-aaaa-bbbb-cccc-222222222222"; assert(!backup_restore());
+  puts("backup: the TV's database ok");
   puts("backup: ok");
   return 0;
 }

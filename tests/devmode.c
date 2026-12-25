@@ -80,7 +80,8 @@ int main(int argc, char **argv) {
   serverLeft = 40 * 3600L; start();
   assert(resets == 1 && devmode_extended() == 1 && devmode_left() > 999 * 3600L && !notice());
   // Somebody asks for it: extended although there is plenty.
-  devmode_extend(); settle(); assert(resets == 2 && devmode_extended() == 1);
+  assert(devmode_said() == -1 && devmode_extended_when());
+  devmode_extend(); settle(); assert(resets == 2 && devmode_extended() == 1 && devmode_said() == 1);
 
   // It can't be extended, and there is plenty: nothing yet. With little: the notice, which
   // comes back under a new name as the days go.

@@ -23,6 +23,30 @@ catch (error) {
   console.warn("[plugin] webOS service module unavailable",String(error.message || error));
   service = {register() {}};
 }
+const setupStore = require("./setup-store.js")(service);
+
+// The TV ends a JS service five seconds after its last message on the bus, and the app talks
+// to this one over HTTP, which doesn't count. An activity counts: there is one while a request
+// is being answered.
+let holding = 0, held = null, asking = false;
+function hold() {
+  const activities = service.activityManager;
+  let mine = true;
+  holding++;
+  if (!held && !asking && activities && typeof activities.create === "function") {
+    asking = true;
+    try { activities.create("answering", activity => { asking = false; held = activity; letGo(); }); }
+    catch (error) { asking = false; console.warn("[plugin] activity",String(error && error.message || error)); }
+  }
+  return () => { if (mine) { mine = false; holding--; letGo(); } };
+}
+function letGo() {
+  if (holding || !held) return;
+  const activity = held;
+  held = null;
+  try { service.activityManager.complete(activity, () => {}); }
+  catch (error) { console.warn("[plugin] activity",String(error && error.message || error)); }
+}
 
 global.self = global;
 // Emscripten's Node path reads its embedded WASM through fs. The browser
@@ -220,6 +244,14 @@ const server = http.createServer(async (req,res) => {
   if (req.socket.remoteAddress !== "127.0.0.1" && req.socket.remoteAddress !== "::1") {respond(res,403);return;}
   if (req.method === "GET" && req.url === "/health") {
     respond(res,200,"ok","text/plain"); return;
+  }
+  { const release = hold(); res.on("finish",release); res.on("close",release); }
+  if (req.method === "POST" && req.url === "/setup") {
+    // A page in the TV's browser can post plain text to this address, but not JSON.
+    if (!/^application\/json\b/i.test(req.headers["content-type"] || "")) {respond(res,403);return;}
+    try { respond(res,200,JSON.stringify(await setupStore(await readJson(req)))); }
+    catch (error) {respond(res,400,JSON.stringify({ok:false,why:String(error.message || error)}));}
+    return;
   }
   if (req.method === "POST" && req.url === "/clear") {
     embeddedSubtitles.clearBitmapSubtitleCaches();

@@ -39,6 +39,8 @@ DevmodeState devmode_state(void);
 int  devmode_busy(void);
 long devmode_left(void);         // seconds, counted down since LG said it; 0 when unknown
 int  devmode_extended(void);     // 1 when the last attempt worked, 0 when it did not, -1 none yet
+long devmode_extended_when(void);  // the last time it worked from here; 0 = never
+int  devmode_said(void);         // what the last OK in Settings came to, for a minute: 1, 0, -1 nothing to say
 
 // What the notice center should show, or 0 for nothing. The id changes as the end gets
 // closer (14 days, 7, 3, 1), so that a notice that was read comes back.

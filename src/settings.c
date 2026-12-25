@@ -2282,6 +2282,23 @@ static const char *textTrakt(void) {
   return tk;
 }
 
+// When something last happened, to come after "Last copied:" and the like.
+static const char *dayText(long when) {
+  static char buf[64];
+  time_t t = (time_t)when, now = time(NULL);
+  struct tm then, today;
+  char hour[8];
+  int days;
+  localtime_r(&t, &then); localtime_r(&now, &today);
+  strftime(hour, sizeof hour, "%H:%M", &then);
+  then.tm_hour = today.tm_hour = 12; then.tm_min = today.tm_min = then.tm_sec = today.tm_sec = 0;
+  days = (int)((mktime(&today) - mktime(&then) + 43200) / 86400);
+  if (days <= 0) snprintf(buf, sizeof buf, i18n("today at %s"), hour);
+  else if (days == 1) snprintf(buf, sizeof buf, i18n("yesterday at %s"), hour);
+  else snprintf(buf, sizeof buf, i18n("%d days ago"), days);
+  return buf;
+}
+
 static const char *textRead(int op) {
   static char buf[64];
   if (op == AJ_TK_LAST) return textTrakt();
@@ -2295,16 +2312,23 @@ static const char *textRead(int op) {
       case DEVMODE_GUESS: return i18n("can't be read here");
       default:            return i18n(devmode_extended() == 0 ? "no answer from LG" : "asking LG…");
     }
-    if (days < 2) snprintf(buf, sizeof buf, i18n("%d hours left"), (int)(left / 3600));
-    else snprintf(buf, sizeof buf, i18n("%d days left"), days);
+    { // After an OK the number is often the same as before: 41 days is the most there is. So
+      // the answer is in words.
+      int said = devmode_said();
+      size_t k = said != 1 ? 0 : (size_t)snprintf(buf, sizeof buf, "%s \302\267 ", i18n("extended"));
+      if (!said) return i18n("that didn't work");
+      if (k >= sizeof buf) k = 0;
+      if (days < 2) snprintf(buf + k, sizeof buf - k, i18n("%d hours left"), (int)(left / 3600));
+      else snprintf(buf + k, sizeof buf - k, i18n("%d days left"), days);
+    }
     return buf;
   }
   if (op == AJ_SETUP_COPY) {
     if (backup_busy()) return i18n("copying…");
     switch (backup_state()) {
-      case BACKUP_TV:      return i18n("kept on the TV");
-      case BACKUP_USB:     return i18n("kept on a USB stick");
-      case BACKUP_NOWHERE: return i18n("no place for it");
+      case BACKUP_TV:      return i18n(backup_said() == 1 ? "copied just now" : "kept on the TV");
+      case BACKUP_USB:     return i18n(backup_said() == 1 ? "copied just now" : "kept on a USB stick");
+      case BACKUP_NOWHERE: return i18n(backup_said() == 0 ? "tried just now, refused" : "this TV refused it");
       default:             return i18n("not made yet");
     }
   }
@@ -2751,8 +2775,8 @@ static const char *helpOption(int op) {
     case AJ_PLUGINS: return "The account's JavaScript repositories. Their sources appear alongside the addons' sources during playback.";
     case AJ_TRAKT: return "Connects your Trakt account to mark what you have watched and use your list.";
     case AJ_TK_LAST: return "When the app last read what you watched on Trakt. It checks by itself every 5 minutes. OK reads everything again right now.";
-    case AJ_DEVMODE: return "The TV keeps Roroflix only while LG's Developer Mode is on, and that runs out after 1000 hours. Roroflix extends it by itself. OK extends it now.";
-    case AJ_SETUP_COPY: return "If the TV ever deletes the app, this copy brings back your settings, rows, links and keys when you sign in again. It is locked to your Nuvio account. Signing out deletes it.";
+    case AJ_DEVMODE: return "LG lets a TV keep an app like this one for 41 days at a time. Roroflix starts the 41 days again by itself, so there is nothing for you to do. OK does it now.";
+    case AJ_SETUP_COPY: return "If the TV ever deletes the app, this copy brings back your settings, rows, links and keys when you sign in again. It is locked to your Nuvio account. Signing out deletes it. OK makes a new one now.";
     case AJ_SIMKL: return "Connects your Simkl account, an alternative to Trakt for tracking shows.";
     case AJ_QUIT: return "Signs out on this TV and erases the stored session, add-ons, progress and the copy of your setup from here.";
     case AJ_TEX_MB: return "How much memory pictures may use. Automatic goes by what this TV has, and a value above what it supports is capped. Below: what is in use now.";
@@ -2794,6 +2818,7 @@ static const char *helpOption(int op) {
 // Only the consequences the person does NOT guess by looking at the row come in: network
 // cost, scope (this TV x the account), and dependency between options.
 static const char *effectOption(int op) {
+  static char made[500];
   switch (op) {
     case AJ_STYLE20:
       return "Changes the other options of this look too. Each one can still be changed after.";
@@ -2810,8 +2835,13 @@ static const char *effectOption(int op) {
     case AJ_DEVMODE:
       switch (devmode_state()) {
         case DEVMODE_KNOWN:
-          return devmode_extended() == 0 ? "Extending it didn't work last time. LG's Developer Mode app on this TV can do it too: press Extend there."
-               : "LG's own app may show less time: its number only moves when you press Extend there.";
+          if (devmode_extended() == 0)
+            return "Extending it didn't work last time. LG's Developer Mode app on this TV can do it too: press Extend there.";
+          if (devmode_said() == 1) return "Done. LG gave this TV the full 41 days again, which is the most there is.";
+          if (!devmode_extended_when()) return "LG's own app may show less time: its number only moves when you press Extend there.";
+          snprintf(made, sizeof made, "%s %s. %s", i18n("Last extended:"), dayText(devmode_extended_when()),
+                   i18n("LG's own app may show less time: its number only moves when you press Extend there."));
+          return made;
         case DEVMODE_OVER:
           return "The TV may delete Roroflix the next time it starts. OK opens LG's app: sign in there and turn it on again.";
         case DEVMODE_GUESS:
@@ -2819,8 +2849,19 @@ static const char *effectOption(int op) {
         default: return NULL;
       }
     case AJ_SETUP_COPY:
-      return backup_state() == BACKUP_NOWHERE ? "This TV doesn't let the app write outside its own folder. Plug in a USB stick and press OK to keep it there."
-           : backup_state() == BACKUP_USB ? "The copy is only up to date while the stick is plugged in." : NULL;
+      if (backup_state() == BACKUP_NOWHERE) {
+        char why[160];
+        backup_refusal(why, sizeof why);
+        snprintf(made, sizeof made, "%s%s%s", i18n("There is nothing you need to do, and Roroflix tries again by itself. Without a copy, you would only have to set up this TV again if it ever deleted the app."),
+                 why[0] ? " " : "", why[0] ? i18n("The TV's answer:") : "");
+        if (why[0]) { size_t k = strlen(made); snprintf(made + k, sizeof made - k, " %s", why); }
+        return made;
+      }
+      if (!backup_when()) return NULL;
+      snprintf(made, sizeof made, "%s %s. %s", i18n("Last copied:"), dayText(backup_when()),
+               i18n(backup_state() == BACKUP_USB ? "The copy is only up to date while the stick is plugged in."
+                                                 : "It is in the TV's own storage, outside the app."));
+      return made;
     case AJ_ROW_LIMIT:
       return "Applies to this TV only. More rows make Home take longer to load.";
     case AJ_ROW_ORDER:
@@ -5198,7 +5239,7 @@ static float drawPreview(int op, float x, float y, float w) {
 #define AJ_HELP_LINES 13
 static char infoNow[720], infoWas[720], infoNameNow[160], infoNameWas[160];   // the column on the right
 static int infoSecNow, infoSecWas;
-static char infoEffNow[400], infoEffWas[400];   // what it depends on, in green
+static char infoEffNow[500], infoEffWas[500];   // what it depends on, in green
 static int infoOpNow = -1, infoOpWas = -1;   // and the row whose drawing is under the words
 static float infoDrawY, infoDrawYWas;
 

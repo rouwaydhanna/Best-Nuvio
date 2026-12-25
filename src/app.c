@@ -1261,6 +1261,7 @@ int app_start(const char *dirArt) {
     }
   } else {
     screen = SCREEN_LOGIN;
+    backup_look();
     login_start();
   }
   return 1;
@@ -1821,6 +1822,7 @@ void app_update(float dt, Uint32 now) {
   if (!session_logged_in()) {
     invalidateProfile();
     screen = SCREEN_LOGIN;
+    backup_look();
     login_start();
     return;
   }
@@ -3288,7 +3290,7 @@ void app_update(float dt, Uint32 now) {
   schedule_notice_update(dt, now);
   notices_update(dt, now);
   devmode_step(now);
-  backup_step(now);
+  if (backup_step(now)) setupBack();
   // Program reminders: only with someone inside the app (not on login nor the
   // profile picker), at most one check per second.
   if (session_logged_in() && screen != SCREEN_LOGIN && screen != SCREEN_CHOICE_PROFILE) {

@@ -55,6 +55,8 @@ W DevmodeState devmode_state(void) { return DEVMODE_ABSENT; }
 W int  devmode_busy(void) { return 0; }
 W long devmode_left(void) { return 0; }
 W int  devmode_extended(void) { return -1; }
+W long devmode_extended_when(void) { return 0; }
+W int  devmode_said(void) { return -1; }
 W void devmode_extend(void) {}
 W int  devmode_notice(char *id, unsigned nId, char *title, unsigned nTitle, char *text, unsigned nText) {
   (void)id; (void)nId; (void)title; (void)nTitle; (void)text; (void)nText; return 0; }
@@ -63,6 +65,9 @@ W int  backup_busy(void) { return 0; }
 W void backup_now(void) {}
 W void backup_forget(void) {}
 W long backup_came_back(void) { return 0; }
+W long backup_when(void) { return 0; }
+W int  backup_said(void) { return -1; }
+W void backup_refusal(char *dst, unsigned size) { if (size) dst[0] = 0; }
 
 /* rewatch.c: nobody watches anything again. */
 W int rewatch_next(const char *body, int plays, long long nowMs, int *season, int *episode) {

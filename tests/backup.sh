@@ -7,16 +7,22 @@
 set -eu
 cd "$(dirname "$0")/.."
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/nv-backup-XXXXXX")"
-trap 'rm -rf "$tmp"' EXIT
+service=
+trap 'kill $service 2>/dev/null || true; rm -rf "$tmp"' EXIT
 mkdir "$tmp/tv"
 cc -O1 -g -Wall -Wextra -Wno-format-truncation -fsanitize=address,undefined -Isrc -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 -I/usr/include/SDL2 \
-  src/backup.c src/seal.c src/data.c tests/backup.c -o "$tmp/backup" $(sdl2-config --libs) -lm -lpthread
-"$tmp/backup" "$tmp/tv" > "$tmp/log" || { cat "$tmp/log"; exit 1; }
+  src/backup.c src/tvstore.c src/seal.c src/data.c src/net.c src/net_url.c src/js.c tests/backup.c -o "$tmp/backup" \
+  $(sdl2-config --libs) -lm -lpthread -ldl -lz
+# The app's own service, on a pretend TV (tests/webos).
+NODE_PATH=tests/webos DB8_FILE="$tmp/db" NUVIO_PLUGIN_TEST=1 NUVIO_PLUGIN_PORT=28564 NUVIO_PLUGIN_FETCH_PORT=28565 \
+  node plugin-service/src/index.js >"$tmp/service.log" 2>&1 & service=$!
+export NV_SERVICE=http://127.0.0.1:28564 no_proxy=127.0.0.1 NO_PROXY=127.0.0.1
+"$tmp/backup" "$tmp/tv" "$tmp/db" > "$tmp/log" 2>&1 || { cat "$tmp/log" "$tmp/service.log"; exit 1; }
 tail -1 "$tmp/log"
 
 # Not copied, and why (a number or a word filled in later is written 1):
 left='
-sessao.txt sessao-viva.txt cliente.txt perfil.txt perfis.txt setup-of.txt devmode.txt  # this installation and its session
+sessao.txt sessao-viva.txt cliente.txt perfil.txt perfis.txt setup-of.txt setup-forget.txt devmode.txt  # this installation and its session
 progresso.txt watch-progress-v3.json recomendacoes.txt recomendacoes-eu.txt recomendacoes-cursor.txt recomendacoes-cartao.txt  # the account, Trakt or the friends service has them
 home-catalog-settings-p1.json agenda.txt agenda-p1.txt addons-recomendados.txt  # asked for again
 title-about.txt origlang.txt noticias-1-1.txt frases-1.txt imdb-notas.bin vitrine-imdb.txt explorar-mapa.txt disponivel.txt guia-cache.bin guia-cache-p1.bin home-estado-v1.txt home-estado-1-p1.txt corviva.txt  # caches

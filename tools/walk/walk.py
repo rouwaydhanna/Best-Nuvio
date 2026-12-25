@@ -153,10 +153,16 @@ class App:
         env.pop("NV_FAKE_NET", None)
         dev = [x[8:] for x in o if x.startswith("devmode:")]
         if "tmdb" in o or "seekr" in o or dev: env["NV_FAKE_NET"] = "http://127.0.0.1:%d" % port
-        if dev:             # a TV that deletes its apps, with a place that survives it
-            for d in ("/luna", "/tv"): os.makedirs(self.tmp + d)
+        if dev:             # a TV that deletes its apps, refuses them its storage, and has a database that survives
+            os.makedirs(self.tmp + "/luna")
             if dev[0] != "hidden": open(self.tmp + "/luna/devmode_enabled", "w").write("0123456789abcdef" * 4)
-            env.update(NV_DEVMODE_DIR=self.tmp + "/luna", NV_BACKUP_DIR=self.tmp + "/tv")
+            service = free_port()
+            env.update(NV_DEVMODE_DIR=self.tmp + "/luna", NV_BACKUP_DIR="/proc/refused", NV_SERVICE="http://127.0.0.1:%d" % service)
+            self.procs.append(subprocess.Popen(["node", a.src + "/plugin-service/src/index.js"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=with_me,
+                                               env=dict(os.environ, NODE_PATH=a.src + "/tests/webos", DB8_FILE=self.tmp + "/db8", NUVIO_PLUGIN_TEST="1",
+                                                        DB8_MODE="".join(x[3:] for x in o if x.startswith("db:")),
+                                                        NUVIO_PLUGIN_PORT=str(service), NUVIO_PLUGIN_FETCH_PORT=str(free_port()))))
+            wait_port(service)
         if "seekr" in o:    # the key lives in a file named after the account (src/seekr.c nameAccount)
             h = 1469598103934665603
             for b in b"demo": h = (h ^ b) * 1099511628211 & (1 << 64) - 1

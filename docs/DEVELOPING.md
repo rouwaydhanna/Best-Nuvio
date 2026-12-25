@@ -445,14 +445,23 @@ This TV.
   goes to the log or a file. When the token can't be read it estimates, and says so.
   Log: `[devmode] ...`.
 - `src/backup.c` keeps a copy of what only this TV knows (Trakt link, Seekr key, settings,
-  rows, lists) in `/media/internal/roroflix`, or on a USB stick when the TV refuses that,
-  sealed (`src/seal.c`) with the Nuvio account's number. The first sign-in on a new
-  installation brings it back (`setupBack` in app.c); signing out deletes it. So the
+  rows, lists), sealed (`src/seal.c`) with the Nuvio account's number. The first sign-in on a
+  new installation brings it back (`setupBack` in app.c); signing out deletes it. So the
   account's number must not be printed. Log: `[backup] ...`.
+- **Where the copy is:** `/media/internal/roroflix` when the TV lets the app write there. The
+  C4 does not (Developer Mode mounts it read-only), so there it is in the TV's database, DB8,
+  in a kind that is not private: LG's reference says such a kind stays when its app is
+  removed. A program can't own one, a service can: `src/tvstore.c` asks the app's service
+  (`POST /setup`, `plugin-service/src/setup-store.js`). When every place refuses, the row in
+  Settings shows the TV's own words. Log: `[tvstore] ...`.
+- The TV stops a JS service five seconds after its last message on the bus, and HTTP is not
+  one. So the service holds an activity while it answers a request (`hold` in index.js).
 - **A new file in the data folder** needs a decision: the person's own choice goes into
   `KEEP` in backup.c, anything that comes back by itself into the list in
   `tests/backup.sh`, which fails until it has one.
-- Tests: `devmode`, `backup`, `seal`. Walks: `devmode`, `devstuck`, `devover`, `reinstall`.
+- Tests: `devmode`, `backup`, `seal`, `setup_store`. `tests/webos` is a pretend TV for the
+  service: the bus, and a DB8 with its rules. Walks: `devmode`, `devstuck`, `devover`,
+  `reinstall`, `nocopy`.
 
 ## TV rules (webOS 24, LG C4)
 

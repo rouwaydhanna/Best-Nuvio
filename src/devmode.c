@@ -31,6 +31,9 @@ static DevmodeState state;
 static int busy, extended = -1, started;
 static int failed;                       // tries in a row that got nowhere; two are worth a notice
 static long left, asked, first;          // what LG said, when; and the estimate's start
+static long worked;                      // when it was last extended from here
+static int said = -1;                    // what came of the last OK in Settings, and when
+static Uint32 saidAt;
 static Uint32 next;
 
 static const char *folder(void) {
@@ -84,21 +87,22 @@ static int ask(const char *what, const char *tok, long *secs) {
 }
 
 static void store(void) {                // with the lock
-  char t[160];
-  snprintf(t, sizeof t, "first %ld\nasked %ld\nleft %ld\nextended %d\n", first, asked, left, extended);
+  char t[200];
+  snprintf(t, sizeof t, "first %ld\nasked %ld\nleft %ld\nextended %d\nworked %ld\n", first, asked, left, extended, worked);
   data_write(FILE_HERE, t);
 }
 
 static void restore(void) {
   char *t = data_read(FILE_HERE), path[600];
   struct stat st;
-  first = asked = left = 0; extended = -1; failed = 0;
+  first = asked = left = worked = 0; extended = -1; failed = 0;
   if (t) {
     const char *p;
     if ((p = strstr(t, "first ")))    first = atol(p + 6);
     if ((p = strstr(t, "asked ")))    asked = atol(p + 6);
     if ((p = strstr(t, "left ")))     left = atol(p + 5);
     if ((p = strstr(t, "extended "))) extended = atoi(p + 9);
+    if ((p = strstr(t, "worked ")))   worked = atol(p + 7);
     free(t);
   }
   if (first <= 0) {
@@ -135,12 +139,14 @@ static void *work(void *force) {
     state = r ? DEVMODE_KNOWN : DEVMODE_OVER;
     asked = r ? (long)time(NULL) : 0; left = secs;
     if (done >= 0) extended = done;
+    if (done == 1) worked = asked;
     failed = done == 0 ? 2 : 0;
     store();
   } else {
     failed++;
     if (state == DEVMODE_ASKING || force) extended = 0;
   }
+  if (force) { said = done == 1; saidAt = SDL_GetTicks(); }
   next = SDL_GetTicks() + (r == 1 ? AGAIN_MS : failed == 1 ? SOON_MS : OFFLINE_MS);
   busy = 0;
   pthread_mutex_unlock(&lock);
@@ -209,6 +215,13 @@ static long leftNow(void) {              // with the lock
 DevmodeState devmode_state(void) { pthread_mutex_lock(&lock); DevmodeState s = state; pthread_mutex_unlock(&lock); return s; }
 int  devmode_busy(void)     { pthread_mutex_lock(&lock); int b = busy; pthread_mutex_unlock(&lock); return b; }
 int  devmode_extended(void) { pthread_mutex_lock(&lock); int e = extended; pthread_mutex_unlock(&lock); return e; }
+long devmode_extended_when(void) { pthread_mutex_lock(&lock); long w = worked; pthread_mutex_unlock(&lock); return w; }
+int  devmode_said(void) {
+  pthread_mutex_lock(&lock);
+  int s = said >= 0 && SDL_GetTicks() - saidAt < 60000u ? said : -1;
+  pthread_mutex_unlock(&lock);
+  return s;
+}
 long devmode_left(void)     { pthread_mutex_lock(&lock); long l = leftNow(); pthread_mutex_unlock(&lock); return l; }
 
 int devmode_notice(char *id, unsigned nId, char *title, unsigned nTitle, char *text, unsigned nText) {
