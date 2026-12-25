@@ -64,6 +64,7 @@ typedef struct {
   // MOVIE record (fields 22-23): filme = 1, lanc = AgLanc of dataNext (or
   // AG_LANC_EM_POSTER with no dataNext). dataUlt = the latest release that passed.
   int  movie, lanc;
+  char digital[12];     // field 24: AgItem.digital
 } AgReg;
 
 static AgReg cache[AG_CACHE_MAX];
@@ -394,7 +395,7 @@ static void writeCache(void) {
     used += (size_t)snprintf(txt + used, cap - used,
                               "%s\t%s\t%s\t%d\t%d\t%d\t%s\t%s\t%s\t%lld"
                               "\t%s\t%s\t%s\t%d\t%d\t%s\t%d\t%d"
-                              "\t%lld\t%d\t%d\t%d\t%d\n",
+                              "\t%lld\t%d\t%d\t%d\t%d\t%s\n",
                               cache[i].imdb, t, po, cache[i].status,
                               cache[i].season, cache[i].episode2, ne,
                               cache[i].dataNext, cache[i].dataUlt,
@@ -403,7 +404,7 @@ static void writeCache(void) {
                               cache[i].duration, cache[i].seasons, ge,
                               cache[i].ultT, cache[i].ultE,
                               cache[i].premiere, cache[i].premiereT, cache[i].premiereE,
-                              cache[i].movie, cache[i].lanc);
+                              cache[i].movie, cache[i].lanc, cache[i].digital);
     if (used + AG_LINE_BYTES >= cap) break;
   }
   data_write_light(file("agenda"), txt);
@@ -445,6 +446,7 @@ static void readCache(void) {
     q = field(q, n, sizeof n); r.premiereE = atoi(n);
     q = field(q, n, sizeof n); r.movie = atoi(n);
     q = field(q, n, sizeof n); r.lanc = atoi(n);
+    q = field(q, r.digital, sizeof r.digital);
     (void)q;
     if (r.imdb[0]) cache[nCache++] = r;
     while (*p && *p != '\n') p++;
@@ -653,6 +655,7 @@ const AgItem *schedule_log(const char *imdb) {
   if (r->premiere > 0 && r->premiereT == r->season && r->premiereE == r->episode2)
     it.premiere = r->premiere;
   it.movie = r->movie; it.lanc = r->lanc;
+  snprintf(it.digital, sizeof it.digital, "%s", r->digital);
   it.known = 1;
   pthread_mutex_unlock(&lock);
   it.reminder = schedule_reminder(id);
@@ -679,11 +682,11 @@ int schedule_phrase(const char *imdb, char *dst, size_t size) {
       schedule_when(r->dataNext, when, sizeof when);
       if (!when[0]) return 0;
       snprintf(dst, size, r->lanc == AG_LANC_CINEMA ? i18n("In theaters · %s")
-                                                   : i18n("Streaming · %s"), when);
+                                                   : i18n("Digital release · %s"), when);
       return 1;
     }
     if (r->lanc == AG_LANC_EM_POSTER) {
-      snprintf(dst, size, "%s", i18n("In theaters · no streaming date yet"));
+      snprintf(dst, size, "%s", i18n("In theaters · no digital release date yet"));
       return 1;
     }
     return 0;
@@ -755,6 +758,23 @@ int schedule_can_remember(const char *imdb) {
   return d != AG_NO_DATA && d >= 0;
 }
 
+int schedule_digital_to_come(const char *imdb, char day[12]) {
+  const AgItem *r = schedule_log(imdb);
+  const char *iso;
+  if (day) day[0] = 0;
+  if (!r || !r->movie) return 0;
+  // A record from before the day was kept has it only while it is the next one.
+  iso = r->digital[0] ? r->digital : r->lanc == AG_LANC_DIGITAL ? r->dataNext : "";
+  if (iso[0]) {
+    int d = schedule_days(iso);
+    if (d == AG_NO_DATA || d <= 0) return 0;
+    if (day) snprintf(day, 12, "%.10s", iso);
+    return 1;
+  }
+  return r->lanc == AG_LANC_CINEMA || r->lanc == AG_LANC_EM_POSTER ||
+         (r->status == AG_PRODUCTION && !r->dataUlt[0]);
+}
+
 int schedule_toggle_reminder(const char *imdb) {
   char id[24];
   int i, found = -1, new_one = 0;
@@ -795,6 +815,8 @@ int schedule_due(const AgItem **out2, int max) {
   int i, n = 0;
   for (i = 0; i < nFollows && n < max; i++) {
     int d;
+    // A movie on its day is the bell's "Now streaming" (arrival.c), not an episode.
+    if (follows[i].movie) continue;
     if (!follows[i].reminder || !follows[i].dataNext[0]) continue;
     { int j, notified = 0;
       pthread_mutex_lock(&lock);
@@ -900,6 +922,7 @@ static void puts_(const char *imdb, const char *title_text, const char *poster, 
     it->known = 1;
     if (movie < 0) it->movie = r->movie;
     it->lanc = r->lanc;
+    snprintf(it->digital, sizeof it->digital, "%s", r->digital);
     // The cache is what has the good title when the catalog has not published yet —
     // it is the first-startup case, in which the screen opens before discovery.
     if (!it->title_text[0] && r->title_text[0])
@@ -1715,6 +1738,10 @@ static void regionMovies(char out[3]) {
   free(s);
 }
 
+// THE DIGITAL DAY IS THE EARLIEST of the region's and the US's: from then on it can be
+// watched at home, and it is the day the phone alert rings (tools/phone_alerts.py).
+// Another country's counts only when those two have none.
+//
 // Keeps the EARLIEST valid ISO day in dst.
 static void moreEarly(char *dst, size_t size, const char *iso) {
   if (!iso || !ehIso(iso)) return;
@@ -1724,7 +1751,8 @@ static void moreEarly(char *dst, size_t size, const char *iso) {
 // /movie/<id>?append_to_response=release_dates. release_dates.results[] has
 // one object per country, each with release_dates[] of {release_date, type}:
 // 1 premiere, 2 limited theatrical, 3 theatrical, 4 digital, 5 physical, 6 TV.
-// The region's dates win, then the US's, then the earliest anywhere.
+// In theaters the region's dates win, then the US's, then the earliest anywhere; for
+// the digital day see moreEarly.
 static int tmdbMovieRead(AgSearch *b, const char *body_text, const char *region) {
   const char *end_pos = body_text + strlen(body_text);
   char pp[200] = "", rel[40] = "";
@@ -1765,7 +1793,9 @@ static int tmdbMovieRead(AgSearch *b, const char *body_text, const char *region)
     o = js_next(of);
   }
   snprintf(b->cinema, sizeof b->cinema, "%s", cR[0] ? cR : cU[0] ? cU : cA);
-  snprintf(b->digital, sizeof b->digital, "%s", dR[0] ? dR : dU[0] ? dU : dA);
+  moreEarly(b->digital, sizeof b->digital, dR);
+  moreEarly(b->digital, sizeof b->digital, dU);
+  if (!b->digital[0]) snprintf(b->digital, sizeof b->digital, "%s", dA);
   if (!b->cinema[0] && ehIso(rel)) snprintf(b->cinema, sizeof b->cinema, "%.10s", rel);
   if (!b->status[0] && !b->title_text[0]) return 0;
   b->source2 = "tmdb";
@@ -1827,7 +1857,7 @@ static void traktMovieFetch(AgSearch *b, const char *imdb, const char *region) {
   if (b->knowsDigital) return;
   country[0] = (char)(region[0] + 32); country[1] = (char)(region[1] + 32); country[2] = 0;
   { int back;
-    for (back = 0; back < 2 && !b->knowsDigital; back++) {
+    for (back = 0; back < 2; back++) {
       const char *v;
       char cin[16] = "", dig[16] = "";
       if (back == 1) { if (!strcmp(country, "us")) break; snprintf(country, sizeof country, "us"); }
@@ -1844,9 +1874,9 @@ static void traktMovieFetch(AgSearch *b, const char *imdb, const char *region) {
         v = js_next(vf);
       }
       if (cin[0] || dig[0]) {
+        if (cin[0] && !b->knowsDigital) snprintf(b->cinema, sizeof b->cinema, "%s", cin);
         b->knowsDigital = 1;
-        if (cin[0]) snprintf(b->cinema, sizeof b->cinema, "%s", cin);
-        snprintf(b->digital, sizeof b->digital, "%s", dig);
+        moreEarly(b->digital, sizeof b->digital, dig);
       }
       free(c);
     }
@@ -1914,6 +1944,8 @@ static void registerMovie(const char *imdb, const char *title_text, const AgSear
   snprintf(r->dataNext, sizeof r->dataNext, "%s", next);
   snprintf(r->dataUlt, sizeof r->dataUlt, "%s", ult);
   r->lanc = lanc;
+  // Without a source that knows about digital releases, the day it had stays.
+  if (b->knowsDigital || b->digital[0]) snprintf(r->digital, sizeof r->digital, "%.10s", b->digital);
   r->season = r->episode2 = 0;
   r->nameEp[0] = 0;
   if (b->synopsis[0]) snprintf(r->synopsis, sizeof r->synopsis, "%s", b->synopsis);
@@ -2049,6 +2081,37 @@ void schedule_update_consecutive(void) {
     return;
   }
   pthread_detach(f);
+}
+
+typedef struct { char imdb[24], title_text[160], today[12], region[3]; long tmdb; } MovieAsk;
+static void *threadMovie(void *arg) {
+  MovieAsk *a = arg;
+  fetchMovie(a->imdb, a->title_text, a->tmdb, desc_key_tmdb_fallback(), a->today, a->region);
+  free(a);
+  pthread_mutex_lock(&lock);
+  versionThread++;
+  pthread_mutex_unlock(&lock);
+  return NULL;
+}
+
+#define AG_LOOK_UP_YEARS 2
+void schedule_look_up_movie(const char *imdb, const char *title_text, long tmdb, int year) {
+  MovieAsk *a;
+  pthread_t f;
+  if (!imdb || strncmp(imdb, "tt", 2) || strchr(imdb, ':')) return;
+  if (year > 0 && year < schedule_year(schedule_today()) - AG_LOOK_UP_YEARS) return;
+  schedule_start();
+  if (!needsFetch(imdb) || triedRecent(imdb)) return;
+  a = calloc(1, sizeof *a);
+  if (!a) return;
+  markTried(imdb);
+  snprintf(a->imdb, sizeof a->imdb, "%s", imdb);
+  if (title_text) snprintf(a->title_text, sizeof a->title_text, "%s", title_text);
+  snprintf(a->today, sizeof a->today, "%s", schedule_today());
+  regionMovies(a->region);
+  a->tmdb = tmdb;
+  if (pthread_create(&f, NULL, threadMovie, a) == 0) pthread_detach(f);
+  else free(a);
 }
 
 int schedule_version(void) {

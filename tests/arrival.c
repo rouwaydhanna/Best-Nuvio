@@ -68,10 +68,19 @@ int main(void) {
            "2026-11-28T00:00:00.000Z",
            ",\"flatrate\":[{\"logo_path\":\"/n.jpg\",\"provider_id\":8,\"provider_name\":\"Netflix\"}]");
   arrival_read_tmdb(body_text, "SE", dig, sizeof dig, &flat, prov, sizeof prov);
-  CHECK(!strcmp(dig, "2026-12-02"), "earliest SE type 4: [%s]", dig);
+  CHECK(!strcmp(dig, "2026-11-28"), "the US day, earlier than Sweden's: [%s]", dig);
   CHECK(flat == 1 && !strcmp(prov, "Netflix"), "SE flatrate Netflix: %d [%s]", flat, prov);
   arrival_read_tmdb(body_text, "US", dig, sizeof dig, &flat, prov, sizeof prov);
   CHECK(flat == 0 && !strcmp(dig, "2026-11-28"), "US: rent only is not streaming");
+  snprintf(body_text, sizeof body_text, BODY_FMT, 1,
+           ",{\"release_date\":\"2026-12-05T00:00:00.000Z\",\"type\":4},{\"release_date\":\"2026-12-02T00:00:00.000Z\",\"type\":4}",
+           "2026-12-09T00:00:00.000Z", "");
+  arrival_read_tmdb(body_text, "SE", dig, sizeof dig, &flat, prov, sizeof prov);
+  CHECK(!strcmp(dig, "2026-12-02"), "Sweden's first day, earlier than the US's: [%s]", dig);
+  arrival_read_tmdb("{\"release_dates\":{\"results\":[{\"iso_3166_1\":\"FR\",\"release_dates\":[{\"release_date\":\"2027-01-04T00:00:00.000Z\",\"type\":4}]},"
+                    "{\"iso_3166_1\":\"IT\",\"release_dates\":[{\"release_date\":\"2027-01-02T00:00:00.000Z\",\"type\":4}]}]}}",
+                    "SE", dig, sizeof dig, &flat, prov, sizeof prov);
+  CHECK(!strcmp(dig, "2027-01-02"), "neither has one: the first anywhere: [%s]", dig);
   CHECK(!arrival_read_tmdb("{\"id\":1}", "US", dig, sizeof dig, &flat, prov, sizeof prov), "no release_dates = not read");
 
   // --- events: digital release in the window ---------------------------------

@@ -222,6 +222,7 @@ static int  ratSync;
 #define PES_BY_LINE  6
 
 static int  button = 0;      // botao em foco no hero
+static char askedDates[24];   // the movie whose release days were asked for
 static int  pedPlay = 0, pedMark = 0, pedSources = 0;
 // Mark as WATCHED. Separate from pedMark, which is "add to the list".
 static int  pedWatched = 0;
@@ -1493,7 +1494,7 @@ void detail_open(const HomeItem *it) {
   audIsOpen = 0; audTempIsOpen = -1; audTempView = -1; phrasesIsOpen = 0;
   item = *it;
   okOpened = okkey_opening(); okDownEm = 0;
-  is_open = 1; leaving = 0; level = 0; button = 0;
+  is_open = 1; leaving = 0; level = 0; button = 0; askedDates[0] = 0;
   // From one title page to another there is no Home to grow out of: starting at
   // zero showed whatever screen is underneath for a few frames in between.
   t = chain || popping || faded ? 1.0f : 0.0f;
@@ -2218,14 +2219,41 @@ static int hasRecommend(void) {
 // note in drawReminder: this app has no screen-reader channel, and every
 // circular in it is mute — this is the only surface where a name fit without
 // pushing the grid measured on the device.
+//
+// A MOVIE HAS IT UNTIL ITS DIGITAL RELEASE, with or without a known day (Roro,
+// 2026-12-25). It is on when the movie is saved, and switching it saves or unsaves:
+// see schedule_digital_to_come.
+static int isFilm(const CatItem *ci) { return ci && !ehSeries() && !strcmp(ci->kind, "movie"); }
 static int hasRemember(void) {
   const CatItem *ci = cat_item(idx);
-  if (!ehSeries() || !ci || !ci->imdb[0]) return 0;
-  return schedule_can_remember(ci->imdb);
+  if (!ci || !ci->imdb[0]) return 0;
+  if (isFilm(ci)) return schedule_digital_to_come(ci->imdb, NULL);
+  return ehSeries() && schedule_can_remember(ci->imdb);
+}
+static int reminderOn(const CatItem *ci) {
+  if (!ci || !ci->imdb[0]) return 0;
+  return isFilm(ci) ? ci->inList : schedule_reminder(ci->imdb);
 }
 static const char *labelRemember(void) {
+  return i18n(reminderOn(cat_item(idx)) ? "Reminder on" : "Remind me");
+}
+static void askDates(void) {
   const CatItem *ci = cat_item(idx);
-  return i18n(ci && schedule_reminder(ci->imdb) ? "Reminder on" : "Remind me");
+  if (!isFilm(ci) || !ci->imdb[0] || !strcmp(askedDates, ci->imdb)) return;
+  snprintf(askedDates, sizeof askedDates, "%s", ci->imdb);
+  schedule_look_up_movie(ci->imdb, ci->title_text, ci->tmdb, atoi(ci->meta));
+}
+static void dataCompact(const char *iso, char *dst, size_t n);
+// What a movie's reminder waits for: "digital release 14 Feb", without the day while
+// nobody knows it. The year only when it could be another one.
+static void filmReminds(const CatItem *ci, char *dst, size_t n) {
+  char day[12], when[32] = "";
+  dst[0] = 0;
+  if (!schedule_digital_to_come(ci->imdb, day)) return;
+  if (!day[0]) { snprintf(dst, n, "%s", i18n("digital release")); return; }
+  dataCompact(day, when, sizeof when);
+  if (schedule_days(day) < 300 && strlen(when) > 5) when[strlen(when) - 5] = 0;
+  snprintf(dst, n, i18n("digital release %s"), when);
 }
 // Instant the owner turned the reminder on, so the alarm clock plays through
 // in the frame following OK. 0 = there was no toggle in this session.
@@ -2355,6 +2383,22 @@ static int actionEm(int n) {
   if (hasRecommend() && n == (ehSeries() ? 3 : 4)) return ACTION_RECOMMEND;
   if (n >= 2 && ehSeries()) return n + 1;   // serie pula o olho
   return n;
+}
+
+// THE FOCUS STAYS ON ITS BUTTON when one that arrives late (a movie's reminder, once
+// its release days are known) takes a place before it.
+static void holdButton(void) {
+  static int ofIdx = -1, at, action;
+  if (ofIdx == idx && at == button && actionEm(button) != action)
+    for (int i = 0, n = nButtons(); i < n; i++) {
+      if (actionEm(i) != action) continue;
+      if (i < DET_NBTN_ANIM && button < DET_NBTN_ANIM) {
+        float f = focusBtnA[i]; focusBtnA[i] = focusBtnA[button]; focusBtnA[button] = f;
+      }
+      button = i;
+      break;
+    }
+  ofIdx = idx; at = button; action = actionEm(button);
 }
 
 void detail_event(const SDL_Event *e) {
@@ -2602,7 +2646,7 @@ void detail_event(const SDL_Event *e) {
         // will look for it.
         const CatItem *ci = cat_item(idx);
         if (ci && ci->imdb[0]) {
-          schedule_toggle_reminder(ci->imdb);
+          if (isFilm(ci)) pedMark = 1; else schedule_toggle_reminder(ci->imdb);
           reminderEm = SDL_GetTicks();
         }
       } else if (action == ACTION_LIST) {
@@ -3080,6 +3124,8 @@ void detail_update(float dt, Uint32 now) {
       CatItem edit = *ci;
       if (series_alias_apply(&edit)) cat_update_item(idx, &edit);
     } }
+  askDates();
+  holdButton();
   art_swap_update(dt);
   // OK ON THE CHOICE SCREEN: the art frozen at opening (artPinned/logoFixed) is
   // exactly the one the person just changed. Release it and ask again — with the
@@ -4223,7 +4269,12 @@ static void wordOf(int action, const CatItem *ci, const char *whole, TitleWord *
   memset(w, 0, sizeof *w);
   switch (action) {
     case ACTION_START:     word = "Start over";  value = whole[0] ? whole : "From the beginning"; break;
-    case ACTION_REMEMBER:  word = "Reminder";    value = ci && schedule_reminder(ci->imdb) ? "On" : "Off"; break;
+    case ACTION_REMEMBER:  word = "Reminder";    value = reminderOn(ci) ? "On" : "Off";
+      if (isFilm(ci)) {
+        char of[64];
+        filmReminds(ci, of, sizeof of);
+        if (of[0]) snprintf(w->value, sizeof w->value, "%s \xc2\xb7 %s", i18n(value), of);
+      } break;
     case ACTION_LIST:      word = "Library";     value = ci && ci->inList ? "Saved" : "Not saved"; break;
     case ACTION_WATCHED:   word = "Watched";     value = cat_item_watched(ci) ? "Yes" : "Not yet"; break;
     case ACTION_SOURCES:   wordSource(ci, w);    word = "Source"; break;
@@ -4627,8 +4678,7 @@ static void heroWeb(float a, float offset) {
       GfxRect rs = { glide(GL_REMEMBER, bx, &ga), cyBtn - NV_DETW2_CIRC * 0.5f,
                      NV_DETW2_CIRC, NV_DETW2_CIRC };
       if (nb < DET_NBTN_ANIM) centerBtn[nb] = rs.x + rs.w * 0.5f;
-      drawReminderF(rs, ciL && schedule_reminder(ciL->imdb),
-                       focusBtnA[nb], a * ga);
+      drawReminderF(rs, reminderOn(ciL), focusBtnA[nb], a * ga);
       if (a > 0.3f) pointer_target(rs.x, rs.y, rs.w, rs.h, pointerDetail, NULL, -1, nb);
       bx += NV_DETW2_CIRC + NV_DETW2_BTN_GAP; nb++;
     }
@@ -4674,10 +4724,11 @@ static void heroWeb(float a, float offset) {
     // screen already says this once; here is where the doubt arises.
     char sub[220];
     int emFocus = level == 0 && hasRemember() && actionEm(button) == ACTION_REMEMBER;
-    int on = 0;
-    { const CatItem *ciL = cat_item(idx);
-      on = ciL && ciL->imdb[0] && schedule_reminder(ciL->imdb); }
-    if (emFocus) {
+    if (emFocus && isFilm(ci)) {
+      char of[64];
+      filmReminds(ci, of, sizeof of);
+      snprintf(sub, sizeof sub, "%s \xc2\xb7 %s", labelRemember(), of);
+    } else if (emFocus) {
       snprintf(sub, sizeof sub, "%s \xc2\xb7 %s", labelRemember(),
                i18n("the notice shows up when you open the app that day"));
     } else {
@@ -4686,7 +4737,6 @@ static void heroWeb(float a, float offset) {
     // ALWAYS WHITE (owner, 21/09/2026: "mantenha o texto sempre em branco").
     // It was the highlight color — pink on an orange gravel does not read.
     ar = ag = ab = 1.0f;
-    (void)on;
     { TxtLine l = txt_line_cut(TXT_COND_CAPTION, sub, (int)(ar * 255.0f + 0.5f),
                                    (int)(ag * 255.0f + 0.5f),
                                    (int)(ab * 255.0f + 0.5f), 255,
@@ -4972,14 +5022,16 @@ static void heroWeb(float a, float offset) {
       txt_draw_alpha(lp, x, yc - lp.h * 0.5f, a);
       x += lp.w; something = 1;
     }
-    if (agFact[0]) {
+    if (agFact[0]) {      // comes late on a movie, and makes room when "Watched" does
       int ir, ig, ib;
-      if (something) { drawPoint(x + NV_DETW2_SEP, yc, 0.502f, a);
-                       x += NV_DETW2_SEP * 2 + NV_DETW2_POINT_D; }
+      float ga, gx;
+      if (something) x += NV_DETW2_SEP * 2 + NV_DETW2_POINT_D;
       settings_accent_text(&ir, &ig, &ib);
       TxtLine lf = txt_line_cut(TXT_COND_DET_META2, agFact, ir, ig, ib, 255,
                                 NV_DETW2_X + 1200.0f - x);
-      txt_draw_alpha(lf, x, yc - lf.h * 0.5f, a);
+      gx = glide(GL_FACTS + 23, x, &ga);
+      if (something) drawPoint(gx - NV_DETW2_SEP - NV_DETW2_POINT_D, yc, 0.502f, a * ga);
+      txt_draw_alpha(lf, gx, yc - lf.h * 0.5f, a * ga);
     }
   }
 }

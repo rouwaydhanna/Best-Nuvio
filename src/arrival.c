@@ -4,6 +4,7 @@
 #include "discovery.h"
 #include "showcase.h"
 #include "schedule.h"
+#include "saved.h"
 #include "data.h"
 #include "net.h"
 #include "js.h"
@@ -143,15 +144,15 @@ static const char *object(const char *body_text, const char *key2, const char **
   return *end_pos ? p : NULL;
 }
 
+// Keeps in `dst` the earliest digital day of `country` (NULL = of any) and what it had.
 static void digitalOf(const char *ini, const char *end_pos, const char *country, char *dst, size_t size) {
   const char *e;
-  dst[0] = 0;
   for (e = js_array(ini, end_pos, "results"); e && e < end_pos; e = js_next(js_end(e))) {
     const char *ef = js_end(e), *d;
     char cod[8] = "";
     if (!ef) break;
     js_text_root_em(e, ef, "iso_3166_1", cod, sizeof cod);
-    if (strcmp(cod, country)) continue;
+    if (country && strcmp(cod, country)) continue;
     for (d = js_array(e, ef, "release_dates"); d && d < ef; d = js_next(js_end(d))) {
       const char *df = js_end(d);
       char when[40] = "";
@@ -162,7 +163,7 @@ static void digitalOf(const char *ini, const char *end_pos, const char *country,
       when[10] = 0;
       if (!dst[0] || strcmp(when, dst) < 0) snprintf(dst, size, "%s", when);
     }
-    return;
+    if (country) return;
   }
 }
 
@@ -176,7 +177,8 @@ int arrival_read_tmdb(const char *body_text, const char *region,
   if (region && strlen(region) == 2) snprintf(country, sizeof country, "%s", region);
   if ((o = object(body_text, "release_dates", &of)) != NULL) {
     digitalOf(o, of, country, digital, tDig);
-    if (!digital[0] && strcmp(country, "US")) digitalOf(o, of, "US", digital, tDig);
+    digitalOf(o, of, "US", digital, tDig);
+    if (!digital[0]) digitalOf(o, of, NULL, digital, tDig);
   }
   if ((o = object(body_text, "watch/providers", &of)) != NULL) {
     char needle[16];
@@ -242,8 +244,11 @@ static void checkOne(const ChTarget *a, const char *region, const char *key2) {
     if (h && strlen(h) == 10) snprintf(today, sizeof today, "%s", h); }
   pthread_mutex_lock(&lock);
   { ChReg *r = findLocked(a->imdb);
-    if (!r && nRegs < CH_MAX) {
-      r = &regs[nRegs++];
+    int i, fresh = !r;
+    // Full: one that is no longer saved gives its place.
+    if (fresh && nRegs < CH_MAX) r = &regs[nRegs++];
+    else for (i = 0; i < nRegs && !r; i++) if (!regs[i].followed) r = &regs[i];
+    if (r && fresh) {
       memset(r, 0, sizeof *r);
       snprintf(r->imdb, sizeof r->imdb, "%s", a->imdb);
       r->flat = -1;
@@ -286,6 +291,32 @@ static int ehMovie(const CatItem *ci) {
   return ci && !strcmp(ci->kind, "movie") && ci->nSeasons <= 0;
 }
 
+// One saved movie: tracked from now on, and queued when its answer is missing or old.
+// Returns the queue's new length.
+static int follow(ChTarget *targets, int q, const char *imdb, const char *title_text,
+                  long tmdb, long long now) {
+  ChReg *r;
+  int old, j;
+  if (strncmp(imdb, "tt", 2)) return q;
+  pthread_mutex_lock(&lock);
+  r = findLocked(imdb);
+  if (r) {
+    r->followed = 1;
+    if (r->tmdb > 0) tmdb = r->tmdb;
+    if (title_text[0] && strcmp(r->title_text, title_text)) {
+      snprintf(r->title_text, sizeof r->title_text, "%s", title_text); dirty = 1;
+    }
+  }
+  old = !r || now - r->checked >= CH_VALIDITY_S;
+  pthread_mutex_unlock(&lock);
+  if (!old || q >= CH_BY_ROUND) return q;
+  for (j = 0; j < q; j++) if (!strcmp(targets[j].imdb, imdb)) return q;
+  snprintf(targets[q].imdb, sizeof targets[q].imdb, "%s", imdb);
+  snprintf(targets[q].title_text, sizeof targets[q].title_text, "%s", title_text);
+  targets[q].tmdb = tmdb;
+  return q + 1;
+}
+
 void arrival_update(void) {
   const char *key2 = desc_key_tmdb();
   ChTarget *targets;
@@ -303,28 +334,14 @@ void arrival_update(void) {
   n = cat_n();
   for (i = 0; i < n; i++) {
     const CatItem *ci = cat_item(i);
-    ChReg *r;
-    int old;
-    if (!ci || !ci->inList || !ehMovie(ci) || strncmp(ci->imdb, "tt", 2)) continue;
-    if (ci->progress >= 90) continue;
-    pthread_mutex_lock(&lock);
-    r = findLocked(ci->imdb);
-    if (r) {
-      r->followed = 1;
-      if (ci->title_text[0] && strcmp(r->title_text, ci->title_text)) {
-        snprintf(r->title_text, sizeof r->title_text, "%s", ci->title_text); dirty = 1;
-      }
-    }
-    old = !r || now - r->checked >= CH_VALIDITY_S;
-    pthread_mutex_unlock(&lock);
-    if (!old || q >= CH_BY_ROUND) continue;
-    { int j, dup = 0;
-      for (j = 0; j < q; j++) if (!strcmp(targets[j].imdb, ci->imdb)) dup = 1;
-      if (dup) continue; }
-    snprintf(targets[q].imdb, sizeof targets[q].imdb, "%s", ci->imdb);
-    snprintf(targets[q].title_text, sizeof targets[q].title_text, "%s", ci->title_text);
-    targets[q].tmdb = r ? r->tmdb : ci->tmdb;
-    q++;
+    if (!ci || !ci->inList || !ehMovie(ci) || ci->progress >= 90) continue;
+    q = follow(targets, q, ci->imdb, ci->title_text, ci->tmdb, now);
+  }
+  // Saved on this TV and not in the catalog right now: saved all the same.
+  for (i = 0; i < saved_n(); i++) {
+    const SavedItem *s = saved_item(i);
+    if (!s || strcmp(s->kind, "movie") || cat_index_by_imdb(s->id) >= 0) continue;
+    q = follow(targets, q, s->id, s->title_text, 0, now);
   }
   if (!q) { free(targets); return; }
   { ChWork *t = calloc(1, sizeof *t);

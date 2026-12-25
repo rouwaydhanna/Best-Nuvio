@@ -74,6 +74,9 @@ The Past|Lucy and Maximus cross a broken bridge and decide to trust each other. 
 The Trap|Vault 4 is friendlier than it should be. Two hundred years earlier, Cooper starts to wonder what his wife does at work.
 The Radio|Lucy hears a name on the radio, and Maximus has to say who he really is.
 The Beginning|Everybody reaches the observatory, and Lucy hears what her father did.""".splitlines()]
+# With MOCK_IN_CINEMAS, films that are not out digitally: days from today to the theaters and to
+# the digital release. Not for every walk: "Hide bad sources" leaves such a film with no source.
+NOT_OUT = {6: (-20, 45), 8: (-10, None)} if os.environ.get("MOCK_IN_CINEMAS") else {}
 CATALOGS = [("popular", "movie", "Popular"), ("popular", "series", "Popular"),
             ("new", "movie", "New releases"), ("top", "series", "Top rated")]
 
@@ -267,6 +270,11 @@ def tmdb(path, q):
     if j in (5, 45, 85): d["belongs_to_collection"] = {"id": 9005, "name": "Frequency Collection"}
     if tv: d.update(number_of_seasons=j % 5 + 1, content_ratings={"results": [{"iso_3166_1": "US", "rating": rate}]})
     else: d.update(runtime=92 + j % 60, release_dates={"results": [{"iso_3166_1": "US", "release_dates": [{"certification": rate}]}]})
+    if at[0] == "movie" and j in NOT_OUT:      # in theaters, and with or without a digital day
+        cinema, digital = (n and str(datetime.date.today() + datetime.timedelta(n)) for n in NOT_OUT[j])
+        d.update(release_date=cinema, release_dates={"results": [{"iso_3166_1": "US", "release_dates": [
+            {"certification": rate, "type": t, "release_date": day + "T00:00:00.000Z"} for t, day in ((3, cinema), (4, digital)) if day]}]})
+        d["watch/providers"] = {"results": {}}
     return d
 
 

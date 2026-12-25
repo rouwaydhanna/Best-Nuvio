@@ -605,6 +605,51 @@ int main(void) {
     CHECK(tmdbMovieRead(&b, body_text, "FR") && !strcmp(b.cinema, "2026-11-20"), "regiao FR: [%s]", b.cinema);
     CHECK(!strcmp(b.digital, "2027-02-03"), "no digital in FR: the US one [%s]", b.digital); }
 
+  { // THE REMINDER OF A MOVIE'S PAGE: until the digital release, with or without its day.
+    AgSearch b;
+    char day[12];
+    const AgItem *due[4];
+    memset(&b, 0, sizeof b);
+    b.source2 = "tmdb"; b.knowsDigital = 1;
+    snprintf(b.title_text, sizeof b.title_text, "Movie Y");
+    snprintf(b.cinema, sizeof b.cinema, "2026-12-25");
+    snprintf(b.digital, sizeof b.digital, "2027-02-14");
+    schedule_set_today("2026-12-09");
+    registerMovie("tt7000001", "Movie Y", &b, "2026-12-09");
+    CHECK(schedule_digital_to_come("tt7000001", day) && !strcmp(day, "2027-02-14"), "before theaters, the digital day: [%s]", day);
+    schedule_set_today("2027-01-20");
+    registerMovie("tt7000001", "Movie Y", &b, "2027-01-20");
+    CHECK(schedule_digital_to_come("tt7000001", day) && !strcmp(day, "2027-02-14"), "in theaters, the digital day: [%s]", day);
+    restart();
+    CHECK(schedule_digital_to_come("tt7000001", day) && !strcmp(day, "2027-02-14"), "the day is on disk: [%s]", day);
+    schedule_set_today("2027-02-14");
+    CHECK(!schedule_digital_to_come("tt7000001", day), "on the day it is out");
+    b.digital[0] = 0;
+    schedule_set_today("2027-01-20");
+    registerMovie("tt7000001", "Movie Y", &b, "2027-01-20");
+    CHECK(schedule_digital_to_come("tt7000001", day) && !day[0], "in theaters with no day yet: [%s]", day);
+    snprintf(b.cinema, sizeof b.cinema, "1994-10-14");
+    registerMovie("tt7000002", "Old one", &b, "2027-01-20");
+    CHECK(!schedule_digital_to_come("tt7000002", NULL), "an old movie without a digital day is out");
+    CHECK(!schedule_digital_to_come("tt7000003", NULL), "no record: nothing to say");
+    // Only a recent one is asked about.
+    schedule_net_test(fakeDownload);
+    nCinemeta = nTrakt = nTmdb = 0;
+    schedule_look_up_movie("tt7000004", "Old one", 0, 1994);
+    CHECK(!triedRecent("tt7000004"), "1994: not asked");
+    schedule_look_up_movie("tt7000001", "Movie Y", 0, 2026);
+    CHECK(!triedRecent("tt7000001"), "a fresh record: not asked");
+    // Its day is the bell's, never the "new episode" card.
+    snprintf(b.cinema, sizeof b.cinema, "2027-01-20");
+    registerMovie("tt7000001", "Movie Y", &b, "2027-01-20");
+    schedule_toggle_reminder("tt7000001");
+    schedule_build();
+    { int q = schedule_due(due, 4), i;
+      for (i = 0; i < q; i++) CHECK(!due[i]->movie, "a movie is not a due episode: %s", due[i]->imdb); }
+    schedule_toggle_reminder("tt7000001");
+    schedule_net_test(NULL);
+    schedule_set_today(NULL); }
+
   { // The Schedule's filter.
     AgItem it;
     schedule_set_today("2026-12-09");

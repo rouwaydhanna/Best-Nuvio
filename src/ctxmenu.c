@@ -304,9 +304,12 @@ static void build(void) {
   // like that, and a menu item that only gives an error is worse than no item.
   if (ci->imdb[0] == 't' && (!strcmp(ci->kind, "movie") || !strcmp(ci->kind, "series")))
     join(queue_has(ci->imdb) ? "Remove from queue" : "Add to queue", OP_QUEUE);
-  // Only where there is a date to be reminded of (schedule.c decides).
-  if (ci->imdb[0] && schedule_can_remember(ci->imdb))
-    join(schedule_reminder(ci->imdb) ? "Turn the reminder off" : "Remind me", OP_REMIND);
+  // Only where there is something to be reminded of (schedule.c decides). A movie's is
+  // its digital release, and it is on when the movie is saved.
+  { int film = !strcmp(ci->kind, "movie");
+    if (ci->imdb[0] && (film ? schedule_digital_to_come(ci->imdb, NULL) : schedule_can_remember(ci->imdb)))
+      join((film ? titleSaved(ci) : schedule_reminder(ci->imdb)) ? "Turn the reminder off"
+           : film ? "Remind me of the digital release" : "Remind me", OP_REMIND); }
   if (trakt_active() && ci->imdb[0] &&
       (!strcmp(ci->kind, "movie") || !strcmp(ci->kind, "series")))
     join(labelRating(trakt_rating_local(ci->imdb)), OP_RATE);
@@ -456,6 +459,7 @@ static void apply(void) {
   // While the request is in flight, waiting still applies: two
   // simultaneous writes to the same surface are what cannot happen.
   if (action != OP_DETAILS && stateOp == CTX_PENDING) return;
+  if (action == OP_REMIND && !strcmp(ci->kind, "movie")) action = OP_LIST;
   switch (action) {
     case OP_DETAILS:
       // The panel resolves by IMDb (spanel_asked_open -> app.c), because its

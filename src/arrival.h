@@ -10,8 +10,10 @@
 //
 // WHERE THE ANSWER COMES FROM: ONE TMDB request per movie, every 12 h,
 //   /movie/<id>?append_to_response=release_dates,watch/providers
-//   - release_dates type 4 = the digital release (rent, buy or stream) in the
-//     region of the Discover tab (vitrine-regiao.txt), else in the US;
+//   - release_dates type 4 = the digital release (rent, buy or stream): the
+//     earliest in the region of the Discover tab (vitrine-regiao.txt) and the US,
+//     elsewhere only when those have none. The same day as the title page's
+//     reminder (schedule_digital_to_come) and the phone alert;
 //   - watch/providers flatrate/free/ads for that region = on a subscription
 //     or free service right now (JustWatch data).
 //
@@ -50,7 +52,7 @@ int arrival_events(ChEvent *out2, int max);
 
 // --- pure pieces (tests/arrival.sh) -----------------------------------------
 // Reads a /movie/<id>?append_to_response=release_dates,watch/providers body.
-// `digital` = earliest type-4 date for `regiao` (else US), "" when none.
+// `digital` = earliest type-4 date of `region` and the US (else anywhere), "" when none.
 // `flat` = 1 when the region lists flatrate/free/ads providers, else 0;
 // `prov` = the first such provider's name. Returns 1 when the body is a movie.
 int arrival_read_tmdb(const char *body_text, const char *region,

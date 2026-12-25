@@ -116,6 +116,7 @@ typedef struct {
   // with no date at all.
   int movie;
   int lanc;
+  char digital[12];       // a movie's digital release day, passed or not; "" = none known
   // 1 = some source answered for this title (a record exists). The filter that
   // hides "no date, and never will be" needs it: a title nobody has looked up
   // yet is "looking up", not "never".
@@ -170,6 +171,19 @@ int schedule_phrase(const char *imdb, char *dst, size_t size);
 // 1 when there is a FUTURE (or today's) date to remind about. It is the
 // condition for the "Lembrar-me" (Remind me) button: an ended series or one with no date gets no button.
 int schedule_can_remember(const char *imdb);
+
+// THE SAME QUESTION FOR A MOVIE (Roro, 2026-12-25: "in the title page there is no way
+// for me to set a reminder for when the movie has a digital release"). 1 while it is
+// not out digitally; `day` (may be NULL) gets the day, "" when nobody knows it yet.
+//
+// A movie's reminder has no record here: it IS being saved. Saved movies are what the
+// phone alerts (tools/phone_alerts.py) and the bell (arrival.h) follow, so a second
+// mark could only disagree with them.
+int schedule_digital_to_come(const char *imdb, char day[12]);
+// Asks about one movie nobody follows, for its title page: once, when there is no
+// record or an old one, and only when it is recent enough to matter (`year`, 0 =
+// unknown). MAIN THREAD; the answer lands in the record.
+void schedule_look_up_movie(const char *imdb, const char *title_text, long tmdb, int year);
 
 int schedule_reminder(const char *imdb);            // 1 = ligado
 // Turns on/off and STORES. Returns the new state. Ignores whoever cannot be reminded.
@@ -240,7 +254,8 @@ int schedule_milestone(const AgItem *it, char *dst, size_t size);
 void schedule_support(const AgItem *it, char *dst, size_t size);
 
 // --- due reminders ----------------------------------------------------------
-// Reminders whose date has arrived and that have not yet been notified. Fills
+// SERIES reminders whose date has arrived and that have not yet been notified (a
+// movie's day is arrival.c's). Fills
 // `saida` with pointers into the built list. Call schedule_build first.
 int schedule_due(const AgItem **out2, int max);
 // Marks as notified and STORES: the same episode does not notify twice.

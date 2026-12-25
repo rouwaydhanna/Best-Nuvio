@@ -456,6 +456,11 @@ services alone don't count. Secrets: `PHONE_ALERTS` (Trakt name, space, ntfy
 topic) and `TMDB_API_KEY`. The logs are public: they get counts, never a title or
 the name. Test: `bash tools/test-all.sh phone_alerts`.
 
+The **Reminder** on a movie's title page (until its digital release) is the saved mark
+itself, because saved movies are what these alerts and the bell follow. The day it shows is
+`schedule_digital_to_come`: the earliest of the region's and the US's. That rule is in three
+places (`schedule.c`, `arrival.c`, `phone_alerts.py`): change them together.
+
 ## Git
 
 Work goes straight to `main` (no PRs). Several sessions push at once:

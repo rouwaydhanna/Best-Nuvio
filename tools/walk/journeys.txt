@@ -47,6 +47,7 @@
 #          saved:5+33 (with tmdb: the Trakt watchlist has these titles),
 #          fakes (three more sources in front of every title's own, all of them something else of
 #          two and a half minutes: one says nothing about it, two are called readme.mkv),
+#          in-cinemas (with tmdb: two films are not out digitally, one has a day for it),
 #          seen (with tmdb: Trakt has watched films and shows, whole and in part),
 #          rewatch (the same, and one of the shows seen whole is being watched again; its
 #          cards know their episodes, as with account),
@@ -246,6 +247,10 @@ titlebar2 | only:2.0 tmdb | Down*2 Right*2 OK expect:open=detail wait:1500 Right
 titlebar3 | only:2.0 tmdb torrents trailers set:idioma=0 | Down hold:OK OK expect:open=detail wait:3500 Right*9 wait:900 shot:last Left*9 wait:600 shot:first home
 titlenames | only:2.0 tmdb torrents | Down hold:OK OK expect:open=detail wait:2500 shot:rest Down wait:600 shot:season Down*2 wait:700 shot:tabs Right wait:600 shot:tab2 Up*3 wait:900 shot:back home
 titlenames2 | only:2.0 tmdb torrents | Down*2 Right*2 OK expect:open=detail wait:2000 shot:rest Down wait:600 shot:tabs Right wait:600 shot:tab2 Down Up*2 wait:900 shot:back home
+# A film that is not out digitally: its reminder says the day, saves the film and back;
+# and when it arrives late, the word in focus stays the same.
+remindme | only:2.0 tmdb in-cinemas | Down*2 Right*3 OK expect:open=detail expect:log=tt9900006.*digital=20 wait:900 shot:off Right OK expect:file=salvos.txt:tt9900006 wait:900 shot:on OK expect:!file=salvos.txt:tt9900006 wait:900 shot:undo home wait:9000 Right*2 OK expect:open=detail expect:file=salvos.txt:tt9900008 wait:2500 shot:noday home hold:OK wait:900 shot:menu home
+remindlate | only:2.0 tmdb in-cinemas net:late | wait:5000 Down*2 Right*3 OK expect:open=detail expect:title=tt9900006 fast:Right*2 shot:before expect:log=tt9900006.*digital=20 wait:900 shot:after OK wait:900 expect:watched=1 shot:pressed home
 # The trailer player: its line leaves by itself, stays while paused, and a seek lands; on
 # a title page the page leaves the video too, and Back closes the trailer.
 tplayer  | only:2.0 trailers | expect:log=in.the.background wait:2500 fast:ChUp,shot=line expect:!open=trailer_player fast:Right*6,shot=seek wait:900 fast:Down,shot=muted OK wait:5000 expect:open=trailer_player shot:paused OK expect:!open=trailer_player Up Back wait:900 expect:screen=home expect:open=trailer home
