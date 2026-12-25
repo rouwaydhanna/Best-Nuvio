@@ -427,7 +427,8 @@ def steps(app, todo):
         elif k == "controls":   # hidden, OK pauses and shows them with Play in focus; the second one goes on
             until(app, "controls=0"); app.press("OK"); app.press("OK")
         elif k == "pause": time.sleep(float(v))
-        elif k == "wait": app.ask("wait " + v)
+        elif k == "wait":    # in pieces: filmed on a slow machine a long one takes longer than ask() allows
+            for left in range(int(v), 0, -5000): app.ask("wait %d" % min(left, 5000))
         elif k == "again": app.again(); boot(app)
         elif k == "reinstall": app.reinstall(); boot(app); until(app, "screen=login")
         elif k == "sign-in":
