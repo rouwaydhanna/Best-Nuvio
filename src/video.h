@@ -196,6 +196,7 @@ typedef struct {
   // this (#92): it's the track the TV's pipeline draws badly.
   char codec[24];
   int  forced;       // the file marks it as forced: signs and foreign lines only
+  int  original;     // the file marks it, or names it, as the title's own language
 } VideoTrack;
 
 int  video_n_audio(void);

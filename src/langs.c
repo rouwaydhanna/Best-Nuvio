@@ -172,6 +172,7 @@ static int  origAwaited;
 void lang_original_wait(void) { origCurrent[0] = 0; origAwaited = 1; }
 int  lang_original_awaited(void) { return origAwaited; }
 int  lang_audio_waits(void)    { return origAwaited && localAud[0] == '~'; }
+int  lang_audio_is_original(void) { return localAud[0] == '~'; }
 int  lang_subtitle_waits(void) { return origAwaited && localSub[0] == '~'; }
 void lang_set_original(const char *cod) {
   origAwaited = 0;

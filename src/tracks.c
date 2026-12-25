@@ -111,6 +111,10 @@ static int subAuto;            // 1 = to be decided; 2 = nothing so far, still l
 static Uint32 subAutoSince;
 static unsigned subAutoSeen;   // the add-ons' list that had nothing (2)
 static int audioAuto;          // the app may still switch the audio by itself
+static unsigned audioSeen;     // the tracks and the wish it decided on (0 = nothing yet)
+static Uint32 audioSince;      // the first frame with audio tracks
+static Uint32 audioMissing;    // since when none of them is in the wanted language
+static int audioTold;          // and that was reported
 static int ehPgs(const VideoTrack *f) { return f && !strcmp(f->codec,"S_HDMV/PGS"); }
 static int ehAss(const VideoTrack *f) { return f && (!strcmp(f->codec,"S_TEXT/ASS") || !strcmp(f->codec,"S_TEXT/SSA")); }
 int tracks_subtitle_embedded_in_tv(void) {
@@ -125,12 +129,12 @@ void tracks_restart(void) {
   autosync_cancel();
   syncKey[0]=0;subChoiceAuto=syncDirty=timeIsOpen=embeddedChecked=0;
   catchUntil=0;
-  subExternal=-1;subExternalUrl[0]=0;autoPending=autoRequestManual=0;check=0;is_open_f=syncSpeech=0;subAuto=audioAuto=1;subAutoSince=0;
+  subExternal=-1;subExternalUrl[0]=0;autoPending=autoRequestManual=0;check=0;is_open_f=syncSpeech=0;subAuto=audioAuto=1;subAutoSince=0;audioSeen=0;audioSince=audioMissing=0;audioTold=0;
   subtitle_engine_reset();
 }
 void tracks_new_source(void) {
   // An add-on subtitle the viewer picked is drawn by the app, over any file.
-  if (subExternalUrl[0] && !subChoiceAuto) { audioAuto = 1; return; }
+  if (subExternalUrl[0] && !subChoiceAuto) { audioAuto = 1; audioSeen = 0; audioSince = audioMissing = 0; audioTold = 0; return; }
   tracks_restart();
 }
 void tracks_pick_audio(int i) { audioAuto = 0; video_choose_audio(i); }
@@ -652,21 +656,74 @@ static void catchUpStep(void) {
   chooseSubtitle(-1);
 }
 
-// AUDIO IN THE WANTED LANGUAGE, for when that language is known only after the file
-// opened: video.c has picked from the tracks by then, with nothing to go by. That
-// is "Original" on a title played for the first time (orig_lang.c).
-static void audioAutoStep(void) {
-  const char *lang[NV_TRACK_MAX];
-  int n = video_n_audio(), i;
-  if (!audioAuto || !player_with_video() || n < 1) return;
+// Language of audio track i: what the file writes down, or what the track is called.
+// A copy: the simulator hands out one record for all of the tracks.
+static const char *langAudio(int i) {
+  static char cod[NV_TRACK_MAX][8];
+  const VideoTrack *f = video_audio(i);
+  if (!f || i < 0 || i >= NV_TRACK_MAX) return "";
+  if (f->lang[0] && strcasecmp(f->lang, "und") && strcmp(f->lang, "(null)")) {
+    snprintf(cod[i], sizeof cod[i], "%s", f->lang);
+    return cod[i];
+  }
+  subtitle_language(f->label2, NULL, cod[i], sizeof cod[i]);
+  return strcmp(cod[i], "und") ? cod[i] : "";
+}
+
+// 0 for the codes that name no language: several at once, none, not coded.
+static int spoken(const char *l) { return strcasecmp(l, "mul") && strcasecmp(l, "zxx") && strcasecmp(l, "mis") && strcasecmp(l, "qaa"); }
+
+const char *tracks_audio_missing(Uint32 now) {
+  if (!audioAuto || audioTold || !audioMissing || !player_with_video()) return NULL;
+  if (now - audioMissing < 500u) return NULL;   // the list may still be filling
+  audioTold = 1;
+  return lang_audio();
+}
+
+// AUDIO IN THE WANTED LANGUAGE. video.c picks when the TV lists the tracks, and that can
+// be too early: the title's own language may still be on its way (orig_lang.c), and so may
+// what the file says of a track the TV knows no language of. So this decides again
+// whenever one of the two changes, until the viewer picks a track.
+#define FX_AUDIO_PROBE_MS 2000u   // a track without a language: read the file's header
+static void audioAutoStep(Uint32 now) {
+  const char *lang[NV_TRACK_MAX], *pref = lang_audio();
+  int n = video_n_audio(), i, own = -1, untold = 0;
+  unsigned seen = 2166136261u;
+  if (!audioAuto || !player_with_video()) return;
+  if (n < 1) { audioSeen = 0; audioSince = audioMissing = 0; return; }   // none yet, or a new load
   if (player_id_channel()[0]) { audioAuto = 0; return; }
+  if (!audioSince) audioSince = now ? now : 1u;
   if (lang_audio_waits()) return;
-  audioAuto = 0;
   if (n > NV_TRACK_MAX) n = NV_TRACK_MAX;
-  for (i = 0; i < n; i++) { const VideoTrack *f = video_audio(i); lang[i] = f ? f->lang : ""; }
-  i = lang_audio_auto(lang_audio(), lang, n, video_audio_current());
-  if (i == LANG_AUTO_NOTHING) return;
-  printf("[audio] auto: '%s' -> track %d of %d (%s)\n", lang_audio(), i + 1, n, lang[i]);
+  for (i = 0; i < n; i++) {
+    const VideoTrack *f = video_audio(i);
+    lang[i] = langAudio(i);
+    if (!lang[i][0]) untold = 1;
+    if (own < 0 && f && f->original) own = i;
+    for (const char *p = lang[i]; *p; p++) seen = (seen ^ (unsigned char)*p) * 16777619u;
+    seen = (seen ^ (f && f->original ? 2u : 1u)) * 16777619u;
+  }
+  for (const char *p = pref; *p; p++) seen = (seen ^ (unsigned char)*p) * 16777619u;
+  if (untold && n > 1 && (pref[0] || lang_audio_is_original()) && video_mkv_probed() == 0 &&
+      now - audioSince >= FX_AUDIO_PROBE_MS && video_buffer_end() - video_pos() >= 6.0)
+    video_probe_mkv_now();
+  if (seen == audioSeen) return;
+  audioSeen = seen;
+  audioMissing = 0;
+  i = lang_audio_auto(pref, lang, n, video_audio_current());
+  // Nobody knows the title's language, or no track says it has it: the file's own word for
+  // which one is the original.
+  if (i == LANG_AUTO_NOTHING && lang_audio_is_original() && own >= 0 && own != video_audio_current()) {
+    int cur = video_audio_current();
+    if (!pref[0] || cur < 0 || cur >= n || !lang[cur][0] || !lang_match(lang[cur], pref)) i = own;
+  }
+  if (i == LANG_AUTO_NOTHING) {
+    int has = untold || own >= 0 || !pref[0] || !strcasecmp(pref, "none");
+    for (int k = 0; k < n && !has; k++) has = lang_match(lang[k], pref) || spoken(lang[k]) == 0;
+    if (!has) audioMissing = now ? now : 1u;
+    return;
+  }
+  printf("[audio] auto: '%s' -> track %d of %d (%s)\n", pref, i + 1, n, lang[i][0] ? lang[i] : "called original");
   fflush(stdout);
   video_choose_audio(i);
 }
@@ -1432,7 +1489,7 @@ void tracks_time_draw(Uint32 now) {
 
 void tracks_update(float dt,Uint32 now) {
   anim=anim_spring(anim,is_open_f?1.0f:0.0f,dt,NV_SPRING_SCREEN);
-  audioAutoStep();
+  audioAutoStep(now);
   subtitleAuto(now);
   catchUpStep();
   preferEmbedded();

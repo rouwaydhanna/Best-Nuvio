@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <strings.h>
+#include <ctype.h>
 
 // How much of the file to download. The Tracks element comes right after SeekHead and
 // Info, before the first Cluster — in practice within the first 200 KB.
@@ -95,6 +97,22 @@ static void readText(const unsigned char *p, long n, char *dst, size_t size) {
 #define ID_NAME        0x536EUL
 #define ID_CODECID     0x86UL
 #define ID_FORCED      0x55AAUL       // FlagForced
+#define ID_ORIGINAL    0x55AEUL       // FlagOriginal
+
+int mkv_audio_at(const MkvTrack *fx, int n, int i, int total) {
+  int at = -1, seen = 0;
+  for (int k = 0; k < n; k++) if (fx[k].kind == 2 && seen++ == i) at = k;
+  return seen == total ? at : -1;
+}
+
+int mkv_name_original(const char *name) {
+  // Cyrillic has no strcasecmp: the two ways it is written.
+  static const char *const cyr[] = { "\xd1\x80\xd0\xb8\xd0\xb3\xd0\xb8\xd0\xbd\xd0\xb0\xd0\xbb",       // "ригинал"
+                                     "\xd0\xa0\xd0\x98\xd0\x93\xd0\x98\xd0\x9d\xd0\x90\xd0\x9b" };     // "РИГИНАЛ"
+  for (const char *p = name; p && *p; p++)
+    if (!strncasecmp(p, "original", 8) && (p == name || !isalpha((unsigned char)p[-1]))) return 1;
+  return name && (strstr(name, cyr[0]) || strstr(name, cyr[1]));
+}
 
 // Reads the TrackEntry elements inside an already-located Tracks.
 static int readTracks(const unsigned char *p, long n, MkvTrack *out2, int max) {
@@ -135,12 +153,13 @@ static int readTracks(const unsigned char *p, long n, MkvTrack *out2, int max) {
           }
           else if (fid == ID_NAME)    readText(v, ftam, f.name_str,  sizeof f.name_str);
           else if (fid == ID_FORCED)  f.forced = readUint(v, ftam) != 0;
+          else if (fid == ID_ORIGINAL) f.original = readUint(v, ftam) != 0;
           else if (fid == ID_CODECID) readText(v, ftam, f.codec, sizeof f.codec); }
         q += ftam;
       }
       // Writers may leave out an element that holds its default, and the default
       // of Language is English: players and ffmpeg read it so.
-      if (!saysLang && f.kind != 1) snprintf(f.lang, sizeof f.lang, "eng");
+      if (!saysLang && f.kind != 1) { snprintf(f.lang, sizeof f.lang, "eng"); f.assumed = 1; }
       if (f.number > 0) out2[found++] = f;
     }
     o += size;

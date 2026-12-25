@@ -397,6 +397,24 @@ network or screen, and every number there has its reason in `source_filter.h`:
 With the switch off everything is shown and played as it comes. Tests:
 `tests/source_filter.sh`; walks: `fakes`, `fakepick`, `nosource`.
 
+## Playing in the right language
+
+With Audio language on "Original", four things keep a film out of a dub:
+
+- `source_rank()` takes points off a file with dubs in it (`othersIn()`), so that the extra
+  sound in it does not pass for a better picture.
+- `src/orig_lang.c` asks TMDB for the title's language, and `audioAutoStep()` in `tracks.c`
+  picks the track. It decides again whenever the tracks or the language become known, until
+  the person picks one by hand.
+- A track the TV reports without a language gets it from the file itself (`readMkv` in
+  `video.c`, `mkv_audio_at()`): the language, the name, or the mark that says "original".
+- `tracks_audio_missing()` says when none of the tracks will do. `refuseWrongAudio()` in
+  app.c then takes the next source, two at most, and goes back to the first one when nothing
+  better is left. A source picked by hand stays, with a line that says so.
+
+Tests: `subtitle_auto`, `mkv_subtitles`, `source_rank`, `orig_lang`, `langs`; walks: `dub`,
+`dub2`, `nolang`, `nolang2`.
+
 ## TrueHD to the soundbar (a test so far)
 
 LG's media pipeline, which plays every film here, has no Dolby TrueHD: such a film

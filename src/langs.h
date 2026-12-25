@@ -79,6 +79,8 @@ void        lang_original_wait(void);
 int         lang_original_awaited(void);
 // Does this preference hang on that answer right now?
 int         lang_audio_waits(void);
+// The audio wanted is the title's own, whichever language that is.
+int         lang_audio_is_original(void);
 int         lang_subtitle_waits(void);
 
 // Index of "Original do titulo" within the options list. It is the LAST item on

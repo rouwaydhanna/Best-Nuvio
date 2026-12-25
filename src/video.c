@@ -1837,6 +1837,20 @@ static void *readMkv(void *arg) {
   { int k = 0;
     while (k < nSub && trackSub[k].number >= 0) k++;
     nSub = k; }
+  // AUDIO WITHOUT A LANGUAGE. The TV gives the one the file writes down and nothing else:
+  // "(null)" for a track that has only a name. tracks.c picks again with what comes in here.
+  for (i = 0; i < nAudio && i < NV_TRACK_MAX; i++) {
+    VideoTrack *f = &trackAudio[i];
+    char kind[sizeof f->label2] = "", *dot = strstr(f->label2, "  \xc2\xb7  ");
+    j = mkv_audio_at(fx, n, i, nAudio);
+    if (j < 0) break;
+    f->original = fx[j].original || mkv_name_original(fx[j].name_str);
+    if (f->lang[0] && strcmp(f->lang, "und")) continue;
+    if (dot) snprintf(kind, sizeof kind, "%s", dot);
+    if (fx[j].lang[0] && !fx[j].assumed && strcmp(fx[j].lang, "und")) snprintf(f->lang, sizeof f->lang, "%s", fx[j].lang);
+    if (f->lang[0] && strcmp(f->lang, "und")) snprintf(f->label2, sizeof f->label2, "%.24s%.20s", i18n(lang_name(f->lang)), kind);
+    else if (fx[j].name_str[0]) snprintf(f->label2, sizeof f->label2, "%.24s%.20s", fx[j].name_str, kind);
+  }
   { int tv[NV_TRACK_MAX], idx[NV_TRACK_MAX], mode, nt = nSub;
     if (nt > NV_TRACK_MAX) nt = NV_TRACK_MAX;
     for (i = 0; i < nt; i++) tv[i] = trackSub[i].number;

@@ -243,8 +243,22 @@ static int peopleOf(const Stream *s) {
   return p > 24 ? 24 : p;
 }
 
+// OTHER LANGUAGES IN THE SAME FILE, when the title's own is wanted. Harry Potter S01E01
+// (2026-12-25): the Rutracker copy, two dubs in front of the original, 9.4 GB, came out
+// ahead of the same picture without them, 6.7 GB. Not a reason to go down a resolution,
+// the player switches to the original: it only stops the extra sound from passing for a
+// better picture, and a file that opens on a dub from winning a near tie.
+static int othersIn(const Stream *s, const SourceWish *w) {
+  const SourceFacts *f = &s->facts;
+  int other = 0;
+  if (!w->own && !(w->original[0] && lang_match(w->audio, w->original))) return 0;
+  // A long row of flags is what the subtitles are in, not the sound.
+  if (f->nLangs < 6) for (int i = 0; i < f->nLangs; i++) other += w->audio[0] ? !lang_match(f->langs[i], w->audio) : i > 0;
+  return f->dub ? 80 : other || f->many ? 40 : 0;
+}
+
 long source_rank(const Stream *s, const SourceWish *w) {
-  int band = bandOf(s), q = pictureOf(s, w) + soundOf(s) + peopleOf(s);
+  int band = bandOf(s), q = pictureOf(s, w) + soundOf(s) + peopleOf(s) - othersIn(s, w);
   // On LG an MP4 also stutters least: enough to decide between near equals.
 #ifndef __EMSCRIPTEN__
   if (s->mp4) q += 12;

@@ -120,6 +120,7 @@
 extern int trakt_watched_kind(const char *imdb, const char *kind, int mark);
 #include "watched.h"
 #include "tracks.h"
+#include "langs.h"
 #include "episodes.h"
 #include <pthread.h>
 #include <stdatomic.h>
@@ -215,6 +216,10 @@ static int    sourceVODAuto;
 static int    sourceVODAttempts;
 static int    sourceVODFakes;           // skipped for being too short
 #define VOD_FAKES_MAX 8
+static int    sourceVODDubs;            // skipped for having no audio in the wanted language
+static int    sourceVODDub = -1;        // the first of those, in case nothing else plays
+static unsigned sourceVODDubGen;        // and the list it was in
+#define VOD_DUBS_MAX 2
 static Uint32 sourceVODSince;
 static void clearSourceVOD(void);
 #define CHANNEL_SOURCE_DEADLINE_MS 12000
@@ -365,6 +370,7 @@ static void clearSourceVOD(void) {
   sourceVODAuto = 0;
   sourceVODAttempts = 0;
   sourceVODFakes = 0;
+  sourceVODDubs = 0; sourceVODDub = -1;
   sourceVODSince = 0;
 }
 static int startSourceJob(int kind, unsigned gen, const char *id, int renewing) {
@@ -1129,6 +1135,46 @@ static void refuseWrongLength(void) {
     player_error_source_reason(i18n("This source played a short notice, not the video"),
         i18n("The service may still be fetching the file. Try again in a few minutes, or use another source."));
 }
+// None of the others will do: back to the first one refused, which was the best but for its
+// language. It is not refused again.
+static int returnToDub(void) {
+  if (sourceVODDub < 0 || sourceVODDubGen != stream_list_gen()) return 0;
+  printf("[source] nothing better: back to %d\n", sourceVODDub);
+  stream_auto_restore(sourceVODDub);
+  sourceVODDub = -1; sourceVODDubs = VOD_DUBS_MAX; sourceVODAttempts = 0;
+  return 1;
+}
+// THE FILE HAS NO AUDIO IN THE WANTED LANGUAGE, whatever its name promised ("Dubbed", or a
+// flag that was only about the subtitles). Chosen by the app, the next one that can have it
+// follows; picked by hand, or with no other to go to, it plays and a line says so.
+static void refuseWrongAudio(void) {
+  const char *lang;
+  int current, another, back = 0;
+  char text[160];
+  if (waitingSource != 0 || !player_is_open() || player_wants_quit() || player_is_away() ||
+      player_id_channel()[0] || !(lang = tracks_audio_missing(SDL_GetTicks()))) return;
+  current = stream_current();
+  printf("[source] %d has no audio in '%s'\n", current, lang);
+  fflush(stdout);
+  // Only at the start: a minute into the film a new source is worse than a line.
+  another = sourceVODAuto && current >= 0 && current != stream_preferred() && SDL_GetTicks() - sourceVODSince < 60000u;
+  if (another && (sourceVODDubs >= VOD_DUBS_MAX || !stream_auto_speaks(current))) another = back = returnToDub();
+  if (another) {
+    milestone("source: no audio in the wanted language");
+    if (!back) {
+      if (sourceVODDub < 0) { sourceVODDub = current; sourceVODDubGen = stream_list_gen(); }
+      sourceVODDubs++;
+      if (sourceVODAttempts > 0) sourceVODAttempts--;   // it opened: not a failed attempt
+    }
+    stream_auto_delete(current);
+    snprintf(text, sizeof text, i18n("Skipped a source without %s audio"), i18n(lang_name(lang)));
+    player_drop_source(text);
+    (void)requestNextSourceVOD();
+    return;
+  }
+  snprintf(text, sizeof text, i18n("This source has no %s audio"), i18n(lang_name(lang)));
+  player_toast(text, 5000);
+}
 static void tryNextSourceVOD(void) {
   static int wasLoading;
   Uint32 since;
@@ -1157,6 +1203,7 @@ static void tryNextSourceVOD(void) {
   if (current >= 0) stream_auto_delete(current);
   if (sourceVODAttempts >= VOD_SOURCE_MAX_ATTEMPTS ||
       stream_auto() < 0) {
+    if (returnToDub()) { (void)requestNextSourceVOD(); return; }
     printf("[source] auto VOD has no next candidate (reason=%d, %d of %d)\n",
            reason, sourceVODAttempts, VOD_SOURCE_MAX_ATTEMPTS);
     sourceVODAuto = 0;
@@ -2747,6 +2794,7 @@ void app_update(float dt, Uint32 now) {
                sourceVODAttempts + 1, VOD_SOURCE_MAX_ATTEMPTS);
         (void)requestNextSourceVOD();
       }
+      else if (!player_id_channel()[0] && returnToDub()) (void)requestNextSourceVOD();
       else { clearSourceVOD(); errorNoSource(); }
     }
   }
@@ -2882,6 +2930,7 @@ void app_update(float dt, Uint32 now) {
   }
 
   refuseWrongLength();
+  refuseWrongAudio();
   tryNextSourceVOD();
   processTorrentJob();
 

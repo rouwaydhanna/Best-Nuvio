@@ -141,13 +141,48 @@ int main(void) {
 
   // Audio: "Original" found out after the film opened.
   opens(); lang_local_audio("~"); lang_original_wait();
-  audioAutoStep(); assert(audioNow == 0);
-  lang_set_original("en"); audioAutoStep(); assert(audioNow == 1);
+  audioAutoStep(9000); assert(audioNow == 0);
+  lang_set_original("en"); audioAutoStep(9000); assert(audioNow == 1);
   // The viewer was faster: the app leaves it.
-  opens(); lang_original_wait(); audioAutoStep();
-  tracks_pick_audio(0); lang_set_original("en"); audioAutoStep(); assert(audioNow == 0);
+  opens(); lang_original_wait(); audioAutoStep(9000);
+  tracks_pick_audio(0); lang_set_original("en"); audioAutoStep(9000); assert(audioNow == 0);
   // Another file under the same film is judged again.
-  audioNow = 0; tracks_new_source(); audioAutoStep(); assert(audioNow == 1);
+  audioNow = 0; tracks_new_source(); audioAutoStep(9000); assert(audioNow == 1);
+
+  // The TV knows no language of the tracks: the file's header is read, once it can be, and
+  // the pick follows (Harry Potter, 2026-12-25: two dubs before the original).
+  opens(); lang_local_audio("~"); lang_set_original("en");
+  track(&audio[0], "", "Track", 0); track(&audio[1], "", "Track", 0); track(&audio[2], "", "Track", 0); nAudio = 3;
+  audioAutoStep(9000); audioAutoStep(12000); assert(!probes && audioNow == 0);
+  buffer = 8; audioAutoStep(12016); assert(probes == 1);
+  probed = 1; track(&audio[0], "rus", "Russian", 0); track(&audio[1], "ukr", "Ukrainian", 0); track(&audio[2], "eng", "English", 0);
+  audioAutoStep(12500); assert(audioNow == 2);
+  // Only names, no languages at all.
+  opens(); lang_set_original("en"); track(&audio[0], "", "Russian  5.1", 0); track(&audio[1], "", "English  5.1", 0);
+  audioAutoStep(9000); assert(audioNow == 1);
+  // Nobody knows what language the title was made in: the file does.
+  opens(); lang_set_original(""); track(&audio[0], "ru", "Russian", 0); track(&audio[1], "en", "English", 0); audio[1].original = 1;
+  audioAutoStep(9000); assert(audioNow == 1 && !tracks_audio_missing(9600));
+  // Without that word it is left alone, and nothing is called missing.
+  opens(); lang_set_original(""); audio[1].original = 0;
+  audioAutoStep(9000); assert(audioNow == 0 && !tracks_audio_missing(9600));
+  // The known language goes before the file's word.
+  opens(); lang_set_original("en"); audio[0].original = 1; audioAutoStep(9000); assert(audioNow == 1);
+  // A new load of the same file starts at the first track again.
+  nAudio = 0; audioAutoStep(9100); audioNow = 0; nAudio = 2; audioAutoStep(9200); assert(audioNow == 1);
+
+  // No audio in the wanted language: told once per file, and only when it is sure.
+  opens(); lang_set_original("en"); track(&audio[0], "ru", "Russian", 0); track(&audio[1], "uk", "Ukrainian", 0);
+  audioAutoStep(9000); assert(!tracks_audio_missing(9400));
+  { const char *l = tracks_audio_missing(9600); assert(l && !strcmp(l, "en")); }
+  assert(!tracks_audio_missing(9600));
+  tracks_new_source(); audioAutoStep(9000); assert(tracks_audio_missing(9600));
+  opens(); lang_set_original("en"); track(&audio[0], "ru", "Russian", 0); track(&audio[1], "", "Track", 0);
+  audioAutoStep(9000); assert(!tracks_audio_missing(9600));   // one of them may be it
+  opens(); lang_set_original("en"); track(&audio[0], "ru", "Russian", 0); nAudio = 1; tracks_pick_audio(0);
+  audioAutoStep(9000); assert(!tracks_audio_missing(9600));   // the viewer chose
+  opens(); lang_set_original("en"); track(&audio[0], "ru", "Russian", 0); nAudio = 1; lang_local_audio("*");
+  audioAutoStep(9000); assert(!tracks_audio_missing(9600));   // any language will do
   puts("subtitle_auto: ok");
   return 0;
 }

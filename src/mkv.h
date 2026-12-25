@@ -26,7 +26,9 @@ typedef struct {
   int  kind;          // 1 video, 2 audio, 17 subtitle (Matroska TrackType)
   char lang[8];     // "por", "eng"...; "eng" too when the file says nothing, which
                     // is what Matroska means by leaving the element out; "und" as written
+  int  assumed;     // `lang` is that default: the file never named a language
   int  forced;      // FlagForced: only the signs and the lines in another language
+  int  original;    // FlagOriginal: in the language the title was made in
   char name_str[48];      // Name, when present ("Forced", "SDH", "Full")
   char codec[24];     // CodecID ("S_TEXT/UTF8", "S_HDMV/PGS")
 } MkvTrack;
@@ -68,6 +70,13 @@ int mkv_tracks_of_span(const unsigned char *buf, long n, MkvTrack *out2, int max
 // guess by position: whoever knows the movie's duration is the caller, and without it
 // "last chapter" does not distinguish credits from a final scene.
 double mkv_credits_named(const MkvCap *caps, int n);
+
+// The file's audio track number `i` (0 = first), as an index into `fx`. The TV lists every
+// audio track in the file's order; -1 when it lists another number of them (`total`).
+int mkv_audio_at(const MkvTrack *fx, int n, int i, int total);
+// "Original", "Original (Eng)", "Оригинал": a release with a dub in front calls the film's
+// own sound that, whatever else it forgets to write down.
+int mkv_name_original(const char *name);
 
 // MATCHES the subtitles the TV lists with the file's subtitle TrackEntry (#92).
 //

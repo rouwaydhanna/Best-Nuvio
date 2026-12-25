@@ -15,6 +15,9 @@ void tracks_restart(void);
 void tracks_new_source(void);
 // The viewer picks an audio track: from here on the app leaves the audio alone.
 void tracks_pick_audio(int i);
+// The file that plays has no audio in the wanted language: which language that is, and
+// only once per file. NULL while that isn't sure, and when the viewer picked a track.
+const char *tracks_audio_missing(Uint32 now);
 // CATCH A MISSED LINE (1.8.0): the person went back from `from` to `to` seconds
 // with subtitles off. They come on until the film passes `from` again, then go
 // off by themselves. A long jump back is not a missed line and does nothing.

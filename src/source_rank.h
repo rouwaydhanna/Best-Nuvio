@@ -16,6 +16,8 @@
 //      copied from, the sound, and a little for the seeders. Twice the data is worth
 //      100, the best sound 32 and all the seeders in the world 24: the picture decides,
 //      the sound decides between similar pictures and seeders between near equals.
+//      A copy that carries other languages besides the title's own gives a part of it
+//      back: its extra data is sound nobody here listens to.
 //
 // Everything is read from the names the add-on sends: a guess, like every badge.
 #ifndef NV_SOURCE_RANK_H
@@ -26,6 +28,7 @@
 typedef struct {
   char audio[16];       // the audio language wanted, "" = any
   char original[16];    // the title's own language, "" = not known
+  int  own;             // the title's own language is the one wanted, known yet or not
   int  minutes;         // how long it runs, 0 = not known
   int  series;          // an episode, for a guess when `minutes` is 0
   int  speedKbps;       // the most the speed test found the connection carries, 0 = never run

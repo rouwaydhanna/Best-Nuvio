@@ -115,7 +115,7 @@ class App:
             open(art + "/addons.txt", "w").write("Mock\thttp://127.0.0.1:%d/manifest.json\t1\t1\t0\n" % port) \
                 if not os.path.lexists(art + "/addons.txt") else self.relink(art + "/addons.txt", port)
             cmd = [sys.executable, prev + "/mock_addon.py", str(port), real + "/art"]
-            if "no-film" not in o: cmd.append(dubbed(a, self.tmp, "dub" in o) if {"dub", "dub-signs"} & set(o) else film(a, still=a.film))
+            if "no-film" not in o: cmd.append(dubbed(a, self.tmp, "dub" in o) if {"dub", "dub-signs"} & set(o) else only_dub(a, self.tmp) if "wrong-all" in o else film(a, still=a.film))
             net = [x[4:] for x in o if x.startswith("net:")]
             phone = [x[6:] for x in o if x.startswith("saved:")]
             if phone: self.phone_saves(phone[0])
@@ -125,6 +125,7 @@ class App:
                                                         MOCK_AGAIN="1" if "rewatch" in o else "", MOCK_SAVED=self.tmp + "/watchlist" if phone else "",
                                                         MOCK_FAKES=short(a, self.tmp) if "fakes" in o else "",
                                                         MOCK_IN_CINEMAS="1" if "in-cinemas" in o else "",
+                                                        MOCK_WRONG=only_dub(a, self.tmp) if "wrong" in o else "",
                                                         MOCK_DEVMODE="".join(x[8:] for x in o if x.startswith("devmode:")))))
             wait_port(port)
             if "tmdb" in o:
@@ -320,6 +321,14 @@ def dubbed(a, folder, whole=True):
                     *(["-map", "0:s:0"] if whole else []), "-c", "copy", "-metadata:s:a:0", "language=cze", "-metadata:s:a:1", "language=eng",
                     "-metadata:s:s:0", "language=cze", "-metadata:s:s:1", "language=eng", "-metadata:s:s:1", "title=Forced", "-disposition:s:1", "forced",
                     *(["-metadata:s:s:2", "language=eng"] if whole else []), p], check=True)
+    return p
+
+
+def only_dub(a, folder):
+    """The film with a Czech dub and nothing else to listen to."""
+    p = folder + "/wrong.mkv"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", film(a, still=a.film), "-map", "0:v", "-map", "0:a:0", "-map", "0:s:0", "-c", "copy",
+                    "-metadata:s:a:0", "language=cze", "-metadata:s:s:0", "language=eng", p], check=True)
     return p
 
 

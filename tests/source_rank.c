@@ -139,6 +139,40 @@ int main(void) {
   add("Film.2024.1080p.WEB-DL.AAC2.0.H.264-B.mkv", 4, 40, "");
   wins(1, "The only one with nothing against it", "subtitles burned into the picture");
 
+  // Harry Potter, 2026-12-25: 46 real sources, these five decide. The copy with two dubs in
+  // front of the original is larger for its sound and played in Russian.
+#define CZ "\xf0\x9f\x87\xa8\xf0\x9f\x87\xbf"
+#define RU "\xf0\x9f\x87\xb7\xf0\x9f\x87\xba"
+#define UA "\xf0\x9f\x87\xba\xf0\x9f\x87\xa6"
+#define JP "\xf0\x9f\x87\xaf\xf0\x9f\x87\xb5"
+#define DE "\xf0\x9f\x87\xa9\xf0\x9f\x87\xaa"
+  for (int known = 1; known >= 0; known--) {
+    episode(61); w.own = 1;
+    if (!known) w.audio[0] = w.original[0] = 0;
+    add("Harry.Potter.and.the.Philosophers.Stone.2026.S01E01.2160p.AMZN.WEB-DL.DV.HDR.H.265-EniaHD.mkv", 9.38, 20, "Dub (Movie Dubbing) + Dub (Ukr) + Original " GB " / " RU " / " UA);
+    add("Harry Potter S01E01 2160p AMZN WEB-DL DDP5 1 Atmos DV HDR H 265-FLUX.mkv", 6.73, 738, "");
+    add("Harry.Potter.and.the.Philosophers.Stone.2026.S01E01.2160p.HMAX.WEB-DL.DV.HDR.H.265-EniaHD.mkv", 4.32, 22, "Dubbed");
+    add("Harry Potter S01E01 4K 2160p WEB-DL DV HDR.mkv", 6.79, 16, GB " / " CZ);
+    add("Harry.Potter.S01E01.1080p.WEB.H264-CAKES.mkv", 3.88, 5773, "");
+    wins(1, NULL, known ? "a dub in front isn't a better picture" : "nor when nobody knows the title's language");
+  }
+  held(2, "", "nothing is said against a dub then: the language isn't known");
+  snprintf(w.audio, sizeof w.audio, "en"); snprintf(w.original, sizeof w.original, "en");
+  held(2, "No English audio, going by its name", "and it is once the language is");
+  list[1] = list[0]; n = 1;
+  add("Harry.Potter.S01E01.1080p.WEB.H264-CAKES.mkv", 3.88, 5773, "");
+  wins(0, NULL, "but 4K with a dub stays before 1080p without: the player picks the track");
+  // A long row of flags is about the subtitles.
+  episode(61);
+  add("Show.S01E01.2160p.WEB-DL.DDP5.1.HDR.H.265-A.mkv", 7, 100, GB RU UA JP DE FR IT CZ);
+  add("Show.S01E01.2160p.WEB-DL.DDP5.1.HDR.H.265-B.mkv", 6.5, 100, "");
+  wins(0, NULL, "eight flags are subtitles, not eight dubs");
+  // A dub is what is wanted: nothing is taken off for it.
+  episode(61); snprintf(w.audio, sizeof w.audio, "ru");
+  add("Show.S01E01.2160p.WEB-DL.DDP5.1.HDR.H.265-A.mkv", 7, 100, "");
+  add("Show.S01E01.2160p.WEB-DL.DDP5.1.HDR.H.265-B.mkv", 6, 100, "Dub " GB " / " RU);
+  wins(1, NULL, "with Russian wanted the dub is the one");
+
   // The picture.
   film(120);
   add("Film.2024.2160p.WEB-DL.DDP5.1.SDR.H.265-A.mkv", 24, 90, "");

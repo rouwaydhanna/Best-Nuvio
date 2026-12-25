@@ -127,6 +127,26 @@ int stream_auto_delete(int idx_) {
   pthread_mutex_unlock(&autoExclLock);
   return result;
 }
+// Back into the queue: nothing better than it was left.
+void stream_auto_restore(int idx_) {
+  int k = 0;
+  pthread_mutex_lock(&autoExclLock);
+  for (int q = 0; q < nAutoDeleted; q++) if (autoRemovedOnes[q] != idx_) autoRemovedOnes[k++] = autoRemovedOnes[q];
+  nAutoDeleted = k;
+  pthread_mutex_unlock(&autoExclLock);
+}
+// Is there one left that can be in the wanted language, going by its name, and is ready to
+// play? `but` turned out not to be.
+int stream_auto_speaks(int but) {
+  int r = 0;
+  pthread_mutex_lock(&seeLock);
+  for (int i = 0; i < n && !r; i++)
+    r = i != but && !autoDeleted(i) &&
+        !(source_against(&list[i], &wish) & (SOURCE_NOT_LANGUAGE | SOURCE_NOT_SURE | SOURCE_NOT_HEARD | SOURCE_NOT_COLORED |
+                                             SOURCE_NOT_READY | SOURCE_NOT_PLAYABLE | SOURCE_NOT_WANTED));
+  pthread_mutex_unlock(&seeLock);
+  return r;
+}
 // Takes one out of the list for good: found out to be a fake while playing. The others
 // move up, so whoever is checking an index of the old list has to start again (listGen).
 void stream_remove(int i) {
@@ -377,6 +397,7 @@ static void rankAgain(int anyway) {
     orig_lang_of(base, own, sizeof own);
     snprintf(w.original, sizeof w.original, "%s", own);
     snprintf(w.audio, sizeof w.audio, "%s", lang_audio_for(own));
+    w.own = lang_audio_is_original();
     w.series = episode > 0;
     w.minutes = minutesOf(base, season, episode);
   }

@@ -138,6 +138,9 @@ def streams(kind, ident):
     i = int(re.search(r"tt99(\d{5})", ident).group(1))
     n = re.sub(r"\W+", ".", title(i)[0])
     fake = fakes(i, n) if os.environ.get("MOCK_FAKES") else []
+    if os.environ.get("MOCK_WRONG"):   # the best one by its name: an English flag, and only a dub inside
+        fake = [{"name": "Mock\n2160p", "url": BASE + "/wrong.mkv",
+                 "title": "%s.%s.2160p.WEB-DL.DV.HDR.DDP5.1.Atmos.H.265-DUBS\n\U0001f464 900 \U0001f4be 24.00 GB\n\U0001f1ec\U0001f1e7" % (n, title(i)[2])}]
     if os.environ.get("MOCK_TORRENTS"):
         return fake + [{"name": "[%s] Torrentio\n%s" % (c, "4k" if "2160" in f else f[:5]), "behaviorHints": {"filename": "%s.%s.%s.mkv" % (n, title(i)[2], f)},
                  "title": "%s.%s.%s\n\U0001f464 %d \U0001f4be %.2f GB \u2699\ufe0f 1337x%s" % (n, title(i)[2], f, s, gb, "\n" + l if l else ""),
@@ -378,6 +381,7 @@ class H(BaseHTTPRequestHandler):
                                "extra": [{"name": "search", "isRequired": True}]} for t in ("movie", "series")]}
         elif parts[0] == "film.mkv" and FILM: return self.film(FILM)
         elif parts[0] == "fake.mkv" and FILM: return self.film(os.environ["MOCK_FAKES"])
+        elif parts[0] == "wrong.mkv" and FILM: return self.film(os.environ["MOCK_WRONG"])
         elif parts[0] == "catalog" and len(parts) == 4 and parts[3].startswith("search="):
             q = unquote(parts[3][7:]).lower()
             r = {"metas": [item(i) for i in n if TITLES[i][1] == parts[1] and q in TITLES[i][0].lower()]}

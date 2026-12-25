@@ -74,6 +74,15 @@ int main(int argc, char **argv) {
     ok(mkv_match_subtitles(fx, n, tv, 3, idx) == MKV_MATCH_NOTHING,
        "trackNum that would fall on video/audio doesn't match"); }
 
+  printf("\n[2b] the TV's audio list -> TrackEntry\n");
+  { MkvTrack f[6] = {{0}};
+    f[0].kind = 1; f[1].kind = 2; f[2].kind = 2; f[3].kind = 17; f[4].kind = 2;
+    ok(mkv_audio_at(f, 5, 0, 3) == 1 && mkv_audio_at(f, 5, 1, 3) == 2 && mkv_audio_at(f, 5, 2, 3) == 4, "in the file's order");
+    ok(mkv_audio_at(f, 5, 0, 2) == -1 && mkv_audio_at(f, 5, 3, 3) == -1, "another number of tracks: matches nothing"); }
+  ok(mkv_name_original("Original") && mkv_name_original("ENG (original), DDP 5.1") && mkv_name_original("\xd0\x9e\xd1\x80\xd0\xb8\xd0\xb3\xd0\xb8\xd0\xbd\xd0\xb0\xd0\xbb") &&
+     mkv_name_original("\xd0\x9e\xd0\xa0\xd0\x98\xd0\x93\xd0\x98\xd0\x9d\xd0\x90\xd0\x9b"), "a track called original, in Latin or Cyrillic");
+  ok(!mkv_name_original("Dub, Movie Dubbing") && !mkv_name_original("") && !mkv_name_original("Aboriginal"), "and one that isn't");
+
   printf("\n[3] release with 43 subtitles: switch to the app overlay\n");
   {
     MkvTrack many[45] = {{0}};

@@ -592,6 +592,7 @@ static const char *waitText(void) {
 void player_drop_source(const char *why) {
   snprintf(waitNote, sizeof waitNote, "%s", why ? why : "");
   if (withVideo) video_stop();
+  tracks_new_source();   // what was decided on this file's tracks says nothing of the next
   video_recover_by_app(0);
   withVideo = 0; waitingSource = 1; errorSource = 0; is_playing = 1;
   startImage = 0; posSec = 0.0f; endSince = 0; endHandled = 0; lengthOffSince = 0;

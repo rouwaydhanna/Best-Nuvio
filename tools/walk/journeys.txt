@@ -43,6 +43,7 @@
 #          trakt-mute (linked to a Trakt that never answers),
 #          dub (every film starts with a Czech dub, English second, and has the signs
 #          alone in English before the whole subtitle), dub-signs (without that whole one),
+#          wrong (the source that looks best has only a Czech dub inside), wrong-all (they all do),
 #          torrents (every title has the same seven sources, written as Torrentio writes),
 #          saved:5+33 (with tmdb: the Trakt watchlist has these titles),
 #          fakes (three more sources in front of every title's own, all of them something else of
@@ -101,6 +102,10 @@ dub      | only:2.0 dub tmdb set:audioIdioma=30 set:legendaIdioma=3 | Down OK ex
 dub2     | only:2.0 dub tmdb set:tmdb_enabled=1 set:audioIdioma=30 set:legendaIdioma=30 | Down*2 Right*2 OK expect:open=detail OK expect:open=player expect:pos>1 expect:audio=eng expect:sub~Subtitle.3 home
 # The whole English subtitle comes from an add-on that has it only on the second question.
 dubsubs  | only:2.0 dub-signs net:subs tmdb set:audioIdioma=3 set:legendaIdioma=3 | Down OK expect:open=player expect:pos>1 expect:sub~^English expect:audio=eng shot:play home
+# The best source by its name has no English in it: the next one plays. When none has it, the
+# film plays anyway and a line says so. A source picked by hand is never swapped.
+nolang   | only:2.0 wrong tmdb set:audioIdioma=30 | Down*2 Right*2 OK expect:open=detail wait:1500 OK expect:open=player expect:log=has.no.audio.in..en wait:200 shot:skipped expect:pos>1 expect:audio=eng home
+nolang2  | only:2.0 wrong-all tmdb set:audioIdioma=30 | Down*2 Right*2 OK expect:open=detail wait:1500 OK expect:open=player expect:log=nothing.better:.back.to.0 expect:pos>8 expect:audio=cze shot:line home
 # The rest of the player's journeys are of the round buttons.
 # Up next starts the next episode, also when it is in the next season.
 upnext   | set:playerLookLocal=1 | Down OK expect:open=player expect:pos>1 controls Right*5 OK expect:open=episodes shot:list OK expect:log=guests.*S1E5 expect:pos>1 controls Right*4 OK expect:open=episodes Down*3 OK expect:log=guests.*S1E8 expect:pos>1 controls Right*5 OK expect:open=episodes shot:season OK expect:log=guests.*S2E1 expect:pos>1 shot:s2 home

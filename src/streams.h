@@ -158,6 +158,8 @@ int  stream_auto(void);
 // pipeline. The exclusion only applies to the current list; a new response
 // clears the memory.
 int  stream_auto_delete(int idx_);
+void stream_auto_restore(int idx_);
+int  stream_auto_speaks(int but);
 // Takes a source out of the list: it was found to be a fake.
 void stream_remove(int i);
 
