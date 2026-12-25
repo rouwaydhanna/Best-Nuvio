@@ -7,18 +7,19 @@
 // here on the TV. Whoever is not surely recognized is not named, and neither is anybody
 // from another scene.
 //
-// While the film plays, a worker goes through the pictures at its ease, the ones around the
-// place that plays first, and the whole of an episode within a few minutes: a person seen
-// well once is then known everywhere (scene_book.c). By the time somebody pauses, the names
-// are usually there. What it learned of the people is kept for the next episode
-// (face_memory.c), and so is what it learned of the pictures of the last few films and
-// episodes (scene_shelf.c). With this episode done it goes on with the next one.
+// The photos are looked at while the film still loads. While it plays, a worker goes through
+// the pictures at its ease, the ones around the place that plays first, and the whole of an
+// episode within a few minutes: a person seen well once is then known everywhere
+// (scene_book.c). By the time somebody pauses, the names are usually there. What it learned
+// of the people is kept for the next episode (face_memory.c), and so is what it learned of
+// the pictures of the last few films and episodes (scene_shelf.c). With this episode done it
+// goes on with the next one.
 #define SCENE_CAST_MAX 12
 typedef struct { char name_str[64], role[64], photo[512]; long tmdb; } SceneFace;
 
-// Once per frame from the player. `on`: something plays that can have a cast. `still`:
-// paused with nothing open over it. `asked`: the names are wanted while it plays too (the
-// controls are up). `season` and `episode2` are 0 for a film.
+// Once per frame from the player. `on`: something that can have a cast plays, or is on its
+// way. `still`: paused with nothing open over it. `asked`: the names are wanted while it plays
+// too (the controls are up). `season` and `episode2` are 0 for a film.
 void scene_cast_step(Uint32 now, int on, int still, int asked, int idx, int season, int episode2, double pos);
 // The episode that comes after this one, or 0: its faces are learned while this one plays, so
 // that the names are there from its first minute. `dur` is how long an episode is. Told

@@ -13,8 +13,14 @@ SceneBook *scene_book_open(int pictures);
 void scene_book_close(SceneBook *b);
 
 // Picture i, R, G, B, A per pixel. Its colors take a few milliseconds, its faces half a
-// second on the TV; _look returns how many faces it kept.
+// second on the TV. That slow part is _see, which knows no book: any thread can do it, and
+// several can at once. _add puts what it saw into the book, and _look is both; they return
+// how many faces are new.
+#define SCENE_FACES 8                     // of one picture: the largest
+typedef struct { int n; SeenFace face[SCENE_FACES]; SceneDress dress[SCENE_FACES]; } SceneSeen;
 void scene_book_colors(SceneBook *b, int i, const unsigned char *px, int w, int h, int pitch);
+void scene_book_see(int i, const unsigned char *px, int w, int h, int pitch, SceneSeen *out);
+int  scene_book_add(SceneBook *b, int i, const SceneSeen *seen);
 int  scene_book_look(SceneBook *b, int i, const unsigned char *px, int w, int h, int pitch);
 int  scene_book_has_colors(const SceneBook *b, int i);
 int  scene_book_looked(const SceneBook *b, int i);

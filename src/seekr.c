@@ -21,7 +21,7 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static unsigned gen;
 static char imdbCurrent[64], keyCurrent[80], accountFile[48];
 static long tmdbCurrent;
-static int seasonCurrent, episodeCurrent, queryDone, prefetchDone, limitAccountCurrent;
+static int seasonCurrent, episodeCurrent, queryDone, answered, prefetchDone, limitAccountCurrent;
 static SeekrCue *cues;
 static int nCues, cueReady = -1, cueEmProgress = -1, window[SEEKR_PREVIEWS];
 static double scale = 1.0;
@@ -364,6 +364,7 @@ static void *run_query(void *arg) {
   }
   int walk=0;
   if (q->gen==gen) {
+    answered=1;
     free(cues); cues=new_ones; new_ones=NULL; nCues=n; scale=sc;
     free(tint); free(tinted); tint=NULL; tinted=NULL;
     if (n>0 && !keptReady) {
@@ -379,7 +380,7 @@ static void *run_query(void *arg) {
 }
 void seekr_prepare(const char *imdb, long tmdb, int t, int e) {
   pthread_mutex_lock(&lock);
-  gen++; free(cues); cues=NULL; nCues=0; queryDone=prefetchDone=0;
+  gen++; free(cues); cues=NULL; nCues=0; queryDone=answered=prefetchDone=0;
   cueReady=cueEmProgress=-1; scale=1.0;
   free(tint); free(tinted); tint=NULL; tinted=NULL; keptReady=0; tintVersion++;
   for (int i=0;i<SEEKR_PREVIEWS;i++)window[i]=-1;
@@ -457,6 +458,13 @@ static SDL_Surface *cutOf(SDL_Surface *sheet, const SeekrCue *c) {
 static SDL_Surface *openSheet(const char *jpeg, long n) {
   SDL_RWops *rw=jpeg?SDL_RWFromConstMem(jpeg,(int)n):NULL;
   return rw?IMG_Load_RW(rw,1):NULL;
+}
+int seekr_may_have_pictures(void) {
+  int may;
+  pthread_mutex_lock(&lock);
+  may=nCues>0 || (!answered && keyCurrent[0] && (imdbValid(imdbCurrent) || tmdbCurrent>0) && !(seasonCurrent>0 && episodeCurrent<=0));
+  pthread_mutex_unlock(&lock);
+  return may;
 }
 int seekr_has_pictures(void) { int n; pthread_mutex_lock(&lock); n=nCues; pthread_mutex_unlock(&lock); return n>0; }
 
