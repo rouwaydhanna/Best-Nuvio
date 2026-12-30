@@ -4042,11 +4042,24 @@ static int dayFromTmdb(const char *p, const char *f, CatEp *e) {
   return 1;
 }
 
+// How long the episode runs. Cinemeta only knows the show's usual length, and TMDB says
+// null (left empty here) until an episode is close to airing.
+static int runtimeFromTmdb(const char *p, const char *f, CatEp *e) {
+  int min = (int)js_num(p, f, "runtime", 0.0);
+  char text[sizeof e->duration];
+  if (min <= 0 || min >= 1000) return 0;
+  if (min >= 60) snprintf(text, sizeof text, i18n("%dh %dmin"), min / 60, min % 60);
+  else snprintf(text, sizeof text, i18n("%d min"), min);
+  if (!strcmp(text, e->duration)) return 0;
+  snprintf(e->duration, sizeof e->duration, "%s", text);
+  return 1;
+}
+
 // Publishes the critical part before any optional enrichment. That way the
 // episode row appears after the first answer, without waiting for the two TMDB
 // trips used for cast photos and characters.
 // The localized /tv/<id>/season/<n> answer carries each episode's name,
-// synopsis and rating. Cinemeta provides the list quickly, but its texts are in
+// synopsis, running time and rating. Cinemeta provides the list quickly, but its texts are in
 // English. Completing the list by the season/episode pair avoids changing
 // another episode when the two sources' order diverges. The `texto` and `notas`
 // options allow using the rule separately; the "Episodes" setting asks for
@@ -4063,7 +4076,7 @@ int desc_tmdb_enrich_season(const char *json, CatEp *eps, int n,
     if (num >= 0) {
       for (i = 0; i < n; i++)
         if (eps[i].season == season && eps[i].episode2 == num) {
-          int changed = 0;
+          int changed = runtimeFromTmdb(p, f, &eps[i]);
           if (text) {
             char name_str[sizeof eps[i].name_str] = "";
             char synopsis[sizeof eps[i].synopsis] = "";

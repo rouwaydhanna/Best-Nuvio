@@ -370,7 +370,7 @@ def go_home(app, tries=14):
 
 
 def check(app, cond, s=None):
-    """screen=home  open=player  !open=detail  corner=1  log=REGEX  title  pos>5  playing=0  watched=1  saved=1  left=0  season=1/8+6  audio=eng  sub~REGEX"""
+    """screen=home  open=player  !open=detail  corner=1  log=REGEX  title  pos>5  playing=0  watched=1  saved=1  left=0  season=1/8+6  runs=14/16  audio=eng  sub~REGEX"""
     s = s or app.state()
     neg = cond.startswith("!"); c = cond[1:] if neg else cond
     if c.startswith("before="): ok = re.search(c[7:], open(app.dir + "/app-before.log", errors="replace").read()) is not None

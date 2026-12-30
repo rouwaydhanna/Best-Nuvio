@@ -20,7 +20,8 @@
 #                 audio=eng (the track that plays), sub~REGEX (the subtitle that is on),
 #                 file=NAME:REGEX (a file in the app's folder),
 #                 playing=0 (paused), and of the open title page: watched=1, saved=1, left=0 (minutes),
-#                 season=1/8+6 (the line over the season: watched, of all, still to air)
+#                 season=1/8+6 (the line over the season: watched, of all, still to air),
+#                 runs=14/16 (episodes that say how long they run, of all)
 #   stays:COND    it holds now and for the next three seconds, or fail
 #   until:KEY:COND  press KEY until COND, four times at most, not at all if it already is
 #   controls      after a film starts: the player's buttons, with Play in focus
@@ -170,6 +171,8 @@ removed  | only:2.0 | Down*2 Right*6 OK expect:open=detail expect:title=tt990000
 nosources | only:2.0 early | expect:log=tt9900008:.1.sources,.0.real wait:2500 Right*3 shot:row OK expect:open=detail expect:title=tt9900013 home again expect:screen=home wait:1500 Right*3 shot:later OK expect:open=detail expect:title=tt9900013 home
 # An episode played again and left after a few seconds: its show stays in the row.
 seconds  | | Down Right*2 shot:before OK expect:open=player expect:title=tt9900015 expect:pos>1 home wait:2500 shot:after OK expect:open=player expect:title=tt9900015 home
+# Every episode says how long it runs, except each season's last: TMDB doesn't know yet.
+runtimes | only:2.0 tmdb | Down*3 OK expect:open=detail expect:runs=14/16 Down*2 wait:800 shot:cards Right*2 wait:800 shot:along Up Right OK wait:800 shot:s2 home
 # A show on its first day, two episodes at once: TMDB still calls the first one "next", and
 # it was watched. It counts, and the other one of that day is not "to air".
 premiere | only:2.0 tmdb premiere | expect:log=trakt_watched.*episodes Down*3 OK expect:open=detail wait:2500 Down wait:800 expect:season=1/8+6 shot:line Down Left*3 wait:800 shot:cards home

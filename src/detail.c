@@ -5514,6 +5514,9 @@ static void drawEpisodeClean(GfxRect r, int c, float f, float a, Uint32 now) {
       if (!settings_data_complete() && nData >= 4) data = epData + nData - 4;
       float available = r.x + r.w - x - 8.0f;
       if (available > 48) {
+        // Runtime and ratings beside a long date: the year alone rather than a cut date.
+        if (nData >= 4 && txt_line(TXT_COND_CAPTION2, data, 140, 140, 140, 255).w > available)
+          data = epData + nData - 4;
         TxtLine lf = txt_line_cut(TXT_COND_CAPTION2, data, 140, 140, 140, 255, available);
         txt_draw_alpha(lf, r.x + r.w - lf.w, y, a);
       }

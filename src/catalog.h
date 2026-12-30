@@ -161,7 +161,7 @@ static inline int cat_id_lizzie(const char *id) {
 typedef struct {
   int  season, episode2;
   char name_str[120];
-  char duration[16];    // "38 min"; empty when Cinemeta doesn't say
+  char duration[16];    // "38 min", from TMDB's season; empty when it doesn't say
   // Date IN FULL, like the web: "January 27, 2023". It uses toLocaleDateString
   // with {month:"long", day:"numeric", year:"numeric"}
   // (metaDetailsScreen.js:1387) — "27/01/2023" was the port's invention. 16

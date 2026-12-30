@@ -329,6 +329,20 @@ int main(void) {
     assert(eps2[0].rating == 83 && !eps2[0].name_str[0]); }
   puts("ok  TMDB complements localized episodes without swapping other fields");
 
+  // The running time of each episode, for its card (Roro, 2026-12-30).
+  { CatEp e[4];
+    memset(e, 0, sizeof e);
+    for (int i = 0; i < 4; i++) { e[i].season = 1; e[i].episode2 = i + 1; }
+    const char *json = "{\"episodes\":[{\"episode_number\":1,\"runtime\":59},"
+      "{\"episode_number\":2,\"runtime\":125},{\"episode_number\":3,\"runtime\":null},"
+      "{\"episode_number\":4,\"runtime\":0}]}";
+    assert(desc_tmdb_enrich_season(json, e, 4, 1, 1, 1) == 2);
+    assert(!strcmp(e[0].duration, "59 min") && !strcmp(e[1].duration, "2h 5min"));
+    assert(cat_minutes(e[0].duration) == 59 && cat_minutes(e[1].duration) == 125);
+    assert(!e[2].duration[0] && !e[3].duration[0]);
+    assert(desc_tmdb_enrich_season(json, e, 4, 1, 1, 1) == 0); }
+  puts("ok  each episode says how long it runs");
+
   // F2) THE DAY AN EPISODE AIRED (air_date.h). Cinemeta stamps American evenings with the
   //     day after; Harry Potter S1E1 (December 25) said December 26 (Roro, 2026-12-25).
   { static const struct { const char *released; int american; const char *day; } days[] = {

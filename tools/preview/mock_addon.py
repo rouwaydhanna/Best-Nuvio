@@ -294,6 +294,9 @@ def tmdb(path, q):
                 "guest_stars": [dict(p, id=600 + k, character=("The Stranger at the Door", "Second Neighbour", "Waiter")[k])
                                 for k, p in enumerate(reversed(people(j + 1)[:3]))]}
     if len(at) == 7 and at[6] == "images": return {"id": 1, "stills": [{"file_path": "/bg-%d.jpg" % (j + k)} for k in range(7)]}
+    if len(at) == 4 and at[2] == "season" and tv:    # how long each episode runs; the last one's isn't known yet
+        return {"season_number": int(at[3]), "episodes": [{"episode_number": e, "crew": [], "guest_stars": [], "vote_average": 0,
+                "runtime": None if e == 8 else (59, 47, 125, 52, 38, 61, 44)[e - 1]} for e in range(1, 9)]}
     if at[2:]: return None
     s, rate = [SERVICES[j % 6], SERVICES[(j * 5 + 2) % 6]], ["PG-13", "R", "TV-MA", "PG"][j % 4]
     d = dict(t_item(j), tagline=LINE[j % 5], genres=[{"id": 1, "name": GENRES[title(j)[3]][2]}] + [{"id": 2, "name": "Drama"}] * (title(j)[3] != "Drama"),
