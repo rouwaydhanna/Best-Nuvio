@@ -5,6 +5,6 @@ set -eu
 cd "$(dirname "$0")/.."
 cc -O1 -g -ffunction-sections -fdata-sections -Isrc -I/opt/homebrew/include \
   -I/opt/homebrew/include/SDL2 -Wno-macro-redefined \
-  tests/subtitle_auto.c src/langs.c -Wl,-dead_strip \
+  tests/subtitle_auto.c src/langs.c src/audio_kind.c -Wl,-dead_strip \
   -o /tmp/nuvio-subtitle-auto
 /tmp/nuvio-subtitle-auto

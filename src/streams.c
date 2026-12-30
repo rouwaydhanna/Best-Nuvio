@@ -81,11 +81,21 @@ static char titleScreen[160], logoScreen[512], bgScreen[512];
 static char targetRequest[64], targetList[64];
 static void rankAgain(int anyway);
 static int minutesOf(const char *base, int season, int episode);
+static int minutesOfTarget(void);
+static void *askMinutes(void *id) { home_release_ask(id); free(id); return NULL; }
 void stream_set_target(const char *id) {
   int other = strcmp(targetRequest, id ? id : "");
   snprintf(targetRequest, sizeof targetRequest, "%s", id ? id : "");
   // "Original" as the audio language: the best source depends on which one that is.
   if (other && !strncmp(targetRequest, "tt", 2)) orig_lang_request(targetRequest, strchr(targetRequest, ':') != NULL, 0);
+  // And how long the film runs, without which nobody knows what is too heavy: a card of
+  // Continue Watching has only its year.
+  if (other && !strncmp(targetRequest, "tt", 2) && !strchr(targetRequest, ':') && !minutesOfTarget()) {
+    pthread_t t;
+    char *id = strdup(targetRequest);
+    if (id && !pthread_create(&t, NULL, askMinutes, id)) pthread_detach(t);
+    else free(id);
+  }
 }
 int stream_list_of_target(const char *id) {
   if (!id || !*id || !targetList[0] || n < 1) return 0;
@@ -139,6 +149,15 @@ void stream_auto_restore(int idx_) {
 }
 // Is there one left that can be in the wanted language, going by its name, and is ready to
 // play? `but` turned out not to be.
+// Would the next automatic choice play well, going by its name? Not another heavy one, and
+// none that something serious is said against.
+int stream_auto_fine(void) {
+  int i = stream_auto(), r;
+  pthread_mutex_lock(&seeLock);
+  r = i >= 0 && i < n && !(source_against(&list[i], &wish) & ~(SOURCE_NOT_SEEDED | SOURCE_NOT_CLEAN | SOURCE_NOT_SURE));
+  pthread_mutex_unlock(&seeLock);
+  return r;
+}
 int stream_auto_speaks(int but) {
   int r = 0;
   pthread_mutex_lock(&seeLock);
@@ -174,6 +193,23 @@ void stream_sheet_identity(const CatItem *item) {
   snprintf(titleScreen, sizeof titleScreen, "%s", item ? item->title_text : "");
   snprintf(logoScreen, sizeof logoScreen, "%s", item ? item->logo : "");
   snprintf(bgScreen, sizeof bgScreen, "%s", item ? item->backdrop : "");
+}
+// What is playing, for the technical information: "Blu-ray remux, 55 Mbps, the best of 73".
+void stream_about_current(char *dst, size_t size) {
+  pthread_mutex_lock(&seeLock);
+  dst[0] = 0;
+  if (current >= 0 && current < n) {
+    const Stream *s = &list[current];
+    long top = -1;
+    // What was tried and failed today isn't better.
+    for (int i = 0; rank && i < n; i++) if (!autoDeleted(i) && rank[i] > top) top = rank[i];
+    source_kind_text(s, &wish, dst, size);
+    if (n > 1 && rank && rank[current] >= top) {
+      size_t k = strlen(dst);
+      snprintf(dst + k, size - k, k ? i18n(", the best of %d sources") : i18n("The best of %d sources"), n);
+    }
+  }
+  pthread_mutex_unlock(&seeLock);
 }
 int stream_sheet_reload(void) { int r = reload; reload = 0; return r; }
 
@@ -245,6 +281,20 @@ void stream_mark_trouble(int i, int kind) {
   if (i < 0 || i >= n || (kind == NOTICE_NONE && !list[i].trouble)) return;
   pthread_mutex_lock(&seeLock);
   if (i < n) markTrouble(i, kind);
+  pthread_mutex_unlock(&seeLock);
+}
+
+// THE SOUND, FROM THE FILE ITSELF: a disc copy that begins with TrueHD, which this TV can't
+// play, nearly always has another track. With seeLock held.
+static void markMute(int i, int mute) {
+  if (list[i].mute == mute) return;
+  list[i].mute = mute;
+  if (rank) rank[i] = source_rank(&list[i], &wish);
+  wishGen++;
+}
+void stream_mark_mute(int i, int mute) {
+  pthread_mutex_lock(&seeLock);
+  if (i >= 0 && i < n) markMute(i, mute);
   pthread_mutex_unlock(&seeLock);
 }
 
@@ -387,12 +437,61 @@ static int speedKbps(void) {
   }
   return k;
 }
+
+// WHAT FILMS HAVE SHOWN (stall_watch.h): the weight of the one that kept stopping, and when,
+// and the heaviest one that played through. The first is forgotten after a month and with a
+// new speed test: it may have been a bad evening.
+#define WEIGHT_FILE "film-weight.txt"
+#define WEIGHT_LASTS (30L * 24 * 3600)
+static struct { int read, stopped, played; long at; } weight;
+static void weightRead(void) {
+  char *t;
+  if (weight.read) return;
+  weight.read = 1;
+  if ((t = data_read(WEIGHT_FILE)) != NULL && sscanf(t, "%d %ld %d", &weight.stopped, &weight.at, &weight.played) < 3)
+    weight.stopped = weight.played = 0;
+  free(t);
+}
+static void weightWrite(void) {
+  char t[64];
+  snprintf(t, sizeof t, "%d %ld %d\n", weight.stopped, weight.at, weight.played);
+  data_write(WEIGHT_FILE, t);
+}
+// The most this connection carries, as far as is known, and the most a film has had here.
+static int carried(void) {
+  int most = speedKbps();
+  weightRead();
+  if (weight.stopped && labs((long)time(NULL) - weight.at) < WEIGHT_LASTS && (!most || weight.stopped * 9 / 10 < most))
+    most = weight.stopped * 9 / 10;
+  return most;
+}
+void stream_weight_stopped(int kbps) {
+  // A light film that stops says that its server is slow, not what the TV can take.
+  if (kbps < 25000) return;
+  weightRead();
+  weight.stopped = kbps; weight.at = (long)time(NULL);
+  if (weight.played >= kbps) weight.played = 0;
+  weightWrite();
+  rankAgain(0);
+}
+void stream_weight_played(int kbps) {
+  int lift;
+  weightRead();
+  lift = weight.stopped && kbps > weight.stopped * 9 / 10;
+  if (kbps <= weight.played && !lift) return;
+  if (lift) weight.stopped = 0;
+  if (kbps > weight.played) weight.played = kbps;
+  weightWrite();
+  rankAgain(0);
+}
 void stream_set_speed(int kbps) {
   char t[16];
   if (kbps <= 0) return;
   atomic_store(&speedKnown, kbps);
   snprintf(t, sizeof t, "%d\n", kbps);
   data_write(SPEED_FILE, t);
+  weightRead();
+  if (weight.stopped) { weight.stopped = 0; weightWrite(); }
 }
 
 // How long a title runs, in minutes. 0 = not known yet. An episode that doesn't say it
@@ -431,8 +530,10 @@ static void rankAgain(int anyway) {
     w.own = lang_audio_is_original();
     w.series = episode > 0;
     w.minutes = minutesOf(base, season, episode);
+    if (!w.minutes && !w.series) w.minutes = home_release_minutes(base);
   }
-  w.speedKbps = speedKbps();
+  w.speedKbps = carried();
+  w.provenKbps = weight.played;
   w.maxHeight = heightMax();
   if (!anyway && !memcmp(&w, &wish, sizeof w)) return;
   pthread_mutex_lock(&seeLock);
@@ -641,10 +742,33 @@ int stream_ask_chosen(int i, unsigned gen, char *url, unsigned size, volatile in
   return notice;
 }
 
+// A COPY THAT NAMES TRUEHD: does it carry another track in the wanted language, one this TV
+// plays? The start of the file says so, asked of the server the link led to and not of the
+// add-on again. 0 = no, and it stays marked. What can't be read counts as yes: the player
+// notices by itself (player_silent).
+static int hasSound(int i, Check *c, const char *address) {
+  MkvTrack *t = malloc(sizeof *t * MKV_MAX_TRACKS);
+  char audio[sizeof wish.audio], *head = NULL;
+  long size = 0;
+  int r = -1;
+  pthread_mutex_lock(&seeLock);
+  snprintf(audio, sizeof audio, "%s", wish.audio);
+  pthread_mutex_unlock(&seeLock);
+  if (t && (head = net_download_span(address, 6, 0, MKV_HEAD - 1, &size)) != NULL)
+    r = source_has_sound(t, mkv_tracks_of_span((unsigned char *)head, size, t, MKV_MAX_TRACKS, NULL, 0, NULL), audio);
+  free(head); free(t);
+  printf("[source] %d begins with TrueHD: %s\n", i, r > 0 ? "there is another track for this TV" : r < 0 ? "couldn't look inside" : "no other track, left out");
+  pthread_mutex_lock(&seeLock);
+  if (listGen == c->gen && i < n && r >= 0) markMute(i, r ? SOURCE_HEARD : SOURCE_MUTE);
+  pthread_mutex_unlock(&seeLock);
+  return r != 0;
+}
+
 static int verifyOne(int i, Check *c) {
   char end_pos[900], url[4096], cab[512];
-  int fileIdx, ready, r = 1, waited = 0, notice = NOTICE_NONE, ok = 0;
+  int fileIdx, ready, r = 1, waited = 0, notice = NOTICE_NONE, ok = 0, truehd;
   char infoHash[48];
+  end_pos[0] = 0;
   pthread_mutex_lock(&seeLock);
   // Copy what's needed, under the lock: outside it `lista[]` can be swapped.
   // List swapped underneath: the candidate no longer exists, and nothing after
@@ -659,6 +783,7 @@ static int verifyOne(int i, Check *c) {
   snprintf(cab, sizeof cab, "%s", list[i].headers);
   snprintf(infoHash, sizeof infoHash, "%s", list[i].infoHash);
   fileIdx = list[i].fileIdx;
+  truehd = list[i].facts.truehd && !list[i].mute;
   // Only the two best ones are worth waiting for: a whole list of failures would take minutes.
   ready = !list[i].outsideCache && c->waited < 2;
   pthread_mutex_unlock(&seeLock);
@@ -689,6 +814,7 @@ static int verifyOne(int i, Check *c) {
   } else if (playlistEmpty(end_pos, cab)) {
     printf("[source] %d has an empty playlist (channel off the air)\n", i);
   } else { ok = 1; source_notice_learn(url, NOTICE_NONE); }
+  if (ok && truehd && !hasSound(i, c, end_pos[0] ? end_pos : url)) ok = 0;
   c->waited += waited;
   return ok;
 }

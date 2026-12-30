@@ -66,6 +66,10 @@ int  player_length_right(void);
 void player_wait_note(const char *text);
 // Stops it: the player waits for the next source, and says `why` meanwhile (translated).
 void player_drop_source(const char *why);
+// The film has been without any sound for a moment, and the TV says why. Once per source.
+int player_silent(void);
+// STALL_* of stall_watch.h, once each per source, and the file's average weight.
+int player_keeps_up(int *kbps);
 // Short notice at the top of the player screen (the same pill as the aspect
 // mode), for `ms`. Disappears on its own; the new player session clears
 // whatever is up.

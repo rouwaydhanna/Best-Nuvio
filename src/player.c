@@ -26,6 +26,7 @@
 // frozen frame without knowing what happened.
 #include "player.h"
 #include "recap.h"
+#include "stall_watch.h"
 #include "eyes.h"
 #include "reveal.h"
 #include "osdbhash.h"
@@ -1566,6 +1567,37 @@ static void subtitlesPending(void) {
 // first list holds is not the last word.
 int player_subtitles_pending(void) { return subPedPending; }
 
+// AUDIO THE TV CAN'T PLAY (uMS errorCode 200, log 1545): the video goes on mute, and without
+// a word the person had no way to know it was the source and not the volume. It has to stay
+// that way for a moment: with TrueHD first in the file the TV reports it and then starts the
+// next track. app.c goes on to another source or says it (refuseSilent), once per source.
+static Uint32 silentSince;
+int player_silent(void) {
+  Uint32 now = SDL_GetTicks();
+  if (!is_open || !withVideo || warnedAudio || !video_silent()) { silentSince = 0; return 0; }
+  if (!silentSince) silentSince = now ? now : 1;
+  if (now - silentSince < 2500u) return 0;
+  warnedAudio = 1;
+  return 1;
+}
+// HOW THE SOURCE KEEPS UP (stall_watch.h), once each: STALL_TOO_OFTEN or STALL_SMOOTH, with
+// the file's average in kbps (0 = not known). The start and every jump load a while, in any
+// film: the first seconds after them don't count.
+#define PLR_SETTLES_MS 8000u
+static StallWatch stalls;
+static Uint32 unsettledAt;
+static void stallsRestart(void) { stall_reset(&stalls); unsettledAt = SDL_GetTicks(); }
+int player_keeps_up(int *kbps) {
+  Uint32 now = SDL_GetTicks();
+  const Stream *s = stream_item(stream_current());
+  double sec = withVideo ? fmax(video_duration(), runtimeMin() * 60.0) : 0.0;
+  int moving = is_open && withVideo && video_ready() && !channelSession && !away && is_playing && !scrubbing &&
+               !video_seeking() && !landsUntil && !video_finished() && !recap_holds();
+  if (!moving) unsettledAt = now;
+  *kbps = s && s->sizeMB > 0 && sec > 60.0 ? (int)(s->sizeMB * 8388.608 / sec) : 0;
+  return stall_step(&stalls, now, moving && now - unsettledAt > PLR_SETTLES_MS, video_buffering_ms() > 0);
+}
+
 static void playSource(const char *url) {
   const Stream *s=stream_item(stream_current());
   const CatItem *c=hasFixed?&itemFixed:cat_item(idxCurrent());
@@ -1582,6 +1614,7 @@ static void playSource(const char *url) {
       subPedPending = 1; subPedUntil = SDL_GetTicks() + PLR_HASH_MS;
     } else requestSubtitles(subPedHash, subPedSize);
   }
+  warnedAudio = 0; stallsRestart();
   withVideo = video_play(url);
   if (!withVideo) errorNoVideo();
   // In PiP the new source redraws the same corner — applyAspect's full-screen
@@ -2827,7 +2860,14 @@ static DeckNow deckNow(void) {
     snprintf(n.info[0], sizeof n.info[0], "%d \xc3\x97 %d   %s", video_width(), video_height(),
              video_has_dolby_vision() ? "Dolby Vision" : video_hdr());
     snprintf(n.info[1], sizeof n.info[1], "%s", audio);
-    snprintf(n.info[2], sizeof n.info[2], i18n("%.0f s buffered"), fmax(0.0, video_buffer_end() - posSec));
+    // The film's own TrueHD can't be played here: said, so that the 7.1 of the file's name
+    // doesn't look lost.
+    if (video_left_truehd() && audio[0]) {
+      size_t k = strlen(n.info[1]);
+      snprintf(n.info[1] + k, sizeof n.info[1] - k, "   %s", i18n("(this TV can't play its TrueHD)"));
+    }
+    stream_about_current(n.info[2], sizeof n.info[2]);
+    snprintf(n.info[3], sizeof n.info[3], i18n("%.0f s buffered"), fmax(0.0, video_buffer_end() - posSec));
   }
   return n;
 }
@@ -3229,15 +3269,6 @@ void player_update(float dt, Uint32 now) {
     }
     sheetIsOpen = is_open_f;
     if (is_open_f) lastInput = now; }
-  // AUDIO THE TV CAN'T PLAY (uMS errorCode 200, log 1545): the video goes on
-  // mute, and without this the person had no way to know it was the source and
-  // not the volume. One notice per session, 6 s, in place of the aspect one.
-  if (withVideo && !warnedAudio && video_audio_not_supported()) {
-    warnedAudio = 1;
-    snprintf(toastText, sizeof toastText, "%s",
-             i18n("This TV can't play this source's audio. Switch the source or the audio track."));
-    toastUntil = now + 6000;
-  }
   windowStep(now);
   cornerMove(now, dt);
   // SLEEP TIMER (sleep.c): consumed even with the player closed, so an old

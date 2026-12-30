@@ -104,6 +104,9 @@ static char *tmdb(const char *url, int seconds) {
   assert(strstr(url, "/movie/77?") && strstr(url, "release_dates"));
   return film ? strdup(film) : NULL;
 }
+// A film whose running time nobody knows is asked about in the background: let it finish,
+// so that what this test asks itself comes after.
+static void target(const char *id) { stream_set_target(id); usleep(60000); }
 static char *release(const char *cinema, const char *more, const char *providers) {
   static char b[2048];
   snprintf(b, sizeof b, "{\"id\":77,\"release_date\":\"%s\",\"runtime\":121,\"status\":\"Released\",\"release_dates\":{\"results\":["
@@ -191,7 +194,8 @@ static void fakes(void) {
   { const char *l[][2] = {
       { "Torrentio\\n1080p", "Werwulf.2026.1080p.WEB.h264-SYNCOPY\\nreadme/readme.mkv" TORRENT("48", "1.86") NAMED("readme.mkv") },
       { "Torrentio\\n1080p", "Werwulf.2026.1080p.WEB.h264-KOGi\\nreadme/readme.mkv" TORRENT("27", "1.56") NAMED("readme.mkv") } };
-    stream_set_target("tt35514120");
+    film = NULL;
+    target("tt35514121");
     listed("Werwulf", l, 2, 1, 0);
     reason("Werwulf", "Every source found so far is a fake"); }
   // The same day TMDB says it is only in cinemas: that is the better reason, and the four
@@ -205,18 +209,20 @@ static void fakes(void) {
       { "Torrentio\\n4k", "Werwulf.2026.2160p.WEB-DL.D" TORRENT("48", "16.8") },
       { "Torrentio\\n4k", "Werwulf.2026.2160p.WEB-DL.E" TORRENT("48", "18.8") } };
     film = release("2099-01-01", "", "");         // stays "not yet" whatever today is
+    target("tt35514120");
     home_release_ask("tt35514120");
     listed("only in cinemas", l, 6, 1, 0);
     reason("only in cinemas", "Still only in cinemas, no real copy is out yet");
     listed("a leak that everybody has", l, 7, 1, 5); }
+  film = NULL;
   // Nobody knows, but the list does: recordings, and one that says nothing.
   { const char *l[][2] = {
       { "Torrentio\\n1080p", "Doomsday 2026 1080p HDTS" TORRENT("2000", "4") }, { "Torrentio\\n1080p", "Doomsday 2026 HDCAM" TORRENT("900", "3") },
       { "Torrentio\\n720p", "Doomsday 2026 CAMRip" TORRENT("500", "2") }, { "Torrentio\\n1080p", "Doomsday (2026) (1080P)" TORRENT("90", "3") },
       { "Torrentio\\n1080p", "Doomsday 2026 [1080p] x264" TORRENT("80", "3.5") }, { "Torrentio\\n720p", "Doomsday.2026.720p" TORRENT("70", "2.5") } };
-    stream_set_target("tt5");
+    target("tt5");
     listed("recordings in disguise", l, 6, 1, 0);
-    stream_set_target("tt5:1:2");
+    target("tt5:1:2");
     listed("an episode is not judged so", l, 6, 1, 3); }
   // Three rows, one torrent: the add-ons repeat each other. The hash is in the link of a
   // debrid source (a made-up one), or the file has the same name and size.
@@ -249,7 +255,7 @@ static void fakes(void) {
     unsigned gen;
     Stream bad;
     char *kept;
-    stream_set_target("tt7");
+    target("tt7");
     listed("four", l, 4, 1, 4);
     bad = *stream_item(0);
     is("new to us", fake_sources_has("tt7", &bad), 0);
@@ -264,7 +270,7 @@ static void fakes(void) {
     is("checks under way are void", stream_list_gen() != gen, 1);
     stream_remove(9);
     listed("the next search", l, 4, 1, 3);
-    stream_set_target("tt8");
+    target("tt8");
     listed("another title", l, 4, 1, 4);
     kept = data_read("fake-sources.txt");
     is("only a number is kept", kept && strlen(kept) < 40 && !strstr(kept, "invalid") && !strstr(kept, "Movie"), 1);
@@ -316,7 +322,7 @@ static void notices(void) {
       { "[TB+] Torrentio\\n1080p", "Harry.Potter.S01E01.1080p.WEB-DL.DDP5.1.H.264-NTb" TORRENT("90", "3.1") } };
     char *kept;
     unsigned shown;
-    stream_set_target("tt9:1:1");
+    target("tt9:1:1");
     listed("three", l, 3, 1, 3);
     is("the best one", stream_auto(), 0);
     is("nobody has tried any", stream_last_notice(), NOTICE_NONE);
@@ -334,10 +340,10 @@ static void notices(void) {
     is("the third", stream_auto(), 2);
     stream_mark_trouble(2, NOTICE_ACCOUNT);
     is("the account is not the source's fault", stream_item(2)->trouble, NOTICE_NONE);
-    stream_set_target("tt9:1:2");
+    target("tt9:1:2");
     listed("the next episode", l, 3, 1, 3);
     is("knows nothing against it", stream_auto(), 0);
-    stream_set_target("tt9:1:1");
+    target("tt9:1:1");
     listed("the first again", l, 3, 1, 3);
     stream_mark_trouble(0, NOTICE_NONE);
     stream_mark_trouble(1, NOTICE_NONE);

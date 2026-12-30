@@ -12,6 +12,7 @@ void (*video_before_load)(void);   // see video.h
 #include <SDL2/SDL.h>
 #include "milestone.h"
 #include "mkv.h"
+#include "audio_kind.h"
 #include "js.h"
 #include "ls_log.h"
 #include <stdio.h>
@@ -370,6 +371,10 @@ int video_failed(void) {
 #endif
 }
 int  video_audio_not_supported(void) { return 0; }
+// A source with one of these in its link plays without sound, or stops to load for two and
+// a half seconds in every ten, for the walks: NV_SIM_SILENT=text, NV_SIM_STALLS=text.
+static int simAsked(const char *name) { const char *t = getenv(name); return t && t[0] && strstr(urlCurrent, t) != NULL; }
+int  video_silent(void) { return video_ready() && simAsked("NV_SIM_SILENT"); }
 int  video_finished(void) {
 #ifdef NV_MAC_VIDEO
   return mac_video_finished();
@@ -377,7 +382,10 @@ int  video_finished(void) {
   return 0;
 #endif
 }
-unsigned video_buffering_ms(void) { return 0; }
+unsigned video_buffering_ms(void) {
+  unsigned t = SDL_GetTicks() % 10000u;
+  return video_ready() && simAsked("NV_SIM_STALLS") && t < 2500u ? t + 1 : 0;
+}
 int video_n_audio(void) {
 #ifdef NV_MAC_VIDEO
   return mac_video_n_audio();
@@ -459,6 +467,7 @@ void video_set_headers(const char *cabs) {
 }
 const char *video_headers_current(void) { return headersMac; }
 int  video_has_atmos(void) { return 0; }
+int  video_left_truehd(void)      { return 0; }
 int  video_has_dolby_vision(void) { return 0; }
 const char *video_hdr(void) { return "none"; }
 int video_width(void) {
@@ -692,7 +701,10 @@ static long      seiX0, seiX1, seiX2, seiY0, seiY1, seiY2;
 static long      seiWhiteX, seiWhiteY, seiMinLum, seiMaxLum;
 static long      seiMaxCLL, seiMaxFALL;
 static int       vuiPrim = 2, vuiTrans = 2, vuiMatrix = 2;
-static int       vidAtmos, vidDV;
+static int       vidDV;
+// audioInfo(): the track it was about, Atmos or not, and whether any sound was heard of.
+static int       saidTrack = -1, saidAtmos, audioHeard;
+static int       fileTrueHD;   // the file has a TrueHD track, which this TV leaves out
 // State of the Dolby Vision fallback (see the block in video_play). Declared
 // HERE and not next to the function because the videoInfo parser, well above,
 // marks sawVideo — and in C declaration order rules.
@@ -1004,6 +1016,38 @@ static void cropNoFirstFrame(void) {
   }
 }
 
+// "English  ·  Atmos 5.1". The language goes through i18n here and not the whole line, which
+// is in no table.
+static void nameAudio(VideoTrack *f) {
+  char kind[32];
+  audio_kind_text(f->codec, f->channels, f->atmos, kind, sizeof kind);
+  snprintf(f->label2, sizeof f->label2, "%.24s%s%.18s",
+           f->lang[0] && strcmp(f->lang, "und") ? i18n(lang_name(f->lang)) : f->called[0] ? f->called : i18n("Track"),
+           kind[0] ? "  \xc2\xb7  " : "", kind);
+}
+
+// WHAT THE TV SAYS OF THE TRACK THAT PLAYS, a moment after it starts:
+//   {"audioInfo":{"track":20,"immersive":"ATMOS",...}}
+//   {"audioInfo":{"track":0,"dualMono":false,"codec-name":"dts_hd_ma",...}}
+// (Roro's C4, 2026-12-26.) sourceInfo's list says "none" of every track, and it may come
+// after this. That it comes at all is also the sign that some sound is playing.
+static void audioInfo(const char *p) {
+  int track = (int)numberOf(p, "\"track\":");
+  const char *name = strstr(p, "\"codec-name\":\"");
+  audioHeard = 1;
+  if (track < 0) return;
+  if (strstr(p, "\"immersive\":\"")) {
+    saidTrack = track;
+    saidAtmos = strstr(p, "\"immersive\":\"ATMOS\"") != NULL;
+    if (track < nAudio && trackAudio[track].atmos != saidAtmos) { trackAudio[track].atmos = saidAtmos; nameAudio(&trackAudio[track]); }
+  }
+  if (name && track < nAudio && audio_kind_same(trackAudio[track].codec, name + 14)) {
+    size_t k = strcspn(name += 14, "\"");
+    snprintf(trackAudio[track].codec, sizeof trackAudio[track].codec, "%.*s", (int)(k < 23 ? k : 23), name);
+    nameAudio(&trackAudio[track]);
+  }
+}
+
 static int toEvent(LSHandle *h, LSMessage *m, void *u) {
   const char *p = lsPayload(m);
   unsigned mySession = (unsigned)(uintptr_t)u;
@@ -1034,10 +1078,10 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
     if (strstr(p, "\"error") || strstr(p, "rror\"")) login = 1;   // errors always go out
     while (n && (p[n - 1] == '\n' || p[n - 1] == '\r' || p[n - 1] == ' ')) n--;
     if (login) { printf("[video] ev %.*s\n", (int)n, p); fflush(stdout); } }
+  if (strstr(p, "\"audioInfo\"")) audioInfo(p);
   if (strstr(p, "sourceInfo")) {
     const char *q;
     nAudio = nSub = 0;
-    vidAtmos = 0;
     // Walks audioTrackInfo item by item. sourceInfo is a single object, so
     // walking the "{" after the array's key is enough here.
     q = strstr(p, "\"audioTrackInfo\"");
@@ -1047,7 +1091,6 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
       while (o && nAudio < NV_TRACK_MAX && (!endVet || o < endVet)) {
         const char *fo = strchr(o, '}');
         VideoTrack *f = &trackAudio[nAudio];
-        char cod[16] = "", ch[8] = "", imm[16] = "";
         memset(f, 0, sizeof *f);
         f->number = nAudio;
         { const char *l = strstr(o, "\"language\":\"");
@@ -1060,30 +1103,13 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
         { const char *c2 = strstr(o, "\"codec\":\"");
           if (c2 && (!fo || c2 < fo)) {
             size_t k = 0; c2 += 9;
-            while (*c2 && *c2 != '"' && k + 1 < sizeof cod) cod[k++] = *c2++;
-            cod[k] = 0;
+            while (*c2 && *c2 != '"' && k + 1 < sizeof f->codec) f->codec[k++] = *c2++;
+            f->codec[k] = 0;
           } }
-        { const char *m = strstr(o, "\"immersive\":\"");
-          if (m && (!fo || m < fo)) {
-            size_t k = 0; m += 13;
-            while (*m && *m != '"' && k + 1 < sizeof imm) imm[k++] = *m++;
-            imm[k] = 0;
-            if (!strcasecmp(imm, "ATMOS")) vidAtmos = 1;
-          } }
-        { double c3 = numberOf(o, "\"channels\":");
-          if (c3 == 6) snprintf(ch, sizeof ch, "5.1");
-          else if (c3 == 8) snprintf(ch, sizeof ch, "7.1");
-          else if (c3 == 2) snprintf(ch, sizeof ch, "2.0"); }
-        // TRANSLATES THE PIECE BEFORE BUILDING: "Português  ·  5.1" never
-        // matches any key in the table (i18n-scan.py, gate 2), so the label
-        // stayed in Portuguese even with the app in English whenever there was
-        // a channel count or Atmos beside the language. i18n() here, snprintf
-        // after — as the already fixed screens do.
-        snprintf(f->label2, sizeof f->label2, "%s%s%s%s%s",
-                 f->lang[0] ? i18n(lang_name(f->lang)) : i18n("Track"),
-                 imm[0] ? "  \xc2\xb7  " : (ch[0] ? "  \xc2\xb7  " : ""),
-                 imm[0] ? "Atmos" : "",
-                 (imm[0] && ch[0]) ? " " : "", ch);
+        { const char *m = strstr(o, "\"immersive\":\"ATMOS\"");
+          f->atmos = (m && (!fo || m < fo)) || (saidAtmos && saidTrack == nAudio); }
+        { double c3 = numberOf(o, "\"channels\":"); f->channels = c3 > 0 ? (int)c3 : 0; }
+        nameAudio(f);
         nAudio++;
         o = fo ? strchr(fo, '{') : NULL;
       }
@@ -1128,7 +1154,7 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
         o = fo ? strchr(fo, '{') : NULL;
       }
     }
-    printf("[video] tracks: audio=%d subtitle=%d atmos=%d\n", nAudio, nSub, vidAtmos);
+    printf("[video] tracks: audio=%d subtitle=%d\n", nAudio, nSub);
     fflush(stdout);
 
     // Picks the audio in the preferred language, if there is one and the file
@@ -1839,18 +1865,25 @@ static void *readMkv(void *arg) {
     nSub = k; }
   // AUDIO WITHOUT A LANGUAGE. The TV gives the one the file writes down and nothing else:
   // "(null)" for a track that has only a name. tracks.c picks again with what comes in here.
-  for (i = 0; i < nAudio && i < NV_TRACK_MAX; i++) {
-    VideoTrack *f = &trackAudio[i];
-    char kind[sizeof f->label2] = "", *dot = strstr(f->label2, "  \xc2\xb7  ");
-    j = mkv_audio_at(fx, n, i, nAudio);
-    if (j < 0) break;
-    f->original = fx[j].original || mkv_name_original(fx[j].name_str);
-    if (f->lang[0] && strcmp(f->lang, "und")) continue;
-    if (dot) snprintf(kind, sizeof kind, "%s", dot);
-    if (fx[j].lang[0] && !fx[j].assumed && strcmp(fx[j].lang, "und")) snprintf(f->lang, sizeof f->lang, "%s", fx[j].lang);
-    if (f->lang[0] && strcmp(f->lang, "und")) snprintf(f->label2, sizeof f->label2, "%.24s%.20s", i18n(lang_name(f->lang)), kind);
-    else if (fx[j].name_str[0]) snprintf(f->label2, sizeof f->label2, "%.24s%.20s", fx[j].name_str, kind);
-  }
+  { const char *codec[NV_TRACK_MAX], *lang[NV_TRACK_MAX];
+    int idx[NV_TRACK_MAX], na = nAudio < NV_TRACK_MAX ? nAudio : NV_TRACK_MAX;
+    for (i = 0; i < na; i++) { codec[i] = trackAudio[i].codec; lang[i] = trackAudio[i].lang; }
+    { int all = 0, truehd = 0;
+      for (j = 0; j < n; j++) { all += fx[j].kind == 2; truehd |= mkv_truehd(&fx[j]); }
+      fileTrueHD = truehd && nAudio < all; }
+    if (mkv_match_audio(fx, n, codec, lang, na, idx)) for (i = 0; i < na; i++) {
+      VideoTrack *f = &trackAudio[i];
+      const MkvTrack *m = &fx[idx[i]];
+      f->original = m->original || mkv_name_original(m->name_str);
+      f->aside = mkv_name_aside(m->name_str);
+      f->calledAtmos = strcasestr(m->name_str, "atmos") != NULL;
+      if (audio_kind(m->codec) == AK_EAC3) snprintf(f->codec, sizeof f->codec, "%s", m->codec);
+      if (!f->lang[0] || !strcmp(f->lang, "und")) {
+        if (m->lang[0] && !m->assumed && strcmp(m->lang, "und")) snprintf(f->lang, sizeof f->lang, "%s", m->lang);
+        else snprintf(f->called, sizeof f->called, "%.23s", m->name_str);
+      }
+      nameAudio(f);
+    } }
   { int tv[NV_TRACK_MAX], idx[NV_TRACK_MAX], mode, nt = nSub;
     if (nt > NV_TRACK_MAX) nt = NV_TRACK_MAX;
     for (i = 0; i < nt; i++) tv[i] = trackSub[i].number;
@@ -2204,7 +2237,7 @@ static int playInner(const char *url, int withDV) {
   posSec = durSec = bufferSec = 0; is_playing = ready = 0; media[0] = 0;
   media_clock_sample(0,mediaNow(),0);
   bufferingSince = 0;
-  nAudio = nSub = 0; audioCurrent = 0; subCurrent = -1; vidAtmos = 0;
+  nAudio = nSub = 0; audioCurrent = 0; subCurrent = -1; saidTrack = -1; saidAtmos = audioHeard = fileTrueHD = 0;
   subUrlCurrent[0] = 0; mkvPending = 0;
   snprintf(vidHdr, sizeof vidHdr, "none");
   seiX0 = seiX1 = seiX2 = seiY0 = seiY1 = seiY2 = 0;
@@ -2813,6 +2846,9 @@ int    video_active(void)    { return media[0] != 0; }
 // the next in the list.
 int    video_failed(void)   { return failed; }
 int    video_audio_not_supported(void) { return audioNotSup; }
+// NO SOUND AT ALL. errorCode 200 alone doesn't mean that: with TrueHD first in the file the
+// TV reports it, leaves that track out and plays the next one.
+int    video_silent(void) { return audioNotSup && ready && (nAudio < 1 || !audioHeard); }
 int    video_finished(void) { return finished; }
 unsigned video_buffering_ms(void) {
   Uint32 d = bufferingSince;
@@ -2855,7 +2891,8 @@ void video_probe_mkv_now(void) {
 }
 int  video_audio_current(void)   { return audioCurrent; }
 int  video_subtitle_current(void) { return subCurrent; }
-int  video_has_atmos(void)        { return vidAtmos; }
+int  video_has_atmos(void)        { return saidAtmos; }
+int  video_left_truehd(void)      { return fileTrueHD; }
 // The BADGE now comes from the PIPELINE, not the source's claim.
 //
 // `vidDV` is what the addon CLAIMED about the URL, and it's still what the bind

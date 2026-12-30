@@ -25,7 +25,7 @@ typedef struct {
   unsigned char from, codec, sound;   // where it was copied from, see source_rank.c
   unsigned char again;                // compressed again by somebody: 2 = yes, 1 = maybe
   unsigned char hdr, upscaled, channels;
-  unsigned char silent, unplayable, cam, burned;
+  unsigned char truehd, unplayable, cam, burned;   // truehd: names the one sound this TV has no decoder for
   unsigned char many, dub, subbed;
   unsigned char nLangs;
   char langs[SOURCE_FACTS_LANGS][4];
@@ -97,8 +97,11 @@ typedef struct {
   int  hasSeeders;
   // WHAT IT PLAYED LAST TIME, a while ago, instead of the video: NOTICE_* of source_notice.h.
   int  trouble;
+  // The sound, looked at in the file itself: 0 = not looked at, SOURCE_HEARD, SOURCE_MUTE.
+  int  mute;
   SourceFacts facts;
 } Stream;
+enum { SOURCE_HEARD = 1, SOURCE_MUTE = 2 };
 
 // Parser without network: the caller frees *saida. Returns -1 if allocation
 // fails.
@@ -125,6 +128,8 @@ int  stream_reason_hidden(char *dst, unsigned size);
 // Source i played an add-on's notice (NOTICE_*, source_notice.h) instead of the video: it
 // goes behind the others now and in the next searches. NOTICE_NONE = it has just played.
 void stream_mark_trouble(int i, int kind);
+// The sound of source i, seen in its file or while it played: SOURCE_HEARD, SOURCE_MUTE.
+void stream_mark_mute(int i, int mute);
 // ASKS WHERE THE LINK OF A SOURCE PICKED BY HAND LEADS, once and by itself, before the player
 // gets it; `url` is that link, and comes back as the one to play. BLOCKS, up to half a minute.
 // NOTICE_NONE = play it (also when nobody answers: the TV may know better), anything else =
@@ -175,6 +180,8 @@ int  stream_auto(void);
 int  stream_auto_delete(int idx_);
 void stream_auto_restore(int idx_);
 int  stream_auto_speaks(int but);
+int  stream_auto_fine(void);
+void stream_about_current(char *dst, size_t size);
 // Takes a source out of the list: it was found to be a fake.
 void stream_remove(int i);
 
@@ -225,6 +232,10 @@ long stream_points(const Stream *s);
 // The most the speed test found this connection carries. Kept on the disk: a source that
 // needs more is not the best one.
 void stream_set_speed(int kbps);
+// What films have shown since: one of this weight kept stopping to load, or played for ten
+// minutes without a stop (stall_watch.h). Kept as well.
+void stream_weight_stopped(int kbps);
+void stream_weight_played(int kbps);
 int  stream_fits_no_ceiling(const Stream *s);
 
 // A TORRENT WITHOUT URL PICKED BY HAND IN THE SHEET. Manual choice called

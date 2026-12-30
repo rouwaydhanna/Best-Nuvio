@@ -3,6 +3,7 @@
 #include "sub_memo.h"
 #include "data.h"
 #include "tracks.h"
+#include "audio_kind.h"
 #include "lang.h"
 #include "player.h"
 #include "video.h"
@@ -684,6 +685,29 @@ const char *tracks_audio_missing(Uint32 now) {
 // be too early: the title's own language may still be on its way (orig_lang.c), and so may
 // what the file says of a track the TV knows no language of. So this decides again
 // whenever one of the two changes, until the viewer picks a track.
+//
+// THE BEST OF THE SAME LANGUAGE. A file often has the film's sound twice, and now and then
+// the smaller one or a commentary comes first. Going by what the TV and the file say:
+// better = no commentary, then Atmos, then more than two channels, then without loss.
+static int audioWorth(const VideoTrack *f) {
+  int k = audio_kind(f->codec);
+  return (f->aside ? 0 : 100) + (f->atmos || f->calledAtmos ? 20 : 0) + (f->channels >= 6 ? 10 : f->channels == 0 ? 5 : 0) +
+         (k == AK_DTSHD || k == AK_FLAC || k == AK_PCM ? 1 : 0);
+}
+static int audioBest(int i, const char *const *lang, int n) {
+  const VideoTrack *was = video_audio(i);
+  int best = i, top;
+  if (!was || !lang[i][0]) return i;
+  top = audioWorth(was);
+  { int own = was->original;
+    for (int k = 0; k < n; k++) {
+      const VideoTrack *f = video_audio(k);
+      int worth;
+      if (!f || k == i || !lang[k][0] || !lang_match(lang[k], lang[i]) || f->original < own) continue;
+      if ((worth = audioWorth(f)) > top) { best = k; top = worth; }
+    } }
+  return best;
+}
 #define FX_AUDIO_PROBE_MS 2000u   // a track without a language: read the file's header
 static void audioAutoStep(Uint32 now) {
   const char *lang[NV_TRACK_MAX], *pref = lang_audio();
@@ -701,7 +725,7 @@ static void audioAutoStep(Uint32 now) {
     if (!lang[i][0]) untold = 1;
     if (own < 0 && f && f->original) own = i;
     for (const char *p = lang[i]; *p; p++) seen = (seen ^ (unsigned char)*p) * 16777619u;
-    seen = (seen ^ (f && f->original ? 2u : 1u)) * 16777619u;
+    seen = (seen ^ (f && f->original ? 2u : 1u) ^ (f && f->aside ? 4u : 0) ^ (f && f->calledAtmos ? 8u : 0)) * 16777619u;
   }
   for (const char *p = pref; *p; p++) seen = (seen ^ (unsigned char)*p) * 16777619u;
   if (untold && n > 1 && (pref[0] || lang_audio_is_original()) && video_mkv_probed() == 0 &&
@@ -720,9 +744,13 @@ static void audioAutoStep(Uint32 now) {
   if (i == LANG_AUTO_NOTHING) {
     int has = untold || own >= 0 || !pref[0] || !strcasecmp(pref, "none");
     for (int k = 0; k < n && !has; k++) has = lang_match(lang[k], pref) || spoken(lang[k]) == 0;
-    if (!has) audioMissing = now ? now : 1u;
-    return;
+    if (!has) { audioMissing = now ? now : 1u; return; }
+    // The language is right already.
+    i = video_audio_current();
+    if (i < 0 || i >= n || audioBest(i, lang, n) == i) return;
   }
+  i = audioBest(i, lang, n);
+  if (i == video_audio_current()) return;
   printf("[audio] auto: '%s' -> track %d of %d (%s)\n", pref, i + 1, n, lang[i][0] ? lang[i] : "called original");
   fflush(stdout);
   video_choose_audio(i);

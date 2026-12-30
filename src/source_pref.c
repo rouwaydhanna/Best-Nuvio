@@ -407,6 +407,18 @@ const SourcePref *source_pref_of_title(const char *id) {
 
 int source_pref_has(const char *id) { return source_pref_of_title(id) != NULL; }
 
+int source_pref_drop(const char *id) {
+  char base[24];
+  int k;
+  if (!loaded) source_pref_start();
+  source_pref_id_base(id, base, sizeof base);
+  if (!base[0] || (k = find(base)) < 0) return 0;
+  memmove(&table[k], &table[k + 1], sizeof table[0] * (size_t)(nTab - k - 1));
+  nTab--;
+  write_out();
+  return 1;
+}
+
 int source_pref_store(const char *id, const Stream *s) {
   char base[24];
   int k;

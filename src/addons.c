@@ -47,6 +47,9 @@ static struct {
   int source2, catalog, subtitle, meta;
   int active, probed;
   char id[96];   // manifest "id"; the account's collections point to it
+  // Which titles it describes: the types and the starts of the ids, each between
+  // spaces. Empty = the manifest doesn't say, so all of them (see addons_meta_takes).
+  char metaKinds[96], metaIds[256];
   // Channel catalogs from the manifest (see addons_catalogs_channel).
   // `channelRead` separates "declares none" from "manifest not read yet".
   AddCatChannel channel[ADD_CHANNEL_MAX]; int nChannel, channelRead;
@@ -367,6 +370,52 @@ int addons_has_catalog(int i) {
 }
 int addons_has_meta(int i) {
   return (i >= 0 && i < nAddon) ? (addon[i].active && addon[i].meta) : 0;
+}
+
+// MOST ADD-ONS DESCRIBE ONLY THEIR OWN TITLES, and the manifest says which. With a
+// debrid key Torrentio declares "meta" for the type "other" and ids starting with
+// "torbox", nothing else. Asked for tt1442437 anyway, it answered 404, for each show
+// of Continue Watching, after every pause and skip: 155 times in one evening on
+// Roro's C4 (2026-12-26). After that it answers 429 ("too many requests") to
+// EVERYTHING, also to the film's own link, and a good source doesn't open.
+int addons_meta_takes(int i, const char *kind, const char *id) {
+  if (!addons_has_meta(i) || !id || !id[0]) return 0;
+  if (kind && kind[0] && addon[i].metaKinds[0]) {
+    char word[32];
+    snprintf(word, sizeof word, " %s ", kind);
+    if (!strcasestr(addon[i].metaKinds, word)) return 0;
+  }
+  if (!addon[i].metaIds[0]) return 1;
+  for (const char *p = addon[i].metaIds + 1; *p;) {
+    size_t n = strcspn(p, " ");
+    if (n && !strncasecmp(p, id, n)) return 1;
+    p += n;
+    while (*p == ' ') p++;
+  }
+  return 0;
+}
+
+// The texts of the list `key` in [p, end), as " a b c ". Left empty when the list
+// isn't there, is empty or doesn't fit: then nothing is ruled out.
+static void wordsOf(const char *p, const char *end, const char *key, char *dst, size_t size) {
+  char raw[512];
+  size_t n = 0;
+  dst[0] = 0;
+  if (!js_raw(p, end, key, raw, sizeof raw) || raw[0] != '[') return;
+  for (const char *q = raw + 1; (q = strchr(q, '"')) != NULL;) {
+    const char *start = ++q;
+    size_t len;
+    while (*q && *q != '"') q++;
+    if (!*q) break;
+    len = (size_t)(q++ - start);
+    if (!len) continue;
+    if (memchr(start, ' ', len) || memchr(start, '\\', len) || n + len + 3 > size) { dst[0] = 0; return; }
+    if (!n) dst[n++] = ' ';
+    memcpy(dst + n, start, len);
+    n += len;
+    dst[n++] = ' ';
+    dst[n] = 0;
+  }
 }
 // Hands the answer to the list. A movie's or an episode's bad sources stay out of
 // it (stream_set_found); a live channel's list goes in as it came. Returns how many
@@ -910,7 +959,19 @@ static void capabilitiesOfManifest(int i, const char *body_text) {
       str = strstr(span, "stream")    != NULL;
       sub = strstr(span, "subtitles") != NULL;
       meta = strstr(span, "meta")     != NULL;
-      free(span); } }
+      free(span); }
+    // Whose details it knows. The short form ("meta") says nothing: all of them.
+    addon[i].metaKinds[0] = addon[i].metaIds[0] = 0;
+    for (const char *p = memchr(r, '{', (size_t)(end_pos - r)); p && p < end_pos;) {
+      const char *f = js_end(p);
+      char name_str[24];
+      if (js_text_root_em(p, f, "name", name_str, sizeof name_str) && !strcasecmp(name_str, "meta")) {
+        wordsOf(p, f, "types", addon[i].metaKinds, sizeof addon[i].metaKinds);
+        wordsOf(p, f, "idPrefixes", addon[i].metaIds, sizeof addon[i].metaIds);
+        break;
+      }
+      p = f < end_pos ? memchr(f, '{', (size_t)(end_pos - f)) : NULL;
+    } }
   addon[i].catalog = cat;
   addon[i].source2    = str;
   addon[i].subtitle  = sub;

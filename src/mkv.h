@@ -20,6 +20,7 @@
 
 // Includes video and audio, besides the 128 subtitles the panel holds.
 #define MKV_MAX_TRACKS 256
+#define MKV_HEAD (320L * 1024)   // the part of the file that has them
 
 typedef struct {
   int  number;        // TrackNumber (NOT the LG's `trackNum`: see mkv_match_subtitles)
@@ -71,9 +72,16 @@ int mkv_tracks_of_span(const unsigned char *buf, long n, MkvTrack *out2, int max
 // "last chapter" does not distinguish credits from a final scene.
 double mkv_credits_named(const MkvCap *caps, int n);
 
-// The file's audio track number `i` (0 = first), as an index into `fx`. The TV lists every
-// audio track in the file's order; -1 when it lists another number of them (`total`).
-int mkv_audio_at(const MkvTrack *fx, int n, int i, int total);
+// MATCHES the audio tracks the TV lists (their codecs and languages) with the file's:
+// `idx[i]` = the index in `fx` of the TV's track i. By the file's order when codecs and
+// languages agree with it, else each with the first one that fits. 0 = the TV lists another
+// number of them, or they are not the same tracks; nothing is matched then.
+int mkv_match_audio(const MkvTrack *fx, int n, const char *const *codec, const char *const *lang, int nTv, int *idx);
+// THE ONE SOUND LG HAS NO DECODER FOR: the TV leaves these tracks out of its list, and what
+// comes behind them moves up (Roro's C4, 2026-12-26: 11 tracks of 12).
+int mkv_truehd(const MkvTrack *f);
+// Somebody talking about the film, or describing it, and not its own sound.
+int mkv_name_aside(const char *name);
 // "Original", "Original (Eng)", "Оригинал": a release with a dub in front calls the film's
 // own sound that, whatever else it forgets to write down.
 int mkv_name_original(const char *name);

@@ -268,6 +268,19 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   comment in `source_rank.h` has the weights. `rankAgain()` in `streams.c` judges the list
   again when the title's language or running time arrives. Test: `source_rank`; opening the
   list writes `[source] best: ... because: ...` to the log.
+- A source is judged once more by what it does. A copy that names TrueHD has the start of its
+  file read before it plays (`hasSound()` in `streams.c`): the TV leaves TrueHD out and plays
+  the track beside it, so only a copy without one is skipped. One that stops to load three
+  times in two and a half minutes (`stall_watch.c`) is left for the next best, at the same
+  place in the film, and its weight is kept in `film-weight.txt`: heavier ones no longer win
+  for a month, or until the speed test runs again. Only for sources the app chose by itself
+  (`refuseSilent()`, `refuseHeavy()` in `app.c`); picked by hand, a line says it. Tests:
+  `stall_watch`, `source_rank`, `tv_events` (what the TV says of a film's sound, from a real
+  log); walks: `bestplay`, `stalls`, `silent`.
+- Technical info says which copy plays and whether it is the best one. "Atmos" there and in the
+  audio list comes from the TV's `audioInfo` event, for the track that plays (`audio_kind.h`).
+- Add-ons are only asked about titles they say they know (`addons_meta_takes()`): asked about
+  all of them, Torrentio answered 429 to the films' links as well.
 - `pause_screen.c`, `posplay.c` ("More like this"), `tracks.c` (all audio and subtitles, their
   style, the timing card) and `streams.c` (all sources and their filters) have a second
   drawing each, the functions named `...Light`, chosen by `player_light()`. The keys and
@@ -449,8 +462,8 @@ Tests: `subtitle_auto`, `mkv_subtitles`, `source_rank`, `orig_lang`, `langs`; wa
 
 ## TrueHD to the soundbar (a test so far)
 
-LG's media pipeline, which plays every film here, has no Dolby TrueHD: such a film
-goes on without sound (`video_audio_not_supported()`). Settings > This TV > TrueHD
+LG's media pipeline, which plays every film here, has no Dolby TrueHD: it leaves that
+track out and plays the next one, or none (`video_silent()`). Settings > This TV > TrueHD
 sound test tries the way Kodi and Native Jelly found in 2026, without root: the app
 itself hands the packed TrueHD to LG's GStreamer `audiosink`. It plays a clip and no
 picture, and films do not use it yet.

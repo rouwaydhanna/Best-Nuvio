@@ -351,6 +351,36 @@ int main(void) {
     checkText("segunda aba nomeada", addons_name(1), "AIOStreams (2)");
   }
 
+  // An add-on that describes only its own titles isn't asked about the others. The
+  // first is what Torrentio's manifest says with a debrid key (2026-12-30).
+  { AddonRemote three[4] = {0};
+    const char *names[] = {"Torrentio TB", "Cinemeta", "AIOMetadata", "Old"};
+    for (int i = 0; i < 4; i++) {
+      snprintf(three[i].name_str, sizeof three[i].name_str, "%s", names[i]);
+      snprintf(three[i].url, sizeof three[i].url, "https://meta%d.test/manifest.json", i);
+      three[i].active = 1;
+    }
+    check("four add-ons", addons_set_list(three, 4), 1);
+    addons_manifest_read(0, "{\"id\":\"com.stremio.torrentio.addon\",\"name\":\"Torrentio TB\",\"resources\":["
+      "{\"name\":\"stream\",\"types\":[\"movie\",\"series\",\"anime\"],\"idPrefixes\":[\"tt\",\"kitsu\"]},"
+      "{\"name\":\"meta\",\"types\":[\"other\"],\"idPrefixes\":[\"torbox\"]}],\"types\":[\"movie\",\"series\"]}");
+    addons_manifest_read(1, "{\"id\":\"com.linvo.cinemeta\",\"name\":\"Cinemeta\",\"resources\":[\"catalog\",\"meta\"]}");
+    addons_manifest_read(2, "{\"id\":\"aio-metadata\",\"name\":\"AIOMetadata\",\"resources\":[\"catalog\","
+      "{\"name\":\"meta\",\"types\":[\"movie\", \"series\"],\"idPrefixes\":[\"tmdb:\", \"tt\"]}]}");
+    addons_manifest_read(3, "{\"id\":\"old\",\"name\":\"Old\",\"resources\":[{\"name\":\"meta\",\"types\":[\"series\"]}]}");
+    check("Torrentio still declares it", addons_has_meta(0), 1);
+    check("Torrentio isn't asked about a show", addons_meta_takes(0, "series", "tt1442437"), 0);
+    check("nor about a film", addons_meta_takes(0, "movie", "tt0107048"), 0);
+    check("but about its own", addons_meta_takes(0, "other", "torbox:123"), 1);
+    check("the short form takes all", addons_meta_takes(1, "series", "tt1442437"), 1);
+    check("a start that fits", addons_meta_takes(2, "series", "tt1442437"), 1);
+    check("the other start", addons_meta_takes(2, "movie", "tmdb:693134"), 1);
+    check("neither start", addons_meta_takes(2, "movie", "kitsu:1"), 0);
+    check("no starts given", addons_meta_takes(3, "series", "kitsu:1"), 1);
+    check("not its kind", addons_meta_takes(3, "movie", "tt0107048"), 0);
+    check("no id", addons_meta_takes(1, "series", ""), 0);
+  }
+
   // Long configurations, like Comet's, must not stop at byte 599.
   { AddonRemote long_ = {0}, exported2 = {0};
     char request[ADD_REQUEST_URL_MAX];

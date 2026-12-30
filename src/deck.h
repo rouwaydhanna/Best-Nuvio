@@ -27,7 +27,7 @@ typedef struct {
   int up;                // the controls are wanted on screen
   const char *skip;      // what the pill offers, translated ("Skip intro"), or NULL
   float skipFill;        // how much of that has already run, 0..1
-  char info[3][120];     // technical information, "" = off
+  char info[4][120];     // technical information, "" = off
 } DeckNow;
 
 // What a card or a click asks the player for.
