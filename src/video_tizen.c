@@ -1426,6 +1426,11 @@ void video_set_headers(const char *cabs) { (void)cabs; }
 const char *video_headers_current(void) { return ""; }
 
 void video_set_dv(int dv) { dvRequest = dv ? 1 : 0; (void)dvRequest; }
+void video_set_film(int may) { (void)may; }
+int  video_can_land(void) { return 0; }
+int  video_own(void) { return 0; }
+const char *video_own_left(void) { return ""; }
+int  video_audio_leaves(int i) { (void)i; return 0; }
 void video_set_mp4(int ehMp4) { sourceMp4 = ehMp4; }
 
 void video_choose_audio(int i) {

@@ -438,6 +438,15 @@ int net_measure_throughput(const char *url, const char *const *cab, int seconds,
   return nSec;
 }
 
+int net_stream(const char *url, const char *const *cab, long long from, long long to,
+               unsigned long stallMs, int (*take)(void *, const char *, size_t),
+               int (*stop)(void *), void *u, NetStream *res, char *final, unsigned sizeFinal) {
+  (void)url; (void)cab; (void)from; (void)to; (void)stallMs; (void)take; (void)stop; (void)u;
+  if (res) *res = (NetStream){ .error = -1, .total = -1 };   // the browser hands over whole answers only
+  if (final && sizeFinal) final[0] = 0;
+  return 0;
+}
+
 #else
 
 // libcurl code of the last request of THIS thread (0 = transport ok). Only
@@ -468,6 +477,7 @@ static _Thread_local int netPartialOk;
 #define OPT_HTTPHEADER      10023
 #define OPT_NOBODY             44
 #define OPT_RANGE           10007
+#define OPT_BUFFERSIZE         98
 #define INFO_URL_FINAL    1048577
 #define OPT_POSTFIELDS      10015
 #define OPT_POST               47
@@ -1507,6 +1517,103 @@ int net_measure_throughput(const char *url, const char *const *cab, int seconds,
     res->cancelled = ct.did_cancel;
   }
   return nSec;
+}
+
+// See net_stream in net.h.
+typedef struct {
+  NetStream r;
+  long long from;
+  unsigned long stallMs, last;      // when something last came, or was last taken
+  int (*take)(void *, const char *, size_t);
+  int (*stop)(void *);
+  void *u;
+  int stopped, stalled, noRange;
+} Stream;
+
+// The lines of every answer on the way (a 302, then the 206): the last ones count.
+static size_t streamLine(void *data, size_t size, size_t count, void *u) {
+  Stream *s = u;
+  const char *l = data;
+  const size_t n = size * count;
+  if (n > 9 && !strncmp(l, "HTTP/", 5)) {
+    const char *p = memchr(l, ' ', n);
+    if (p) { s->r.status = atoi(p + 1); s->r.total = -1; }
+  } else if (n > 14 && !strncasecmp(l, "content-range:", 14)) {
+    const char *bar = memchr(l, '/', n);
+    if (bar && bar[1] >= '0' && bar[1] <= '9') s->r.total = strtoll(bar + 1, NULL, 10);
+  } else if (n > 15 && s->r.status == 200 && !strncasecmp(l, "content-length:", 15))
+    s->r.total = strtoll(l + 15, NULL, 10);
+  return n;
+}
+static size_t streamBody(void *data, size_t size, size_t count, void *u) {
+  Stream *s = u;
+  const size_t n = size * count;
+  if (s->r.status < 200 || s->r.status >= 300) return 0;
+  if (s->from > 0 && s->r.status != 206) { s->noRange = 1; return 0; }
+  if (!s->take(s->u, data, n)) { s->stopped = 1; return 0; }
+  s->r.bytes += (long long)n;
+  s->last = netNowMs();
+  return n;
+}
+static int streamWatch(void *u, long long dt, long long dn, long long ut, long long un) {
+  Stream *s = u;
+  (void)dt; (void)dn; (void)ut; (void)un;
+  if (s->stop && s->stop(s->u)) { s->stopped = 1; return 1; }
+  if (netNowMs() - s->last > s->stallMs) { s->stalled = 1; return 1; }
+  return 0;
+}
+
+int net_stream(const char *url, const char *const *cab, long long from, long long to,
+               unsigned long stallMs, int (*take)(void *, const char *, size_t),
+               int (*stop)(void *), void *u, NetStream *res, char *final, unsigned sizeFinal) {
+  Stream s = { .r = { .total = -1 }, .from = from, .stallMs = stallMs, .last = netNowMs(),
+               .take = take, .stop = stop, .u = u };
+  char range[64];
+  void *c, *list = NULL;
+  int r;
+  if (res) *res = (NetStream){ .error = 2, .total = -1 };
+  if (final && sizeFinal) final[0] = 0;
+  if (!url || !*url || !open_() || !(c = takeHandle(url))) return 0;
+  optionsCommon(c, 10000);
+  curl_setopt(c, OPT_TIMEOUT_MS, (long)0);          // a film takes as long as it takes
+  curl_setopt(c, OPT_URL, url);
+  curl_setopt(c, OPT_WRITEFUNCTION, streamBody);
+  curl_setopt(c, OPT_WRITEDATA, &s);
+  curl_setopt(c, OPT_HEADERFUNCTION, streamLine);
+  curl_setopt(c, OPT_HEADERDATA, &s);
+  curl_setopt(c, OPT_FOLLOWLOCATION, (long)1);
+  curl_setopt(c, OPT_BUFFERSIZE, (long)262144);     // 100 Mbit/s in pieces of 16 KB is a lot of pieces
+  curl_setopt(c, OPT_XFERINFOFUNCTION, streamWatch);
+  curl_setopt(c, OPT_XFERINFODATA, &s);
+  curl_setopt(c, OPT_NOPROGRESS, (long)0);
+  if (to > 0) snprintf(range, sizeof range, "%lld-%lld", from, to - 1);
+  else        snprintf(range, sizeof range, "%lld-", from);
+  curl_setopt(c, OPT_RANGE, range);
+  if (cab && slist_append) {
+    for (int k = 0; cab[k]; k++) list = slist_append(list, cab[k]);
+    if (list) curl_setopt(c, OPT_HTTPHEADER, list);
+  }
+  r = curl_perform(c);
+  { long http = 0;
+    if (curl_getinfo) curl_getinfo(c, INFO_RESPONSE_CODE, &http);
+    if (http > 0) s.r.status = (int)http; }
+  if (final && sizeFinal && curl_getinfo) {
+    char *end_pos = NULL;
+    curl_getinfo(c, INFO_URL_FINAL, &end_pos);
+    snprintf(final, sizeFinal, "%s", end_pos ? end_pos : "");
+  }
+  if (list) { curl_setopt(c, OPT_HTTPHEADER, (void *)0); if (slist_free) slist_free(list); }
+  releaseHandleR(c, r, url);
+  s.r.error = s.stopped ? 0 : r;
+  if (res) *res = s.r;
+  if (r && !s.stopped) {
+    char sec[120];
+    printf("[net] stream of %s ended early: curl %d, HTTP %d, %lld bytes%s%s\n",
+           net_url_public(url, sec, sizeof sec), r, s.r.status, s.r.bytes,
+           s.stalled ? ", nothing came any more" : "", s.noRange ? ", it knows no byte ranges" : "");
+    fflush(stdout);
+  }
+  return r == 0 && s.r.status >= 200 && s.r.status < 300;
 }
 
 #endif  /* __EMSCRIPTEN__ */

@@ -37,6 +37,8 @@
 #                                and the rest refused. The index at the end does not come.
 #   GET /semfontes/<file>     -> 503 on every Range that STARTS in the data of the
 #                                Attachments element (the fonts); the rest serves
+#   GET /stall/<file>         -> nothing past 40% of the file for 17 s, whoever asks and
+#                                however often; its last tenth (the index) comes at once
 #   GET /videoabrir, /videofechar -> turns the /rdN "video open" on/off
 #   GET /contagem             -> number of GETs to files so far (text)
 #   GET /contagem429          -> how many 429s /limite1 answered
@@ -56,6 +58,7 @@ cuts = 0
 activeConex = 0
 videoIsOpen = False
 recusasRest = 0
+stalledAt = None
 cutEm = set()          # (file, byte where a /rdN cut stopped)
 lock = threading.Lock()
 anexosCache = {}
@@ -118,6 +121,8 @@ class H(http.server.BaseHTTPRequestHandler):
         m = re.match(r"conex(\d+)/", name)
         self.conex = int(m.group(1)) if m else 0
         if m: name = name[m.end():]
+        self.stall = name.startswith("stall/")
+        if self.stall: name = name[6:]
         m = re.match(r"falha(\d+)a(\d+)/", name)
         self.falha = (int(m.group(1)), int(m.group(2))) if m else None
         if m: name = name[m.end():]
@@ -287,6 +292,11 @@ class H(http.server.BaseHTTPRequestHandler):
             left = sends
             while left > 0:
                 chunk = f.read(min(65536, left))
+                if self.stall and total * .4 < f.tell() and ini < total * .9:
+                    global stalledAt
+                    import time
+                    if stalledAt is None: stalledAt = time.time()
+                    time.sleep(max(0, stalledAt + 17 - time.time()))
                 if not chunk: break
                 try: self.wfile.write(chunk)
                 except BrokenPipeError: return   # the client cut at the ceiling: expected

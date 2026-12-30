@@ -2848,6 +2848,7 @@ void app_update(float dt, Uint32 now) {
     // describes to tv.display. Without this the C9 shows everything mapped to
     // SDR.
     if (s) video_set_dv(s->dolbyVision);
+    if (s) video_set_film(s->dolbyVision || s->facts.truehd);
     if (s) video_set_headers(s->headers);
     // Announces the CONTAINER the same way: that's what skips the Matroska
     // probe on a file that would never have such a header.
@@ -3079,6 +3080,7 @@ void app_update(float dt, Uint32 now) {
       stream_prefer(source2);
     }
     if (s) video_set_dv(s->dolbyVision);
+    if (s) video_set_film(s->dolbyVision || s->facts.truehd);
     if (s) video_set_headers(s->headers);
     if (s) {
       waitingSource=0;

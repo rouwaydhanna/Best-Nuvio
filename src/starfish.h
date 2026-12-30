@@ -6,7 +6,7 @@
 // picture after the other, with the Dolby Vision data as it should be. Kodi and Native Jelly
 // play this way on the same TVs, without root.
 //
-// So far only the Dolby Vision test in Settings uses it (dolby_out.c).
+// The Dolby Vision test in Settings uses it (dolby_out.c), and films do (film_out.c).
 //
 // ONE FILM AT A TIME, AND NOT WHILE video.c HAS ONE: the TV has one video decoder for us.
 // All calls from one thread, which may wait; the TV's own thread only leaves notes that
@@ -30,6 +30,13 @@ enum { STARFISH_VIDEO = 1, STARFISH_AUDIO = 2 };
 // One whole picture (Annex B) or sound frame, in the order it is decoded, with the time it
 // is shown. 1 = taken (and copied), 0 = full, try again later, -1 = refused.
 int   starfish_feed(int kind, const void *data, unsigned size, long long ns);
+
+// To another place of the film, paused: what waited inside is thrown away, and the next
+// picture fed has to be the keyframe shown at `ms`. 0 = refused, and nothing it is fed after
+// that is sure to be taken: close it and load again.
+int   starfish_seek(long long ms);
+int   starfish_eos(void);                 // nothing follows; starfish_ended once all is shown
+int   starfish_ended(void);
 
 // Takes everything back and waits until the TV has let go (3 s at most). After this the
 // film player may play again.

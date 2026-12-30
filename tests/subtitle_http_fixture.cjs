@@ -8,7 +8,7 @@ const server=http.createServer((req,res)=>{
   const file=path.join(root,name);if(!fs.existsSync(file)){res.writeHead(404).end();return;}
   if(/^Mozilla/.test(req.headers['user-agent']||'')){
     if(name==='busy.mkv'&&++busy<=4){res.writeHead(429).end();return;}
-    if(name==='refused.mkv'){res.writeHead(403).end();return;}
+    if(name==='refused.mkv'||name==='alone.mkv'){res.writeHead(403).end();return;}
   }
   const size=fs.statSync(file).size;let start=0,end=size-1;
   const range=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||'');

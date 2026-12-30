@@ -180,7 +180,7 @@ setolder | only:2.0 | Up Right*8 OK expect:screen=settings Right Down OK shot:ol
 # The Seekr key: from the phone; typed and cut short, which brings the QR code back; removed.
 seekrkey | | Up Right*8 OK expect:screen=settings Down*3 Right Down*7 shot:row OK expect:open=phone_card wait:600 shot:card phone:cut wait:600 shot:refused phone:whole wait:700 shot:saved expect:!open=phone_card wait:600 shot:after OK expect:open=phone_card wait:600 Right OK expect:open=field wait:600 keyboard-cut shot:typed OK expect:open=phone_card wait:700 shot:notice Right*2 shot:remove OK expect:!open=phone_card wait:600 shot:removed OK expect:open=phone_card wait:600 OK expect:!open=phone_card Back*2 home
 # Subtitle style, from Settings: every line changes the sample beside it.
-substyle | | Up Right*8 OK expect:screen=settings Down*3 Right Down*16 OK shot:sheet Right*3 Down Right Down Left Down*2 OK Down Right*2 shot:changed Down*3 OK shot:default Back shot:back Back*2 home
+substyle | | Up Right*8 OK expect:screen=settings Down*3 Right Down*17 OK shot:sheet Right*3 Down Right Down Left Down*2 OK Down Right*2 shot:changed Down*3 OK shot:default Back shot:back Back*2 home
 # Home with the spotlight off (older looks): rows from the top bar down, no step above the first one.
 nospot   | set:oneRowLocal=1 set:heroSectionEnabled=1 | shot:start Right*2 Down*2 Right shot:rows Back wait:600 shot:top Up shot:bar Down*2 OK expect:open=detail Back wait:900 shot:back home
 # The TrueHD sound test: a soundbar that plays it, one the TV keeps mixing for, and none.
@@ -194,6 +194,10 @@ dolby    | | Up Right*8 OK expect:screen=settings Down*7 Right Down*7 shot:row O
 dolbyhdr | env:NV_DOLBY=hdr10 | Up Right*8 OK expect:screen=settings Down*7 Right Down*7 OK expect:open=dolby_card wait:1200 OK wait:3200 shot:plays Back wait:600 Back expect:!open=dolby_card Back*2 home
 dolbyno  | env:NV_DOLBY=fails env:NV_TRUEHD=speakers | Up Right*8 OK expect:screen=settings Down*7 Right Down*7 OK expect:open=dolby_card wait:1200 shot:ready OK wait:2600 shot:failed Back expect:!open=dolby_card Back*2 home
 dolbycut | env:NV_DOLBY=cut | Up Right*8 OK expect:screen=settings Down*7 Right Down*7 OK expect:open=dolby_card wait:1200 shot:cut Right*2 OK expect:!open=dolby_card Back*2 home
+# The film player of our own is turned on, and stays on when Settings opens again.
+ownplayer | | Up Right*8 OK expect:screen=settings Down*3 Right Down*9 shot:row OK wait:600 shot:on expect:file=ajustes.txt:ownFilmPlayerLocal.0 Back*2 home Up Right*8 OK expect:screen=settings Right Down*9 wait:500 shot:kept OK expect:file=ajustes.txt:ownFilmPlayerLocal.1 Back*2 home
+# Technical info says that it plays the film; no subtitle is ever left to the TV.
+owninfo  | only:2.0 torrents env:NV_OWN_PLAYER=1 | Down*2 Right*2 OK expect:open=detail wait:1500 OK expect:open=player expect:pos>1 until:Down:open=deck_row Right*6 wait:400 Down Right*6 wait:400 OK wait:600 shot:info home
 # The settings search, typed with the TV's keyboard.
 setfind  | | Up Right*8 OK expect:screen=settings wait:600 Up OK expect:open=field type:trailer wait:600 OK expect:!open=field shot:results Back*2 home
 menu     | | hold:OK expect:open=ctx shot:menu Down*2 OK shot:watched Back Right hold:OK Down OK shot:saved Back

@@ -25,6 +25,7 @@ enum { B_SOUND, B_PICTURE, B_CLOSE, BUTTONS };
 typedef struct { const char *now, *next; float a; } Line;
 
 static char   clip[512], bells[512];
+static Uint32 openedAt;
 static int    is_open, focus, moved, noWindow;
 static Uint32 keyAt, okAt;
 static float  anim, focusA[BUTTONS], shownA[BUTTONS], fullA, holeA, rowA[2];
@@ -58,7 +59,7 @@ int  dolby_card_is_open(void) { return is_open; }
 
 void dolby_card_open(void) {
   if (is_open) return;
-  is_open = 1; focus = B_CLOSE; moved = noWindow = 0; keyAt = okAt = SDL_GetTicks();
+  is_open = 1; focus = B_CLOSE; moved = noWindow = 0; keyAt = okAt = openedAt = SDL_GetTicks();
   memset(focusA, 0, sizeof focusA); memset(shownA, 0, sizeof shownA); memset(rowA, 0, sizeof rowA);
   memset(row, 0, sizeof row); memset(under, 0, sizeof under); memset(&say, 0, sizeof say);
   focusA[B_CLOSE] = 1.0f; fullA = holeA = 0.0f;
@@ -107,7 +108,8 @@ void dolby_card_event(const SDL_Event *e) {
 static const char *status(int s, const DolbyTest *t) {
   if (noWindow) return "This TV gives the app no window for a picture of its own.";
   if (s == DVT_FAILED) return "The test could not be played. Take a photo of this card.";
-  if (s < DVT_READY || truehd_state() < THD_READY) return NULL;
+  if (s < DVT_READY || truehd_state() < THD_READY)
+    return SDL_GetTicks() - openedAt > 9000u ? "This takes longer than it should. Close Roroflix, open it again and try once more." : NULL;
   if (t->parts != DVT_YES) return "Roroflix cannot use a player of its own on this TV.";
   if (t->cutShort) return "The app closed in the middle of the last test. Take a photo of this card before you try again.";
   if (soundbar()) return "Lights in 4K Dolby Vision fill the screen, and a bell rings with each flash. They go on until you press OK. Start with the volume low.";

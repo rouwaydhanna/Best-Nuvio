@@ -14,6 +14,7 @@
 #include "settings.h"
 #include "backup.h"
 #include "devmode.h"
+#include "film_out.h"
 #include "app.h"
 #include "screensaver.h"
 #include "restriction.h"
@@ -189,6 +190,7 @@ typedef enum {
   // Next episode starts by itself at the end of an episode (on by default).
   AJ_NEXT_AUTO,
   AJ_NEXT_CARD,              // when the next episode is offered (player_rule_card)
+  AJ_OWN_PLAYER,             // Dolby Vision and TrueHD films by a player of our own (film_out.h)
   // Screensaver (screensaver.c), local to this TV.
   AJ_PROT_DELAY, AJ_PROT_SOURCE, AJ_PROT_SWAP, AJ_PROT_CLOCK, AJ_PROT_INFO,
   AJ_PROT_SEE,
@@ -709,6 +711,7 @@ static const Option OPTIONS[AJ_N] = {
   [AJ_TRAILER_POSTER] = ESC("Trailer in expanded poster", V_ON, 2),
   [AJ_NEXT_AUTO] = ESC("Autoplay next episode", V_ON, 2),
   [AJ_NEXT_CARD] = ESC("Offer the next episode", V_NEXT_CARD, 4),
+  [AJ_OWN_PLAYER] = ESC("Dolby Vision and TrueHD in films", V_ON, 2),
   [AJ_PROT_DELAY] = ESC("Screensaver",           V_PROT_DELAY, 7),
   [AJ_PROT_SOURCE] = ESC("What to show",              V_PROT_SOURCE, 6),
   [AJ_PROT_SWAP] = ESC("Change picture every",     V_PROT_SWAP, 4),
@@ -874,6 +877,7 @@ static const char *KEY[AJ_N] = {
   [AJ_TRAILER_POSTER] = "trailerCartazLocal",
   [AJ_NEXT_AUTO] = "proximoEpisodioAutoLocal",
   [AJ_NEXT_CARD] = "nextEpisodeCardLocal",
+  [AJ_OWN_PLAYER] = "ownFilmPlayerLocal",
   // LOCAL: the screensaver belongs to this TV.
   [AJ_PROT_DELAY] = "protetorAtrasoLocal", [AJ_PROT_SOURCE] = "protetorFonteLocal",
   [AJ_PROT_SWAP] = "protetorTrocaLocal",
@@ -990,7 +994,7 @@ static const Item SCREEN[] = {
     ROT("Player"),
       OPC(AJ_PLAYER_LOOK), OPC(AJ_PLAYER_COLOR),
       OPC(AJ_RECAP), OPC(AJ_NEXT_CARD), OPC(AJ_NEXT_AUTO), OPC(AJ_CORNER), OPC(AJ_PAUSE_OVERLAY),
-      OPC(AJ_SEEKR_KEY), OPC(AJ_SCENE_CAST), OPC(AJ_M_HDR),
+      OPC(AJ_SEEKR_KEY), OPC(AJ_SCENE_CAST), OPC(AJ_M_HDR), OPC(AJ_OWN_PLAYER),
     ROT("Sources"),
       OPC(AJ_M_ON_PLAY), OPC(AJ_HIDE_BAD), OPC(AJ_SOURCE_REFILL), OPC(AJ_QUALITY),
     ROT("Audio and subtitles"),
@@ -1111,6 +1115,7 @@ static int value[AJ_N] = {
   [AJ_PROT_SWAP] = 1,           /* change picture every 20 s */
   [AJ_CARD_SIZE] = 1,           /* medium */
   [AJ_RECAP] = 2,               /* after two weeks */
+  [AJ_OWN_PLAYER] = 1,          /* off until the viewer turns it on */
   [AJ_SUB_HDR] = 1,             /* dimmer subtitles on HDR: off */
 };
 
@@ -1477,6 +1482,11 @@ int   settings_trailer_poster(void)    { return is_on(AJ_TRAILER_POSTER) && is_o
 void  settings_set_trailer_poster(int on) { value[AJ_TRAILER_POSTER] = on ? 0 : 1; write_out(); }
 int   settings_next_auto(void)      { return is_on(AJ_NEXT_AUTO); }
 int   settings_next_card(void)      { return NEXT_CARD_OF[value[AJ_NEXT_CARD] & 3]; }
+int   settings_own_player(void) {
+  // It ended the app twice while a film was starting: off, and the row says why.
+  if (is_on(AJ_OWN_PLAYER) && film_cut_short()) { value[AJ_OWN_PLAYER] = 1; write_out(); }
+  return is_on(AJ_OWN_PLAYER);
+}
 int   settings_screensaver_minutes(void) {
   int v = value[AJ_PROT_DELAY];
   return v >= 0 && v < 7 ? PROT_MIN_OF[v] : 5;
@@ -1951,7 +1961,7 @@ static int onlyOfThisDevice(int op) {
     case AJ_CW_SOURCE: case AJ_CW_ON:
     case AJ_BORDER_FOCUS:
     case AJ_TRAILER_POSTER:
-    case AJ_NEXT_AUTO: case AJ_NEXT_CARD:
+    case AJ_NEXT_AUTO: case AJ_NEXT_CARD: case AJ_OWN_PLAYER:
     case AJ_PROT_DELAY: case AJ_PROT_SOURCE: case AJ_PROT_SWAP:
     case AJ_PROT_CLOCK: case AJ_PROT_INFO:
     case AJ_AVAILABLE:
@@ -2744,6 +2754,9 @@ static const char *helpOption(int op) {
     case AJ_HERO_ROTATION: return "The spotlight at the top of Home moves to the next title every few seconds. Off, it only changes with the left and right arrows.";
     case AJ_RATINGS_CHART: return "Which per-episode rating feeds the title page's ratings grid and Quality arc. When IMDb has no rating for an episode, Trakt's is used.";
     case AJ_NEXT_AUTO: return "At the end of an episode, the next one starts by itself after a short countdown. When off, the player closes and goes back to the title page.";
+    case AJ_OWN_PLAYER:
+      if (film_cut_short()) return "The app closed twice while a film was starting this way, so this turned itself off. LG's player plays everything, as before. Turn it on to try once more.";
+      return "LG's player shows Dolby Vision in MKV films as HDR10 and leaves TrueHD sound out. On, Roroflix plays those films itself, with both. When it can't play one, LG's player takes over at the same place.";
     case AJ_NEXT_CARD: return "When the small card with the next episode comes up. The start of the credits is not known for every episode: then it comes 30 s before the end.";
     case AJ_TRAILER_POSTER: return "After the poster expands, the trailer plays muted inside it. The time until it expands is the setting above. Uses more memory and network.";
     case AJ_BORDER_FOCUS: return "The colored ring that marks the focused card on the Home screen. Turned off, focus is shown by the card size alone.";
@@ -3283,6 +3296,7 @@ static void applyChoice(int op, int new_one) {
   // The language choice only applies when it reaches langs.c.
   if (op == AJ_SUB_LANGUAGE || op == AJ_AUD_LANGUAGE) applyLang(op);
   if (op == AJ_LANG) desc_repeat();
+  if (op == AJ_OWN_PLAYER && is_on(op)) { film_again(); film_prepare(); }
   if (op == AJ_SOURCE_APP && !txt_set_source_app(value[op]))
     value[op] = prev;
   if (op == AJ_STYLE20) applyPreset20(new_one);

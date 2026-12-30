@@ -155,6 +155,16 @@ unsigned video_buffering_ms(void);
 // BEFORE video_play/definir_fonte: it's what decides the hdrType the ACB
 // describes to tv.display.
 void video_set_dv(int dv);
+// The next source is a film whose name speaks of Dolby Vision or TrueHD: a player of our
+// own may take it (film_out.h, Settings > Playback). Call BEFORE video_play; it counts once.
+void video_set_film(int may);
+// 1 = that player knows what the film is and waits to be told where to begin and with which
+// sound: video_fetch and video_choose_audio cost nothing now.
+int  video_can_land(void);
+int  video_own(void);            // 1 = that player plays
+// It looked at this film and left it to LG's player: why, in a few words. "" = it did not.
+const char *video_own_left(void);
+int  video_audio_leaves(int i);  // 1 = this sound is one only LG's player has: choosing it gives the film to that one
 
 // HEADERS THE ADDON REQUIRES (behaviorHints.proxyHeaders), one "Name: value"
 // line per header. Call BEFORE video_play, together with video_set_dv. An empty

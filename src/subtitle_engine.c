@@ -62,6 +62,14 @@ static void giveToTv(const char *why) {
   waitingSince=0;
   if(nativeOwner || imageTrack)return;
   if(!reason[0])snprintf(reason,sizeof reason,"%s",why);
+  /* The film player of our own (film_out.h) hands the TV a picture and no letters, so
+   * nobody else can draw them: a late track goes on being asked for, and one that never
+   * comes is told instead of silently missing. */
+  if(video_own()) {
+    if(!strcmp(why,"NOT_MKV") || !strcmp(why,"NO_MATCH"))extracting=0;
+    if(!extracting) { errorNotice=1;printf("[subtitles] nobody can draw track %d: %s\n",selected,reason); }
+    return;
+  }
   nativeOwner=1;video_choose_subtitle(selected);
   printf("[subtitles] the TV draws track %d: %s\n",selected,reason);
 }

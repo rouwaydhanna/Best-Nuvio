@@ -57,6 +57,7 @@
 #include "video.h"
 #include "addons.h"
 #include "settings.h"
+#include "film_out.h"
 #include "live_color.h"
 #include "catalog.h"
 #include "discovery.h"
@@ -563,6 +564,7 @@ int main(int argc, char **argv) {
   // DATA one — and only the data one survives the TV killing the process (issue
   // #42, "Settings are not getting saved").
   player_dir(data_dir()[0] ? data_dir() : dirArt);
+  if (settings_own_player()) film_prepare();
 
   // 4K ONLY WHERE THE TV ALLOWS IT, AND ONLY IF ASKED.
   //

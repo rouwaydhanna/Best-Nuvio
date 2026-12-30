@@ -27,6 +27,7 @@
 #include "truehd_out.h"
 #include "js.h"
 #include "tv_bus.h"
+#include "lg_opening.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -207,6 +208,7 @@ typedef struct { size_t type; int refs, lockstate; unsigned flags; void *copy, *
 typedef struct { Mini mini; void *pool; uint64_t pts, dts, duration; } BufferHead;   // GstBuffer's public start
 typedef struct { int type; unsigned long id; void *data; } ProbeInfo;               // GstPadProbeInfo's
 typedef struct { uint32_t domain; int code; char *message; } GErr;
+typedef struct { size_t type; uint64_t data[2]; } Value;                            // GValue
 #define NO_TIME ((uint64_t)-1)
 enum { ST_NULL = 1, ST_PAUSED = 3, ST_PLAYING = 4 };
 
@@ -248,7 +250,26 @@ enum { ST_NULL = 1, ST_PAUSED = 3, ST_PLAYING = 4 };
   X(void,     free, "g_free", (void *)) \
   X(void,     set, "g_object_set", (void *, const char *, ...)) \
   X(void,     get, "g_object_get", (void *, const char *, ...)) \
-  X(void,     emit, "g_signal_emit_by_name", (void *, const char *, ...))
+  X(void,     emit, "g_signal_emit_by_name", (void *, const char *, ...)) \
+  X(void *,   ref, "gst_object_ref", (void *)) \
+  X(void *,   elements, "gst_bin_iterate_recurse", (void *)) \
+  X(int,      iter_next, "gst_iterator_next", (void *, Value *)) \
+  X(void,     iter_again, "gst_iterator_resync", (void *)) \
+  X(void,     iter_free, "gst_iterator_free", (void *)) \
+  X(void *,   value_object, "g_value_get_object", (const Value *)) \
+  X(void,     value_reset, "g_value_reset", (Value *)) \
+  X(void,     value_unset, "g_value_unset", (Value *)) \
+  X(void *,   factory_of, "gst_element_get_factory", (void *)) \
+  X(const char *, factory_says, "gst_element_factory_get_metadata", (void *, const char *)) \
+  X(void *,   sticky, "gst_pad_get_sticky_event", (void *, int, unsigned)) \
+  X(unsigned, event_seq, "gst_event_get_seqnum", (void *)) \
+  X(void,     event_segment, "gst_event_copy_segment", (void *, void *)) \
+  X(void *,   segment_new, "gst_segment_new", (void)) \
+  X(void,     segment_free, "gst_segment_free", (void *)) \
+  X(uint64_t, segment_running, "gst_segment_to_running_time", (const void *, int, uint64_t)) \
+  X(int,      send_event, "gst_element_send_event", (void *, void *)) \
+  X(void *,   flush_start, "gst_event_new_flush_start", (void)) \
+  X(void *,   flush_stop, "gst_event_new_flush_stop", (int))
 
 static struct {
 #define X(ret, name, sym, args) ret (*name) args;
@@ -257,7 +278,7 @@ static struct {
 } gst;
 static int gstUp;
 
-static int gstLoad(void) {
+static int gstOpen(void) {
   static const char *const LIBS[] = { "libgstreamer-1.0.so.0", "libgobject-2.0.so.0", "libglib-2.0.so.0" };
   void *lib[3];
   GErr *why = NULL;
@@ -273,6 +294,11 @@ static int gstLoad(void) {
   if (missing) return 0;
   if (!gst.init_check(NULL, NULL, (void **)&why)) { SAY("gst_init: %s", why && why->message ? why->message : "?"); return 0; }
   return gstUp = 1;
+}
+static int gstLoad(void) {
+  int r;
+  pthread_mutex_lock(&lg_opening); r = gstOpen(); pthread_mutex_unlock(&lg_opening);
+  return r;
 }
 
 // ---- LG's audio devices ----
@@ -504,17 +530,19 @@ static struct {
   int   nBefore, told;
   volatile unsigned buffers;     // seen at the sink
   volatile int connected;        // the three calls are done
+  int   atmos;
 } P;
 
 static void announce(void) {
   char load[768];
   snprintf(load, sizeof load, "{%s}", P.id);
   call("service.audio/UMI/register", load, 2000);
-  // "immersive" is Atmos: this clip has none, FFmpeg cannot make it.
+  // "immersive" is Atmos: the test's clip has none, FFmpeg cannot make it. A film that has it
+  // has to say so, or the soundbar shows plain Dolby Audio.
   snprintf(load, sizeof load, "{\"categoryType\":\"audioInputInfo\",\"requestType\":\"setAudioInputInfo\","
            "\"pipelineInfo\":{%s,\"resource\":\"AMIXER4\",\"sourceType\":\"MEDIA\",\"sourceAttribute\":\"MEDIA\","
            "\"contentType\":\"movie\",\"pipelinetype\":\"audiovideo\"},"
-           "\"categoryInfo\":{\"codec\":\"truehd\",\"channel\":\"8\",\"immersive\":\"none\"}}", P.id);
+           "\"categoryInfo\":{\"codec\":\"truehd\",\"channel\":\"8\",\"immersive\":\"%s\"}}", P.id, P.atmos ? "atmos" : "none");
   call("service.audio/tv/setQualityAttribute", load, 2000);
   snprintf(load, sizeof load, "{%s," UMI_MIXER "," UMI_KIND ",\"activate\":true}", P.id);
   call("service.audio/UMI/connect", load, 2000);
@@ -547,12 +575,13 @@ static int onBuffer(void *pad, ProbeInfo *info, void *unused) {
   return 1;   // GST_PAD_PROBE_OK
 }
 
-static int pipeUp(void) {
+static int pipeUp(int atmos) {
   static unsigned seq;
   char desc[640];
   GErr *why = NULL;
   void *pad, *clock;
   memset(&P, 0, sizeof P);
+  P.atmos = atmos;
   // An id of its own; the service only wants it to be nobody else's.
   snprintf(P.id, sizeof P.id, "\"pipelineId\":\"%015llx%08x%08x\",\"streamType\":\"umimedia\"",
            (unsigned long long)time(NULL) & 0xfffffffffffffffull, (unsigned)getpid(), ++seq);
@@ -654,6 +683,168 @@ static int joinPicture(void *picture) {
   return 1;
 }
 
+// ---- the sound of a film (film_out.c) ----
+//
+// The film's own thread does all of this; the card's is not there then.
+//
+// WHEN A BURST IS HEARD. Both pipelines share a clock and the moment it counts from
+// (joinPicture), and each shows a buffer at its *running time*. For the picture that is worked
+// out from the segment that LG's player put on its video sink's pad, a new one after every
+// jump. So the same segment turns the film's time into ours, and nothing goes out before
+// the new one is there: until then it would be heard at the old place. (Native Jelly, on an
+// LG G6: after a jump the base time may well stay what it was, only the segment tells.)
+
+#define EV_SEGMENT ((70 << 8) | 14)     // GST_EVENT_SEGMENT
+#ifndef FILM_SWITCH_MS
+#define FILM_SWITCH_MS 8000
+#endif
+#define FILM_MIXED_MS  5000              // the soundbar drops out for about a second after a pause or a jump
+
+static struct {
+  void    *picture, *pad;                // its pipeline, and its video sink's
+  int      looks, atmos, playing, waits, state;
+  unsigned old;                          // the segment before the jump
+  int64_t  since, mixedAt, lookedAt;
+} L;
+
+static void *videoPad(void *bin) {
+  void *it = gst.elements(bin), *pad = NULL;
+  Value v = { 0, { 0, 0 } };
+  int over = 0;
+  while (it && !over && !pad) switch (gst.iter_next(it, &v)) {
+    case 1: {   // GST_ITERATOR_OK
+      void *e = gst.value_object(&v), *f = e ? gst.factory_of(e) : NULL;
+      const char *says = f ? gst.factory_says(f, "klass") : NULL;
+      if (L.looks == 1 && says) SAY("in the picture's pipeline: %s", says);
+      if (says && strstr(says, "Sink") && strstr(says, "Video")) pad = gst.static_pad(e, "sink");
+      gst.value_reset(&v);
+      break; }
+    case 2: gst.iter_again(it); break;
+    default: over = 1;
+  }
+  if (v.type) gst.value_unset(&v);
+  if (it) gst.iter_free(it);
+  return pad;
+}
+
+// The picture's segment, to be freed; NULL = none yet, or still the one from before the jump.
+static void *segmentNow(void) {
+  void *event, *s;
+  unsigned seq;
+  if (!L.pad && L.picture && now_ms() - L.lookedAt >= 20) {
+    L.looks++; L.lookedAt = now_ms();
+    if ((L.pad = videoPad(L.picture))) SAY("timed by the picture's sink");
+  }
+  if (!L.pad || !(event = gst.sticky(L.pad, EV_SEGMENT, 0))) return NULL;
+  seq = gst.event_seq(event);
+  s = L.waits && seq == L.old ? NULL : gst.segment_new();
+  if (s) { gst.event_segment(event, s); L.old = seq; L.waits = 0; }
+  gst.mini_unref(event);
+  return s;
+}
+
+int truehd_film_ready(void) {
+  TruehdTv tv = NOT_ASKED;
+  pthread_mutex_lock(&lock);
+  const unsigned my = turn;
+  const int free_ = state == THD_OFF && !sounding;
+  pthread_mutex_unlock(&lock);
+  if (!free_) return 0;
+  check(my, &tv);
+  if (tv.parts == THD_YES && tv.soundbar == THD_YES && tv.earc != THD_NO && tv.takes != THD_NO && tv.passThrough != THD_NO) return 1;
+  busClose();
+  return 0;
+}
+
+void truehd_film_open(void *picture, int atmos) {
+  memset(&L, 0, sizeof L);
+  L.picture = picture ? gst.ref(picture) : NULL;
+  L.atmos = atmos; L.since = now_ms();
+  L.state = L.picture ? THD_STARTING : THD_FAILED;
+}
+
+int truehd_film_feed(const unsigned char *burst, long long ns) {
+  uint64_t level = 0, at;
+  void *s, *b;
+  int flow = 0;
+  if (L.state < THD_STARTING || L.state > THD_PLAYING) return -1;
+  if (P.pipe) {
+    gst.get(P.source, "current-level-bytes", &level, NULL);
+    if (level >= QUEUE) return 0;
+  }
+  if (!(s = segmentNow())) return 0;
+  at = ns < 0 ? NO_TIME : gst.segment_running(s, 3 /* GST_FORMAT_TIME */, (uint64_t)ns);
+  gst.segment_free(s);
+  if (at == NO_TIME) return 1;   // before the place the picture jumped to
+  if (!P.pipe) { L.since = now_ms(); if (!pipeUp(L.atmos)) { L.state = THD_FAILED; return -1; } }
+  if (!(b = gst.buffer_new(NULL, FRAME, NULL))) return -1;
+  gst.buffer_fill(b, 0, burst, FRAME);
+  ((BufferHead *)b)->pts = at;
+  gst.emit(P.source, "push-buffer", b, &flow);
+  gst.mini_unref(b);
+  if (flow < 0) { SAY("push-buffer: %d", flow); L.state = THD_FAILED; return -1; }
+  return 1;
+}
+
+static void filmPauses(void) {
+  if (L.playing) gst.set_state(P.pipe, ST_PAUSED);
+  L.playing = 0; L.mixedAt = 0;
+}
+
+void truehd_film_jump(void) {
+  void *event;
+  if (L.state < THD_STARTING || L.state > THD_PLAYING) return;
+  if (P.pipe) {
+    filmPauses();
+    gst.send_event(P.source, gst.flush_start());
+    gst.send_event(P.source, gst.flush_stop(0));
+  }
+  if (L.pad && (event = gst.sticky(L.pad, EV_SEGMENT, 0))) {
+    L.old = gst.event_seq(event); L.waits = 1;
+    gst.mini_unref(event);
+  }
+}
+
+int truehd_film_step(void) {
+  int is = 0, next = 0, m;
+  if (L.state < THD_STARTING || L.state > THD_PLAYING || !P.pipe) return L.state;
+  if (pipeError()) return L.state = THD_FAILED;
+  m = mixing();
+  noteEarc(turn, P.buffers);
+  if (L.state == THD_STARTING) {
+    if (P.connected && m == 0) { SAY("eARC passes through after %lld ms", (long long)(now_ms() - L.since)); L.state = THD_WAITING; }
+    else if (now_ms() - L.since > FILM_SWITCH_MS) {
+      SAY("%s", P.connected ? "eARC still mixes" : "no buffer reached the sink");
+      return L.state = P.connected ? THD_MIXED : THD_FAILED;
+    } else return L.state;
+  }
+  gst.get_state(L.picture, &is, &next, 0);
+  if (is != ST_PLAYING) { filmPauses(); return L.state = THD_WAITING; }
+  if (!L.playing || gst.base_time(P.pipe) != gst.base_time(L.picture)) {
+    void *s;
+    if (L.waits) { if (!(s = segmentNow())) return L.state; gst.segment_free(s); }
+    if (L.playing) { SAY("the picture counts from another moment now"); filmPauses(); }
+    if (!joinPicture(L.picture)) return L.state = THD_WAITING;
+    if (!gst.set_state(P.pipe, ST_PLAYING)) return L.state = THD_FAILED;
+    L.playing = 1; L.mixedAt = 0;
+    SAY("with the picture, %u buffers so far", P.buffers);
+  }
+  L.state = THD_PLAYING;
+  if (m == 0) L.mixedAt = 0;
+  else if (!L.mixedAt) L.mixedAt = now_ms();
+  else if (now_ms() - L.mixedAt > FILM_MIXED_MS) { SAY("eARC went back to mixing"); return L.state = THD_MIXED; }
+  return L.state;
+}
+
+void truehd_film_close(void) {
+  if (P.pipe) SAY("the film's sound is over: %u buffers at the sink", P.buffers);
+  pipeDown();
+  if (L.pad) gst.unref(L.pad);
+  if (L.picture) gst.unref(L.picture);
+  memset(&L, 0, sizeof L);
+  busClose();
+}
+
 static void run(unsigned my) {
   char path[512];
   void *picture;
@@ -669,7 +860,7 @@ static void run(unsigned my) {
   if (!m) return;   // stopped before it began
   f = gzopen(path, "rb");
   if (!f) SAY("no clip: %s", path);
-  if (!f || !pipeUp()) end = THD_FAILED;
+  if (!f || !pipeUp(0)) end = THD_FAILED;
   while (end == THD_READY && wanted(my)) {
     if (!feed(f, &frame) || pipeError()) { end = THD_FAILED; break; }
     m = mixing();
@@ -735,6 +926,12 @@ static void *work(void *arg) {
 }
 
 #else
+int  truehd_film_ready(void) { return 0; }
+void truehd_film_open(void *picture, int atmos) { (void)picture; (void)atmos; }
+int  truehd_film_feed(const unsigned char *burst, long long ns) { (void)burst; (void)ns; return -1; }
+void truehd_film_jump(void) {}
+int  truehd_film_step(void) { return THD_FAILED; }
+void truehd_film_close(void) {}
 // --- a pretend TV, for the preview and the walks -----------------------------------------
 // NV_TRUEHD says which: "no-parts", "speakers", "arc" (an old link), "mixes", "other" (it
 // says nothing of eARC and calls the TrueHD something else), or one where all of it works.

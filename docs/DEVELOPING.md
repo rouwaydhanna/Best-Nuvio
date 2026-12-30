@@ -497,13 +497,13 @@ picture, and films do not use it yet.
   player without sound, on the same clock (Native Jelly's `player/`, Kodi's
   `MediaPipelineWebOS.cpp`). The next section is the first step towards that.
 
-## A player of our own, for Dolby Vision (a test so far)
+## A player of our own: the Dolby Vision test
 
 LG's pipeline (uMS) opens the file itself, and before webOS 25 it shows Dolby Vision from
 an MKV as HDR10 (seen on a C4 with webOS 24). Kodi and Native Jelly read the film
 themselves and hand LG's in-process player (`StarfishMediaAPIs`) one picture after the
 other, Dolby Vision data included. Settings > This TV > Dolby Vision test does that with
-a clip; films do not use it yet.
+a clip, and the film player below with films.
 
 - `src/starfish.c` is LG's player as plain C functions, `src/dolby_out.c` the test's run,
   `src/dolby_card.c` its card and full screen, `src/tv_bus.c` questions to the TV's
@@ -514,6 +514,9 @@ a clip; films do not use it yet.
   switched first, then both start.
 - LG's library may end the program with `exit(0)`, without a crash report. The step it is
   at stands in `dolby-test.txt` while the test runs, and the card shows it the next time.
+- LG's library and GStreamer are never opened by two threads at once (`src/lg_opening.h`):
+  the first version did, and the card stood still at "Asking the TV…" on a C4. It opens on a
+  thread; for films at the start of the app, when their setting is on (`film_prepare`).
 - The small lines are for photos. First: what the player and the picture settings call the
   picture, the place, pictures fed and dropped, the TV's error number, our reason. Second:
   the TrueHD test's. Whether it IS Dolby Vision, the TV's own logo says.
@@ -523,8 +526,42 @@ a clip; films do not use it yet.
   exactly as long as the TrueHD clip, with a flash for each of its bells.
 - Not tried: MP4 or HLS from inside the app for uMS. On webOS 23 and 24, users report
   stereo only over eARC for HLS and that profile 8 in MP4 does not play.
-- Blu-ray copies have Dolby Vision in two layers (profile 7). Both apps make profile 8.1 of
-  it on the way: they drop the second layer (NAL type 63) and rewrite the data (type 62).
+
+## A film player of our own: Dolby Vision and TrueHD from an MKV
+
+Settings > Playback > Player > "Dolby Vision and TrueHD in films" (`ownFilmPlayerLocal`,
+off at first). On, `src/film_out.c` plays a film in place of LG's pipeline.
+
+Which films: an MKV with an index (Cues) and HEVC that has Dolby Vision (profile 5, 7 or 8),
+or whose TrueHD the soundbar takes. The source's name has to promise one of the two
+(`video_set_film`, asked by `app.c`), so nothing else is opened twice. Trailers, MP4, another
+speed than 1x and "HDR off" stay with LG's pipeline.
+
+- The way of a film: `film_src.c` downloads into a ring; `film_mkv.c` takes the MKV apart;
+  `film_nal.c` makes the pictures ready and drops the second Dolby Vision layer (NAL type 63);
+  `film_rpu.c` rewrites the Dolby Vision data (type 62) from profile 7 to 8.1; `film_sound.c`
+  says which way a sound can go; `film_mat.c` packs TrueHD. `film_out.c` feeds LG's in-process
+  player (`starfish.c`) and `truehd_out.c`, on the same clock.
+- It stands in for uMS: it tells `video.c` what happens in uMS's own words
+  (`{"currentTime":1234}`), under a media id `film-N`. `call()` in `video.c` sends every
+  command for such an id to it. So the clock, the tracks and the screens know nothing of it.
+- It opens the film and waits: the app says where to begin and with which sound before
+  anything is loaded (`video_can_land()`), as each change of sound loads LG's player anew.
+- A jump lands on the keyframe before the place asked for.
+- BACK TO LG'S: whatever it can't do or fails at (`FILM_NOT_OURS`, `FILM_BROKEN`) goes to uMS
+  at the same place with the same sound (`filmGaveBack`), and that address stays there until
+  the app closes. If the TV takes the decoder away (`FILM_LOST`), ours tries once more.
+- LG's library may end the app without a crash report. `film-start.txt` counts the starts
+  that did; after two the setting turns itself off and its help says why.
+- The TV draws no subtitles over it, so `subtitle_engine.c` draws all of them, or says that a
+  track could not be loaded.
+- Log lines: `[film]`, `[starfish]`, `[truehd]`. "for LG's player: ..." and "back to LG's
+  player: ..." give the reason.
+- Tests: `film_read`, `film_nal`, `film_rpu`, `film_mat` and `film_atmos` for the parts;
+  `film_out` plays whole films against a pretend LG library and measures sound against picture;
+  `film_tv` runs the TV half of `video.c` with it and a pretend uMS. The preview has only the
+  setting (walk `ownplayer`). `tests/film_rpu.bin` holds data converted by dovi_tool, to compare
+  with (`tools/dolby/rpu`).
 
 ## Translations
 

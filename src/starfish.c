@@ -14,6 +14,7 @@
 #endif
 #include "starfish.h"
 #include "js.h"
+#include "lg_opening.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
@@ -27,7 +28,7 @@
 
 // The numbers of its events that mean something here (Kodi's PF_EVENT_TYPE_*, checked by
 // Native Jelly on webOS 4 to 26). From 29 on they are two lower before webOS 5.
-enum { EV_FRAME = 0, EV_ERROR = 18, EV_UNLOADED = 23, EV_DROPPED = 48 };
+enum { EV_FRAME = 0, EV_ERROR = 18, EV_UNLOADED = 23, EV_END = 28, EV_DROPPED = 48 };
 
 typedef void (*Heard)(int, long long, const char *, void *);
 static struct {
@@ -40,6 +41,8 @@ static struct {
   int  (*unload)(void *);
   int  (*foreground)(void *);
   void (*feed)(void *, void *, const char *);   // returns std::string, so its place comes first
+  int  (*seek)(void *, const char *);
+  int  (*eos)(void *);
   int  all;
 } lib;
 
@@ -49,11 +52,14 @@ static int   taken;         // it took the film: only then does it say when it h
 static unsigned turn;       // of the film: an event of an older one is dropped
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;   // the notes of the TV's thread
-static struct { long long at; int error, unloaded, dropped, told; char hdr[32]; } N;
+static struct { long long at; int error, unloaded, ended, dropped, told; char hdr[32]; } N;
 
 static void find(void) {
-  void *l = dlopen("libplayerAPIs.so.1", RTLD_LAZY | RTLD_GLOBAL);
+  void *l;
+  pthread_mutex_lock(&lg_opening);
+  l = dlopen("libplayerAPIs.so.1", RTLD_LAZY | RTLD_GLOBAL);
   if (!l) l = dlopen("libplayerAPIs.so", RTLD_LAZY | RTLD_GLOBAL);
+  pthread_mutex_unlock(&lg_opening);
   if (!l) { SAY("%s", dlerror()); return; }
 #define F(field, sym) do { *(void **)&lib.field = dlsym(l, sym); if (!lib.field) { SAY("%s is missing", sym); return; } } while (0)
   F(ctor,       "_ZN17StarfishMediaAPIsC1EPKc");
@@ -65,6 +71,8 @@ static void find(void) {
   F(unload,     "_ZN17StarfishMediaAPIs6UnloadEv");
   F(foreground, "_ZN17StarfishMediaAPIs16notifyForegroundEv");
   F(feed,       "_ZN17StarfishMediaAPIs4FeedB5cxx11EPKc");
+  F(seek,       "_ZN17StarfishMediaAPIs4SeekEPKc");
+  F(eos,        "_ZN17StarfishMediaAPIs7pushEOSEv");
 #undef F
   lib.all = 1;
 }
@@ -122,6 +130,7 @@ static void heard(int type, long long num, const char *text, void *whose) {
   else {
     if (type == EV_ERROR && !N.error) N.error = num ? (int)num : -1;
     if (type == EV_UNLOADED) N.unloaded = 1;
+    if (type == EV_END) N.ended = 1;
     if (type == EV_DROPPED) N.dropped += (int)num;
     if (text && js_text(text, text + strlen(text), "hdrType", hdr, sizeof hdr) && hdr[0] && strcmp(hdr, N.hdr)) {
       snprintf(N.hdr, sizeof N.hdr, "%s", hdr);
@@ -137,6 +146,7 @@ static void heard(int type, long long num, const char *text, void *whose) {
 NOTE(starfish_at, long long, N.at)
 NOTE(starfish_error, int, N.error)
 NOTE(starfish_dropped, int, N.dropped)
+NOTE(starfish_ended, int, N.ended)
 void starfish_hdr(char *dst, int size) {
   pthread_mutex_lock(&lock); snprintf(dst, (size_t)size, "%s", N.hdr); pthread_mutex_unlock(&lock);
 }
@@ -180,6 +190,18 @@ int starfish_feed(int kind, const void *data, unsigned size, long long ns) {
   return -1;
 }
 
+int starfish_seek(long long ms) {
+  char at[32];
+  int r;
+  if (!self) return 0;
+  snprintf(at, sizeof at, "%lld", ms < 0 ? 0 : ms);   // it refuses a time below zero
+  r = lib.seek(self, at) & 0xff;
+  pthread_mutex_lock(&lock); N.at = -1; N.ended = 0; pthread_mutex_unlock(&lock);
+  SAY("seek %s -> %d", at, r);
+  return r;
+}
+int starfish_eos(void) { int r = self ? lib.eos(self) & 0xff : 0; SAY("end of the film -> %d", r); return r; }
+
 void starfish_close(void) {
   int i, gone = 0;
   if (!self) return;
@@ -203,6 +225,9 @@ int   starfish_loaded(void) { return 0; }
 int   starfish_play(void) { return 0; }
 int   starfish_pause(void) { return 0; }
 int   starfish_feed(int kind, const void *data, unsigned size, long long ns) { (void)kind; (void)data; (void)size; (void)ns; return -1; }
+int   starfish_seek(long long ms) { (void)ms; return 0; }
+int   starfish_eos(void) { return 0; }
+int   starfish_ended(void) { return 0; }
 void  starfish_close(void) {}
 long long starfish_at(void) { return -1; }
 int   starfish_error(void) { return 0; }

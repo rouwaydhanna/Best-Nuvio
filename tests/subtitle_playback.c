@@ -18,16 +18,28 @@ const VideoTrack *video_subtitle(int i){return mac_video_subtitle(i);}
 int video_subtitle_ordinal_mkv(int i){const VideoTrack *f=mac_video_subtitle(i);return f?f->ordinalMkv:-1;}
 int video_mkv_probed(void){return 2;}
 void video_probe_mkv_now(void){}
+static int own;                        // the film player of our own, where the TV draws nothing
+int video_own(void){return own;}
 static void tick(void){subtitle_engine_tick(mac_video_pos(),0);SDL_Delay(5);}
 int main(int argc,char **argv){
   assert(argc==3);source=argv[1];assert(SDL_Init(SDL_INIT_TIMER)==0);assert(mac_video_play(source,""));
   Uint64 deadline=SDL_GetTicks64()+5000;
   while(!mac_video_ready()&&SDL_GetTicks64()<deadline)SDL_Delay(5);
   assert(mac_video_ready());
+  own=!strcmp(argv[2],"alone");
   int many=!strcmp(argv[2],"many"),embeddedIndex=many?42:0;
   if(many)assert(mac_video_n_subtitle()==43);
   subtitle_engine_select(embeddedIndex,NULL);
   Uint64 asked=SDL_GetTicks64();deadline=asked+8000;
+  if(own) {
+    /* Refused for good, and no TV to fall back on: that is said, once. */
+    int told=0;
+    deadline=asked+20000;
+    while(!told&&SDL_GetTicks64()<deadline){tick();told=subtitle_engine_take_error();assert(!subtitle_engine_native()&&mac_video_subtitle_current()<0);}
+    assert(told&&SDL_GetTicks64()-asked>=4000);
+    for(int i=0;i<100;i++){tick();assert(!subtitle_engine_take_error()&&!subtitle_engine_native());}
+    mac_video_stop();SDL_Quit();puts("PASS alone: a track nobody can draw is told");return 0;
+  }
   if(!strcmp(argv[2],"refused")) {
     /* The app cannot have it: the TV draws, but only after the app's chance. */
     while(!subtitle_engine_native()&&SDL_GetTicks64()<deadline)tick();

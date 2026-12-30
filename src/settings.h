@@ -258,6 +258,7 @@ int   settings_trailer_poster(void);
 void  settings_set_trailer_poster(int on);
 int   settings_availability(void);  // availability badge on Home cards
 int   settings_next_auto(void);     // next episode starts by itself at the end
+int   settings_own_player(void);    // Dolby Vision and TrueHD films by a player of our own (film_out.h)
 int   settings_next_card(void);     // it is offered: 0 = at the credits, else seconds before the end
 // 1 = draw the coloured ring on the focused poster on the Home. Off, focus
 // is still told by the poster's SIZE and by the animation; all that goes is the border.

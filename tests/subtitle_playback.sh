@@ -35,7 +35,7 @@ maps=(-map 0:v -map 0:a)
 for i in {1..43};do maps+=(-map 0:s:0);done
 ffmpeg -hide_banner -loglevel error -y -i "$fixture/srt.mkv" "${maps[@]}" -c copy "$fixture/many.mkv"
 # A host too busy for the app's first questions, and one that never answers them.
-cp "$fixture/srt.mkv" "$fixture/busy.mkv"; cp "$fixture/srt.mkv" "$fixture/refused.mkv"
+cp "$fixture/srt.mkv" "$fixture/busy.mkv"; cp "$fixture/srt.mkv" "$fixture/refused.mkv"; cp "$fixture/srt.mkv" "$fixture/alone.mkv"
 # The service staged as arm.sh does: runtime/service.cjs is generated, not in git.
 cp -R plugin-service "$fixture/service"
 node tools/service-build.cjs "$fixture/service/runtime/service.cjs"
@@ -45,6 +45,6 @@ for i in {1..50};do if curl -fsS http://127.0.0.1:28442/health 2>/dev/null >/dev
 cc -DNV_MAC_VIDEO -DNV_ASS_LIBASS -O1 -g -Isrc tests/subtitle_playback.c src/video_mac.c tests/stubs_ui.c src/subtitle_engine.c src/imgsub.c src/pgs.c src/subtitle.c src/sub_case.c src/ass_render.c src/js.c src/jsw.c src/net.c src/net_url.c -o /tmp/bn-subtitle-playback \
   $(pkg-config --cflags --libs libavformat libavcodec libavutil libswscale libswresample libass) \
   -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 -L/opt/homebrew/lib -lSDL2 -framework OpenGL -lz -Wno-macro-redefined -Wno-deprecated-declarations
-for format in srt ass caps many busy refused;do
+for format in srt ass caps many busy refused alone;do
  SDL_AUDIODRIVER=dummy NUVIO_SUBTITLE_SERVICE_URL=http://127.0.0.1:28442/subtitles/window /tmp/bn-subtitle-playback "http://127.0.0.1:28444/$format.mkv" "$format"
 done

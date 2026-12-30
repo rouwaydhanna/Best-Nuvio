@@ -16,6 +16,9 @@ void (*video_before_load)(void);   // see video.h
 #include "audio_kind.h"
 #include "js.h"
 #include "ls_log.h"
+#include "film_out.h"
+#include "settings.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -346,6 +349,11 @@ double video_credits(void) { return 0.0; }
 double video_credits_named(void) { return 0.0; }
 double video_buffer_end(void) { return 0; }
 void video_set_dv(int dv) { (void)dv; }
+void video_set_film(int may) { (void)may; }
+int  video_can_land(void) { return 0; }
+int  video_own(void) { return getenv("NV_OWN_PLAYER") != NULL; }   // the preview's stand-in: what the app does then
+const char *video_own_left(void) { return ""; }
+int  video_audio_leaves(int i) { (void)i; return 0; }
 int video_playing(void) {
 #ifdef NV_MAC_VIDEO
   return mac_video_playing();
@@ -512,6 +520,9 @@ static void tvMuteRestore(void);
 static int toMemory(LSHandle *h, LSMessage *m, void *u);
 static volatile int tvMuteWants, tvMuteSent, tvMuteFailed;   // see video_mute_tv
 static void tvMutePump(void);
+static int filmAsked(const char *method, const char *load);
+static int reloadInner(int paused);
+static void nameAudio(VideoTrack *f);
 
 // LSError, in luna-service2's form (include/public/luna-service2/
 // lunaservice.h). There's no C header in the SDK, so the struct is repeated
@@ -1052,10 +1063,13 @@ static void audioInfo(const char *p) {
   }
 }
 
+static int heard(const char *p, unsigned mySession);
 static int toEvent(LSHandle *h, LSMessage *m, void *u) {
-  const char *p = lsPayload(m);
-  unsigned mySession = (unsigned)(uintptr_t)u;
   (void)h;
+  return heard(lsPayload(m), (unsigned)(uintptr_t)u);
+}
+// What LG's film player says, or ours in the same words (film_out.h).
+static int heard(const char *p, unsigned mySession) {
   if (mySession != session) return 1;
   if (!p) return 1;
   // The uMS payload may come with a '\n' at the end (measured on the C9 on
@@ -1476,6 +1490,153 @@ static int soLog(LSHandle *h, LSMessage *m, void *u) {
   return 1;
 }
 
+// ---- A FILM PLAYER OF OUR OWN IN PLACE OF LG'S (film_out.h) ----
+//
+// For a film out of an MKV with Dolby Vision or TrueHD, which LG's shows as HDR10 and plays
+// without that track. It has an id of its own, "film-7", and what is asked of that id goes
+// to it (call, callCtx). Its answers come as LG's do, so all else here is the same for both.
+// When it can't, LG's player takes the same film at the same place (filmPump), and the
+// address is remembered: it stays LG's until the app closes.
+static int  filmAsk;             // the source that comes next may be one for it (video_set_film)
+static int  filmMay;             // this one may
+static int  filmOn;              // it has this session
+static int  filmReadyFor;        // frames since it said what the film is
+static char filmNot[6][512];     // addresses it gave back
+static int  nFilmNot;
+static char filmLeft[6][64];     // and why
+static Uint32 filmLostAt;        // when the TV last took it away, 0 = never
+static char     lgLoad[8192];    // what LG's player is to load, once the TV's decoder is free
+static unsigned lgSession;       // for which session; 0 = nothing waits
+
+static int loadAnswered(const char *p, unsigned mySession);
+static int toLoad(LSHandle *h, LSMessage *m, void *u);
+static void callCtx(const char *method, const char *load, Filter cb, void *ctx);
+
+void video_set_film(int may) { filmAsk = may; }
+
+static int filmWas(const char *url) {
+  for (int i = 0; i < nFilmNot && i < 6; i++) if (!strncmp(filmNot[i], url, sizeof filmNot[0] - 1)) return i + 1;
+  return 0;
+}
+static int filmAsked(const char *method, const char *load) {
+  if (!strstr(load, "Id\":\"film-")) return 0;
+  if (!filmOn) return 1;         // of one that is over
+  if (!strcmp(method, "play")) film_play();
+  else if (!strcmp(method, "pause")) film_pause();
+  else if (!strcmp(method, "unload")) film_stop();
+  else if (!strcmp(method, "seek")) film_seek(numberOf(load, "\"position\":") / 1000.0);
+  else if (!strcmp(method, "selectTrack") && strstr(load, "\"audio\"")) film_audio((int)numberOf(load, "\"index\":"));
+  else if (!strcmp(method, "setPlayRate") && fabs(numberOf(load, "\"playRate\":") - 1.0) > .001) film_hand_over();
+  return 1;
+}
+
+// On the film's own thread, as LG's words come on the bus's.
+static void filmTells(const char *json, unsigned who) {
+  if (who != session) return;
+  if (strstr(json, "\"mediaId\"")) {
+    // It can begin anywhere, so it is told the place before it loads anything.
+    const double to = posToLoad > 1.0 ? posToLoad : startLoad;
+    if (to > 0.5) { posToLoad = startLoad = 0.0; posSec = to; media_clock_seek(to, mediaNow()); media_clock_seek_sent(); film_seek(to); }
+    loadAnswered(json, who);
+    return;
+  }
+  heard(json, who);
+  if (!strstr(json, "sourceInfo")) return;
+  // What LG's words have no place for, and readMkv finds out later for LG's player.
+  for (int i = 0; i < nAudio; i++) {
+    const FilmTrack *t = film_audio_track(i);
+    VideoTrack *f = &trackAudio[i];
+    if (!t) break;
+    f->original = t->original || mkv_name_original(t->name);
+    f->aside = t->commentary || mkv_name_aside(t->name);
+    f->calledAtmos = strcasestr(t->name, "atmos") != NULL;
+    if (!f->lang[0] || !strcmp(f->lang, "und")) snprintf(f->called, sizeof f->called, "%.23s", t->name);
+    nameAudio(f);
+  }
+  // Loaded again: with the sound it had, from the start.
+  if (audioToLoad >= 0) { const int a = audioToLoad; audioToLoad = -1; video_choose_audio(a); }
+}
+
+static void filmHeaders(const char **list, int max, char *copy, size_t size) {
+  char *ctx = NULL;
+  int n = 0;
+  snprintf(copy, size, "%s", video_headers_current());
+  for (char *l = strtok_r(copy, "\n", &ctx); l && n < max - 1; l = strtok_r(NULL, "\n", &ctx)) if (strchr(l, ':')) list[n++] = l;
+  list[n] = NULL;
+}
+// 1 = ours plays it, or looks at whether it can; `load` waits for the case that it can't.
+static int filmTakes(const char *url, const char *load, unsigned mySession) {
+  const char *list[12];
+  char copy[1024];
+  if (!filmMay || noDVForced || speed != 1.0 || !expWin[0] || sourceMp4 || filmWas(url) || !settings_own_player() || !film_can()) return 0;
+  filmHeaders(list, 12, copy, sizeof copy);
+  snprintf(lgLoad, sizeof lgLoad, "%s", load); lgSession = 0;
+  filmOn = 1; filmReadyFor = 0;
+  milestone("film: a player of our own looks at it");
+  film_start(&(FilmOrder){ url, list, expWin, filmTells, mySession });
+  return 1;
+}
+static void filmEnds(void) {
+  if (filmOn) film_stop();
+  filmOn = 0; lgSession = 0;
+}
+static void filmGaveBack(void) {
+  const int i = nFilmNot++ % 6;
+  snprintf(filmNot[i], sizeof filmNot[0], "%.*s", (int)sizeof filmNot[0] - 1, urlCurrent);
+  film_why(filmLeft[i], sizeof filmLeft[0]);
+  if (nFilmNot > 600) nFilmNot = 6;
+  film_stop(); filmOn = 0;
+}
+
+// The place on the screen again, for a picture that is new there (main thread).
+static void placeAgain(void) {
+  const int x = janX, y = janY, w = janW, h = janH;
+  if (fonX >= 0) { cropNoFirstFrame(); return; }
+  janX = -1;
+  if (w > 0) video_window(x, y, w, h); else video_window(0, 0, 1920, 1080);
+}
+
+static void filmPump(void) {
+  if (lgSession && film_gone()) {
+    const unsigned mySession = lgSession;
+    lgSession = 0;
+    if (mySession == session) callCtx("load", lgLoad, toLoad, (void *)(uintptr_t)mySession);
+  }
+  if (!filmOn) return;
+  switch (film_state()) {
+    case FILM_READY:
+      // A moment for the player to say where it goes on and with which sound: both are
+      // decided from what was just told, and each costs a new load once it has begun.
+      if (++filmReadyFor >= 4 && (!lang_audio_waits() || filmReadyFor > 90)) film_go();
+      break;
+    case FILM_NOT_OURS:          // nobody was told anything: LG's player starts as it always did
+      milestone("film: one for LG's player");
+      filmGaveBack();
+      lgSession = session;
+      return;
+    case FILM_LOST:              // as when LG's pipeline is gone, see heard()
+      if (!filmLostAt || SDL_GetTicks() - filmLostAt > 60000u) {
+        filmLostAt = SDL_GetTicks();
+        if (!filmLostAt) filmLostAt = 1u;
+        film_stop(); filmOn = 0;
+        heard("{\"error\":{\"errorCode\":0,\"errorText\":\"the film player is not running\"}}", session);
+        return;
+      }
+      // fall through: twice in a minute is not another app in front
+    case FILM_BROKEN: {
+      const double at = film_at();
+      const int audio = film_audio_lg(film_audio_now());
+      milestone("film: back to LG's player");
+      filmGaveBack();
+      if (!reloadInner(pauseRequested)) { failed = 1; return; }
+      audioToLoad = audio;
+      if (at > 1.0) { posToLoad = at; posSec = at; media_clock_seek(at, mediaNow()); }
+      return; }
+  }
+  if (film_place_due()) placeAgain();
+  { const int a = film_audio_now(); if (a >= 0 && a < nAudio) audioCurrent = a; }
+}
+
 // LSCall with its OWN LSError, on the stack: that way no call shares the global
 // ERRO with LSRegister or with another call on another thread. The failure now
 // says the reason, and the message is freed (before it stayed allocated on each
@@ -1499,6 +1660,7 @@ static int lsCall2(const char *uri, const char *load, Filter cb, void *ctx,
 
 static void call(const char *method, const char *load, Filter cb) {
   char uri[128];
+  if (filmAsked(method, load)) return;
   snprintf(uri, sizeof uri, "luna://com.webos.media/%s", method);
   lsCall2(uri, load, cb, NULL, method);
 }
@@ -1509,6 +1671,7 @@ static void call(const char *method, const char *load, Filter cb) {
 static void callCtx(const char *method, const char *load, Filter cb,
                       void *ctx) {
   char uri[128];
+  if (filmAsked(method, load)) return;
   snprintf(uri, sizeof uri, "luna://com.webos.media/%s", method);
   lsCall2(uri, load, cb, ctx, method);
 }
@@ -1531,10 +1694,12 @@ static void callEm(const char *service, const char *method,
 }
 
 static int toLoad(LSHandle *h, LSMessage *m, void *u) {
-  const char *p = lsPayload(m), *q;
-  char b[256];
-  unsigned mySession = (unsigned)(uintptr_t)u;
   (void)h;
+  return loadAnswered(lsPayload(m), (unsigned)(uintptr_t)u);
+}
+static int loadAnswered(const char *p, unsigned mySession) {
+  const char *q;
+  char b[256];
   printf("[video] load: %s\n", p ? p : "(null)"); fflush(stdout);
   if (mySession != session) {
     printf("[video] old load ignored (session %u, current %u)\n",
@@ -2006,6 +2171,7 @@ static int playInner(const char *url, int withDV);
 
 int video_play(const char *url) {
   keepPaused = 0;
+  filmMay = filmAsk; filmAsk = 0;   // a trailer after a film is none
   tvMuteWants = 0;   // a new source plays with sound unless the trailer asks again
   startLoad = startRequest; startRequest = 0.0; startRetainedEm = 0;
   vidRateReceived = 0;
@@ -2056,6 +2222,7 @@ int  video_reload(int paused) {
 void video_pump(void) {
   tvMutePump();
   velPump();
+  filmPump();
   // The ACB takes about 1.5 s to bind a session. If the user leaves and reopens
   // in that interval, the new loadCompleted finds bindLive=1. Before it simply
   // gave up forever; now the request stays pending.
@@ -2078,11 +2245,11 @@ void video_pump(void) {
   // probe costs no network: fires right away, and the automatic subtitle
   // decides at sourceInfo instead of waiting for the 20 s of buffer.
   if (mkvPending && !threadMkvLive && urlCurrent[0] &&
-      (bufferSec - posSec >= 20.0))
+      (bufferSec - posSec >= (filmOn && ready ? 5.0 : 20.0)))   // ours holds fewer seconds of a big film
     video_probe_mkv_now();
   // Released in the very moment the load answered, on the other thread.
   if (heldNow && !holdAsked && !keepPaused) video_hold(0);
-  if (heldNow && !heldPlayed && !ready && media[0] && SDL_GetTicks() - heldEm >= HOLD_WAIT_MS) {
+  if (heldNow && !heldPlayed && !ready && !filmOn && media[0] && SDL_GetTicks() - heldEm >= HOLD_WAIT_MS) {
     char b[128];
     heldPlayed = 1;
     milestone("held start without loadCompleted: plays, then pauses");
@@ -2352,6 +2519,9 @@ static int playInner(const char *url, int withDV) {
   printf("[video] URL: %s\n", url); fflush(stdout);
   msOfLoad = nowMs();
   if (video_before_load) video_before_load();
+  if (filmTakes(url, load, mySession)) return 1;
+  // One of ours may still be leaving: LG's player finds no decoder before that.
+  if (!film_gone()) { snprintf(lgLoad, sizeof lgLoad, "%s", load); lgSession = mySession; return 1; }
   callCtx("load", load, toLoad, (void *)(uintptr_t)mySession);
   return 1;
 }
@@ -2372,6 +2542,7 @@ void video_stop(void) {
     snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", media);
     call("unload", b, soLog);
   }
+  filmEnds();
   media[0] = 0; is_playing = ready = 0; failed = 0; audioNotSup = 0; errorCode = 0;
   media_clock_sample(0,mediaNow(),0);
 }
@@ -2649,6 +2820,7 @@ void video_fetch(double seconds) {
   posSec = seconds;
   media_clock_seek(seconds,mediaNow());
   seekTarget = seconds;
+  if (video_can_land()) { seekEm = 0; seekNow(seconds); return; }   // it has not begun yet
   seekEm = SDL_GetTicks() + SEEK_REST_MS;
 }
 
@@ -2853,6 +3025,10 @@ double video_duration(void)  { return durSec; }
 double video_buffer_end(void) { return bufferSec; }
 int    video_playing(void)  { return is_playing; }
 int    video_ready(void)   { return ready; }
+int    video_can_land(void) { return filmOn && !ready && media[0] && film_state() == FILM_READY; }
+int    video_own(void)     { return filmOn && ready; }
+const char *video_own_left(void) { const int i = filmOn ? 0 : filmWas(urlCurrent); return i ? filmLeft[i - 1] : ""; }
+int    video_audio_leaves(int i) { return filmOn && !film_audio_ours(i); }
 // There's media loaded. The hole in the surface uses THIS and not
 // loadCompleted:
 // opening the hole early costs nothing (behind it there's only the video plane)
@@ -3088,6 +3264,8 @@ void video_subtitle_external(const char *url) {
 void video_end(void) {
   if (!on) return;
   video_stop();
+  // The TV's sound service is told goodbye by the film's own thread.
+  for (int i = 0; i < 120 && !film_gone(); i++) wait_(10);
   if (tvMuteSent) video_mute_tv(0);
   if (acb) { acbDestroyT(acb); acb = 0; }
   if (expWin[0] && sdlExpDestroy) { sdlExpDestroy(expWin); expWin[0] = 0; }

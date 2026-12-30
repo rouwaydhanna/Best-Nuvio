@@ -2557,7 +2557,7 @@ static void togglePlaying(void) {
 // The first frames of whatever was loaded: go to the saved place, or back to where this
 // session was.
 static void resumeStep(double d) {
-  if (resumedApplied || !video_ready()) return;
+  if (resumedApplied || !(video_ready() || video_can_land())) return;
   if (comeBack <= 0.0 && !(resumeSec > 0 || d > 1.0 || resumePct <= 0)) return;
   resumedApplied = 1;
   if (comeBack > 0.0) {
@@ -2789,6 +2789,9 @@ static DeckNow deckNow(void) {
     buildBadges(b, res, audio, &ia);
     snprintf(n.info[0], sizeof n.info[0], "%d \xc3\x97 %d   %s", video_width(), video_height(),
              video_has_dolby_vision() ? "Dolby Vision" : video_hdr());
+    { const size_t k = strlen(n.info[0]);
+      if (video_own()) snprintf(n.info[0] + k, sizeof n.info[0] - k, "   %s", i18n("(played by Roroflix)"));
+      else if (video_own_left()[0]) snprintf(n.info[0] + k, sizeof n.info[0] - k, "   (%s: %s)", i18n("LG's player"), video_own_left()); }
     snprintf(n.info[1], sizeof n.info[1], "%s", audio);
     // The film's own TrueHD can't be played here: said, so that the 7.1 of the file's name
     // doesn't look lost.

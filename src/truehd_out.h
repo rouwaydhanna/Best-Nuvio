@@ -51,6 +51,17 @@ void  truehd_tv(TruehdTv *out);
 float truehd_at(void);                 // second of the clip that is due, -1 = none
 void  truehd_facts(char *dst, size_t size);   // the TV's own words, for a photo of the card
 
+// THE SOUND OF A FILM, the same way out (film_out.c), beside a picture that LG's in-process
+// player shows (starfish.h). The film's thread makes all six calls; the card is closed then.
+int   truehd_film_ready(void);         // asks the TV, up to a second or so. 1 = it can go out; then truehd_film_close is due
+void  truehd_film_open(void *picture, int atmos);   // that player's pipeline
+// One burst (film_mat.h), heard when the picture fed with the same `ns` is seen. 1 = taken,
+// 0 = not now, -1 = this way is closed (truehd_film_step says why).
+int   truehd_film_feed(const unsigned char *burst, long long ns);
+void  truehd_film_jump(void);          // right BEFORE the picture jumps: all that waits is void
+int   truehd_film_step(void);          // every 10 to 20 ms: keeps the two together. THD_STARTING to THD_FAILED
+void  truehd_film_close(void);
+
 // What the TV's two services answer, read apart for tests/truehd_out.sh.
 void  truehd_read_output(const char *json, TruehdTv *tv);   // audio/getSoundOutput
 void  truehd_read_arc(const char *json, TruehdTv *tv);      // arccontroller/getARCState

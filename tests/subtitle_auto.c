@@ -17,6 +17,7 @@ int  video_n_audio(void) { return nAudio; }
 const VideoTrack *video_subtitle(int i) { return i >= 0 && i < nSubs ? &subs[i] : NULL; }
 const VideoTrack *video_audio(int i) { return i >= 0 && i < nAudio ? &audio[i] : NULL; }
 int  video_audio_current(void) { return audioNow; }
+int  video_audio_leaves(int i) { (void)i; return 0; }
 void video_choose_audio(int i) { audioNow = i; }
 int  video_subtitle_current(void) { return -1; }
 int  video_mkv_probed(void) { return probed; }

@@ -690,22 +690,23 @@ const char *tracks_audio_missing(Uint32 now) {
 // THE BEST OF THE SAME LANGUAGE. A file often has the film's sound twice, and now and then
 // the smaller one or a commentary comes first. Going by what the TV and the file say:
 // better = no commentary, then Atmos, then more than two channels, then without loss.
-static int audioWorth(const VideoTrack *f) {
+static int audioWorth(int i) {
+  const VideoTrack *f = video_audio(i);
   int k = audio_kind(f->codec);
   return (f->aside ? 0 : 100) + (f->atmos || f->calledAtmos ? 20 : 0) + (f->channels >= 6 ? 10 : f->channels == 0 ? 5 : 0) +
-         (k == AK_DTSHD || k == AK_FLAC || k == AK_PCM ? 1 : 0);
+         (k == AK_TRUEHD ? 2 : k == AK_DTSHD || k == AK_FLAC || k == AK_PCM ? 1 : 0) - (video_audio_leaves(i) ? 8 : 0);   // which would cost Dolby Vision
 }
 static int audioBest(int i, const char *const *lang, int n) {
   const VideoTrack *was = video_audio(i);
   int best = i, top;
   if (!was || !lang[i][0]) return i;
-  top = audioWorth(was);
+  top = audioWorth(i);
   { int own = was->original;
     for (int k = 0; k < n; k++) {
       const VideoTrack *f = video_audio(k);
       int worth;
       if (!f || k == i || !lang[k][0] || !lang_match(lang[k], lang[i]) || f->original < own) continue;
-      if ((worth = audioWorth(f)) > top) { best = k; top = worth; }
+      if ((worth = audioWorth(k)) > top) { best = k; top = worth; }
     } }
   return best;
 }
@@ -714,7 +715,7 @@ static void audioAutoStep(Uint32 now) {
   const char *lang[NV_TRACK_MAX], *pref = lang_audio();
   int n = video_n_audio(), i, own = -1, untold = 0;
   unsigned seen = 2166136261u;
-  if (!audioAuto || !player_with_video()) return;
+  if (!audioAuto || !(player_with_video() || video_can_land())) return;
   if (n < 1) { audioSeen = 0; audioSince = audioMissing = 0; return; }   // none yet, or a new load
   if (player_id_channel()[0]) { audioAuto = 0; return; }
   if (!audioSince) audioSince = now ? now : 1u;

@@ -40,12 +40,18 @@ GPL-3.0-or-later, and through it from [Kodi](https://github.com/xbmc/xbmc/pull/3
 `AudioBypassWebOS.cpp`, copyright 2026 Team Kodi, under GPL-2.0-or-later. The clip it
 plays is made by `tools/truehd/make-clip.py`.
 
-The player inside the app (`src/starfish.c`, `src/dolby_out.c`, a test so far) is derived
-in part from the same Native Jelly and from Kodi's
+The player inside the app (`src/starfish.c`, `src/dolby_out.c`, `src/film_out.c`,
+`src/film_sound.c`) is derived in part from the same Native Jelly and from Kodi's
 [MediaPipelineWebOS.cpp](https://github.com/xbmc/xbmc), copyright (C) 2026 Team Kodi,
 GPL-2.0-or-later. The clip it plays is made by `tools/dolby/make-clip.py`, whose Dolby
 Vision data comes from the [dolby_vision](https://github.com/quietvoid/dovi_tool) library
 (MIT), which is not part of the app.
+
+Films played by it: how two-layer Dolby Vision data becomes one-layer data
+(`src/film_rpu.c`) follows the same dovi_tool, copyright 2026 quietvoid, under the MIT
+license, written anew in C. How TrueHD is packed for HDMI (`src/film_mat.c`) is derived from
+[FFmpeg](https://ffmpeg.org)'s `libavformat/spdifenc.c`, copyright Bartlomiej
+Wolowiec, Anssi Hannula and Carl Eugen Hoyos, under LGPL-2.1-or-later.
 
 The two models that find and compare faces come from
 [OpenCV Zoo](https://github.com/opencv/opencv_zoo): YuNet

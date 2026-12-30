@@ -7,6 +7,8 @@
 // What the events reach outside of it.
 void milestone(const char *text) { (void)text; }
 const char *i18n(const char *text) { return text; }
+int settings_own_player(void) { return 0; }
+char *net_download_span(void) { return NULL; }
 static int noCall(LSHandle *h, const char *uri, const char *load, Filter cb, void *ctx, unsigned long *token, void *error) {
   (void)h; (void)uri; (void)load; (void)cb; (void)ctx; (void)token; (void)error; return 1; }
 

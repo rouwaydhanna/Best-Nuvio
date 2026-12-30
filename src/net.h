@@ -7,6 +7,8 @@
 #ifndef NV_NET_H
 #define NV_NET_H
 
+#include <stddef.h>
+
 typedef struct {
   int status;          // 0 = transport with no response
   long bytes;          // body received; -1 when not measured
@@ -216,6 +218,24 @@ int net_measure_throughput(const char *url, const char *const *headers, int seco
                      long start, long long maxBytes, volatile int *cancelled,
                      int *kbpsBySecond, int nMax, NetThroughput *res,
                      char *final, unsigned sizeFinal);
+
+// A LONG DOWNLOAD, HANDED ON AS IT COMES: `url` from byte `from` up to `to` (0 = the end
+// of the file), piece by piece into `take`, on the calling thread. `take` may take its time,
+// and that is the brake: while it waits nothing more is asked of the server. It returns 0 to
+// stop. `stop` is asked about once a second, also when nothing comes. There is no deadline;
+// a server that sends nothing for `stallMs` is given up on. For the film player (film_src.h).
+//
+// Returns 1 when everything asked for has come. A server that does not know byte ranges
+// (it answers 200 to a `from` above 0) counts as a failure, with status 200.
+typedef struct {
+  int status;               // HTTP of the final response; 0 = no response
+  int error;                // libcurl (0 = ok)
+  long long total;          // size of the whole file, -1 = not said
+  long long bytes;          // that came
+} NetStream;
+int net_stream(const char *url, const char *const *headers, long long from, long long to,
+               unsigned long stallMs, int (*take)(void *u, const char *data, size_t n),
+               int (*stop)(void *u), void *u, NetStream *res, char *final, unsigned sizeFinal);
 
 // Registers who LISTENS for 401s. Without this an expired session token was
 // just a line in the log — Trakt stayed "connected" on screen while every
