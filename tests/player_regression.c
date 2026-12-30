@@ -366,7 +366,7 @@ static void test(void) {
   //   that rounding trakt.c sends /scrobble/pause, which marks nothing.
   //   Accepting the next episode that the app itself offered left the episode
   //   unmarked — the #100 report.
-  assert(player_rule_next(960,1080,0));   // the app says: it's over, take the next one
+  assert(player_rule_card(960,1080,0,0,120));   // the app says: it's over, take the next one
   assert(!(960 >= 1080 - 60));                // the OLD rule said: not over
   assert(player_rule_finished(960,1080,0));  // now both say the same thing
   //   An accepted credits marker decides on its own, here as on the card: 50 min
@@ -375,7 +375,7 @@ static void test(void) {
   assert(!player_rule_finished(2600,3000,2700));
   //   And what did NOT finish keeps not finishing: half the episode marks
   //   nothing, with or without a marker.
-  assert(!player_rule_finished(540,1080,0) && !player_rule_next(540,1080,0));
+  assert(!player_rule_finished(540,1080,0) && !player_rule_card(540,1080,0,0,120));
   assert(!player_rule_finished(0,0,0));      // without a duration there is nothing to conclude
 
   // The top bar walks through the destinations horizontally. Settings sits on

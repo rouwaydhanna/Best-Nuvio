@@ -132,6 +132,9 @@ double video_duration(void);  // 0 enquanto desconhecida
 // downloaded to find the tracks' language — see mkv.h. Only applies to MKV with
 // chapters; the caller needs a plan B.
 double video_credits(void);
+// The same, but only when a chapter says so by its name. The other one also takes the last
+// chapter, which may be any scene.
+double video_credits_named(void);
 double video_buffer_end(void); // how far the buffer covers (s); 0 if unknown
 // How long (ms) the pipeline has been stopped waiting for data, from uMS's
 // bufferingStart/bufferingEnd event pair; 0 when NOT buffering.

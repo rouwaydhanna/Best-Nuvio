@@ -114,7 +114,6 @@ static void notifyShellIsOpen(int v) { (void)v; }
 // How long the controls stay up without receiving a key. Measured by eye on the
 // device: close to 4s. Less than that and the user loses the bar mid-read; much
 // more and the interface disappears too late and gets in the way of the scene.
-#define PLR_POSTERS_TOP 510.0f // film light: "More like this" starts here, and the subtitles stay above
 #define PLR_HIDES_MS   5000u   // after the LAST key, never counted from when they appeared
 // 10s jump of forward/rewind. It's the Apple remote's step, and it only applies
 // with the controls up: blindly, an arrow would be an invisible jump.
@@ -293,6 +292,7 @@ static Uint32 lastInput = 0;
 // on air focus is already born on it — it's what the hand does: "up" and OK.
 static int skipFocus = 0;
 static int spanSkippable(double *end_pos);
+static double creditsAt(void);
 
 // The player sits over the image and needs a focus that survives both a bright
 // and a dark scene. The configured color is still the source, but the center
@@ -346,16 +346,15 @@ static double posSubtitle(void) { return withVideo && !scrubbing ? video_pos() :
 // Credits are skippable too — it's the web's "Skip Outro".
 static int pillNext(void);
 static int buildBadges(const char *badges[4], char res[16], char audio[64], int *audioIdx);
-// The skip slot. While the Up Next card is up it owns the corner, so there is
-// no Skip pill. Once it is dismissed ("Watch credits", Back or Down), the
-// slot becomes "Next episode" for the rest of the credits: the way back to
-// the next episode that 1.5.77 lacked, and what Plex users keep asking for
-// ("Skip credits should start the next episode"). `fim` is -1 for it.
+// The skip slot. While the next episode card is up it owns the corner. THE CREDITS OFFER
+// NOTHING BY THEMSELVES (Roro, 2026-12-27: after "Watch credits" a filling "Next episode"
+// button stayed on them): "Next episode" and "Skip credits" are there with the controls
+// up, and OK without them is only Pause. `end_pos` is -1 for "Next episode".
 static int spanSkippable(double *end_pos) {
   int kind;
   if (posplay_visible()) return 0;
-  if (pillNext()) { if (end_pos) *end_pos = -1.0; return 1; }
-  return intro_active(posSec, end_pos, &kind);
+  if (pillNext()) { if (end_pos) *end_pos = -1.0; return visible; }
+  return intro_active(posSec, end_pos, &kind) && (kind != INTRO_CREDITS || visible);
 }
 static float durationSec = PLR_DUR_DEFAULT;
 // TheIntroDB's ZERO end means "until the end of the media" (intro.c): aiming at
@@ -448,8 +447,7 @@ static int epgIdx = -1;
 // player_set_episode: a `static int` inside the function would record the FIRST
 // playback of the session and stay silent on all others — which is exactly when
 // the report happens.
-static int credNotified, credEndNotified;
-static double credNotifiedEm;
+static int cardNotified;
 static int introIdx=-1, introT=-1, introE=-1;
 static int resumedApplied, resumePct;
 static double resumeSec;
@@ -751,7 +749,7 @@ void player_set_episode(int t, int e) {
     if (idx != introIdx || introT || introE) {
       introIdx = idx; introT = introE = 0;
       intro_request(c->imdb, 0, 0);
-      credNotified = credEndNotified = 0; credNotifiedEm = 0;
+      cardNotified = 0;
     }
     return;
   }
@@ -817,7 +815,7 @@ void player_set_episode(int t, int e) {
   }
   if(idx!=introIdx||epT!=introT||epE!=introE){
     introIdx=idx;introT=epT;introE=epE;intro_request(cat_id_source(c),epT,epE);
-    credNotified=credEndNotified=0;credNotifiedEm=0;
+    cardNotified=0;
   }
 }
 
@@ -1106,7 +1104,7 @@ static float aspectFrame(void) {
 typedef struct { float x, y, w, h; } PlrRect;
 static PlrRect miniDest(void);
 // VIDEO WINDOW ANIMATION between two rectangles (full screen <-> guide
-// preview). In spaced steps, like the credits panel's shrink: each step is a
+// preview). In spaced steps: each step is a
 // message to the pipeline, so there are PLR_ENC_STEPS of them in ~450 ms, and
 // not one per frame. While animating, applyAspect doesn't touch the plane — the
 // animation's end is what delivers the final destination.
@@ -1212,14 +1210,6 @@ static PlrRect aspectVisible(int mode) {
 // seek positions in a row preceded the pipeline's death. There are few steps,
 // spaced out, and the result reads as movement without turning a visual effect
 // into a flood of commands on the device.
-// 0.52 and 48 aren't taste, they're the math to fit. The related panel measures
-// header (~40) + 18 + poster (318) + label (44) = ~420. With the video at 52%
-// of 1080 and 48 of breathing room at the top, it ends at 609 and 471 are left
-// to the bottom margin — the panel fits whole BELOW the image, which was the
-// request. Going up to 0.62 gives back 346 of space and the cards cover the
-// movie again.
-#define PLR_ENC_TARGET      0.52f   // fraction of the screen the shrunk video takes
-#define PLR_ENC_TOP      48.0f   // breathing room above the video when shrunk
 // More and shorter steps than the first version (it was 6 x 70 ms), and with a
 // CURVE instead of a constant step: the owner saw it and asked for more
 // smoothness. The cost is still one pipeline call per step, so the smoothness
@@ -1228,34 +1218,7 @@ static PlrRect aspectVisible(int mode) {
 #define PLR_ENC_STEPS      12
 #define PLR_ENC_MS         38u    // entre um degrau e o seguinte
 
-static float  shrinks = 1.0f;     // 1 = full screen
-static float  shrinksTarget = 1.0f;
-static float  shrinksT;           // 0 = full screen, 1 = shrunk
-static Uint32 shrinksEm;
-
-// Symmetric acceleration and deceleration (smoothstep). Without it the steps
-// are all the same size and the eye reads each one.
-static float smoothEnc(float t) {
-  if (t <= 0.0f) return 0.0f;
-  if (t >= 1.0f) return 1.0f;
-  return t * t * (3.0f - 2.0f * t);
-}
-
-// The plane's destination, with the shrink already applied. Anchored at the
-// TOP: the panel lives at the bottom, so the space that opens must be below.
-static PlrRect destWithIndent(PlrRect d) {
-  float k = shrinks;
-  PlrRect o;
-  if (k > 0.999f) return d;
-  o.w = d.w * k;
-  o.h = d.h * k;
-  o.x = d.x + (d.w - o.w) * 0.5f;
-  o.y = PLR_ENC_TOP;
-  if (o.y + o.h > NV_SCREEN_H) o.y = NV_SCREEN_H - o.h;
-  if (o.y < 0.0f) o.y = 0.0f;
-  return o;
-}
-
+static void windowSend(PlrRect r);
 // Sends the mode to the hardware plane. Called on open, on mode change and when
 // videoInfo arrives — before it the frame's aspect is a guess, and the mode
 // computed with the guess would be wrong exactly on widescreen movies, which
@@ -1310,9 +1273,7 @@ static void applyAspect(void) {
   // back to the old path, which serves the no-crop case — the only one where it
   // works. As soon as videoInfo arrives, applyAspect runs again.
   if (qw < 2.0f || qh < 2.0f) {
-    PlrRect o = destWithIndent(d);
-    video_window((int)(o.x + 0.5f), (int)(o.y + 0.5f),
-                 (int)(o.w + 0.5f), (int)(o.h + 0.5f));
+    windowSend(d);
     return;
   }
 
@@ -1331,14 +1292,9 @@ static void applyAspect(void) {
   if (sx + sw > (int)qw) sw = (int)qw - sx;
   if (sy + sh > (int)qh) sh = (int)qh - sy;
 
-  // The SOURCE comes from the whole `d` and the DESTINATION is the shrunk one:
-  // it's the same content, smaller. Computing the source from the
-  // already-shrunk rectangle would squeeze the image, because the shrink would
-  // change the rule of three without changing the frame.
-  { PlrRect o = destWithIndent(d);
-    video_window_source(sx, sy, sw, sh,
-                       (int)(o.x + 0.5f), (int)(o.y + 0.5f),
-                       (int)(o.w + 0.5f), (int)(o.h + 0.5f)); }
+  video_window_source(sx, sy, sw, sh,
+                      (int)(d.x + 0.5f), (int)(d.y + 0.5f),
+                      (int)(d.w + 0.5f), (int)(d.h + 0.5f));
 }
 
 void player_aspect_set(int mode) {
@@ -1436,7 +1392,6 @@ void player_open(int indexCatalog, const char *url) {
   scrubbing = 0; scrubSteps = 0; scrubWasPlaying = 0;
   previewUntil = 0; previewSec = 0.0f; deltaUntil = 0; seekGrows = 0.0f;
   seekr_close();
-  shrinks = 1.0f; shrinksTarget = 0.0f; shrinksT = 0.0f; shrinksEm = 0;
   posplay_close();   // new title, previous one's panel no longer applies
   pgSince = 0;
   epgIdx = -1;
@@ -1653,11 +1608,8 @@ static void tellPlace(double pos, double dur) {
   // hand".
   //
   // Now there's a single number, and it's the card's (player_rule_finished).
-  // The two marker sources are read in the same order as offerNext: the
-  // Matroska chapter describes THIS copy, TheIntroDB describes the release.
-  double cred = video_credits();
+  double cred = creditsAt();
   int finished, nearEnd = pos >= dur * 0.75;
-  if (cred <= 1.0) cred = intro_credits_sec();
   finished = player_rule_finished(pos, dur, cred);
   if (finished) pos = dur;
   // By the title's CURRENT index, not the stored one: after a republish the
@@ -1859,8 +1811,7 @@ int  player_film_minimizable(void) {
   double cred;
   if (channelSession || mini || !settings_corner() || !withVideo || !video_ready() || errorSource ||
       !video_playing() || video_finished() || durationSec < 120.0f) return 0;
-  cred = video_credits();
-  if (cred <= 1.0) cred = intro_credits_sec();
+  cred = creditsAt();
   return !player_rule_finished(posSec, durationSec, cred);
 }
 int  player_mini_active(void)  { return mini; }
@@ -1960,7 +1911,6 @@ void player_minimize(void) {
     watchCheckpoint(1);
     mini = 1; miniEnded = 0; askedQuit = 0; visible = 0; is_open = 0; leaving = 0; endSince = 0;
     coverA = 0.0f; miniHint = 0.0f; miniFocus = miniFocusTo = 0.0f;
-    shrinks = 1.0f; shrinksT = shrinksTarget = 0.0f;
     notifyShellIsOpen(0);
     pause_screen_close(); episodes_close(); posplay_close();   // Seekr's thumbnails stay: it may come back
     // Back again before the photograph of the page was gone: go on from there.
@@ -2138,7 +2088,7 @@ int player_went_dark(void) { return is_open && darkK >= 1.0f; }
 
 // The page fading in over the video that still has the whole screen.
 static void drawPageOverVideo(float open) {
-  PlrRect r = destWithIndent(aspectVisible(aspect));
+  PlrRect r = aspectVisible(aspect);
   GfxRect f = { r.x, r.y, r.w, r.h };
   // Beside the picture the TV shows black.
   if (f.y > 0.5f) gfx_color((GfxRect){ 0, 0, NV_SCREEN_W, f.y }, 0.0f, 0, 0, 0, open);
@@ -2324,6 +2274,11 @@ static int controlsVisible(int *out) {
 #define PLR_CRED_FRACTION 0.10
 #define PLR_CRED_CEILING_S 300.0
 #define PLR_CRED_FLOOR_S 120.0
+// More than this after the credits is one more scene, and the card waits for its end.
+#define PLR_CRED_AFTER_S 20.0
+// Nobody says where the credits start. It was two minutes, and most episodes still had
+// something to tell then (Roro, 2026-12-27).
+#define PLR_CARD_BEFORE_S 30
 
 static double credWindowOf(double durSec) {
   double j = durSec * PLR_CRED_FRACTION;
@@ -2331,88 +2286,64 @@ static double credWindowOf(double durSec) {
   if (j < PLR_CRED_FLOOR_S) j = PLR_CRED_FLOOR_S;
   return j;
 }
-static double credWindow(void) { return credWindowOf(durationSec); }
+// Where the credits start, for "watched": the file's own word for it, then TheIntroDB's,
+// then the file's last chapter, whatever it is called.
+static double creditsAt(void) {
+  double c = video_credits_named();
+  if (c <= 1.0) c = intro_credits_sec();
+  return c > 1.0 ? c : video_credits();
+}
 
-// THE RULE ALONE, without the player state and without logging: it's what the
-// test can call. offerNext() below is it plus reading the two marker sources
-// and the two diagnostic lines.
-int player_rule_next(double posSec, double durSec, double cred) {
+// Is it over, going by the credits or by the last two minutes? See player.h.
+static int creditsReached(double posSec, double durSec, double cred) {
   if (durSec <= 1.0) return 0;
   if (cred > 1.0 && durSec - cred <= credWindowOf(durSec))
     return posSec >= cred;   // marker accepted: it rules, and only it
   return durSec - posSec <= PLR_CRED_FLOOR_S;
 }
 
-// See the long note in player.h. Here only the math: the same rule as the card,
-// plus the 60 s slack player_end already applied — it covers whoever exits past
+int player_rule_card(double posSec, double durSec, double cred, double credEnd, int before) {
+  if (durSec <= 1.0) return 0;
+  if (before <= 0) {
+    if (cred > 1.0 && durSec - cred <= credWindowOf(durSec) &&
+        (credEnd <= 1.0 || durSec - credEnd <= PLR_CRED_AFTER_S))
+      return posSec >= cred ? 2 : 0;
+    before = PLR_CARD_BEFORE_S;
+  }
+  return durSec - posSec <= before;
+}
+
+// See the long note in player.h. Here only the math: the credits, plus the 60 s
+// slack player_end already applied — it covers whoever exits past
 // the end on a title with no marker and too short for the 120 s to mean
 // anything.
 int player_rule_finished(double posSec, double durSec, double cred) {
   if (durSec <= 1.0) return 0;
   if (posSec >= durSec - 60.0) return 1;
-  return player_rule_next(posSec, durSec, cred);
+  return creditsReached(posSec, durSec, cred);
 }
 
+// Is it time for the next episode card? 2 = the credits are rolling. The last chapter of
+// a file is NOT asked: without a name it can be any scene.
 static int offerNext(void) {
-  const CatEp *p=player_next_episode();
-  if(!p||durationSec<=1)return 0;
-  // TWO SOURCES, IN THIS ORDER, and it's the same order as posplay.c: the
-  // Matroska chapter describes THIS copy, TheIntroDB describes the release.
-  // This function only looked at TheIntroDB (via intro_active), so an MKV
-  // episode with a credits chapter had the chapter ignored here and obeyed in
-  // the movie panel — two different readings of the same file.
-  double cred = video_credits();
-  if (cred <= 1.0) cred = intro_credits_sec();
-  if (cred > 1.0) {
-    // SANITY: see the credWindow note above. A marker that leaves more than the
-    // window isn't credits, it's wrong data — falls to the rule below.
-    double left2 = durationSec - cred, window = credWindow();
-    int accepted = left2 <= window;
-    // ONE LINE PER MARKER, not per frame. Both sides are logged
-    // on purpose: only the refused one appeared in the log, and so "still
-    // appears before the end" couldn't be measured — there was no way to know
-    // whether what opened the card was the accepted marker or the 2-minute rule
-    // with a wrong duration.
-    if (!credNotified || credNotifiedEm != cred) {
-      credNotified = 1; credNotifiedEm = cred;
-      printf("[posplay] credits %s: start at %.0fs of %.0fs (%.0fs left, window %.0fs)\n",
-             accepted ? "accepted" : "REFUSED", cred, (double)durationSec,
-             left2, window);
-      fflush(stdout);
-    }
-    // THERE'S AN ACCEPTED MARKER: IT RULES, AND ONLY IT.
-    //
-    // This `return` is the fix for #34. Before, an accepted marker didn't stop
-    // the 2-minute rule just below from running first: on every episode whose
-    // credits start LESS than 120 s from the end — which is most — the card
-    // rose before the marker that existed precisely to hold it. The marker was
-    // read, approved, and served no purpose.
-    //
-    // It's the same guard the movie got in 1.0.35 (posplay.c: "there's a marker
-    // and
-    // it hasn't arrived yet: DON'T fall to plan B"). The series had been left
-    // out.
-    // 2 = a real credits marker opened the window: the Up Next card may start
-    // its countdown right away (posplay.c).
-    if (accepted) return player_rule_next(posSec, durationSec, cred) ? 2 : 0;
+  double cred, end_pos = 0.0;
+  int r;
+  if (!player_next_episode() || durationSec <= 1) return 0;
+  cred = video_credits_named();
+  if (cred <= 1.0) { cred = intro_credits_sec(); end_pos = intro_credits_end(); }
+  r = player_rule_card(posSec, durationSec, cred, end_pos, settings_next_card());
+  if (r && !cardNotified) {
+    cardNotified = 1;
+    printf("[posplay] next episode card at %.0fs of %.0fs (%s; credits marked at %.0fs, to %.0fs)\n",
+           (double)posSec, (double)durationSec, r == 2 ? "credits" : "time left", cred, end_pos);
+    fflush(stdout);
   }
-  // FALLBACK with nobody's data. If the duration is wrong, IT is what opens the
-  // card early — that's why the line below says where it came from.
-  if (durationSec - posSec <= PLR_CRED_FLOOR_S) {
-    if (!credEndNotified) {
-      credEndNotified = 1;
-      printf("[posplay] last 2 min: pos %.0fs of %.0fs\n",
-             (double)posSec, (double)durationSec);
-      fflush(stdout);
-    }
-    return 1;
-  }
-  return 0;
+  return r;
 }
 
 // "Next episode" in the skip slot: a series with a next episode, inside the
 // credits (TheIntroDB credits segment or the next-episode window), with the
-// Up Next card not on screen.
+// card not on screen. Whether it shows is up to who asks: only with the controls.
 static int pillNext(void) {
   double endT; int kind = 0;
   if (ehChannel() || epT <= 0 || posplay_visible() || !player_next_episode()) return 0;
@@ -2808,14 +2739,13 @@ static DeckNow deckNow(void) {
   n.seeking = deckSeeking();
   n.up = visible && !sheetIsOpen && recap_shown() <= 0.0f;   // not over the card that still fades
   if (!posplay_visible() && !pause_screen_visible()) {
-    if (pillNext()) {
-      double cred = video_credits() > 1.0 ? video_credits() : intro_credits_sec();
-      n.skip = i18n("Next episode");
-      n.skipFill = cred > 1.0 && posSec > cred ? (float)((posSec - cred) / fmax(1.0, durationSec - cred)) : 0.0f;
-    } else if (intro_active(posSec, &end_pos, &kind)) {
+    // On the credits only with the controls up, and nothing in it runs (see spanSkippable).
+    if (pillNext()) { n.skip = i18n("Next episode"); n.skipCredits = 1; }
+    else if (intro_active(posSec, &end_pos, &kind) && kind == INTRO_CREDITS) { n.skip = i18n("Skip credits"); n.skipCredits = 1; }
+    else if (kind) {
       IntroSpan v[8];
       int m = intro_spans(v, 8);
-      n.skip = i18n(kind == INTRO_SUMMARY ? "Skip recap" : kind == INTRO_CREDITS ? "Skip credits" : "Skip intro");
+      n.skip = i18n(kind == INTRO_SUMMARY ? "Skip recap" : "Skip intro");
       for (int i = 0; i < m; i++)
         if (v[i].kind == kind && posSec >= v[i].start && v[i].end_pos > v[i].start && posSec < v[i].end_pos)
           n.skipFill = (float)((posSec - v[i].start) / (v[i].end_pos - v[i].start));
@@ -3298,29 +3228,6 @@ void player_update(float dt, Uint32 now) {
     if (lw != ultLarg || lh != ultAlt) { ultLarg = lw; ultAlt = lh; applyAspect(); }
   }
 
-  // VIDEO SHRINK: target set by the credits panel, and the path to it in a few
-  // spaced steps. `shrinksEm` is the next allowed moment — without it this
-  // would become one pipeline call per frame.
-  // Series no longer shrink (Roro, 2026-12-07): the Up Next card sits over the
-  // full-screen credits, like Max and Disney+. The movie's related row still
-  // needs the room, except in film light, where the posters stand on the film.
-  { const CatItem *ciE = item();
-    int seriesE = ciE && !strcmp(ciE->kind, "series");
-    shrinksTarget = (posplay_visible() && withVideo && !seriesE && !deckOn()) ? 1.0f : 0.0f; }
-  if (shrinksT != shrinksTarget && now >= shrinksEm) {
-    float step = 1.0f / (float)PLR_ENC_STEPS;
-    if (shrinksT < shrinksTarget) {
-      shrinksT += step;
-      if (shrinksT > shrinksTarget) shrinksT = shrinksTarget;
-    } else {
-      shrinksT -= step;
-      if (shrinksT < shrinksTarget) shrinksT = shrinksTarget;
-    }
-    shrinks = 1.0f - (1.0f - PLR_ENC_TARGET) * smoothEnc(shrinksT);
-    shrinksEm = now + PLR_ENC_MS;
-    applyAspect();
-  }
-
   // End of scrub by inactivity: the remote doesn't send a reliable KEYUP, so
   // silence decides the person let go.
   if (scrubbing && now - scrubLast > (deckOn() ? PLR_DECK_REST_MS : PLR_SCRUB_END_MS)) {
@@ -3359,22 +3266,18 @@ void player_update(float dt, Uint32 now) {
 
   if(withVideo&&video_ready()){int playing=video_playing();watchCheckpoint(watchPlaying&&!playing);watchPlaying=playing;}
 
-  // POST-PLAYBACK: the next episode or the related titles, at the end of the
-  // title.
+  // THE NEXT EPISODE, at the end of this one. Nothing comes up over a film.
   { const CatItem *ci = item();
     int eSeries = ci && !strcmp(ci->kind, "series");
-    // A live channel has no "end": without the guard, the fallback clock would
-    // cross 90% at ~1h42 of viewing and open the related panel in the middle of
-    // programming.
-    // Nor over a row the person is looking at: it comes up when they close it.
+    // Not over a row the person is looking at: it comes up when they close it.
+    // Asked for a film too: the card of an episode before it may still be fading out.
     if (!ehChannel() && !recap_holds() && !lengthOff() && (posplay_visible() || !deck_row_is_open()))
-      posplay_update(dt, now, posSec, durationSec, eSeries, idx,
-                        eSeries ? offerNext() : 0); }
+      posplay_update(dt, now, posSec, durationSec, idx, eSeries ? offerNext() : 0); }
   // END OF STREAM, whatever the end panel did (Roro, 1.5.35: "when an episode
   // ended nothing happened, it was stuck on the player"). 3 s after the stream
   // ends the player moves on by itself: the next episode when autoplay is on
-  // and there is one, otherwise it leaves. A movie's related-titles panel is a
-  // choice screen and stays; the queue hand-over is app.c's, at the end itself.
+  // and there is one, otherwise it leaves, as after a film; the
+  // queue hand-over is app.c's, at the end itself.
   { const CatItem *ci = item();
     int eSeries = ci && !strcmp(ci->kind, "series");
     int end_pos = withVideo && video_ready() && video_finished() && !leaving && !ehChannel() &&
@@ -3386,7 +3289,7 @@ void player_update(float dt, Uint32 now) {
       // (or waits on "Still watching?"); with autoplay off it is only an
       // offer, and the player leaves as before.
       else if (now - endSince > 3000 &&
-               !(posplay_visible() && (!eSeries || settings_next_auto()))) {
+               !(posplay_visible() && settings_next_auto())) {
         const CatEp *px = eSeries && settings_next_auto() && !sleep_end_episode()
                           ? player_next_episode() : NULL;
         endHandled = 1;
@@ -3466,7 +3369,7 @@ void player_update(float dt, Uint32 now) {
     film_light_step(dt, c ? hero_art_url(c) : "", posSec, durationSec);
     deck_update(dt, now, &n);
     deckHush = anim_spring(deckHush, hush ? 1.0f : 0.0f, dt, NV_SPRING_FOCUS);
-    { float top = posplay_visible() ? PLR_POSTERS_TOP : deck_subtitle_top();
+    { float top = deck_subtitle_top();
       float missing = NV_SCREEN_H * .92f - (subStyle.pos2 - 5) * 4.32f - (top - 24.0f);
       subUpTarget = missing > 0.0f ? missing : 0.0f; }
   } else deckHush = 0.0f;
@@ -3475,8 +3378,7 @@ void player_update(float dt, Uint32 now) {
     focusB[i] = anim_spring(focusB[i], target, dt,
                          target > focusB[i] ? NV_SPRING_FOCUS : NV_SPRING_BLUR);
   }
-  { int posters = deckOn() && posplay_visible() && epT <= 0;
-    float target = (visible || posters) && !covered ? subUpTarget : 0.0f;
+  { float target = visible && !covered ? subUpTarget : 0.0f;
     subUpA = anim_spring(subUpA, target, dt,
                          target > subUpA ? NV_SPRING_FOCUS : NV_SPRING_BLUR);
     if (subUpA < 0.25f && target <= 0.0f) subUpA = 0.0f; }
@@ -4102,21 +4004,14 @@ int player_text_subtitle_native(char *dst, int size) {
 /* Where the video is IN THIS frame — that's where the ASS is composed: the
  * file's signs are positioned over the image, not the screen. Follows the same
  * path as the hardware plane: thumbnail, window animation, aspect mode
- * (including the virtual rectangle that goes past the screen on zoom) and the
- * credits panel shrink. Without the frame's dimensions, the whole screen. */
+ * (including the virtual rectangle that goes past the screen on zoom). Without the
+ * frame's dimensions, the whole screen. */
 static PlrRect areaVideoSubtitle(void) {
-  PlrRect r = { 0.0f, 0.0f, NV_SCREEN_W, NV_SCREEN_H }, d, o;
+  PlrRect r = { 0.0f, 0.0f, NV_SCREEN_W, NV_SCREEN_H };
   if (video_width() < 2 || video_height() < 2) return r;
   if (mini) return miniDest();
   if (janActive) return janNow;
-  r = aspectRect(aspect);
-  if (shrinks > 0.999f) return r;
-  d = aspectVisible(aspect);
-  o = destWithIndent(d);
-  r.x = o.x + (r.x - d.x) * shrinks;
-  r.y = o.y + (r.y - d.y) * shrinks;
-  r.w *= shrinks; r.h *= shrinks;
-  return r;
+  return aspectRect(aspect);
 }
 
 /* Sheet size applied to ASS: 100% uses the app's base for dialogue; the rest
@@ -4285,6 +4180,7 @@ static void drawActionsEpisode(void){
   (void)next;
   if (posplay_visible()) { skipFocus = 0; return; }
   if (pillNext()) { span = 1; kind = -1; }
+  if ((kind == -1 || kind == INTRO_CREDITS) && !visible) span = 0;   // see spanSkippable
   if(!span){skipFocus=0;return;}
   {
     // .player-skip-intro: left 64, bottom 60; with controls up it rises above
@@ -4303,8 +4199,7 @@ static void drawActionsEpisode(void){
     const float h=72.0f, side=28.0f, sideIcon=36.0f, interval=16.0f;
     float w=t.w+side*2.0f+sideIcon+interval;
     float y=(NV_SCREEN_H-60.0f-h)-anim*(NV_SCREEN_H-60.0f-h-664.0f);
-    // "Next episode" sits bottom-RIGHT, where the Up Next card was, so the
-    // way back is found where the offer had been. Intro/recap/credits skips
+    // "Next episode" sits bottom-RIGHT, where the card was. Intro/recap/credits skips
     // stay at the left, as on the web.
     float px0 = kind==-1 ? NV_SCREEN_W-96.0f-w : 64.0f;
     const char *ico = kind==-1 ? "play" : "avancar";
@@ -4594,7 +4489,7 @@ void player_draw(Uint32 now) {
     // delivered as 2.39:1):
     // the hole showed the nothing behind the plane instead of showing the
     // plane.
-    PlrRect r = destWithIndent(aspectVisible(aspect));
+    PlrRect r = aspectVisible(aspect);
     GfxRect hole;
     hole.x = r.x; hole.y = r.y; hole.w = r.w; hole.h = r.h;
     // Outside the hole it's BLACK, and not the key art: it's what the TV shows

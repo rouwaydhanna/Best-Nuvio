@@ -185,6 +185,7 @@ typedef enum {
   AJ_TRAILER_POSTER,
   // Next episode starts by itself at the end of an episode (on by default).
   AJ_NEXT_AUTO,
+  AJ_NEXT_CARD,              // when the next episode is offered (player_rule_card)
   // Screensaver (screensaver.c), local to this TV.
   AJ_PROT_DELAY, AJ_PROT_SOURCE, AJ_PROT_SWAP, AJ_PROT_CLOCK, AJ_PROT_INFO,
   AJ_PROT_SEE,
@@ -322,6 +323,9 @@ static const char *V_OPENING[]    = { "With sound", "Silent", "Off" };   // OPEN
 static const char *V_PLAYER_LOOK[]  = { "Film light", "Round buttons" };
 static const char *V_PLAYER_COLOR[] = { "The film", "The title's picture", "White" };   // PLAYER_COLOR_*
 static const char *V_RECAP[]      = { "Off", "After a week", "After two weeks", "After a month" };   // RECAP_* (recap_rules.h)
+// When the next episode card comes up; the second list is what the player gets.
+static const char *V_NEXT_CARD[]  = { "At the credits", "1 min before the end", "30 s before the end", "10 s before the end" };
+static const int   NEXT_CARD_OF[] = { 0, 60, 30, 10 };
 static const char *V_EYES[]       = { "Everything", "With the menu", "Quiet moments", "Off" };   // EYES_*
 static const char *V_PROT_CLOCK[] = { "Time and date", "Time only", "Off" };
 // THE ORDER MATTERS: index 0 is the default (see the defaults list, which is
@@ -700,6 +704,7 @@ static const Option OPTIONS[AJ_N] = {
   [AJ_CLEAR_QUEUE] = ACTION("Clear queue"),
   [AJ_TRAILER_POSTER] = ESC("Trailer in expanded poster", V_ON, 2),
   [AJ_NEXT_AUTO] = ESC("Autoplay next episode", V_ON, 2),
+  [AJ_NEXT_CARD] = ESC("Offer the next episode", V_NEXT_CARD, 4),
   [AJ_PROT_DELAY] = ESC("Screensaver",           V_PROT_DELAY, 7),
   [AJ_PROT_SOURCE] = ESC("What to show",              V_PROT_SOURCE, 6),
   [AJ_PROT_SWAP] = ESC("Change picture every",     V_PROT_SWAP, 4),
@@ -863,6 +868,7 @@ static const char *KEY[AJ_N] = {
   // LOCAL, the name 1.6 uses: the web app has no such choice.
   [AJ_TRAILER_POSTER] = "trailerCartazLocal",
   [AJ_NEXT_AUTO] = "proximoEpisodioAutoLocal",
+  [AJ_NEXT_CARD] = "nextEpisodeCardLocal",
   // LOCAL: the screensaver belongs to this TV.
   [AJ_PROT_DELAY] = "protetorAtrasoLocal", [AJ_PROT_SOURCE] = "protetorFonteLocal",
   [AJ_PROT_SWAP] = "protetorTrocaLocal",
@@ -978,7 +984,7 @@ static const Item SCREEN[] = {
   SEC("Playback", "Player, sources, subtitles and trailers", "aj_circle-play"),
     ROT("Player"),
       OPC(AJ_PLAYER_LOOK), OPC(AJ_PLAYER_COLOR),
-      OPC(AJ_RECAP), OPC(AJ_NEXT_AUTO), OPC(AJ_CORNER), OPC(AJ_PAUSE_OVERLAY),
+      OPC(AJ_RECAP), OPC(AJ_NEXT_CARD), OPC(AJ_NEXT_AUTO), OPC(AJ_CORNER), OPC(AJ_PAUSE_OVERLAY),
       OPC(AJ_SEEKR_KEY), OPC(AJ_SCENE_CAST), OPC(AJ_M_HDR),
     ROT("Sources"),
       OPC(AJ_M_ON_PLAY), OPC(AJ_HIDE_BAD), OPC(AJ_SOURCE_REFILL), OPC(AJ_QUALITY),
@@ -1465,6 +1471,7 @@ float settings_expand_poster_delay(void) { return (float)value[AJ_EXPAND_DELAY];
 int   settings_trailer_poster(void)    { return is_on(AJ_TRAILER_POSTER) && is_on(AJ_EXPAND); }
 void  settings_set_trailer_poster(int on) { value[AJ_TRAILER_POSTER] = on ? 0 : 1; write_out(); }
 int   settings_next_auto(void)      { return is_on(AJ_NEXT_AUTO); }
+int   settings_next_card(void)      { return NEXT_CARD_OF[value[AJ_NEXT_CARD] & 3]; }
 int   settings_screensaver_minutes(void) {
   int v = value[AJ_PROT_DELAY];
   return v >= 0 && v < 7 ? PROT_MIN_OF[v] : 5;
@@ -1939,7 +1946,7 @@ static int onlyOfThisDevice(int op) {
     case AJ_CW_SOURCE: case AJ_CW_ON:
     case AJ_BORDER_FOCUS:
     case AJ_TRAILER_POSTER:
-    case AJ_NEXT_AUTO:
+    case AJ_NEXT_AUTO: case AJ_NEXT_CARD:
     case AJ_PROT_DELAY: case AJ_PROT_SOURCE: case AJ_PROT_SWAP:
     case AJ_PROT_CLOCK: case AJ_PROT_INFO:
     case AJ_AVAILABLE:
@@ -2731,7 +2738,8 @@ static const char *helpOption(int op) {
     case AJ_PROT_SEE: return "Shows the screensaver now, with the settings above. Press any key to return.";
     case AJ_HERO_ROTATION: return "The spotlight at the top of Home moves to the next title every few seconds. Off, it only changes with the left and right arrows.";
     case AJ_RATINGS_CHART: return "Which per-episode rating feeds the title page's ratings grid and Quality arc. When IMDb has no rating for an episode, Trakt's is used.";
-    case AJ_NEXT_AUTO: return "At the end of an episode, the next one starts by itself after a 5 s countdown. When off, the player closes and goes back to the title page.";
+    case AJ_NEXT_AUTO: return "At the end of an episode, the next one starts by itself after a short countdown. When off, the player closes and goes back to the title page.";
+    case AJ_NEXT_CARD: return "When the small card with the next episode comes up. The start of the credits is not known for every episode: then it comes 30 s before the end.";
     case AJ_TRAILER_POSTER: return "After the poster expands, the trailer plays muted inside it. The time until it expands is the setting above. Uses more memory and network.";
     case AJ_BORDER_FOCUS: return "The colored ring that marks the focused card on the Home screen. Turned off, focus is shown by the card size alone.";
     case AJ_PROF: return "Gives posters relief: a lit edge and a sheen that follows the focus.";

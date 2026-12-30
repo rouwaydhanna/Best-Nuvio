@@ -63,7 +63,7 @@ static int isOpen, inRow, word, edit, hover, fresh = 1;
 static int personAt; static char personName[64];
 static float kPos, vPos;                 // where the eye is: it glides to the moment
 static float kRow, vRow, kSeek, vSeek, kShown, kPlay = 1.0f, kSkip, kLook, kIn;
-static char skipText[64]; static float skipFill;
+static char skipText[64]; static float skipFill; static int skipCredits;
 static RevealFocus focW[W_N], focWin[W_N], focC[2][32], focMark[4];
 static RevealArt artC[2][32], fromC[2][32];
 static TracksPick picks[10]; static int nPicks;
@@ -447,7 +447,7 @@ void deck_update(float dt, Uint32 now, const DeckNow *n) {
   kLook = anim_spring(kLook, !n->seeking || n->pos == n->from ? 0.0f : n->pos > n->from ? 1.0f : -1.0f, dt, 14.0f);
   kIn = anim_spring(kIn, isOpen && inRow ? 1.0f : 0.0f, dt, 14.0f);
   if (n->skip) snprintf(skipText, sizeof skipText, "%s", n->skip);
-  if (n->skip) skipFill = n->skipFill;
+  if (n->skip) { skipFill = n->skipFill; skipCredits = n->skipCredits; }
   kSkip = anim_spring(kSkip, n->skip && !isOpen && !n->seeking ? 1.0f : 0.0f, dt, 10.0f);
   if (kSkip < .004f) kSkip = 0;
   if (swapK < 1.0f) swapK = anim_clamp(swapK + dt / .30f, 0.0f, 1.0f);
@@ -923,8 +923,10 @@ static void drawSeek(const DeckNow *n, float a) {
 static void drawSkip(float a, float shown) {
   TxtLine l = film_line(TXT_DK_WORD, skipText, 0);
   const float *lit = film_light(FILM_LIT), *acc = film_light(FILM_ACC);
-  float up = 46.0f * shown, w = l.w + 92 + up, s = a * kSkip;
-  GfxRect r = { SIDE + WIDE - w, anim_mix(916, 556, shown) + (1 - kSkip) * 40, w, 88 };
+  // On the credits it comes and goes with the controls, in its place among them.
+  float at = skipCredits ? 1.0f : shown;
+  float up = 46.0f * at, w = l.w + 92 + up, s = a * kSkip * (skipCredits ? shown : 1.0f);
+  GfxRect r = { SIDE + WIDE - w, anim_mix(916, 556, at) + (1 - kSkip) * 40, w, 88 };
   if (s <= .004f || !l.tex) return;
   film_glow(r, 44, 60, .6f * s);
   gfx_color(r, .5f, .03f, .03f, .04f, .78f * s);
@@ -935,7 +937,7 @@ static void drawSkip(float a, float shown) {
   }
   gfx_ring(r, .5f, 5, lit[0], lit[1], lit[2], s);
   // With the controls up, Up is what presses it.
-  gfx_icon((GfxRect){ r.x + 40, r.y + 26, 36, 36 }, "plr_chevron-up", 1, 1, 1, s * ramp(shown * 2 - 1));
+  gfx_icon((GfxRect){ r.x + 40, r.y + 26, 36, 36 }, "plr_chevron-up", 1, 1, 1, s * ramp(at * 2 - 1));
   film_ink(l, r.x + 46 + up, r.y + (88 - l.h) * .5f, FILM_WHITE, s);
   if (pointer_active()) pointer_target(r.x, r.y, r.w, r.h, stayUp, clickSkip, 0, 0);
 }

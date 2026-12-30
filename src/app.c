@@ -1779,10 +1779,8 @@ static void swapOfTitleIfRequested(void) {
     } else if (new_one < 0 && was && !live && here && screen != SCREEN_EXPLORE) {
       fetchFailed = SDL_GetTicks(); panelReturn = 0;
     }
-    // Request from inside the PLAYER (a related title not in the catalog): the
-    // detail page opened under the video and nobody saw it — "I click and
-    // nothing happens". The path for a title ALREADY in the catalog
-    // (posplay_asked_title) closes the player first; this does the same.
+    // Request from inside the PLAYER: the detail page opened under the video and
+    // nobody saw it — "I click and nothing happens". The player closes first.
     if (new_one >= 0) { if (player_is_open()) player_end(); openByIndex(new_one); } }
 }
 
@@ -3237,24 +3235,6 @@ void app_update(float dt, Uint32 now) {
   { int i = player_chose_source();
     if (i >= 0) otherSource(i); }
   otherEpisodeStep(dt);
-  { int i = posplay_asked_title();
-    if (i >= 0) {
-      const CatItem *ci = cat_item(i);
-      HomeItem it;
-      player_end();
-      memset(&it, 0, sizeof it);
-      it.idx_ = i;
-      it.rect = (GfxRect){ NV_SCREEN_W * 0.5f - 124.0f, NV_SCREEN_H * 0.5f - 186.0f,
-                           248.0f, 372.0f };
-      it.art_img   = ci ? (ci->poster[0] ? ci->poster : ci->backdrop) : NULL;
-      it.title_text = ci ? ci->title_text : NULL;
-      it.genre_name = ci ? ci->genre_name : NULL;
-      it.meta   = ci ? ci->meta : NULL;
-      overSkip = 1;   // the video was on screen, not the page under it
-      detail_open(&it);
-      overSkip = 0;
-    } }
-
   // WATCH QUEUE (queue.c): a movie that played to its END hands over to the next
   // queued title. Its page opens; in binge mode it also starts playing (below).
   { static int endWatched;

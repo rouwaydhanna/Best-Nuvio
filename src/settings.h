@@ -258,6 +258,7 @@ int   settings_trailer_poster(void);
 void  settings_set_trailer_poster(int on);
 int   settings_availability(void);  // availability badge on Home cards
 int   settings_next_auto(void);     // next episode starts by itself at the end
+int   settings_next_card(void);     // it is offered: 0 = at the credits, else seconds before the end
 // 1 = draw the coloured ring on the focused poster on the Home. Off, focus
 // is still told by the poster's SIZE and by the animation; all that goes is the border.
 // LOCAL option: the official app has no equivalent, so it neither comes nor goes in the

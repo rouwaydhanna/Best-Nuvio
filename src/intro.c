@@ -107,3 +107,9 @@ double intro_credits_sec(void){
     if(spans[i].kind==INTRO_CREDITS&&spans[i].start>s)s=spans[i].start;
   pthread_mutex_unlock(&lock);return s;
 }
+double intro_credits_end(void){
+  double s=0.0,end=0.0;pthread_mutex_lock(&lock);
+  for(int i=0;i<nSpans;i++)
+    if(spans[i].kind==INTRO_CREDITS&&spans[i].start>s){s=spans[i].start;end=spans[i].end_pos;}
+  pthread_mutex_unlock(&lock);return end;
+}

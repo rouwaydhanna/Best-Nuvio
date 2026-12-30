@@ -268,7 +268,7 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   comment in `source_rank.h` has the weights. `rankAgain()` in `streams.c` judges the list
   again when the title's language or running time arrives. Test: `source_rank`; opening the
   list writes `[source] best: ... because: ...` to the log.
-- `pause_screen.c`, `posplay.c` ("More like this"), `tracks.c` (all audio and subtitles, their
+- `pause_screen.c`, `posplay.c` (the next episode), `tracks.c` (all audio and subtitles, their
   style, the timing card) and `streams.c` (all sources and their filters) have a second
   drawing each, the functions named `...Light`, chosen by `player_light()`. The keys and
   the state are the same for both. The source list also opens from the title page, without
@@ -280,10 +280,13 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   per title for its director (for a series who created it), genres, age rating and composer;
   an episode's own director comes with its guest stars (`guests.c`). Only what is known gets
   a line, four at most. On a series up to two of the four people are the episode's guests.
-  A film that TMDB counts to a collection also gets the one that came out after it
-  (`title_facts_next`), and `posplay.c` puts that poster before "More like this": with its day
-  when it is not out yet. Both use the app's own TMDB key, so they work with the TMDB setting
-  off. Walks: `saga`, `related`.
+  It uses the app's own TMDB key, so it works with the TMDB setting off.
+- The end of an episode: `player_rule_card()` says when the card comes up (Settings >
+  Playback > Offer the next episode). At the credits means a chapter named so or
+  TheIntroDB, else the last 30 seconds; the file's last unnamed chapter is not believed,
+  and a scene after the credits is waited for. Once it is dismissed nothing stays on the
+  credits: "Next episode" is there with the controls only. Nothing comes up over a film:
+  it ends and the player leaves. Walks: `scenes`, `filmend`.
 - Nothing hides by itself while a row is open, and the pause screen waits.
 - `scene_cast.c`: who is in the paused scene. The app cannot read the film's picture (LG
   draws it on its own plane), so it takes Seekr's thumbnails, one every ten seconds, 320 x
@@ -383,7 +386,7 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   says it is on its way. Everything that asks `video_pos()` gets this for free. Test:
   `media_clock`; walk: `seeklag` (`env:NV_SEEK_LAG=ms` makes the simulator as slow as the TV).
 - Walks: `words`, `nextep`, `scenes`, `cornerdeck`, `film`, `still`, `facts`, `allsubs`,
-  `allsrc`, `srctitle`, `related`, `saga`, `cornerrel`, `queued`; the option `seekr` gives every title thumbnails, an
+  `allsrc`, `srctitle`, `filmend`, `queued`; the option `seekr` gives every title thumbnails, an
   intro and credits, `queue` lines up four titles. The round buttons have `upnext`, `cast`, `sources2`.
 
 ## Which sources are shown
