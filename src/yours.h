@@ -35,6 +35,15 @@ YoursPage yours_asked_page(void);
 // 1 while one of those pages is open because this one asked for it.
 int  yours_waiting(void);
 
+// WHAT WAS WATCHED, FOR THE SCHEDULE ROW ON HOME (Roro, 2026-12-30: "should be similar to how
+// it is on yours"): the left half of "Watched and coming up", the oldest first, by the same
+// rules. `idx` is the title's place in the catalog, which gains the ones it did not have.
+typedef struct { int idx, movie, season, epA, epB; char imdb[24], day[12]; } YoursPast;
+#define YOURS_PAST_MAX 14
+int yours_past(YoursPast *out, int max);
+// Changes when that list does. Cheap: asked on every frame of Home.
+unsigned yours_past_signature(void);
+
 // Pure, for the test: the watched episodes of one show on one day become one card.
 // `a` and `b` are the first and the last number; writes "S1 E4" or "S1 E4-E6".
 void yours_episodes(int season, int a, int b, char *dst, size_t size);

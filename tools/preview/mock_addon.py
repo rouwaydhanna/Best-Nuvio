@@ -323,7 +323,7 @@ def history():
     for j in (0, 13, 21, 2, 9):
         t = {"title": title(j)[0], "year": int(title(j)[2]), "ids": {"trakt": j, "tmdb": 1000 + j, "imdb": "tt99%05d" % j}}
         if j % 2: t.update(overview="From Trakt. " + SYN % title(j)[0], runtime=90 + j, genres=["science-fiction", "drama"])   # the others only by their id
-        w = {"id": j, "watched_at": "2026-12-%02dT20:00:00.000Z" % (20 - len(out)), "action": "watch"}
+        w = {"id": j, "watched_at": "%sT20:00:00.000Z" % (datetime.date.today() - datetime.timedelta(1 + 2 * len(out))), "action": "watch"}
         if title(j)[1] == "series": w.update(type="episode", show=t, episode={"season": 1, "number": 2, "title": "Two", "ids": {}})
         else: w.update(type="movie", movie=t)
         out.append(w)

@@ -876,6 +876,8 @@ static int keyOrder(const AgItem *a) {
     int d = schedule_days(a->dataNext);
     if (d != AG_NO_DATA && d >= 0) return d;
   }
+  // Films in theaters come right after the dates, together: they have a heading of their own.
+  if (a->lanc == AG_LANC_EM_POSTER) return 99999;
   switch (a->status) {
     case AG_RETURNING:     return 100000;
     case AG_PRODUCTION:     return 100001;

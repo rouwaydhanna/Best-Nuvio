@@ -34,7 +34,7 @@
 #include <time.h>
 
 #define YO_MAX        40       // cards in a row; past it, "See all"
-#define YO_PAST       14       // of the week, how many may be behind today
+#define YO_PAST       YOURS_PAST_MAX       // of the week, how many may be behind today
 #define YO_PAST_DAYS  14
 #define YO_CARD_H    NV_ONE_CARD_H
 #define YO_CARD_W    (YO_CARD_H * (2.0f / 3.0f))
@@ -363,6 +363,58 @@ static void tie(YoCard *v[], const int *n) {
     for (i = 0; i < k; i++)
       if (owner[r]->idx < 0 && !strcmp(owner[r]->imdb, first[i]->imdb)) owner[r]->idx = at[i];
   free(newOnes); newOnes = NULL;
+}
+
+// For Home (yours.h). The list is made again only when what it comes from changed, and Home
+// builds its rows again only when the list itself did: the progress of a film that is playing
+// moves every few seconds.
+static YoCard *pastV;
+static int     nPast;
+static unsigned pastSig;
+unsigned yours_past_signature(void) {
+  static unsigned from;
+  unsigned now = 2166136261u;
+  const char *today = schedule_today(), *s;
+  int nW, i;
+  YoCard *w;
+  now = (now ^ (unsigned)history_version()) * 16777619u;
+  now = (now ^ (unsigned)history_state()) * 16777619u;
+  if (history_state() == HIST_NO_ACCOUNT) now = (now ^ prog_revision()) * 16777619u;
+  for (s = today; s && *s; s++) now = (now ^ (unsigned char)*s) * 16777619u;
+  if (pastV && now == from) return pastSig;
+  if (!pastV && !(pastV = calloc(YO_PAST, sizeof *pastV))) return 0;
+  from = now;
+  w = watched(&nW);
+  nPast = weekPast(w, nW, pastV);
+  free(w);
+  pastSig = 2166136261u;
+  for (i = 0; i < nPast; i++) {
+    for (s = pastV[i].imdb; *s; s++) pastSig = (pastSig ^ (unsigned char)*s) * 16777619u;
+    for (s = pastV[i].day; *s; s++) pastSig = (pastSig ^ (unsigned char)*s) * 16777619u;
+    pastSig = (pastSig ^ (unsigned)(pastV[i].season * 10000 + pastV[i].epA)) * 16777619u;
+    pastSig = (pastSig ^ (unsigned)pastV[i].epB) * 16777619u;
+  }
+  return pastSig;
+}
+int yours_past(YoursPast *out, int max) {
+  YoCard *v[N_ROWS] = { 0 };
+  int n[N_ROWS] = { 0 }, i, q = 0;
+  yours_past_signature();
+  if (!pastV || nPast < 1) return 0;
+  for (i = 0; i < nPast; i++) pastV[i].idx = -1;       // the catalog may have moved since
+  v[0] = pastV; n[0] = nPast;
+  tie(v, n);
+  for (i = nPast > max ? nPast - max : 0; i < nPast; i++) {
+    const YoCard *c = &pastV[i];
+    YoursPast *o = &out[q];
+    if (c->idx < 0) continue;
+    memset(o, 0, sizeof *o);
+    o->idx = c->idx; o->movie = c->movie; o->season = c->season; o->epA = c->epA; o->epB = c->epB;
+    snprintf(o->imdb, sizeof o->imdb, "%s", c->imdb);
+    snprintf(o->day, sizeof o->day, "%s", c->day);
+    q++;
+  }
+  return q;
 }
 
 static int count(int r) { return r == R_ALL ? nTiles : rows[r].n + rows[r].seeAll; }

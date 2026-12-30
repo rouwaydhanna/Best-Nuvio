@@ -49,6 +49,8 @@
 #include "new_episode.h"
 #include "card_label.h"
 #include "schedule.h"
+#include "history.h"
+#include "yours.h"
 #include "profiles.h"
 #include "imdb_ep.h"
 #include "extras.h"
@@ -150,6 +152,10 @@ typedef struct {
   short agT[MAX_CARDS], agE[MAX_CARDS];
   signed char agSit[MAX_CARDS];   // AgStatus, for cards with no date
   signed char agMovie[MAX_CARDS], agLanc[MAX_CARDS];   // movie card + AgLanc
+  // The first agPast cards are what was watched, the oldest first; agE2 is the last of
+  // several episodes watched on one day. The row opens on the card after them.
+  int   agPast;
+  short agE2[MAX_CARDS];
   // The "Tonight" row (tonight.c): why each card is there, written under it.
   int  tonight;
   signed char tnWhy[MAX_CARDS];
@@ -1471,6 +1477,28 @@ static float leftoverRightFocus(int r, float opens) {
        + (settings_border_focus() ? NV_RING_FOCUS : 0.0f);
 }
 
+// The card a row opens on: the first one, and on the Schedule row the first that is still to
+// come, with what was watched on its left.
+static int rowStart(int r) {
+  int n;
+  if (r < 0 || r >= MAX_ROW || !rows[r].schedule) return 0;
+  n = rows[r].n + (rows[r].seeAll ? 1 : 0);
+  return rows[r].agPast < n ? rows[r].agPast : n > 0 ? n - 1 : 0;
+}
+static int scheduleRowOn(void) { return !row_hidden(ROW_SCHEDULE_KEY) && row_on_local(ROW_SCHEDULE_KEY); }
+// Trakt's history for that left side: at first, on coming back from a title or the player
+// (something may have been watched), and now and then. history.c refuses more than one read
+// in two minutes, and without an account there is nothing to read.
+static void scheduleAskHistory(int hidden, Uint32 now) {
+  static Uint32 at;
+  static int away;
+  if (hidden) { away = 1; return; }
+  if (!scheduleRowOn()) return;
+  if (at && !away && now - at < (history_state() == HIST_NO_ACCOUNT ? 2000u : 15u * 60u * 1000u)) return;
+  at = now ? now : 1u; away = 0;
+  history_request();
+}
+
 // Horizontal scroll target for row `r` with column `col` in focus, from scroll
 // `atual`. Separate from home_update because THIS is what #103 got wrong, and a
 // windowless test can't call the whole update loop (it drags trailer, sync and
@@ -1490,6 +1518,12 @@ static float targetScrollRow(int r, int col, float current, float opens) {
   // before. Near the end of the row it stops sliding once the last card is
   // fully on screen, so the row never scrolls into empty space.
   float target = left - slack;
+  // The Schedule row keeps the last two cards before the focus in view: on today's, that is
+  // what was just watched.
+  if (rows[r].schedule && rows[r].agPast > 0) {
+    target = (float)(col > 2 ? col - 2 : 0) * step - slack;
+    if (dir + slack - target > util) target = dir + slack - util;
+  }
   { int n = rows[r].n + (rows[r].seeAll ? 1 : 0);
     float end_pos = (float)(n > 0 ? n - 1 : 0) * step + widthRow(r) + slack - util;
     if (end_pos < 0.0f) end_pos = 0.0f;
@@ -1551,7 +1585,10 @@ static KindRow kindDaChoice(int t) {
 // A row, as the position knows it. `scrollX` as an INTEGER on
 // purpose: sub-pixel scroll isn't information — it's what survived from the
 // text format the file had.
-typedef struct { char key2[192]; char itemId[64]; char itemKind[8]; int column; int scrollX; } HomePos;
+// `start` is where the row opened (rowStart), `day` and `ep` tell apart the cards of one show on
+// the Schedule row: the episode that was watched and the one to come.
+typedef struct { char key2[192]; char itemId[64]; char itemKind[8]; int column; int scrollX;
+                 int start; char day[12]; short ep; } HomePos;
 
 // LIVE SNAPSHOT: taken at the start of syncRows, given back at the end. That's
 // what fixes the bug above. static and not stack for the same reason as
@@ -1616,6 +1653,11 @@ static void posCapture(void) {
       }
     }
     p->scrollX = (int)(scrollX[r] + 0.5f);
+    p->start = rowStart(r); p->day[0] = 0; p->ep = 0;
+    if (rows[r].schedule && p->column >= 0 && p->column < rows[r].n) {
+      snprintf(p->day, sizeof p->day, "%s", rows[r].agDay[p->column]);
+      p->ep = rows[r].agE[p->column];
+    }
   }
   if (focus.row >= 0 && focus.row < nRows
       && !posIgnores(rows[focus.row].key2)) {
@@ -1629,6 +1671,31 @@ static void posCapture(void) {
 // left it, at (0,0). Placing it on an approximate neighbour would be worse than
 // not
 // restoring: the person would think they got back to the right place.
+// On the Schedule row: a row nobody walked stays on its start, wherever that is now; one that
+// was walked stays on the same card, and the row under it does not move.
+static void posApplySchedule(int r, const HomePos *p) {
+  int c, q, last = rows[r].n + (rows[r].seeAll ? 1 : 0) - 1;
+  if (p->column == p->start) c = rowStart(r);
+  else {
+    c = p->column + rowStart(r) - p->start;
+    for (q = 0; q < rows[r].n && p->itemId[0]; q++) {
+      const CatItem *it = cat_item(rowItemIndex(&rows[r], q));
+      if (it && !strcmp(it->imdb, p->itemId) && !strcmp(rows[r].agDay[q], p->day) &&
+          rows[r].agE[q] == p->ep) { c = q; break; }
+    }
+  }
+  if (c > last) c = last;
+  if (c < 0) c = 0;
+  focus.columnRemembered[r] = c;
+  if (r == focus.row) focus.column = c;
+  scrollX[r] = c == rowStart(r) && p->column == p->start && p->start != c
+             ? targetScrollRow(r, c, 0.0f, 0.0f)
+             : (float)p->scrollX + (float)(c - p->column) * stepRow(r);
+  if (scrollX[r] < 0.0f) scrollX[r] = 0.0f;
+  // Cards that came in on the left are not cards that moved.
+  if (p->start != rowStart(r))
+    for (q = 0; q < MAX_ROW; q++) if (!strcmp(rowWas[q].key2, rows[r].key2)) rowWas[q].seen = 0;
+}
 static int posApplyTable(const HomePos *t, int n,
                             const char *chFocus, int colFocus) {
   int r, found = -1;
@@ -1636,6 +1703,7 @@ static int posApplyTable(const HomePos *t, int n,
     const HomePos *p = posFind(t, n, rows[r].key2);
     int c;
     if (!p) continue;
+    if (rows[r].schedule) { posApplySchedule(r, p); continue; }
     c = p->column;
     // During the session the item is the primary identity: an incremental
     // answer may insert/remove cards within the same key without shifting focus
@@ -1673,7 +1741,8 @@ static int posApplyTable(const HomePos *t, int n,
     int c = colFocus;
     const HomePos *pf = posFind(t, n, chFocus);
     // Same rule as above: focus on the first poster stays on the first poster.
-    if (pf && pf->itemId[0] && colFocus > 0) {
+    if (rows[found].schedule) c = focus.columnRemembered[found];
+    else if (pf && pf->itemId[0] && colFocus > 0) {
       int q;
       for (q = 0; q < (rows[found].listContinues ? rows[found].total : rows[found].n); q++) {
         int idx = rowItemIndex(&rows[found], q);
@@ -1787,7 +1856,7 @@ static int homeHolding(Uint32 now) {
   cwOk = row_hidden("continue_watching") ||
          desc_resume_ready(profiles_active(), addons_version());
   agOk = row_hidden(ROW_SCHEDULE_KEY) || !row_on_local(ROW_SCHEDULE_KEY) ||
-         (cwOk && !schedule_updating() && schedule_pending() == 0);
+         (cwOk && !schedule_updating() && schedule_pending() == 0 && history_state() != HIST_LOADING);
   if ((cwOk && agOk) || now - since >= NV_HOLDS_MAX_MS) {
     homeFreed = 1;
     printf("[home] rows released after %u ms (cw %s, schedule %s)\n",
@@ -1968,10 +2037,10 @@ void home_event(const SDL_Event *e) {
     // within the window exits.
     if (noSpotlight() && !focusHero) {
       // No spotlight page: the first card of the first row IS the top.
-      if (focus.row > 0 || focus.column > 0) {
+      if (focus.row > 0 || focus.column != rowStart(0)) {
         focus.columnRemembered[focus.row] = focus.column;
         focus.row = 0;
-        focus.column = focus.columnRemembered[0] = 0;
+        focus.column = focus.columnRemembered[0] = rowStart(0);
         quitAskedEm = 0;
         return;
       }
@@ -1982,8 +2051,7 @@ void home_event(const SDL_Event *e) {
       // thinking there was still somewhere to go up.
       focusHero = 1;
       focus.row = 0;
-      focus.column = 0;
-      focus.columnRemembered[0] = 0;
+      focus.column = focus.columnRemembered[0] = rowStart(0);
       quitAskedEm = 0;
       return;
     }
@@ -2020,7 +2088,7 @@ void home_event(const SDL_Event *e) {
         // 2026-12-07: spotlight on 4/6, Down lands on that same title in
         // Continue watching, not on the card last focused there).
         const CatItem *h = cat_item_exact(heroCurrent);
-        if (h && h->imdb[0]) {
+        if (h && h->imdb[0] && !rows[0].schedule) {
           int n = rows[0].listContinues ? rows[0].total : rows[0].n;
           for (int q = 0; q < n && q < focus.nColumns[0]; q++) {
             int ix = rowItemIndex(&rows[0], q);
@@ -2177,7 +2245,20 @@ static int scheduleBuildRow(Row *v) {
     q = cat_append_batch(new_ones, nNew, idxNew);
     for (j = 0; j < q; j++) e[whichNew[j]].idx = idxNew[j];
   }
-  for (i = 0, q = 0; i < n && q < MAX_CARDS - 1; i++) {
+  // What was watched, on the left of what is coming, as in Yours.
+  q = 0;
+  { static YoursPast past[YOURS_PAST_MAX];
+    int nPast = yours_past(past, YOURS_PAST_MAX);
+    for (i = 0; i < nPast && q < MAX_CARDS - 1 - AG_CARDS; i++, q++) {
+      v->items[q] = past[i].idx;
+      snprintf(v->agDay[q], sizeof v->agDay[q], "%s", past[i].day);
+      v->agT[q] = (short)past[i].season;
+      v->agE[q] = (short)past[i].epA;
+      v->agE2[q] = (short)past[i].epB;
+      v->agMovie[q] = (signed char)past[i].movie;
+    }
+    v->agPast = q; }
+  for (i = 0; i < n && q < MAX_CARDS - 1; i++) {
     if (e[i].idx < 0) continue;
     v->items[q] = e[i].idx;
     snprintf(v->agDay[q], sizeof v->agDay[q], "%s", e[i].day);
@@ -2193,7 +2274,7 @@ static int scheduleBuildRow(Row *v) {
   v->usesItems = 1;
   v->n = q;
   // More followed series than fit: the See all card goes to the Schedule tab.
-  v->seeAll = q > 0 && schedule_n() > q;
+  v->seeAll = q > 0 && schedule_n() > q - v->agPast;
   return q;
 }
 
@@ -2278,7 +2359,8 @@ static void syncRows(void) {
   // already weighs it.
   unsigned cwoRev = cwo_revision();
   // The Schedule row is built from the Agenda list, which moves on its own.
-  static unsigned ultAgRev, ultTnRev;
+  static unsigned ultAgRev, ultTnRev, ultPastRev;
+  unsigned pastRev = scheduleRowOn() ? yours_past_signature() : 0;
   unsigned agRev = schedule_list_revision();
   // Tonight also changes when an episode is watched or a saved movie arrives.
   unsigned tnRev = settings_tonight() ? tonight_signature() : 0;
@@ -2287,7 +2369,7 @@ static void syncRows(void) {
   if (nCat == rowsApplied && sign == prefsApplied &&
       catRev == ultCatRev && rowRev == ultRowRev &&
       colRev == ultColRev && rowLim == ultRowLim && cwoRev == ultCwoRev &&
-      agRev == ultAgRev && tnRev == ultTnRev &&
+      agRev == ultAgRev && tnRev == ultTnRev && pastRev == ultPastRev &&
       resumeApplied == resumeRev &&
       ultCatRev) {   // ultCatRev=0: primeira chamada, cai no hash
     ultRowRev = rowRev; ultColRev = colRev; ultRowLim = (unsigned)rowLim;
@@ -2297,9 +2379,11 @@ static void syncRows(void) {
   ultCwoRev = cwoRev;
   ultAgRev = agRev;
   ultTnRev = tnRev;
+  ultPastRev = pastRev;
   unsigned revision = 2166136261u;
   revision = (revision ^ agRev) * 16777619u;
   revision = (revision ^ tnRev) * 16777619u;
+  revision = (revision ^ pastRev) * 16777619u;
   // The LOCAL row choice goes into the same signature as the catalog: order,
   // on/off, shape, size and limit change the list as much as a new network row.
   // Without this, leaving Settings would leave Home unchanged until discovery's
@@ -2708,10 +2792,16 @@ static void syncRows(void) {
     for (k = 0; k < nRows; k++)
       cols[k] = rows[k].n + (rows[k].seeAll ? 1 : 0);
     focus_start(&focus, nRows, cols);
+    for (k = 0; k < nRows; k++)
+      if (rows[k].schedule) {
+        focus.columnRemembered[k] = rowStart(k);
+        scrollX[k] = targetScrollRow(k, rowStart(k), 0.0f, 0.0f);
+      }
+    focus.column = focus.columnRemembered[0];
     posApplyTable(posLive, nPosLive, posLiveFocus, posLiveCol);
     if (noSpotlight() && !keyPressed) {
       for (k = 0; k < nRows - 1 && cols[k] < 1; k++) { }
-      focus.row = k; focus.column = focus.columnRemembered[k] = 0;
+      focus.row = k; focus.column = focus.columnRemembered[k] = rowStart(k);
     }
     // The highlight is still on its card, and the big picture on its title: the
     // index of both may now be another title's.
@@ -2736,6 +2826,7 @@ int home_has_rows(void) { return nRows > 0; }
 
 void home_update(float dt, Uint32 now) {
   static int layoutBefore = -1, bareBefore = 0;
+  scheduleAskHistory(detail_is_open() || player_is_open(), now);
   syncRows();
   { float target = (!focusHero && settings_focus_darkens()) ? 1.0f : 0.0f;
     if (settings_animations_reduced()) darkenFocus = target;
@@ -2754,7 +2845,7 @@ void home_update(float dt, Uint32 now) {
     layoutBefore = oneRow() + 2 * noSpotlight();
     bareBefore = noSpotlight();
     focusHero = !(bareBefore && nRows > 0);
-    if (nRows > 0) { focus.row = 0; focus.column = focus.columnRemembered[0] = 0; }
+    if (nRows > 0) { focus.row = 0; focus.column = focus.columnRemembered[0] = rowStart(0); }
     velY = 0.0f; scrollY = 0.0f;
   }
   if (bareBefore) focusHero = nRows < 1 || focus.nColumns[focus.row] < 1;
@@ -4095,15 +4186,28 @@ static void agUpper(char *dst, size_t size, const char *s) {
 
 // "TODAY", "TOMORROW", "WED 9": the day marker of the timeline, spaced caps
 // like the Agenda screen's labels. Returns 1 for today (drawn in calendar red).
-static int agLabelDay(const char *iso, char *dst, size_t size) {
+// A film in theaters with no streaming day has its own group: it is out, so "No
+// date announced" over it was wrong (Roro, 2026-12-30).
+static int agInTheaters(const Row *f, int c) {
+  return !f->agDay[c][0] && f->agMovie[c] && f->agLanc[c] == AG_LANC_EM_POSTER;
+}
+static int agSameGroup(const Row *f, int a, int b) {
+  return !strcmp(f->agDay[a], f->agDay[b]) && agInTheaters(f, a) == agInTheaters(f, b);
+}
+static int agLabelDay(const Row *f, int c, char *dst, size_t size) {
+  const char *iso = f->agDay[c];
   char no[24];
   int d = schedule_days(iso);
   dst[0] = 0;
-  if (!iso || !iso[0]) { agUpper(dst, size, i18n("No date announced")); return 0; }
+  if (!iso[0]) {
+    agUpper(dst, size, i18n(agInTheaters(f, c) ? "In theaters" : "No date announced"));
+    return 0;
+  }
   if (d == 0) { agUpper(dst, size, i18n("TODAY")); return 1; }
   if (d == 1) { agUpper(dst, size, i18n("amanh\xc3\xa3")); return 0; }
+  if (d == -1) { agUpper(dst, size, i18n("Yesterday")); return 0; }
   agUpper(no, sizeof no, i18n(schedule_week_name(schedule_week(iso))));
-  if (d >= 7) {
+  if (d >= 7 || d <= -7) {
     // A week or more away the weekday alone is ambiguous: add the month,
     // abbreviated to its first three letters ("SAT 20 FEB").
     char month[48];
@@ -4137,9 +4241,9 @@ static float agCardX(int r, int c, float lw, float step) {
 #define AG_RED_G 0.224f
 #define AG_RED_B 0.208f
 // Day label with its dark pill; today in calendar red.
-static void agDayLabel(const char *iso, float x, float top, float a) {
+static void agDayLabel(const Row *f, int c, float x, float top, float a) {
   char rot[64];
-  int red = agLabelDay(iso, rot, sizeof rot);
+  int red = agLabelDay(f, c, rot, sizeof rot);
   TxtLine med = txt_line(TXT_COND_CAPTION2, rot, 255, 255, 255, 255);
   float w = med.w + 2.2f * (float)strlen(rot);
   gfx_color((GfxRect){ x - 8.0f, top - 4.0f, w + 16.0f, med.h + 8.0f }, 0.5f,
@@ -4170,7 +4274,7 @@ static void drawTrackSchedule(int r, float top, float lw, float step) {
     float xNext = c + 1 < f->n ? agCardX(r, c + 1, lw, step) : xDir + 40.0f;
     float fo = *cardFocus(r, c);
     int today = schedule_days(f->agDay[c]) == 0;
-    int newDay = c == 0 || strcmp(f->agDay[c], f->agDay[c - 1]);
+    int newDay = c == 0 || !agSameGroup(f, c, c - 1);
     float endTxt;
     char rot[64], ep[32];
     if (xNext < x0 - 60.0f || x > xDir) continue;
@@ -4183,11 +4287,20 @@ static void drawTrackSchedule(int r, float top, float lw, float step) {
       if (localtime_r(&t, &lt)) strftime(rot, sizeof rot, "%H:%M", &lt);
     }
     ep[0] = 0;
-    if (f->agMovie[c]) {
-      // A movie: which release the day is ("In theaters", "Streaming").
+    if (c < f->agPast) {
+      // Watched: the movie or the episode, or the several of that day ("S1E4-6").
+      if (f->agMovie[c]) snprintf(ep, sizeof ep, "%s", i18n("Movie"));
+      else if (f->agE[c] > 0) {
+        snprintf(ep, sizeof ep, i18n("S%dE%d"), f->agT[c], f->agE[c]);
+        if (f->agE2[c] > f->agE[c])
+          snprintf(ep + strlen(ep), sizeof ep - strlen(ep), "\xe2\x80\x93%d", f->agE2[c]);
+      }
+    } else if (f->agMovie[c]) {
+      // A movie: which release the day is ("Theaters", "Streaming"), or that nobody has
+      // said when it streams, which is what it waits for here.
       const char *l = f->agLanc[c] == AG_LANC_CINEMA ? "Theaters"
                     : f->agLanc[c] == AG_LANC_DIGITAL ? "Streaming"
-                    : f->agLanc[c] == AG_LANC_EM_POSTER ? "In theaters"
+                    : f->agLanc[c] == AG_LANC_EM_POSTER ? "Streaming TBA"
                     : f->agSit[c] == AG_PRODUCTION ? "In production" : "Filme";
       snprintf(ep, sizeof ep, "%s", i18n(l));
     } else if (f->agT[c] > 0 && f->agE[c] > 0)
@@ -4211,7 +4324,7 @@ static void drawTrackSchedule(int r, float top, float lw, float step) {
       { float size = (newDay ? 13.0f : 9.0f) + 4.0f * fo;
         GfxRect no = { x + 7.0f - size * 0.5f, yAxis - size * 0.5f, size, size };
         if (today) gfx_color(no, 0.5f, AG_RED_R, AG_RED_G, AG_RED_B, 1.0f);
-        else gfx_color(no, 0.5f, 1.0f, 1.0f, 1.0f, 0.6f + 0.4f * fo); }
+        else gfx_color(no, 0.5f, 1.0f, 1.0f, 1.0f, (c < f->agPast ? 0.35f : 0.6f) + 0.4f * fo); }
       if (rot[0]) { txt_draw_alpha(lh, tx, yAxis - lh.h * 0.5f, 0.8f + 0.2f * fo); tx += lh.w + 10.0f; }
       if (ep[0])  { txt_draw_alpha(le, tx, yAxis - le.h * 0.5f, 0.85f + 0.15f * fo); tx += le.w; }
       endTxt = tx + 14.0f; }
@@ -4220,26 +4333,32 @@ static void drawTrackSchedule(int r, float top, float lw, float step) {
       if (b > xDir) b = xDir;
       if (b > a) gfx_color((GfxRect){ a, yAxis - 0.5f, b - a, 1.0f }, 0.0f,
                          1.0f, 1.0f, 1.0f, 0.16f); }
+    // Now: a line between what was watched and what is to come, down to the end of the cards.
+    if (c == f->agPast && c > 0) {
+      float ar, ag, ab, lx = x - (step - lw) * 0.5f - 1.5f;
+      settings_accent(&ar, &ag, &ab);
+      gfx_color((GfxRect){ lx, top - 4.0f, 3.0f, AG_TRACK_H + 4.0f + heightRow(r) }, 0.0f, ar, ag, ab, 0.9f);
+    }
     // Day marker over the first card of the day.
-    if (newDay && x >= x0 - 8.0f) agDayLabel(f->agDay[c], x, top, 1.0f);
+    if (newDay && x >= x0 - 8.0f) agDayLabel(f, c, x, top, 1.0f);
   }
   // STICKY day label: the first visible card's day started off-screen to the
   // left. Pinned at the content edge, and it gives way before the next day's.
   if (firstVis >= 0) {
     int c0 = firstVis, d0 = c0;
-    while (d0 > 0 && !strcmp(f->agDay[d0 - 1], f->agDay[c0])) d0--;
+    while (d0 > 0 && agSameGroup(f, d0 - 1, c0)) d0--;
     if (agCardX(r, d0, lw, step) < x0 - 8.0f) {
       char rot[64];
-      int red = agLabelDay(f->agDay[c0], rot, sizeof rot);
+      int red = agLabelDay(f, c0, rot, sizeof rot);
       float lim = xDir, px = x0, a = 1.0f;
       int k;
       for (k = c0 + 1; k < f->n; k++)
-        if (strcmp(f->agDay[k], f->agDay[c0])) { lim = agCardX(r, k, lw, step); break; }
+        if (!agSameGroup(f, k, c0)) { lim = agCardX(r, k, lw, step); break; }
       (void)red;
       { TxtLine med = txt_line(TXT_COND_CAPTION2, rot, 255, 255, 255, 255);
         float w = med.w + 2.2f * (float)strlen(rot) + 24.0f;
         if (px + w > lim) { a = anim_clamp((lim - x0) / w, 0.0f, 1.0f); px = lim - w; } }
-      agDayLabel(f->agDay[c0], px, top, a);
+      agDayLabel(f, c0, px, top, a);
     }
   }
 }
@@ -5262,9 +5381,12 @@ void home_draw(Uint32 now) {
       }
       if (focus.row == r && !focusHero) {
         char pos[32];
-        if (focus.column < rows[r].n)
-          snprintf(pos, sizeof pos, "%d / %d", focus.column + 1,
-                   rows[r].listContinues ? rows[r].total : rows[r].n);
+        // On the Schedule row the count is of what is to come.
+        const int past = rows[r].schedule ? rows[r].agPast : 0;
+        if (focus.column < past) snprintf(pos, sizeof pos, "%s", i18n("Watched"));
+        else if (focus.column < rows[r].n)
+          snprintf(pos, sizeof pos, "%d / %d", focus.column + 1 - past,
+                   rows[r].listContinues ? rows[r].total : rows[r].n - past);
         else snprintf(pos, sizeof pos, "See all");
         // DARK PILL BEHIND THE COUNTER. The row below runs over the spotlight
         // art, and grey 186 straight over a light background vanished — the "See
@@ -5361,6 +5483,7 @@ void home_draw(Uint32 now) {
           }
           float fresh, slides = rowGlide(r, c, now, &fresh) * step;
           gfx_opacity_group = groupRow * enters * fresh;
+          if (rows[r].schedule && c < rows[r].agPast) gfx_opacity_group *= 0.55f + 0.45f * f;   // over: it steps back
           float pushes = 0.0f;
           // The push is measured on the open card WITH its focus scale, not
           // at scale 1: the open card measures artH*escF*16/9 and the push
@@ -6022,7 +6145,7 @@ int home_item_focused(HomeItem *out) {
 }
 
 // 1 with nothing left for Back to undo on Home: the first card, or the spotlight.
-int home_at_top(void) { return !oneRow() || focusHero || (focus.row == 0 && focus.column == 0); }
+int home_at_top(void) { return !oneRow() || focusHero || (focus.row == 0 && focus.column == rowStart(0)); }
 int home_n_arts(void) { return nBd; }
 // When there's a catalog, the art comes from it (in the right order, matched
 // with the title); without a catalog, falls back to scanning the folder.

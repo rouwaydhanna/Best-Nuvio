@@ -9,6 +9,7 @@ over the titles of mock_addon.py: what Tonight and Yours need to have
 something to show. Written only where there is no file yet.
 NV_SEED_AWAY=21: everything was watched that many days earlier (the walks' option away).
 NV_SEED_EARLY=1: the last film saved is one still in cinemas, with no real source (option early).
+NV_SEED_UNDATED=1: one show on the schedule is coming back and nobody knows when (option undated).
 """
 import datetime, json, os, re, sys, time
 
@@ -76,5 +77,10 @@ for n, s, e, d, name in AIR:
         at, s, e, 0, 0]) + "\n"
     # Already notified: the reminder card would cover the first screenshot.
     remind += "%s\t%s\t1\n" % (ident(n), day.isoformat())
+if os.environ.get("NV_SEED_UNDATED"):
+    n, last = "Lost", (TODAY - datetime.timedelta(days=100)).isoformat()
+    rows += "\t".join(str(x) for x in [ident(n), n, "%s/poster/%02d.jpg" % (ART, INDEX[n]), 1, 0, 0, "", "", last, NOW,
+        "", "", "ABC", 44, 6, TITLES[INDEX[n]][3], 6, 17, 0, 0, 0, 0, 0]) + "\n"
+    remind += "%s\t\t1\n" % ident(n)
 write("agenda-p1.txt", rows)
 write("lembretes-p1.txt", remind)

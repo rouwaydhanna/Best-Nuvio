@@ -498,6 +498,18 @@ static int hasData(const AgItem *it) {
   return it && it->dataNext[0] && schedule_days(it->dataNext) >= 0;
 }
 
+// The heading of a row with no date. A film in theaters is out: what nobody has announced is its
+// streaming day, so "No date announced" over it was wrong (Roro, 2026-12-30).
+static const char *noDateHead(const AgItem *it) {
+  return it->lanc == AG_LANC_EM_POSTER ? "In theaters" : "No date announced";
+}
+// 1 when that heading is drawn over row `i`: the first with no date, and where the kind changes.
+static int noDateStarts(int i) {
+  const AgItem *it = schedule_list(i), *ant = i > 0 ? schedule_list(i - 1) : NULL;
+  if (!it || hasData(it)) return 0;
+  return !ant || hasData(ant) || noDateHead(it) != noDateHead(ant);
+}
+
 static float heightExtra(const AgItem *it);
 
 // THE ROW HAS ONE HEIGHT, focused or not.
@@ -1007,12 +1019,12 @@ static float tracks(int i, float xChipDir, float xAxis, float xCont, float xDir,
     used += AG_TODAY_H;
   }
 
-  if (i == indexSeparator()) {
+  if (noDateStarts(i)) {
     float yl = y + used + AG_TRACK_H - 22.0f;
     if (draw) {
       // Spaced caps, like the month headers: it is a section label, not a
       // sentence — and one voice for all the labels on the screen.
-      upper(rot, sizeof rot, i18n("No date announced"));
+      upper(rot, sizeof rot, i18n(noDateHead(it)));
       txt_tracking(TXT_COND_CAPTION2, rot, 132, 134, 142, xCont, yl - 26.0f,
                    1.0f, 2.0f);
       // DASHED, like the axis from here down: time has just been interrupted, and a
@@ -1071,7 +1083,7 @@ static void drawStation(const AgItem *it, float xLeft, float yCenter,
       case AG_PRODUCTION:  sit = i18n("In production"); break;
       default:           sit = i18n("No date"); break;
     }
-    if (it->movie && it->lanc == AG_LANC_EM_POSTER) sit = i18n("In theaters");
+    if (it->movie && it->lanc == AG_LANC_EM_POSTER) sit = i18n("Streaming TBA");
     t = txt_line(TXT_COND_CAPTION2, sit, 150, 152, 160, 255);
     if ((float)t.w > AG_TEXT_DATA_W) {
       const char *div = strrchr(sit, ' ');
@@ -2172,7 +2184,7 @@ void schedule_ui_draw(Uint32 now) {
       if (top + yOf(i) + heightLine(i) - scrollY > top + AG_PIN) { topI = i; break; }
     { const AgItem *it = schedule_list(topI);
       if (hasData(it)) labelMonth(it->dataNext, rot, sizeof rot);
-      else upper(rot, sizeof rot, i18n("No date announced")); }
+      else if (it) upper(rot, sizeof rot, i18n(noDateHead(it))); }
     drawMonthFixed(rot, xAxis, xCont, xDir, top);
   }
   if (ctxA > 0.01f) drawContext(ctxA);

@@ -58,6 +58,8 @@
 #          notice-adding (they play, but whoever asks while the first request is adding them
 #          is told they failed), notice-early (even the first, for two seconds),
 #          in-cinemas (with tmdb: two films are not out digitally, one has a day for it),
+#          row:KEY (a row of Home that is off at first is on, above the others: row:bn_schedule),
+#          undated (one show on the schedule is coming back and nobody knows when),
 #          seen (with tmdb: Trakt has watched films and shows, whole and in part),
 #          premiere (with tmdb: a show came out today, and its first episode was watched),
 #          rewatch (the same, and one of the shows seen whole is being watched again; its
@@ -311,6 +313,12 @@ titlenames2 | only:2.0 tmdb torrents | Down*2 Right*2 OK expect:open=detail wait
 # and when it arrives late, the word in focus stays the same.
 remindme | only:2.0 tmdb in-cinemas | Down*2 Right*3 OK expect:open=detail expect:log=tt9900006.*digital=20 wait:900 shot:off Right OK expect:file=salvos.txt:tt9900006 wait:900 shot:on OK expect:!file=salvos.txt:tt9900006 wait:900 shot:undo home wait:9000 Right*2 OK expect:open=detail expect:file=salvos.txt:tt9900008 wait:2500 shot:noday home hold:OK wait:900 shot:menu home
 remindlate | only:2.0 tmdb in-cinemas net:late | wait:5000 Down*2 Right*3 OK expect:open=detail expect:title=tt9900006 fast:Right*2 shot:before expect:log=tt9900006.*digital=20 wait:900 shot:after OK wait:900 expect:watched=1 shot:pressed home
+# A saved film in theaters with no streaming day has its own heading, "In theaters", at the
+# end of the Schedule tab and of its row on Home: it never says "No date announced".
+theaters | only:2.0 tmdb in-cinemas undated | Up Right*2 OK expect:screen=yours Right*12 OK wait:900 expect:screen=schedule Down*7 wait:900 shot:tab home
+# The Schedule row on Home opens on what comes next, with what was watched on its left; it
+# comes back to the card it was left on, and Back at the top of Home asks before it closes.
+schedrow | only:2.0 tmdb in-cinemas undated row:bn_schedule | expect:log=tt9900008.*no.3 wait:1500 Down wait:900 shot:start Left*2 wait:900 shot:past Left*2 wait:900 shot:oldest Right*4 Down wait:600 Up wait:900 shot:again Right*8 wait:900 shot:end Left*4 OK expect:open=detail Back wait:900 shot:back home
 # The trailer player: its line leaves by itself, stays while paused, and a seek lands; on
 # a title page the page leaves the video too, and Back closes the trailer.
 tplayer  | only:2.0 trailers | expect:log=in.the.background wait:2500 fast:ChUp,shot=line expect:!open=trailer_player fast:Right*6,shot=seek wait:900 fast:Down,shot=muted OK wait:5000 expect:open=trailer_player shot:paused OK expect:!open=trailer_player Up Back wait:900 expect:screen=home expect:open=trailer home

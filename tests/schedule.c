@@ -680,6 +680,9 @@ int main(void) {
     CHECK(!visible(&it), "filme lancado: fora");
     it.lanc = AG_LANC_EM_POSTER;
     CHECK(visible(&it), "filme em cartaz: fica");
+    { AgItem show; memset(&show, 0, sizeof show); show.status = AG_RETURNING;
+      it.status = AG_UNKNOWN;
+      CHECK(keyOrder(&it) < keyOrder(&show), "in theaters: before the shows with no date"); }
     it.lanc = AG_LANC_DIGITAL; snprintf(it.dataNext, sizeof it.dataNext, "2027-01-05");
     CHECK(visible(&it), "movie with streaming to come: stays");
     schedule_set_today(NULL); }

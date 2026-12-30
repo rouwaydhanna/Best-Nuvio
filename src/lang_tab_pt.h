@@ -2270,6 +2270,7 @@
   { "Stop", "Parar" },
   { "Stream availability on posters", "Disponibilidade no cartaz" },
   { "Streaming %s", "No streaming %s" },
+  { "Streaming TBA", "Streaming a definir" },
   { "Streaming on", "Disponível em" },
   { "Streaming region", "Região de streaming" },
   { "Streaming service  ·  %s", "Serviço de streaming  ·  %s" },

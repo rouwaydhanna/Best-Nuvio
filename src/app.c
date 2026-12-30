@@ -2275,7 +2275,12 @@ void app_update(float dt, Uint32 now) {
   // series that JOINS the list later (Continue watching arrives from Trakt
   // after startup) is fetched when it joins, not 30 min later.
   { static Uint32 ultSchedule; static int versionView = -1;
-    static unsigned revView;
+    static unsigned revView, savedView;
+    static Uint32 ultList;
+    // What is saved, and the marks of it on the catalog. When discovery republishes, a title is
+    // for a moment on the catalog without its mark: a list made just then had lost the saved
+    // films, and nothing made it again for half an hour.
+    unsigned savedNow = cat_revision_items() * 134775813u ^ saved_revision() * 1664525u;
     if (screen == SCREEN_HOME && homeReady && !player_is_open()) {
       if (now - ultSchedule >= 30u * 60u * 1000u || versionView < 0) {
         ultSchedule = now ? now : 1u;
@@ -2286,6 +2291,9 @@ void app_update(float dt, Uint32 now) {
         schedule_update_consecutive();
       } else if (schedule_version() != versionView) {
         versionView = schedule_version();
+        schedule_build();
+      } else if (savedNow != savedView && now - ultList >= 500u) {
+        savedView = savedNow; ultList = now;
         schedule_build();
       } else if (schedule_list_revision() != revView && !schedule_updating()) {
         revView = schedule_list_revision();
