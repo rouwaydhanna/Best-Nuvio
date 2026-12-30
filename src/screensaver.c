@@ -8,6 +8,8 @@
 #include "catalog.h"
 #include "gfx.h"
 #include "home.h"
+#include "badges.h"
+#include "imdb_ep.h"
 #include "layout.h"
 #include "anim.h"
 #include "tex_cache.h"
@@ -39,6 +41,8 @@ typedef struct {
   char logo[512];
   char title_text[160];
   char meta[96];
+  char scoreId[64];                   // IMDb id its score is asked by, empty without one
+  int  score;                         // IMDb score in tenths, 0 = unknown
   // Ken Burns: zoom and pan at the start and end of the picture's time.
   float z0, z1, px0, py0, px1, py1;
   // Where the text block sits for this picture (OLED: it never stays put).
@@ -269,6 +273,13 @@ static void join(int i, int group) {
   nPool = mix_add(pool, nPool, CAT_MAX, m);
 }
 
+// The IMDb score, asked while the picture is still to come and left alone from
+// then on: a score never pops in or changes under a title on screen.
+static void readScore(Slide *s) {
+  int v = s->scoreId[0] ? imdb_ep_rating_title(s->scoreId) : 0;
+  if (v > 0) s->score = v;
+}
+
 static void addSlide(const MixItem *m) {
   Slide *s;
   const char *a;
@@ -287,6 +298,13 @@ static void addSlide(const MixItem *m) {
     if (l) snprintf(s->logo, sizeof s->logo, "%s", l);
   }
   snprintf(s->title_text, sizeof s->title_text, "%s", c->title_text);
+  // Without an IMDb id the catalog's score may be TMDB's, which the yellow mark
+  // must not claim (same rule as home.c).
+  { const char *id = cat_id_source(c);
+    if (!strncmp(id, "tt", 2)) {
+      snprintf(s->scoreId, sizeof s->scoreId, "%s", id);
+      s->score = c->rating;
+    } }
   // "2019 · Drama": the year from the meta line, then the first genre.
   if (c->meta[0] >= '0' && c->meta[0] <= '9') snprintf(s->meta, sizeof s->meta, "%.4s", c->meta);
   { char g[96];
@@ -493,6 +511,10 @@ void screensaver_update(float dt, Uint32 now, int blocked) {
       sinceCurrent = now;
       startCurrent = clockMs();
       waitSince = 0;
+      readScore(s);
+      printf("[screensaver] starts with %s, IMDb %d.%d\n", s->imdb[0] ? s->imdb : "a bundled picture",
+             s->score / 10, s->score % 10);
+      fflush(stdout);
       pictureShown(s);
     }
     // The last of the list: a new one is made while it is on screen, from what
@@ -509,6 +531,7 @@ void screensaver_update(float dt, Uint32 now, int blocked) {
       // preload the next one halfway through this one
       if (now - sinceCurrent >= (Uint32)swapMs / 2) {
         GLuint tp = tex_get_hero(p->art_img);
+        readScore(p);                 // cheap: remembered per title
         if (now - sinceCurrent >= (Uint32)swapMs) {
           if (!swapRequested) swapRequested = now;
           if (tp) {
@@ -638,12 +661,20 @@ static void drawClock(float xDir, float yBase, float a, int alignCenter) {
 static void drawInfo(const Slide *s, float ta) {
   float xb = roundf(96.0f + s->dx), y = roundf(NV_SCREEN_H - 84.0f + s->dy);
   if (!settings_screensaver_info() || ta <= 0.004f) return;
-  if (s->meta[0]) {
-    TxtLine lm = txt_line(TXT_HERO_META, s->meta, 226, 228, 234, 255);
-    y -= lm.h;
-    txt_draw_alpha(lm, xb, y, ta * 0.9f);
-    y -= 14.0f;
-  }
+  // "2019 · Drama  [IMDb] 8.7", the mark in the middle of the line's height.
+  { float hText = 0.0f, hScore = badge_imdb_width(s->score) > 0.0f ? BADGE_H : 0.0f, h, x = xb;
+    TxtLine lm = {0};
+    if (s->meta[0]) { lm = txt_line(TXT_HERO_META, s->meta, 226, 228, 234, 255); hText = (float)lm.h; }
+    h = hText > hScore ? hText : hScore;
+    if (h > 0.0f) {
+      y -= h;
+      if (s->meta[0]) {
+        txt_draw_alpha(lm, x, y + roundf((h - hText) * 0.5f), ta * 0.9f);
+        x += (float)lm.w + 20.0f;
+      }
+      if (hScore > 0.0f) badge_imdb(x, y + roundf((h - hScore) * 0.5f), s->score, 0, ta);
+      y -= 14.0f;
+    } }
   { GLuint lg = s->logo[0] ? tex_get_larg_any(s->logo, 560.0f) : 0;
     if (lg) {
       float ar = tex_aspect(s->logo), lw = 460.0f, lhh;
