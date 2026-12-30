@@ -4,6 +4,7 @@
 // arrivals) is answered by the doubles below.
 #include "tonight.h"
 #include "arrival.h"
+#include "available.h"
 #include "cw_order.h"
 #include "lang.h"
 #include "new_episode.h"
@@ -21,6 +22,7 @@ static int fails;
 
 static CatItem cat[24];
 static int nCat, newEp[24], watched[24], future[24];
+static int sources[24];     // what the add-ons said: 0 = they have it, 1 = none, 2 = not asked yet
 static AgItem ag[8];
 static int nAg;
 static SavedItem sv[16];
@@ -35,6 +37,7 @@ int cat_index_by_imdb(const char *id) {
   return -1;
 }
 int cat_item_watched(const CatItem *c) { return watched[c - cat]; }
+int avail_watchable(const CatItem *c) { int s = sources[c - cat]; return s == 0 ? 1 : s == 1 ? 0 : -1; }
 int new_episode_has(const CatItem *c) { return c && newEp[c - cat]; }
 int cwo_e_future(const char *id) { int i = cat_index_by_imdb(id); return i >= 0 && future[i]; }
 int schedule_n(void) { return nAg; }
@@ -71,7 +74,7 @@ static int add(const char *id, const char *kind) {
   return nCat++;
 }
 static void reset(void) {
-  memset(cat, 0, sizeof cat); memset(newEp, 0, sizeof newEp);
+  memset(cat, 0, sizeof cat); memset(newEp, 0, sizeof newEp); memset(sources, 0, sizeof sources);
   memset(watched, 0, sizeof watched); memset(future, 0, sizeof future);
   nCat = nAg = nSv = nEv = 0;
 }
@@ -219,7 +222,36 @@ static void testTakenOut(void) {
   takenId[0] = 0;
 }
 
+// Only what can be watched (Dune: Part Three, saved, in cinemas, without a source). What is
+// still being looked up keeps its place empty, and everything undecided is asked about.
+static void testNoSources(void) {
+  TonightPick v[TONIGHT_MAX];
+  int cw[1], n, i, dune, out, late;
+  char id[16];
+  reset(); svRev++;
+  cw[0] = add("tt1", "movie"); cat[cw[0]].progress = 40; cat[cw[0]].remainingMin = 30;
+  sources[cw[0]] = 1;                                          // started: stays all the same
+  dune = add("tt2", "movie"); save("tt2"); sources[dune] = 1;
+  late = add("tt3", "movie"); save("tt3"); sources[late] = 2;
+  out = add("tt4", "movie"); arrive("tt4", "Netflix"); sources[out] = 1;
+  for (i = 0; i < 9; i++) { snprintf(id, sizeof id, "tt%d", 50 + i); add(id, "movie"); save(id); }
+  n = tonight_build(cw, 1, -1, v, TONIGHT_MAX);
+  CHECK(n == TONIGHT_FILL - 1 && v[0].idx == cw[0]);
+  CHECK(!inRow(v, n, dune) && !inRow(v, n, late) && !inRow(v, n, out));
+  CHECK(tonight_wanted(0) == out && tonight_wanted(1) == dune && tonight_wanted(2) == late);
+  CHECK(tonight_wanted(8) == -1 && tonight_wanted(-1) == -1);
+  sources[late] = 0;                                           // it has them: comes in at the end
+  { int before = v[1].idx;
+    n = tonight_build(cw, 1, -1, v, TONIGHT_MAX);
+    CHECK(n == TONIGHT_FILL && v[1].idx == before && inRow(v, n, late) == TN_SAVED); }
+  sources[dune] = sources[out] = 0;                            // out at home at last
+  svRev++;
+  n = tonight_build(cw, 1, -1, v, TONIGHT_MAX);
+  CHECK(v[1].idx == out && v[1].why == TN_STREAM && v[2].idx == dune);
+}
+
 int main(void) {
+  testNoSources();
   testTakenOut();
   testSavedStay();
   testIds(); testText(); testMix(); testRow(); testLeads(); testEmpty();

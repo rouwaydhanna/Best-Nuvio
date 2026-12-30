@@ -1,5 +1,6 @@
 #include "tonight.h"
 #include "arrival.h"
+#include "available.h"
 #include "cw_order.h"
 #include "lang.h"
 #include "new_episode.h"
@@ -44,6 +45,20 @@ static int has(const TonightPick *v, int n, const char *id) {
     if (c && tonight_same(c->imdb, id)) return 1;
   }
   return 0;
+}
+
+// Titles that get in only with sources, and what was last known about them.
+#define WANTED_MAX 48
+static int wanted[WANTED_MAX], nWanted;
+
+int tonight_wanted(int i) { return i >= 0 && i < nWanted ? wanted[i] : -1; }
+
+// 1 = can be watched, 0 = no sources, -1 = not known yet. Asked about from now on.
+static int watchable(int idx) {
+  int i;
+  for (i = 0; i < nWanted && wanted[i] != idx; i++) {}
+  if (i == nWanted && nWanted < WANTED_MAX) wanted[nWanted++] = idx;
+  return avail_watchable(cat_item(idx));
 }
 
 // TAKEN OUT OF CONTINUE WATCHING MEANS OUT OF THIS ROW TOO (Roro, 2026-12-25): a saved film
@@ -110,6 +125,7 @@ int tonight_build(const int *cw, int nCw, int resume, TonightPick *out, int max)
   static TonightPick a[3][TONIGHT_MAX];
   int n[3] = { 0, 0, 0 }, order[TONIGHT_MAX * 3], i, q, w = 0;
   if (max > TONIGHT_MAX) max = TONIGHT_MAX;
+  nWanted = 0;
 
   // 0: what was left half way, and the next episode of what is being followed.
   if (resume >= 0) {
@@ -157,6 +173,7 @@ int tonight_build(const int *cw, int nCw, int resume, TonightPick *out, int max)
       if (!c || c->progress >= 90 || cat_item_watched(c)) continue;
       if (has(a[0], n[0], c->imdb) || has(a[2], n[2], c->imdb)) continue;
       if (takenOut(c->imdb, ev[i].data)) continue;
+      if (watchable(idx) != 1) continue;
       a[2][n[2]].idx = idx;
       a[2][n[2]].why = TN_STREAM;
       if (ev[i].prov[0] && strlen(ev[i].prov) < 16)
@@ -176,13 +193,17 @@ int tonight_build(const int *cw, int nCw, int resume, TonightPick *out, int max)
     static int nStay;
     static unsigned stayRev;
     int lim = max < TONIGHT_FILL ? max : TONIGHT_FILL, first = w;
+    int waiting = 0;      // places kept for titles still being looked up
     if (stayRev != saved_revision()) { nStay = 0; stayRev = saved_revision(); }
-    for (i = -nStay; i < saved_n() && w > 0 && w < (i < 0 ? max : lim); i++) {
+    for (i = -nStay; i < saved_n() && w > 0 && w + waiting < (i < 0 ? max : lim); i++) {
       const SavedItem *s = i < 0 ? NULL : saved_item(i);
       int idx = i < 0 ? cat_index_by_imdb(stay[i + nStay]) : s ? cat_index_by_imdb(s->id) : -1;
       const CatItem *c = idx >= 0 ? cat_item(idx) : NULL;
       if (!c || !c->poster[0] || cat_item_watched(c) || has(out, w, c->imdb)) continue;
       if (takenOut(c->imdb, "")) continue;
+      { int can = watchable(idx);
+        if (can < 0) waiting++;
+        if (can != 1) continue; }
       out[w].idx = idx;
       out[w].why = TN_SAVED;
       snprintf(out[w].text, sizeof out[w].text, "%s", i18n("Saved"));
@@ -218,6 +239,8 @@ unsigned tonight_signature(void) {
     const char *s;
     for (s = ev[i].imdb; *s; s++) h = (h ^ (unsigned char)*s) * 16777619u;
   }
+  for (i = 0; i < nWanted; i++)
+    h = (h ^ (unsigned)(avail_watchable(cat_item(wanted[i])) + 2)) * 16777619u;
   last = h ? h : 1u;
   return last;
 }

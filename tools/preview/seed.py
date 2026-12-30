@@ -8,6 +8,7 @@ Half-watched titles, finished ones, a saved list and air dates around today, all
 over the titles of mock_addon.py: what Tonight and Yours need to have
 something to show. Written only where there is no file yet.
 NV_SEED_AWAY=21: everything was watched that many days earlier (the walks' option away).
+NV_SEED_EARLY=1: the last film saved is one still in cinemas, with no real source (option early).
 """
 import datetime, json, os, re, sys, time
 
@@ -57,7 +58,7 @@ write("watch-progress-v3.json", json.dumps([
 write("salvos.txt", "# nuvio salvos v1\n" + "".join(
     "%s\t%s\t%d\t80\t%s\t%s/poster/%02d.jpg\t%s\n" % (
         ident(n), TITLES[INDEX[n]][1], NOW - 86400 * k, TITLES[INDEX[n]][2], ART, INDEX[n], n)
-    for k, n in enumerate(["Project Hail Mary", "From", "28 Years Later", "The Night Manager", "Mr. K",
+    for k, n in enumerate(["The Invite"] * bool(os.environ.get("NV_SEED_EARLY")) + ["Project Hail Mary", "From", "28 Years Later", "The Night Manager", "Mr. K",
                            "Prisoners", "Lost", "The Invite", "Spaceman", "Night Train"])))
 
 # imdb title poster status season ep epname next last watched synopsis kind net duration seasons genre

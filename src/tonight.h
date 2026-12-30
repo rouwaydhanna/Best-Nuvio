@@ -7,7 +7,13 @@
 // much, the last titles saved. Each card says in two or three words why it is
 // there.
 //
-// Nothing here goes to the network: it only reads what those modules have.
+// ONLY WHAT CAN BE WATCHED (Roro, 2026-12-30: Dune: Part Three was in it, still in cinemas
+// and without a source). A saved title, or a movie said to be out, gets in once the add-ons
+// have sources for it (avail_watchable). Until that is known it waits outside, so that no
+// card appears only to vanish. What the person has already started stays whatever they say.
+//
+// Nothing here goes to the network: it only reads what those modules have, and names the
+// titles it needs an answer about (tonight_wanted).
 #ifndef NV_TONIGHT_H
 #define NV_TONIGHT_H
 
@@ -37,6 +43,10 @@ typedef struct {
 // `resume` the title the person has just left (-1 = none), which goes first.
 // Returns how many picks went into `out` (up to `max`).
 int tonight_build(const int *cw, int nCw, int resume, TonightPick *out, int max);
+
+// The titles whose sources decide what is in the row, as catalog indices, most needed
+// first; -1 = no more. Home has them looked up along with its cards (available.h).
+int tonight_wanted(int i);
 
 // Changes when the row may have changed for a reason the catalog doesn't know
 // about (an episode was watched, a movie arrived, the day turned). Cheap: it is

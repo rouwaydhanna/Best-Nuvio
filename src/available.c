@@ -30,6 +30,8 @@
 #define AVAIL_WORTH_HAS_S   (6L * 3600L)
 #define AVAIL_WORTH_NO_S   (30L * 60L)
 #define AVAIL_WORTH_CRASH_S (2L * 60L)
+// How long an expired answer is still remembered, for avail_watchable alone.
+#define AVAIL_KEEP_S (14L * 24L * 3600L)
 #define AVAIL_MAX 768
 // Lookups running at the same time (each asks every addon with AVAIL_THREADS).
 #define AVAIL_JOBS 3
@@ -46,6 +48,7 @@ typedef struct {
   AvailInfo info;      // estado AVAIL_NOTHING = failed (no addon answered)
   long em;            // time(NULL) when it was stored
   int used;
+  int old;            // expired already when it was read from disk: no badge from it
   int hides;          // answered with "Hide bad sources" on: the other way it counts anew
 } Entry;
 
@@ -102,7 +105,7 @@ static void summarize(const char *id, const char *kind, Stream *l, int n, int hi
   // The same rules as the list of the title (setList in streams.c).
   if (hides) {
     int film = !strcmp(kind, "movie");
-    SourceRules rules = { film, 0, film ? home_release_early(id) : 0, fake_sources_known, (void *)id };
+    SourceRules rules = { film, film ? home_release_minutes(id) : 0, film ? home_release_early(id) : 0, fake_sources_known, (void *)id };
     int k = 0;
     for (i = 0; i < n; i++) if (l[i].url[0] || debrid_active()) l[k++] = l[i];
     n = source_filter(l, k, &rules, &h);
@@ -162,6 +165,10 @@ static int fresh(const Entry *e) {
   return e && e->hides == settings_hide_bad_sources() && time(NULL) - e->em < validity(e);
 }
 
+static int kept(const Entry *e) {
+  return e->hides == settings_hide_bad_sources() && time(NULL) - e->em < AVAIL_KEEP_S;
+}
+
 // --- disk: one line per answer, rewritten after each new one ----------------
 // "<id>\t<estado>\t<altura>\t<dv>\t<hdr>\t<fontes>\t<servico>\t<em>\t<hides>"
 // Lines without the last field are from before "Hide bad sources": asked again.
@@ -189,7 +196,8 @@ static void load(void) {   // with `trava` held
     snprintf(e.info.service, sizeof e.info.service, "%s", field[6]);
     e.em = atol(field[7]); e.hides = atoi(field[8]);
     e.used = 1; e.h = hashId(e.id);
-    if (!e.id[0] || e.info.state < AVAIL_HAS || !fresh(&e)) continue;
+    if (!e.id[0] || e.info.state < AVAIL_HAS || !kept(&e)) continue;
+    e.old = !fresh(&e);
     cache[next] = e; next = (next + 1) % AVAIL_MAX;
   }
   fclose(f);
@@ -205,7 +213,7 @@ static void write_out(void) {   // with `trava` held
   if (!(f = fopen(tmp, "w"))) return;
   for (i = 0; i < AVAIL_MAX; i++) {
     const Entry *e = &cache[(next + i) % AVAIL_MAX];   // oldest first
-    if (!e->used || e->info.state < AVAIL_HAS || !fresh(e)) continue;
+    if (!e->used || e->info.state < AVAIL_HAS || !kept(e)) continue;
     fprintf(f, "%s\t%d\t%d\t%d\t%d\t%d\t%s\t%ld\t%d\n", e->id, e->info.state, e->info.height_px,
             e->info.dv, e->info.hdr, e->info.sources, e->info.service, e->em, e->hides);
   }
@@ -216,6 +224,12 @@ static void write_out(void) {   // with `trava` held
 
 static void store(const char *id, const AvailInfo *info, int hides) {
   Entry *e = find(id);
+  // Nobody answered: what was known stays, and is asked again as soon as a failure is.
+  if (e && info->state == AVAIL_NOTHING && e->info.state >= AVAIL_HAS && e->hides == hides) {
+    e->old = 0;
+    e->em = (long)time(NULL) - validity(e) + AVAIL_WORTH_CRASH_S;
+    return;
+  }
   if (!e) { e = &cache[next]; next = (next + 1) % AVAIL_MAX; }
   memset(e, 0, sizeof *e);
   snprintf(e->id, sizeof e->id, "%s", id);
@@ -298,8 +312,11 @@ void avail_candidate(const CatItem *ci, int prio) {
 }
 
 int avail_wants_candidates(Uint32 now, int sig) {
+  return settings_availability() && avail_wants_lookups(now, sig);
+}
+
+int avail_wants_lookups(Uint32 now, int sig) {
   int frees;
-  if (!settings_availability()) return 0;
   if (sig != focusSig) { focusSig = sig; focusSince = now; }
   // Nothing new starts while the person is moving: the focus must rest.
   if (now - focusSince < AVAIL_WAIT_MS || now - lastRound < 250u) return 0;
@@ -316,14 +333,16 @@ int avail_wants_candidates(Uint32 now, int sig) {
 int avail_answered(const CatItem *ci) {
   char id[80];
   Entry *e;
+  int r;
   if (!settings_availability()) return 1;
   avail_id(ci, id, sizeof id);
   if (!id[0]) return 1;
   pthread_mutex_lock(&lock);
   if (!loaded) load();
   e = find(id);
+  r = e && !e->old;
   pthread_mutex_unlock(&lock);
-  return e != NULL;
+  return r;
 }
 
 void avail_step(void) {
@@ -373,6 +392,7 @@ int avail_info(const CatItem *ci, AvailInfo *out) {
   pthread_mutex_lock(&lock);
   if (!loaded) load();
   e = find(id);
+  if (e && e->old) e = NULL;
   // An old answer stays on screen while the new one is fetched: a title that
   // had 4K this morning almost surely still has it.
   if (e && out) *out = e->info;
@@ -380,6 +400,25 @@ int avail_info(const CatItem *ci, AvailInfo *out) {
   if (!e && out) out->state = r;
   pthread_mutex_unlock(&lock);
   return r;
+}
+
+int avail_watchable(const CatItem *ci) {
+  char id[80];
+  Entry *e;
+  int state = AVAIL_NOTHING, early;
+  avail_id(ci, id, sizeof id);
+  if (!id[0]) return 1;                       // a channel: nothing to look up
+  pthread_mutex_lock(&lock);
+  if (!loaded) load();
+  e = find(id);
+  if (e && e->hides == settings_hide_bad_sources()) state = e->info.state;
+  pthread_mutex_unlock(&lock);
+  if (state == AVAIL_HAS) return 1;
+  // The plugins are not asked in the background: with them, "none" is not the last word.
+  if (state != AVAIL_NOTHING && !plugins_active()) return 0;
+  early = strcmp(ci->kind, "movie") ? 0 : home_release_early(id);
+  if (early == 1) return 0;
+  return state == AVAIL_NOTHING ? -1 : 1;
 }
 
 // --- drawing ---------------------------------------------------------------------

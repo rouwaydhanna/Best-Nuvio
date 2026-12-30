@@ -5905,9 +5905,12 @@ void home_draw(Uint32 now) {
   // row outward from the focused card, then the rows above/below it in order
   // of distance (available.h). Only while the focus rests.
   { int sig = focusHero ? -1 : focus.row * 1000 + focus.column;
-    if (!see_all_is_open() && avail_wants_candidates(now, sig)) {
+    if (!see_all_is_open() && (settings_tonight() ? avail_wants_lookups(now, sig) : avail_wants_candidates(now, sig))) {
       int fr = focusHero ? 0 : focus.row, fc = focusHero ? 0 : focus.column;
-      for (int r = 0; r < nRows; r++) {
+      // What Tonight waits for is not in any row yet, and is needed with the badges off too.
+      if (settings_tonight())
+        for (int i = 0; tonight_wanted(i) >= 0; i++) avail_candidate(cat_item_exact(tonight_wanted(i)), i);
+      for (int r = 0; r < nRows && settings_availability(); r++) {
         int n = rows[r].n < NV_AVAIL_COLUMNS ? rows[r].n : NV_AVAIL_COLUMNS;
         if (rows[r].kind == ROW_CATALOGS) continue;
         for (int c = 0; c < n; c++) {

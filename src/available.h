@@ -46,6 +46,8 @@ void avail_id(const CatItem *ci, char *dst, size_t n);
 // best ones without a fresh answer, AVAIL_JOBS at a time. Answers are kept
 // on disk (disponivel.txt), so after a restart the rows are ready at once.
 int  avail_wants_candidates(Uint32 now, int sig);
+// The same with the badges setting off too: Tonight needs its answers either way.
+int  avail_wants_lookups(Uint32 now, int sig);
 void avail_candidate(const CatItem *ci, int prio);
 void avail_step(void);
 
@@ -55,6 +57,12 @@ int  avail_answered(const CatItem *ci);
 
 // What is known about this card now (no network). Returns info.estado.
 int  avail_info(const CatItem *ci, AvailInfo *out);
+
+// CAN IT BE WATCHED TONIGHT AT ALL? 1 = there are sources, 0 = there are none (or the film is
+// only in cinemas), -1 = not known yet. Whatever the badges setting says, and also from an
+// answer of days ago: a film without sources yesterday is not offered today before somebody
+// has looked again. For a row that promises something to watch (tonight.c).
+int  avail_watchable(const CatItem *ci);
 
 // Draws the badges at the card's top-left corner, at opacity `alfa` (the
 // row's fade-in). Resolution and service on every card; `foco` 0..1 adds

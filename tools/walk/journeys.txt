@@ -43,6 +43,7 @@
 #          drawn over them can be judged here, the picture is the TV's),
 #          apple-dies (with trailers: Apple has one too, tried first, and it never plays),
 #          away (everything was watched three weeks earlier than usual),
+#          early (the last film saved is still in cinemas: nothing but a cinema recording),
 #          trakt-mute (linked to a Trakt that never answers),
 #          dub (every film starts with a Czech dub, English second, and has the signs
 #          alone in English before the whole subtitle), dub-signs (without that whole one),
@@ -163,6 +164,9 @@ behind2  | only:2.0 trailers seen | Up Right*2 OK expect:screen=yours Down wait:
 # A saved film left half way and taken out of Continue Watching from Tonight: it is in neither
 # (not even as a saved title), and CH+ brings it back to its place.
 removed  | only:2.0 | Down*2 Right*6 OK expect:open=detail expect:title=tt9900009 OK expect:open=player expect:pos>1 fast:Right*10 OK wait:2500 home until:Back:corner=0 Up*3 Down wait:1000 shot:before hold:OK expect:open=ctx Down*5 shot:remove OK wait:1500 shot:after ChUp expect:log=undo..tt9900009 wait:1500 shot:undone hold:OK expect:open=ctx Down*5 OK wait:2000 shot:again wait:9000 shot:later OK expect:!title=tt9900009 home
+# Tonight offers only what has sources: a saved film that is still in cinemas (nothing but a
+# cinema recording) stays out of it, the first time and after the app was closed.
+nosources | only:2.0 early | expect:log=tt9900008:.1.sources,.0.real wait:2500 Right*3 shot:row OK expect:open=detail expect:title=tt9900013 home again expect:screen=home wait:1500 Right*3 shot:later OK expect:open=detail expect:title=tt9900013 home
 # An episode played again and left after a few seconds: its show stays in the row.
 seconds  | | Down Right*2 shot:before OK expect:open=player expect:title=tt9900015 expect:pos>1 home wait:2500 shot:after OK expect:open=player expect:title=tt9900015 home
 # A show on its first day, two episodes at once: TMDB still calls the first one "next", and
