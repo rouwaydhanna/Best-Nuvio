@@ -45,6 +45,7 @@ static struct {
 
 #define SELF_SIZE 65536
 static void *self;          // the object now in use
+static int   taken;         // it took the film: only then does it say when it has let go
 static unsigned turn;       // of the film: an event of an older one is dropped
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;   // the notes of the TV's thread
@@ -155,7 +156,7 @@ int starfish_load(const char *payload) {
   SAY("load %s", payload);
   lib.ctor(self, NULL);   // no name: it then takes one that a native app may use
   lib.foreground(self);
-  r = lib.load(self, payload, heard, (void *)(size_t)turn) & 0xff;
+  taken = r = lib.load(self, payload, heard, (void *)(size_t)turn) & 0xff;
   SAY("load -> %d", r);
   return r;
 }
@@ -183,7 +184,7 @@ void starfish_close(void) {
   int i, gone = 0;
   if (!self) return;
   SAY("unload -> %d", lib.unload(self) & 0xff);
-  for (i = 0; i < 300 && !gone; i++) {
+  for (i = 0; taken && i < 300 && !gone; i++) {
     pthread_mutex_lock(&lock); gone = N.unloaded; pthread_mutex_unlock(&lock);
     if (!gone) usleep(10000);
   }
