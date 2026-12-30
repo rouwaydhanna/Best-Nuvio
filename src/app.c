@@ -2018,6 +2018,7 @@ void app_update(float dt, Uint32 now) {
   // where linking happens, "Waiting for authorization" never moved even after
   // the person had authorized on the phone.
   trakt_auth_step((unsigned)now);
+  trakt_mark_pump((long)time(NULL));
   simkl_auth_step((unsigned)now);
 
   if (screen == SCREEN_CHOICE_PROFILE) {

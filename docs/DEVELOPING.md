@@ -357,7 +357,9 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   pauses) and `player_back` (goes on, or loads the same source again after 20 s away or when
   it died, paused if it was). `player_rescue` does the same for a source that dies in the
   middle; twice in a minute and `tryNextSourceVOD` (app.c) takes the next one, at the same
-  place. `tellPlace` is the one spot that tells Home, Trakt, Simkl and the account. In
+  place. `tellPlace` is the one spot that tells Home, Trakt, Simkl and the account. What
+  Trakt has not accepted waits in `trakt-pending.txt` and goes again (`trakt_mark_pump`, test
+  `trakt_marks`). In
   `video.c`, `video_reload(paused)` keeps the tracks. Walks: `leftapp`, `leftplaying`, `dies`,
   `ended` (steps `hidden`, `shown`, `break`, `again`).
 - **main.c, closing the app.** The last line of main is `net_leave()`, never

@@ -196,6 +196,8 @@ dolbyno  | env:NV_DOLBY=fails env:NV_TRUEHD=speakers | Up Right*8 OK expect:scre
 dolbycut | env:NV_DOLBY=cut | Up Right*8 OK expect:screen=settings Down*7 Right Down*7 OK expect:open=dolby_card wait:1200 shot:cut Right*2 OK expect:!open=dolby_card Back*2 home
 # The film player of our own is turned on, and stays on when Settings opens again.
 ownplayer | | Up Right*8 OK expect:screen=settings Down*3 Right Down*9 shot:row OK wait:600 shot:on expect:file=ajustes.txt:ownFilmPlayerLocal.0 Back*2 home Up Right*8 OK expect:screen=settings Right Down*9 wait:500 shot:kept OK expect:file=ajustes.txt:ownFilmPlayerLocal.1 Back*2 home
+# A film left in the middle: its place goes to Trakt, and nothing is left waiting.
+traktplace | only:2.0 tmdb seen | expect:log=trakt_watched.*episodes Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Back:controls=0 hidden wait:1500 expect:log=trakt..pause.*HTTP.200 expect:!log=waiting.for.Trakt
 # Technical info says that it plays the film; no subtitle is ever left to the TV.
 owninfo  | only:2.0 torrents env:NV_OWN_PLAYER=1 | Down*2 Right*2 OK expect:open=detail wait:1500 OK expect:open=player expect:pos>1 until:Down:open=deck_row Right*6 wait:400 Down Right*6 wait:400 OK wait:600 shot:info home
 # The settings search, typed with the TV's keyboard.
@@ -319,7 +321,7 @@ leftplaying | only:2.0 | Down*2 Right*2 OK expect:open=detail wait:1000 OK expec
 dies     | only:2.0 | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*30 wait:3000 break expect:log=same.source.again expect:pos>250 wait:1500 expect:playing=1 expect:!log=discarded break expect:log=discarded wait:4000 expect:pos>250 expect:playing=1
 # Closed by the TV while paused, resumed from Continue Watching and watched to the end: its
 # page says Watched, and not the minutes that were left when it was resumed.
-closes   | only:2.0 tmdb | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*30 wait:3000 expect:playing=1 closes expect:before=the.TV.closes.the.app expect:before=pause.tt9900005.*->.ok expect:!log=.crash. wait:1500 shot:again Down wait:500 OK expect:open=player expect:pos>250 closes shot:home home closes expect:screen=home
+closes   | only:2.0 tmdb | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*30 wait:3000 expect:playing=1 closes expect:before=the.TV.closes.the.app expect:before=pause.tt9900005.*->.HTTP.200 expect:!log=.crash. wait:1500 shot:again Down wait:500 OK expect:open=player expect:pos>250 closes shot:home home closes expect:screen=home
 ended    | only:2.0 | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*30 wait:3000 OK wait:800 again Down wait:500 OK expect:open=player expect:pos>250 wait:1500 until:Back:controls=0 fast:Right*42 wait:6500 until:Back:!open=player wait:1500 expect:open=detail shot:page expect:watched=1 expect:left=0
 # Saved on Trakt, and opened from a row that is not the watchlist: the page says Saved.
 savedrow | only:2.0 tmdb saved:5+33 | Down*2 Right*2 OK expect:open=detail expect:title=tt9900005 wait:1500 expect:saved=1 shot:page home

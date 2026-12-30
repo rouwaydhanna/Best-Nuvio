@@ -13,6 +13,7 @@
 #include "js.h"
 #include "air_date.h"
 #include "cloud.h"
+#include "data.h"
 #include "cw_order.h"
 #include "rewatch.h"
 #include <stdio.h>
@@ -33,6 +34,7 @@ static int  on;
 enum { TK_OP_NONE, TK_OP_PENDING, TK_OP_CONFIRMED, TK_OP_CRASH };
 enum { TK_OP_LIST = 1, TK_OP_HISTORY = 2 };
 static volatile int listState, historyState;
+static volatile int marksSoon;   // a token came: what waits for Trakt goes now, not at its hour
 
 // Keeps the old contract (IMDb only) without losing the type when the item is
 // already in the catalog. The episode suffix remains a fallback for old calls
@@ -271,6 +273,7 @@ int trakt_set(const char *tk, const char *cli) {
   // A NEW token clears the refusal mark — it is the same path through which the
   // renewal (traktauth) and the new pairing arrive.
   stateWrite(&credRefused, 0);
+  marksSoon = 1;
   trakt_social_reevaluate();
   net_notify_401(noticeHttp401);
   printf("[trakt] account credential: %s\n",
@@ -772,10 +775,12 @@ static int playbackErase(long long id, const char *imdb) {
 // Returns 0 when there is nothing to delete: Trakt disabled, or unknown id
 // because the row came from the ACCOUNT's progress and not from Trakt. It is not an error; the
 // caller has its own removal to do anyway.
+static void marksForget(const char *imdb);
 int trakt_playback_remove(const char *imdb) {
   int i, ok;
   long long id = 0;
   if (!on || !imdb || !imdb[0]) return 0;
+  marksForget(imdb);
   for (i = 0; i < nPlay; i++)
     if (!strcmp(play[i].key2, imdb)) { id = play[i].id; break; }
   if (!id) {
@@ -805,6 +810,7 @@ int trakt_playback_clear(const char *imdb) {
   long tmdb;
   size_t k;
   if (!on || !imdb || !imdb[0]) return 0;
+  marksForget(imdb);
   // The title, without the episode: "tt1:2:8" is tt1 and "tmdb:5:2:8" is tmdb:5.
   k = !strncmp(imdb, "tmdb:", 5) ? 5 : 0;
   k += strcspn(imdb + k, ":");
@@ -1756,19 +1762,65 @@ int trakt_profile(ProfileData *d) {
 
 // --- gravar progresso -------------------------------------------------------
 
-static char brandId[64];
-static double brandPos, brandDur;
+// WHAT TRAKT HAS NOT ACCEPTED YET. A mark used to be sent once and its answer never looked
+// at: with the token expired (they last a day), the network away or Trakt down, the place was
+// lost there while this TV went on showing it (Roro, 2026-12-30, "Dune: Part Two"). Now every
+// mark waits here, and in a file, until Trakt answers; the newest one of a title replaces the
+// older. Two days at most: later than that it would write over what another device knows.
+#define MARKS_FILE "trakt-pending.txt"
+#define MARKS_MAX 16
+#define MARKS_KEEP_SEC (2 * 24 * 3600L)
+typedef struct { char id[64]; double pos, dur; long at; int profile; unsigned serial; } Mark;
+static Mark marks[MARKS_MAX];
+static int nMarks, marksRead, marksAgain;   // marksAgain: failures in a row
+static unsigned marksSerial;
+static long marksTryAt;                     // 0 = at the next pump
 static pthread_t threadBrand;
-// One mark at a time, and the newest one waits for its turn: leaving the app and leaving the
-// film can come seconds apart, and the second one was dropped.
 static pthread_mutex_t lockBrand = PTHREAD_MUTEX_INITIALIZER;
-static int threadBrandLive, brandWaits;
+static int threadBrandLive;
 
-static void sendOneBrand(const char *brand, double pos, double dur) {
+// The four below: with lockBrand held.
+static void marksWrite(void) {
+  char out[MARKS_MAX * 140];
+  size_t n = 0;
+  out[0] = 0;
+  for (int i = 0; i < nMarks; i++)
+    n += (size_t)snprintf(out + n, sizeof out - n, "%d\t%s\t%.1f\t%.1f\t%ld\n", marks[i].profile, marks[i].id,
+                          marks[i].pos, marks[i].dur, marks[i].at);
+  if (nMarks) data_write(MARKS_FILE, out); else data_erase(MARKS_FILE);
+}
+static void marksDrop(int i) {
+  memmove(marks + i, marks + i + 1, (size_t)(--nMarks - i) * sizeof *marks);
+}
+static void marksLoad(void) {
+  char *text, *line, *save = NULL;
+  if (marksRead) return;
+  marksRead = 1;
+  text = data_read(MARKS_FILE);
+  for (line = text ? strtok_r(text, "\n", &save) : NULL; line && nMarks < MARKS_MAX; line = strtok_r(NULL, "\n", &save)) {
+    Mark m;
+    memset(&m, 0, sizeof m);
+    if (sscanf(line, "%d\t%63[^\t]\t%lf\t%lf\t%ld", &m.profile, m.id, &m.pos, &m.dur, &m.at) != 5 || m.dur <= 1.0) continue;
+    m.serial = ++marksSerial;
+    marks[nMarks++] = m;
+  }
+  free(text);
+}
+static int marksNext(void) {
+  const long now = (long)time(NULL);
+  for (int i = 0; i < nMarks; i++) {
+    if (now - marks[i].at > MARKS_KEEP_SEC) { marksDrop(i--); marksWrite(); continue; }
+    if (marks[i].profile == profiles_active()) return i;
+  }
+  return -1;
+}
+
+// The HTTP status, 0 when there was no answer.
+static int sendOneBrand(const char *brand, double pos, double dur) {
   const char *cab[4];
   char aut[200], key2[140], body_text[400], ids[48], *r;
-  char id[24];
-  int t = 0, e = 0;
+  char id[64];
+  int t = 0, e = 0, stop, status = 0;
   char *dp;
   double pct;
   snprintf(id, sizeof id, "%s", brand);
@@ -1779,17 +1831,17 @@ static void sendOneBrand(const char *brand, double pos, double dur) {
   // The player speaks the addon's numbering; Trakt wants its own (anime).
   { int ms, me; if (t > 0 && e > 0 && trakt_map_to_trakt(id, t, e, &ms, &me)) { t = ms; e = me; } }
   if (!strncmp(id, "tmdb:", 5)) snprintf(ids, sizeof ids, "{\"tmdb\":%ld}", atol(id + 5));
-  else snprintf(ids, sizeof ids, "{\"imdb\":\"%s\"}", id);
+  else snprintf(ids, sizeof ids, "{\"imdb\":\"%.32s\"}", id);
   pct = 100.0 * pos / dur;
   if (pct < 0.0) pct = 0.0;
   if (pct > 100.0) pct = 100.0;
 
-  snprintf(aut, sizeof aut, "Authorization: Bearer %s", token);
-  snprintf(key2, sizeof key2, "trakt-api-key: %s", client);
-  cab[0] = aut; cab[1] = "trakt-api-version: 2"; cab[2] = key2; cab[3] = NULL;
+  if (!trakt_headers(cab, aut, sizeof aut, key2, sizeof key2)) return 0;
 
   // Pause preserves the position; stop records completion. We keep this client's
-  // conservative 90% threshold. Pause alone never completes the episode.
+  // conservative 90% threshold: from 80% stop would already call it watched. Trakt takes a
+  // pause without a /scrobble/start before it (Roro's Dune, 2026-12-30).
+  stop = pct >= 90;
   if (t > 0 && e > 0)
     snprintf(body_text, sizeof body_text,
              "{\"show\":{\"ids\":%s},"
@@ -1800,36 +1852,92 @@ static void sendOneBrand(const char *brand, double pos, double dur) {
              "{\"movie\":{\"ids\":%s},\"progress\":%.2f}",
              ids, pct);
 
-  r = net_post(pct >= 90 ? "https://api.trakt.tv/scrobble/stop" :
-                             "https://api.trakt.tv/scrobble/pause", 20, cab, body_text);
-  printf("[trakt] %s %s %.1f%% -> %s\n", pct>=90?"stop":"pause",brand,pct,r?"ok":"failed");
+  r = net_post_st(stop ? "https://api.trakt.tv/scrobble/stop" :
+                         "https://api.trakt.tv/scrobble/pause", 20, cab, body_text, &status);
+  printf("[trakt] %s %s %.1f%% -> HTTP %d\n", stop ? "stop" : "pause", brand, pct, status);
   fflush(stdout);
   free(r);
+  return status;
+}
+// Worth another try: no answer, the token, too many requests, Trakt down. Any other answer is
+// a last word (201 taken, 409 it has it already, 404 it doesn't know the title, 422).
+static int markAgain(int status) {
+  return !status || status == 401 || status == 408 || status == 429 || status >= 500;
 }
 static void *sendBrand(void *u) {
   (void)u;
   for (;;) {
-    char brand[sizeof brandId];
-    double pos, dur;
+    Mark m;
+    int i, status;
     pthread_mutex_lock(&lockBrand);
-    if (!brandWaits) { threadBrandLive = 0; pthread_mutex_unlock(&lockBrand); return NULL; }
-    brandWaits = 0;
-    snprintf(brand, sizeof brand, "%s", brandId); pos = brandPos; dur = brandDur;
+    i = marksNext();
+    if (i < 0) { threadBrandLive = 0; pthread_mutex_unlock(&lockBrand); return NULL; }
+    m = marks[i];
     pthread_mutex_unlock(&lockBrand);
-    sendOneBrand(brand, pos, dur);
+    status = sendOneBrand(m.id, m.pos, m.dur);
+    pthread_mutex_lock(&lockBrand);
+    if (markAgain(status)) {
+      // One newer than this may have arrived meanwhile: it waits its turn with the others.
+      static const int WAIT[] = { 15, 60, 300, 900 };
+      const int s = WAIT[marksAgain < 3 ? marksAgain : 3];
+      marksAgain++;
+      marksTryAt = (long)time(NULL) + s;
+      printf("[trakt] %d waiting for Trakt, again in %d s\n", nMarks, s); fflush(stdout);
+      threadBrandLive = 0;
+      pthread_mutex_unlock(&lockBrand);
+      return NULL;
+    }
+    marksAgain = 0;
+    for (i = 0; i < nMarks; i++) if (marks[i].serial == m.serial) { marksDrop(i); marksWrite(); break; }
+    pthread_mutex_unlock(&lockBrand);
   }
+}
+static void marksStart(void) {   // with lockBrand held
+  if (threadBrandLive) return;
+  threadBrandLive = 1;
+  if (pthread_create(&threadBrand, NULL, sendBrand, NULL) != 0) threadBrandLive = 0;
+  else pthread_detach(threadBrand);
 }
 
 void trakt_mark(const char *imdb, double posSec, double durSec) {
+  Mark m;
   if (!on || !imdb || !*imdb || durSec <= 1.0) return;
+  memset(&m, 0, sizeof m);
+  snprintf(m.id, sizeof m.id, "%s", imdb);
+  m.pos = posSec; m.dur = durSec; m.at = (long)time(NULL); m.profile = profiles_active();
   pthread_mutex_lock(&lockBrand);
-  snprintf(brandId, sizeof brandId, "%s", imdb);
-  brandPos = posSec; brandDur = durSec; brandWaits = 1;
-  if (!threadBrandLive) {
-    threadBrandLive = 1;
-    if (pthread_create(&threadBrand, NULL, sendBrand, NULL) != 0) threadBrandLive = brandWaits = 0;
-    else pthread_detach(threadBrand);
-  }
+  marksLoad();
+  for (int i = 0; i < nMarks; i++)
+    if (marks[i].profile == m.profile && !strcmp(marks[i].id, m.id)) { marksDrop(i); break; }
+  if (nMarks == MARKS_MAX) marksDrop(0);
+  m.serial = ++marksSerial;
+  marks[nMarks++] = m;
+  marksWrite();
+  marksStart();
+  pthread_mutex_unlock(&lockBrand);
+}
+
+void trakt_mark_pump(long nowSec) {
+  if (!on || stateRead(&credRefused)) return;   // the renewal comes first (trakt_auth_step)
+  if (pthread_mutex_trylock(&lockBrand)) return;
+  marksLoad();
+  if (marksSoon) { marksSoon = 0; marksTryAt = 0; marksAgain = 0; }
+  if (nMarks && !threadBrandLive && (!marksTryAt || nowSec >= marksTryAt) && marksNext() >= 0) marksStart();
+  pthread_mutex_unlock(&lockBrand);
+}
+
+// Taken out of Continue Watching, or marked by hand: a place still waiting would bring it back.
+static void marksForget(const char *imdb) {
+  size_t k = !strncmp(imdb, "tmdb:", 5) ? 5 : 0;
+  int gone = 0;
+  k += strcspn(imdb + k, ":");
+  pthread_mutex_lock(&lockBrand);
+  marksLoad();
+  for (int i = 0; i < nMarks; i++)
+    if (marks[i].profile == profiles_active() && !strncmp(marks[i].id, imdb, k) && (!marks[i].id[k] || marks[i].id[k] == ':')) {
+      marksDrop(i--); gone = 1;
+    }
+  if (gone) marksWrite();
   pthread_mutex_unlock(&lockBrand);
 }
 
@@ -1838,7 +1946,7 @@ void trakt_mark_wait(int ms) {
     int live;
     pthread_mutex_lock(&lockBrand); live = threadBrandLive; pthread_mutex_unlock(&lockBrand);
     if (!live) return;
-    if (ms <= 0) { printf("[trakt] closing without waiting any longer for the last mark\n"); return; }
+    if (ms <= 0) { printf("[trakt] closing with the last mark on its way; if it fails it goes at the next start\n"); return; }
     usleep(10000);
   }
 }

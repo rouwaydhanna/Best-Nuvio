@@ -113,8 +113,12 @@ int  trakt_profile(ProfileData *out2);
 
 // Reports where the owner stopped. `imdb` may carry an episode ("tt123:4:9").
 // Until now the app only READ Trakt; without this, watching here didn't touch the
-// "continue watching" on his other devices. Doesn't block: goes out on a thread.
+// "continue watching" on his other devices. Doesn't block: goes out on a thread, and is kept
+// (trakt-pending.txt) until Trakt answers.
 void trakt_mark(const char *imdb, double posSec, double durSec);
+// Every frame: sends again what Trakt has not accepted yet, and what the last run left behind.
+// `nowSec` is time(NULL).
+void trakt_mark_pump(long nowSec);
 // The app is closing: gives a mark that is still on its way up to `ms` to arrive.
 // Closing the app in the middle of a film sends one at the very last moment.
 void trakt_mark_wait(int ms);

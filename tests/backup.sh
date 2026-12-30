@@ -30,6 +30,7 @@ face-photos.txt face-looks.txt film-colors-1.txt scene-books.txt scene-book-1.tx
 fake-sources.txt  # found out by playing them, and found out again
 screensaver-seen.txt  # which titles the screensaver showed last: written at every picture, and only an order
 falha.txt falha-term.txt dolby-test.txt film-start.txt diagnostico-otimizacao.txt aviso-log.txt speed.txt film-weight.txt  # about a crash or a measurement
+trakt-pending.txt  # places on their way to Trakt: two days at most, and another TV would send them twice
 trakt.txt trakt-fluxo.txt trakt-fluxo-p1.txt simkl.txt  # from before there were profiles, or a link half made
 novidades-*.txt salvos-intro.txt recintro-social.txt trailer-1310.txt atualizacao-vista.txt  # cards already seen, of versions long gone
 '
