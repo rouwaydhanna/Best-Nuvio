@@ -19,6 +19,7 @@
 #include "director.h"
 #include "addons.h"
 #include "ctxmenu.h"
+#include "card_open.h"
 #include "okkey.h"
 #include "cloud.h"
 #include "series_alias.h"
@@ -51,6 +52,7 @@
 #define VT_PAN_ART_W 220.0f
 
 static int   is_open_f, focus, pedOpen = -1;
+static GfxRect rectFocus;         // the card in focus as drawn
 static Uint32 okSince;      // OK goes down on a title: released it opens, held it is the menu
 static unsigned okOpened;   // the OK that opened this page (okkey.h)
 static float anim, scrollY, velY;
@@ -262,7 +264,11 @@ static void openFocused(int menu) {
   idx = it.imdb[0] ? cat_index_by_imdb(it.imdb) : -1;
   if (idx < 0) idx = cat_append(&it);
   if (idx < 0) return;
-  if (menu) ctx_open(idx);
+  if (menu) {
+    const CatItem *ci = cat_item(idx);
+    if (!timeline && ci) card_open_from(rectFocus, rectFocus.w > rectFocus.h && ci->backdrop[0] ? ci->backdrop : ci->poster, settings_radius_poster_px());
+    ctx_open(idx);
+  }
   else pedOpen = idx;   // keeps the list and the position when going back
 }
 
@@ -694,6 +700,8 @@ void see_all_draw(Uint32 now) {
     float opens=i<VT_MAX?cardOpens[i]:0.0f, fCard=i<VT_MAX?cardFocus[i]:0.0f;
     for (int k=i-i%VT_COLS;k<i&&k<VT_MAX;k++) cx+=wide*cardOpens[k];
     float cardW=VT_CARD_W+wide*opens;
+    if (i / VT_COLS == focus / VT_COLS && !tabFocus) cx += card_open_shift(i - focus);
+    if (i == focus) rectFocus = (GfxRect){ cx, cy, cardW, VT_CARD_H };
     if (cy > NV_SCREEN_H || cy + VT_CARD_H + 40.0f < VT_TOP - 12.0f) continue;
     if(timeline){timelineCard(i,cy,a,x0);continue;}
     if (!viewItem(i, &it)) continue;
@@ -775,5 +783,6 @@ void see_all_draw(Uint32 now) {
   themeHeader(a*(1.0f-expOpens),x0);
   focusHeader(a,x0);
 
-  if (n > 0 && expOpens < 0.99f) panel(a*(1.0f-expOpens));
+  // The row that makes room for an open card reaches into the panel's place.
+  if (n > 0 && expOpens < 0.99f && card_open_k() < 0.99f) panel(a*(1.0f-expOpens)*(1.0f-card_open_k()));
 }

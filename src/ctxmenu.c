@@ -1,6 +1,7 @@
 #include "undo.h"
 #include "queue.h"
 #include "ctxmenu.h"
+#include "card_open.h"
 #include "schedule.h"
 #include "episodes.h"
 #include "catalog.h"
@@ -174,7 +175,8 @@ enum { OP_DETAILS, OP_LIST, OP_WATCHED, OP_REMOVE_RESUME, OP_RECOMMEND, OP_RATE,
        OP_QUEUE, OP_OF_START, OP_DISMISS, OP_REMIND, OP_N };
 // Each action's line on the card: where it is (in lines), how much of it shows, and
 // its last words, for the one an answer has just taken away (see ctx_draw).
-static struct { float at, a; const char *rot; } lineOf[OP_N];
+static struct { float at, a; const char *rot;
+                const char *name; char value[48], was[48]; float mix; int warn; } lineOf[OP_N];
 // OPENED FROM THE "RESUME NOW" ROW (Roro, 2026-12-07): two more rows at the top,
 // "Start from beginning" and "Dismiss from Resume". Dismiss only drops that row;
 // progress stays, so the title keeps its Continue watching card. Armed by the
@@ -350,6 +352,8 @@ static void openCommon(int idx_) {
   // The long press already consumed the gesture on the home. Clearing the sentinel here keeps the
   // next KEYUP from being reused as a selection inside the modal.
   holdReady = 0;
+  if (ofPanel) card_open_from((GfxRect){ 0, 0, 0, 0 }, NULL, 0);
+  card_open_taken();
   waitingRelease = 1;   // the OK that opened it is still pressed down; see the note above
   idx = idx_; focus = 0; is_open = 1; pedDetails = -1;
   pedDetailsImdb[0] = 0;
@@ -648,6 +652,7 @@ void ctx_event(const SDL_Event *e) {
   // effect of pressing them was vanishing. Added to the guard in apply() just above,
   // it was the visible half of the "does nothing" on the unmark button.
   if (op != CTX_OP_NONE && stateOp == CTX_PENDING) return;
+  if (k == SDLK_LEFT && card_open_on()) { is_open = 0; return; }   // folded back to where it came from
   if (k == SDLK_UP)   { if (focus > 0) focus--; return; }
   if (k == SDLK_DOWN) { if (focus + 1 < nOps) focus++; return; }
   if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) { apply(); return; }
@@ -665,6 +670,7 @@ void ctx_update(float dt, Uint32 now) {
     anim = is_open ? 1.0f : 0.0f;
   else
     anim = anim_spring(anim, is_open ? 1.0f : 0.0f, dt, NV_SPRING_SCREEN);
+  card_open_step(anim);
   for (i = 0; i < CTX_MAX; i++)
     focusAnim[i] = settings_animations_reduced()
       ? (is_open && focus == i ? 1.0f : 0.0f)
@@ -718,6 +724,120 @@ void ctx_update(float dt, Uint32 now) {
 static void pointerCtxOption(int i, int b) { (void)b; if (i >= 0 && i < nOps) focus = i; }
 static void pointerCtxOutside(int a, int b) { (void)a; (void)b; is_open = 0; }
 
+// Where each line is, and how much of the old and new ones shows. Returns the height the
+// card has now on its way to `alt`.
+static float stepLines(float alt, float a, Uint32 now) {
+  // An answer can take a line away ("Mark as watched"): the card closes on it
+  // instead of being another card on the next frame.
+  // Its line fades where it was while the ones below it close the gap.
+  { static float altShown, altVel;
+    static Uint32 altEm;
+    float leaving = 0.0f;     // how much of a leaving line still shows
+    float ms = altEm ? (float)(now - altEm) : 1000.0f;
+    int settled = ms > 100.0f || (is_open && a < 0.5f) || settings_animations_reduced();
+    if (ms > 33.0f) ms = 33.0f;
+    for (int act = 0; act < OP_N; act++) {
+      int j = 0;
+      while (j < nOps && ops[j].action != act) j++;
+      if (j >= nOps && lineOf[act].a > leaving) leaving = lineOf[act].a;
+    }
+    if (settled) { altShown = alt; altVel = 0.0f; }
+    else if (leaving < 0.35f) altShown = anim_spring2(&altVel, altShown, alt, ms / 1000.0f, 20.0f);
+    for (int act = 0; act < OP_N; act++) {
+      int j = 0;
+      while (j < nOps && ops[j].action != act) j++;
+      if (j < nOps) {
+        if (settled || lineOf[act].a <= 0.0f) lineOf[act].at = (float)j;
+        else if (leaving < 0.35f) lineOf[act].at = anim_spring(lineOf[act].at, (float)j, ms / 1000.0f, NV_SPRING_FOCUS);
+        lineOf[act].rot = ops[j].rot;
+      }
+      lineOf[act].a = settled ? (j < nOps ? 1.0f : 0.0f)
+                    : anim_clamp(lineOf[act].a + (j < nOps ? ms : -ms) / 130.0f, 0.0f, 1.0f);
+    }
+    altEm = now ? now : 1u;
+    return altShown; }
+}
+
+// THE SAME LINES ON THE OPEN CARD (card_open.h): a word, and how it stands.
+static void lineWords(int act, const CatItem *ci, const char **name, const char **value, int *warn) {
+  int mine = stateOp && ((act == OP_LIST && op == CTX_OP_LIST) || (act == OP_WATCHED && op == CTX_OP_HISTORY));
+  int film = !strcmp(ci->kind, "movie");
+  *name = ""; *value = ""; *warn = 0;
+  switch (act) {
+    case OP_DETAILS: *name = "Title page"; *value = "Open"; break;
+    case OP_LIST:
+      *name = "Library";
+      *value = titleSaved(ci) ? "Saved" : "Not saved";
+      if (mine && stateOp == CTX_PENDING) *value = intent ? "Saving..." : "Taking it off...";
+      // The list on this TV is written first and is never the part that fails.
+      else if (mine && stateOp == CTX_CRASH) { *value = opSimkl ? "Only on this TV, not on Simkl" : "Only on this TV, not on Trakt"; *warn = 1; }
+      else if (mine && noticeOp) { *value = "Only on this TV, not on Simkl"; *warn = 1; }
+      break;
+    case OP_WATCHED:
+      *name = "Watched";
+      *value = historyOf(ci) == 1 ? "Yes" : "No";
+      if (mine && stateOp == CTX_PENDING) *value = intent ? "Yes" : "No";
+      else if (mine && stateOp == CTX_CRASH) { *value = "Trakt didn't answer"; *warn = 1; }
+      break;
+    case OP_REMOVE_RESUME: *name = "Continue Watching"; *value = "Take it off"; break;
+    case OP_RECOMMEND: *name = "Recommend"; *value = "To a friend"; break;
+    case OP_RATE: {
+      int rating = trakt_rating_local(ci->imdb);
+      *name = "Rating";
+      *value = rating == 10 ? "Loved it" : rating == 7 ? "Liked it" : rating == 3 ? "Didn't like it" : "None yet";
+      break; }
+    case OP_QUEUE: *name = "Play next"; *value = queue_has(ci->imdb) ? "In the queue" : "Off"; break;
+    case OP_OF_START: *name = "Start over"; *value = "From the beginning"; break;
+    case OP_DISMISS: *name = "Not tonight"; *value = "Take it off"; break;
+    case OP_REMIND: *name = "Reminder"; *value = (film ? titleSaved(ci) : schedule_reminder(ci->imdb)) ? "On" : "Off"; break;
+    default: break;
+  }
+}
+
+static int cardAction[OP_N];
+static void cardTarget(int i, GfxRect r) {
+  int j;
+  for (j = 0; j < nOps; j++)
+    if (ops[j].action == cardAction[i]) pointer_target(r.x, r.y, r.w, r.h, pointerCtxOption, NULL, j, 0);
+}
+static void drawCard(const CatItem *ci, float a, Uint32 now) {
+  static Uint32 last;
+  static float place;            // how many lines the card is tall for
+  float ms = last && now - last < 100u ? (float)(now - last) : 0;
+  int fresh = !last || now - last >= 100u, act, j, n = 0;
+  CardLine v[OP_N];
+  last = now ? now : 1u;
+  place = stepLines((float)nOps * 100.0f, a, now) / 100.0f;
+  for (act = 0; act < OP_N; act++) {
+    const char *name, *value;
+    int warn;
+    for (j = 0; j < nOps && ops[j].action != act; j++) {}
+    if (j < nOps && is_open) {   // on its way out it keeps what it said
+      lineWords(act, ci, &name, &value, &warn);
+      if (fresh || lineOf[act].a <= 0 || lineOf[act].name != name) { snprintf(lineOf[act].value, sizeof lineOf[act].value, "%s", value); lineOf[act].mix = 1; }
+      else if (strcmp(value, lineOf[act].value)) {
+        snprintf(lineOf[act].was, sizeof lineOf[act].was, "%s", lineOf[act].value);
+        snprintf(lineOf[act].value, sizeof lineOf[act].value, "%s", value);
+        lineOf[act].mix = 0;
+      }
+      lineOf[act].name = name;
+      lineOf[act].warn = warn;
+    }
+    lineOf[act].mix = anim_ramp(lineOf[act].mix, 1, ms / 1000.0f, 180);
+    if (lineOf[act].a <= 0 || !lineOf[act].name) continue;
+    cardAction[n] = act;
+    v[n++] = (CardLine){ lineOf[act].name, lineOf[act].value, lineOf[act].was, lineOf[act].mix, lineOf[act].at,
+                         anim_smooth(lineOf[act].a), j < nOps ? focusAnim[j] : 0, lineOf[act].warn };
+  }
+  if (is_open) txt_boost(6);
+  if (is_open && a > .5f && pointer_active()) {
+    GfxRect p = card_open_rect();
+    pointer_target(0, 0, NV_SCREEN_W, NV_SCREEN_H, NULL, pointerCtxOutside, 0, 0);
+    pointer_target(p.x, p.y, p.w, p.h, NULL, NULL, 0, 0);
+  }
+  card_open_draw(ci, v, n, place, a, op == CTX_OP_NONE && !is_open, is_open && pointer_active() ? cardTarget : NULL);
+}
+
 #define CTX_RING_MS 180u   // a press shorter than this is a tap
 void ctx_draw(Uint32 now) {
   const CatItem *ci;
@@ -754,6 +874,7 @@ void ctx_draw(Uint32 now) {
     if (is_open && ci) { if (strcmp(shown.imdb, ci->imdb)) shown = *ci; }
     else if (!is_open && shown.imdb[0]) ci = &shown; }
   if (!ci) return;
+  if (card_open_on()) { drawCard(ci, a, now); return; }
   if (stateOp == CTX_PENDING)
     message = op == CTX_OP_LIST ? "Updating library..."
                                         : (intent ? "Marking as watched..."
@@ -786,35 +907,7 @@ void ctx_draw(Uint32 now) {
   float line = nOps > 7 ? 62.0f : CTX_LINE, gapL = nOps > 7 ? 10.0f : CTX_GAP;
   alt = CTX_PAD * 2.0f + CTX_CAB +
         (float)nOps * (line + gapL) - gapL + CTX_FOOTER;
-  // An answer can take a line away ("Mark as watched"): the card closes on it
-  // instead of being another card on the next frame.
-  // Its line fades where it was while the ones below it close the gap.
-  { static float altShown, altVel;
-    static Uint32 altEm;
-    float leaving = 0.0f;     // how much of a leaving line still shows
-    float ms = altEm ? (float)(now - altEm) : 1000.0f;
-    int settled = ms > 100.0f || (is_open && a < 0.5f) || settings_animations_reduced();
-    if (ms > 33.0f) ms = 33.0f;
-    for (int act = 0; act < OP_N; act++) {
-      int j = 0;
-      while (j < nOps && ops[j].action != act) j++;
-      if (j >= nOps && lineOf[act].a > leaving) leaving = lineOf[act].a;
-    }
-    if (settled) { altShown = alt; altVel = 0.0f; }
-    else if (leaving < 0.35f) altShown = anim_spring2(&altVel, altShown, alt, ms / 1000.0f, 20.0f);
-    for (int act = 0; act < OP_N; act++) {
-      int j = 0;
-      while (j < nOps && ops[j].action != act) j++;
-      if (j < nOps) {
-        if (settled || lineOf[act].a <= 0.0f) lineOf[act].at = (float)j;
-        else if (leaving < 0.35f) lineOf[act].at = anim_spring(lineOf[act].at, (float)j, ms / 1000.0f, NV_SPRING_FOCUS);
-        lineOf[act].rot = ops[j].rot;
-      }
-      lineOf[act].a = settled ? (j < nOps ? 1.0f : 0.0f)
-                    : anim_clamp(lineOf[act].a + (j < nOps ? ms : -ms) / 130.0f, 0.0f, 1.0f);
-    }
-    altEm = now ? now : 1u;
-    alt = altShown; }
+  alt = stepLines(alt, a, now);
   if (is_open) txt_boost(6);   // a line that changes its words is never empty
   x = (NV_SCREEN_W - CTX_W) * 0.5f;
   y = (NV_SCREEN_H - alt) * 0.5f;

@@ -76,4 +76,15 @@ int  source_kbps(const Stream *s, const SourceWish *w);
 void source_why(const Stream *list, int n, int best, const unsigned char *out, const SourceWish *w, char *dst, size_t size);
 // What keeps this one from being first: the worst of source_against(). "" for nothing.
 void source_drawback(const Stream *s, const SourceWish *w, char *dst, size_t size);
+
+// THE SAME IN PLAIN WORDS, for the list (2.19). The heaviest file that plays well here:
+int  source_limit_kbps(const Stream *s, const SourceWish *w);
+// "4K Dolby Vision", "1080p": what a source is called.
+void source_title(const Stream *s, const SourceWish *w, char *dst, size_t size);
+// What speaks for list[best], one thing a line, at most `max`. Returns how many.
+#define SOURCE_TICK 96
+int  source_ticks(const Stream *list, int n, int best, const unsigned char *out, const SourceWish *w, char (*dst)[SOURCE_TICK], int max);
+// Only what is different about `s` next to `best` (NULL = nothing to compare it with).
+// Returns 1 when that is a warning.
+int  source_difference(const Stream *s, const Stream *best, const SourceWish *w, char *dst, size_t size);
 #endif

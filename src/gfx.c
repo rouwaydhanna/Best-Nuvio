@@ -1097,6 +1097,20 @@ static const char *FS_BODY[GFX_NMODES] = {
   "  if (o.a <= 0.002) discard;\n"
   "  gl_FragColor = nv_dither(o.rgb, o.a * uCor.a);\n"
   "}\n",
+
+  // GFX_PICTURE. See the note in gfx.h.
+  "void main(){\n"
+  "  float m = borda(sdf(vUv, uRaio, uAspect));\n"
+  "  if (m <= 0.001) discard;\n"
+  "  vec2 uv = cover(vUv);\n"
+  "  float over = uTexAsp > 0.0 ? max(0.0, 1.0 - uTexAsp / uAspect) : 0.0;\n"
+  "  uv.y -= over * 0.22;\n"
+  "  vec3 c = texture2D(uTex, clamp(uv, 0.0, 1.0)).rgb;\n"
+  "  float k = smoothstep(0.26, 0.96, vUv.y);\n"
+  "  c = mix(c, uCor.rgb, uFoco * 0.94 * (1.0 - (1.0 - k) * (1.0 - k)));\n"
+  "  if (uPar.x > 0.0) m *= 1.0 - smoothstep(0.05, uPar.x, vUv.x);\n"
+  "  gl_FragColor = nv_dither(c, uCor.a * m);\n"
+  "}\n",
 };
 
 // Each body declares what it uses; assembling only what is needed keeps the shader lean.
@@ -1131,7 +1145,8 @@ static const struct { int sdf, cover; } NEEDS[GFX_NMODES] = {
   {0,0},   /* GFX_FILM_VEIL — ramps */
   {1,0},   /* GFX_FILM_BAR — SDF for its round ends */
   {0,0},   /* GFX_FILM_EYE — its own circles */
-  {0,0}    /* GFX_FILM_RING — idem */
+  {0,0},   /* GFX_FILM_RING — idem */
+  {1,1}    /* GFX_PICTURE — SDF for the corners, cover for the crop */
 };
 
 static GLuint compiles(GLenum kind, const char *src) {

@@ -424,6 +424,8 @@ static int requestSourceJob(int kind, unsigned gen, const char *id, int renewing
 #include "catalog.h"
 #include "layout.h"
 #include "art_swap.h"
+#include "alerts.h"
+#include "island.h"
 #include <stdio.h>
 
 static Screen_ screen = SCREEN_HOME;
@@ -701,6 +703,7 @@ static void openSourcesOfTitle(void) {
     }
     stream_sheet_context(line);
   } else stream_sheet_context("");
+  if (!player_is_open()) stream_sheet_from(detail_sources_rect());
   stream_sheet_open();
 }
 
@@ -1535,6 +1538,8 @@ void app_event(const SDL_Event *e) {
     if (nowKey - lastTouch < 400) return;   // repeticao do firmware
     lastTouch = nowKey;
     if(spanel_is_open())spanel_close();
+    // The bell shows a face: the key opens what it is about. With nothing new, Saved.
+    else if (island_on() && notices_n_new() > 0) { if (menu_is_open()) menu_close(); notices_open(); }
     else { if (menu_is_open()) menu_close(); spanel_open(); }
     return;
   }
@@ -2196,7 +2201,7 @@ void app_update(float dt, Uint32 now) {
     if (!log_is_open() && !telemetry_is_open() && !pip_intro_is_open()) {
       update_show_if_any();
       if (!update_is_open()) recommend_show_if_any();
-      if (!update_is_open() && !recommend_is_open())
+      if (!update_is_open() && !recommend_is_open() && !island_on())   // else the clock says it
         schedule_notice_show_if_any();
       if (!update_is_open() && !recommend_is_open() &&
           !schedule_notice_is_open())
@@ -2380,7 +2385,7 @@ void app_update(float dt, Uint32 now) {
     if (!target) target = screensaver_asked_open();   // OK on a screensaver picture
     if (target && target[0]) {
       int k = cat_index_by_imdb(target);
-      if (k >= 0) openByIndex(k);
+      if (k >= 0) { openByIndex(k); if (notices_asked_play()) detail_request_play(); }
       else if (!strncmp(target, "tmdb:", 5) && kindTarget)
         desc_request_title_tmdb(atol(target + 5), kindTarget);
       else desc_request_title(target);
@@ -3461,6 +3466,8 @@ void app_update(float dt, Uint32 now) {
   update_update(dt, now);
   schedule_notice_update(dt, now);
   notices_update(dt, now);
+  alerts_update(dt, now);
+  island_update(dt, now);
   devmode_step(now);
   if (backup_step(now)) setupBack();
   // Program reminders: only with someone inside the app (not on login nor the
@@ -3612,6 +3619,7 @@ int app_snap_screen(void) {
   gfx_ambient(1.0f);        // the screens let it show through their ramps
   if (panel) { spanel_snapshot(drawBehindOfPanel, &now, now); drawOver(now); }
   else drawBehindOfPanel(&now);
+  if (alerts_leaving()) { alerts_photo(now); }   // the list a title was opened from
   stream_sheet_draw(now);   // a source was just picked in it: it fades out too
   gfx_no_crop();
   gfx_snap_finish();
@@ -3897,7 +3905,7 @@ static void app_draw_(Uint32 now) {
   // still painted underneath, the TV's GPU spent several full-screen layers per
   // frame and the slow zoom stuttered (Roro, 2026-12-07).
   if (!log_is_open() && screensaver_covers()) { screensaver_draw(now); return; }
-  if (!log_is_open()) drawScreens(now);
+  if (!log_is_open() && !(alerts_cover() && !player_is_open())) drawScreens(now);
   if (enteringProfile && !log_is_open()) return;
   // The explainer sits ABOVE any screen (except the log panel, which is a
   // diagnostics tool): it's the first thing the person sees after this update,

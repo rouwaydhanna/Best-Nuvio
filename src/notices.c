@@ -1,4 +1,6 @@
 #include "notices.h"
+#include "alerts.h"
+#include "island.h"
 #include "backup.h"
 #include "devmode.h"
 #include "data.h"
@@ -61,15 +63,6 @@
 // card on the other side of the screen takes a while to notice the corner.
 #define AV_TOAST_MS   20000.0f
 
-enum { AV_REC, AV_SCHEDULE, AV_UPDATE, AV_CHANNEL, AV_CRASH, AV_STREAM, AV_TV };
-typedef struct {
-  char id[72];
-  int  kind;
-  char title_text[160];
-  char text[420];
-  char target[24];        // imdb (agenda) ou versao (update)
-  int  watched;
-} Notice;
 
 static Notice items[AV_MAX];
 static int   n;
@@ -91,7 +84,7 @@ static int   watchedDirty;
 
 // Acoes entregues a app.c.
 static char askedOpen[24];
-static int  askedCode;
+static int  askedCode, askedPlay;
 
 // Crash from the previous session and sending the log.
 static int   crashDetected;
@@ -188,6 +181,13 @@ static void watchedWrite(void) {
 }
 
 // --- items ------------------------------------------------------------------------
+// "Not now" in the list out of the clock: that alert does not come back.
+static const char *offKey(const char *id) {
+  static char k[72];
+  snprintf(k, sizeof k, "x:%.69s", id);
+  return k;
+}
+static int dismissed(const char *id) { return wasWatched(offKey(id)); }
 // Keeps one item per id, updating title/text when it already exists. Returns 1
 // if it is NEW (for the toast).
 static int by(const char *id, int kind, const char *title_text, const char *text, const char *target) {
@@ -197,6 +197,7 @@ static int by(const char *id, int kind, const char *title_text, const char *text
     snprintf(items[i].text, sizeof items[i].text, "%s", text);
     return 0;
   }
+  if (dismissed(id)) return 0;
   if (n >= AV_MAX) { memmove(&items[0], &items[1], sizeof items[0] * (AV_MAX - 1)); n = AV_MAX - 1; }
   memset(&items[n], 0, sizeof items[n]);
   snprintf(items[n].id, sizeof items[n].id, "%s", id);
@@ -221,6 +222,8 @@ static void take_out(const char *id) {
 // by the time the home appeared (measured in the Mac preview: 32 s startup,
 // 6 s toast).
 static int toastPending;
+static float sayFor;              // how long the clock speaks this time (sayIt)
+const char *notices_icon(int kind);
 // What is said about this TV has one place in the list, and its id changes with the news.
 static int about(const char *kind, const char *id, const char *title, const char *text) {
   size_t k = strlen(kind);
@@ -706,31 +709,31 @@ void notices_start(void) {
   }
   brandStore();
   channelNext = SDL_GetTicks() + 8000;   // after the home, not together with it
-  // DEMO: NUVIO_AVISOS_DEMO=1 puts one item of each type in the list, to
+  // DEMO: NUVIO_AVISOS_DEMO=1 (2 = with the crash card) puts one item of each type in the list, to
   // look at the panel without waiting for a real friend, premiere, new version or
   // crash. Preview only; the TV has no environment.
   { const char *demo = getenv("NUVIO_AVISOS_DEMO");
-    if (demo && demo[0] == '1') {
+    if (demo && (demo[0] == '1' || demo[0] == '2')) {
       int new_ones = 0;
       pthread_mutex_lock(&lock);
       // FAKE DATA, not a label: the texts below imitate what the network
       // would bring (friend name, title, owner notice), so they go through
       // demoNotice and not i18n — the i18n sweep knows this.
       new_ones += demoNotice("demo:rec", AV_REC, i18n("Friend recommendation"),
-                   "Gustavo recomendou \"The Gentlemen\": \"vale cada minuto\". Abra Salvos para ver.", NULL);
+                   "Gustavo says The Gentlemen is worth every minute. It waits in Saved.", NULL);
       new_ones += demoNotice("demo:agenda", AV_SCHEDULE, i18n("New episode"),
-                   "Outlander — T7E9 · Unfinished Business", "tt3006802");
+                   "From — S4E9 · The Last Tree", "tt9900004");
       new_ones += demoNotice("demo:streaming", AV_STREAM, i18n("Now streaming"),
-                   "Dune: Part Two · now on Max", "tt15239678");
+                   "Project Hail Mary · now on Prime Video", "tt9900013");
       new_ones += demoNotice("demo:update", AV_UPDATE, i18n("Update available"),
-                   "Versão 1.3.2 disponível. Você está na 1.3.1.", "1.3.2");
-      new_ones += demoNotice("demo:canal", AV_CHANNEL, "Guia de TV demorando",
-                   "Na 1.3.1 o guia espera a rede a cada abertura. A 1.3.2 corrige. — Henrique", NULL);
+                   "Version 9.9.9 is available. You are on 2.19.0.", "9.9.9");
+      new_ones += demoNotice("demo:canal", AV_CHANNEL, "The TV guide is slow",
+                   "On this version the guide waits for the network each time it opens. The next one fixes it.", NULL);
       new_ones += demoNotice("demo:crash", AV_CRASH, i18n("The app closed on its own"),
-                   "Em 2026-09-19 18:57 o Nuvio parou sem avisar. Se quiser, envie o registro daquela sessão para ajudar a encontrar a causa.", NULL);
+                   "At 18:57 Roroflix stopped without warning. If you like, send that session's log to help find the cause.", NULL);
       pthread_mutex_unlock(&lock);
       toast(new_ones);
-      cardPending = 1; snprintf(cardId, sizeof cardId, "demo:crash");
+      cardPending = demo[0] == '2'; snprintf(cardId, sizeof cardId, "demo:crash");
       if (!crashWhen[0]) snprintf(crashWhen, sizeof crashWhen, "2026-09-19 18:57");
     } }
 }
@@ -910,6 +913,33 @@ static void harvestLocal(void) {
   toast(new_ones);
 }
 
+// The clock says what came, one after the other, three at most.
+#define SAY_MS    6500.0f
+static void sayIt(Uint32 now) {
+  static Notice v[AV_MAX];
+  static int nV;
+  static float from;
+  static Uint32 read_;
+  IslandNote o;
+  int fresh = 0, i, at;
+  if (is_open || card || toastUntil <= 0.0f || (float)now >= toastUntil) return;
+  if (from != toastUntil || now - read_ > 1000u) { from = toastUntil; read_ = now; nV = notices_all(v, AV_MAX); }
+  while (fresh < nV && !v[fresh].watched) fresh++;
+  if (!fresh || v[0].kind == AV_CRASH) return;    // that one waits in the list without a word
+  at = (int)((sayFor - (toastUntil - (float)now)) / SAY_MS);
+  i = at < 0 ? 0 : at >= fresh ? fresh - 1 : at;
+  memset(&o, 0, sizeof o);
+  o.kind = ISLAND_ALERT;
+  snprintf(o.key, sizeof o.key, "a:%s", v[i].id);
+  snprintf(o.title, sizeof o.title, "%s", v[i].title_text);
+  snprintf(o.line, sizeof o.line, "%.239s", v[i].text);
+  if (fresh > 1) snprintf(o.act, sizeof o.act, i18n("See all %d"), fresh);
+  else snprintf(o.act, sizeof o.act, "%s", i18n("Open"));
+  o.icon = notices_icon(v[i].kind);
+  if (v[i].target[0] && v[i].kind != AV_UPDATE) alerts_art(v[i].target, o.poster, o.art, sizeof o.art);
+  island_want(&o);
+}
+
 void notices_update(float dt, Uint32 now) {
   static Uint32 ultHarvest;
   entry = anim_spring(entry, is_open ? 1.0f : 0.0f, dt, NV_SPRING_SCREEN);
@@ -927,12 +957,16 @@ void notices_update(float dt, Uint32 now) {
   { float target = (toastUntil > 0.0f && (float)now < toastUntil && !is_open) ? 1.0f : 0.0f;
     toastA = settings_animations_reduced() ? target : anim_spring(toastA, target, dt, NV_SPRING_SCREEN);
     if (target == 0.0f && toastA < 0.01f && toastUntil > 0.0f && (float)now >= toastUntil) { toastUntil = 0.0f; toastN = 0; } }
+  if (island_on()) sayIt(now);
   if (watchedDirty && !is_open) watchedWrite();
   notices_send_auto_step(now);
 }
 
 int  notices_is_open(void) { return is_open; }
-void notices_open(void)  { is_open = 1; focus = 0; rol = 0.0f; toastUntil = 0.0f; toastN = 0; }
+void notices_open(void)  {
+  is_open = 1; focus = 0; rol = 0.0f; toastUntil = 0.0f; toastN = 0;
+  if (island_on()) alerts_open();
+}
 const char *notices_asked_open(void) {
   static char out2[24];
   if (!askedOpen[0]) return NULL;
@@ -940,10 +974,12 @@ const char *notices_asked_open(void) {
   askedOpen[0] = 0;
   return out2;
 }
+int notices_asked_play(void) { int p = askedPlay; askedPlay = 0; return p; }
 int notices_asked(void) { int c = askedCode; askedCode = 0; return c; }
 
 static void close_(void) {
-  notices_mark_read();
+  if (island_on()) alerts_close();       // there each one is read as it is selected
+  else notices_mark_read();
   is_open = 0;
 }
 
@@ -956,7 +992,7 @@ int notices_event(const SDL_Event *e) {
   if (!is_open) {
     // THE TOAST ON SCREEN is the only time BLUE/CH+ comes here: outside it
     // the two keys stay what they always were (Saved, guide section).
-    if (toastA > 0.5f && !e->key.repeat &&
+    if ((island_on() ? island_wanted() == ISLAND_ALERT : toastA > 0.5f) && !e->key.repeat &&
         (k == SDLK_s || sc == NV_SCANCODE_BLUE || sc == NV_SCANCODE_CH_UP || k == SDLK_PAGEUP)) {
       notices_open();
       return 1;
@@ -966,6 +1002,7 @@ int notices_event(const SDL_Event *e) {
   if (e->key.repeat && k != SDLK_UP && k != SDLK_DOWN) return 1;
   if (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE || sc == NV_SCANCODE_BACK ||
       k == SDLK_s || sc == NV_SCANCODE_BLUE) { close_(); return 1; }
+  if (island_on()) { if (alerts_key(e)) close_(); return 1; }
   if (k == SDLK_UP)   { if (focus > 0) focus--; return 1; }
   if (k == SDLK_DOWN) { if (focus + 1 < n) focus++; return 1; }
   if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
@@ -981,7 +1018,7 @@ int notices_event(const SDL_Event *e) {
 #define AVP_MARG  48.0f
 #define AVP_TOP 176.0f
 
-static const char *icon(int kind) {
+const char *notices_icon(int kind) {
   switch (kind) {
     case AV_REC:    return "recomendar";
     case AV_SCHEDULE: return "lembrete";
@@ -1115,7 +1152,7 @@ void notices_list_draw(float x, float y0, float w, float a, int focusLine) {
     }
     gfx_color((GfxRect){ x + 20.0f, y + 22.0f, 52.0f, 52.0f }, 0.5f,
             0.12f, 0.13f, 0.15f, a);
-    gfx_icon((GfxRect){ x + 32.0f, y + 34.0f, 28.0f, 28.0f }, icon(av->kind),
+    gfx_icon((GfxRect){ x + 32.0f, y + 34.0f, 28.0f, 28.0f }, notices_icon(av->kind),
               f ? tf / 255.0f : 0.62f, f ? tf / 255.0f : 0.80f,
               f ? tf / 255.0f : 0.96f, a);
     // NEW = a dot in the accent color stuck to the icon, not a pill with a
@@ -1182,6 +1219,99 @@ int notices_list_ok(int line) {
   }
 }
 
+// --- for alerts.c -------------------------------------------------------------
+static int twice(const Notice *v, int k, const Notice *a) {   // a reminder and a premiere: one episode
+  for (int i = 0; i < k; i++)
+    if (a->target[0] && v[i].kind == a->kind && !strcmp(v[i].target, a->target) && !strcmp(v[i].text, a->text)) return 1;
+  return 0;
+}
+int notices_all(Notice *out, int max) {
+  int k = 0;
+  pthread_mutex_lock(&lock);
+  // New before seen; in each, something to watch before what is about the app.
+  for (int turn = 0; turn < 4; turn++)
+    for (int i = n - 1; i >= 0 && k < max; i--) {
+      int about_ = !(items[i].kind == AV_SCHEDULE || items[i].kind == AV_STREAM || items[i].kind == AV_REC);
+      if (2 * (items[i].watched != 0) + about_ == turn && !twice(out, k, &items[i])) out[k++] = items[i];
+    }
+  pthread_mutex_unlock(&lock);
+  return k;
+}
+const char *notices_action(const Notice *a) {
+  switch (a->kind) {
+    case AV_REC:      return i18n("See it");
+    case AV_SCHEDULE: return i18n("Open");
+    case AV_STREAM:   return i18n("Watch now");
+    case AV_UPDATE:   return i18n("Update");
+    case AV_CRASH:    return sendState == 1 ? i18n("Sending…") : sendState == 2 ? i18n("Sent")
+                           : sendState == 3 ? i18n("Try again") : i18n("Send log");
+    case AV_TV:       return strncmp(a->id, "devmode:", 8) ? NULL : devmode_busy() ? i18n("Extending…")
+                           : devmode_state() == DEVMODE_KNOWN ? i18n("Try again") : i18n("Open LG's app");
+    default:          return NULL;
+  }
+}
+int notices_do(const Notice *a) {
+  int line = -1, closes;
+  pthread_mutex_lock(&lock);
+  for (int i = 0; i < n; i++) if (!strcmp(items[i].id, a->id)) line = i;
+  pthread_mutex_unlock(&lock);
+  if (line < 0) return 0;
+  closes = notices_list_ok(line);
+  askedPlay = closes && a->kind == AV_STREAM;
+  return closes;
+}
+void notices_seen(const Notice *a) {
+  int hit = 0;
+  pthread_mutex_lock(&lock);
+  for (int i = 0; i < n; i++)
+    if (!items[i].watched && (!strcmp(items[i].id, a->id) ||
+        (a->target[0] && items[i].kind == a->kind && !strcmp(items[i].target, a->target) && !strcmp(items[i].text, a->text)))) {
+      items[i].watched = 1; markWatched(items[i].id); hit = 1;
+    }
+  pthread_mutex_unlock(&lock);
+  // The reminder was given: its card has nothing left to say (schedule_notice.h).
+  if (hit && a->kind == AV_SCHEDULE && !strncmp(a->id, "agenda:", 7)) schedule_mark_notified(a->target);
+}
+void notices_dismiss(const char *id) {
+  Notice a;
+  int have = 0;
+  pthread_mutex_lock(&lock);
+  for (int i = 0; i < n; i++) if (!strcmp(items[i].id, id)) { a = items[i]; have = 1; }
+  if (have)
+    for (int i = n - 1; i >= 0; i--)
+      if (!strcmp(items[i].id, id) || (a.target[0] && items[i].kind == a.kind && !strcmp(items[i].target, a.target) && !strcmp(items[i].text, a.text))) {
+        char gone[72];
+        snprintf(gone, sizeof gone, "%s", items[i].id);
+        markWatched(gone); markWatched(offKey(gone));
+        take_out(gone);
+      }
+  pthread_mutex_unlock(&lock);
+}
+int notices_new_posters(char (*poster)[512], int max) {
+  static char kept[2][512];
+  static int nKept;
+  static Uint32 at;
+  Uint32 now = SDL_GetTicks();
+  int k;
+  if (!at || now - at > 400u) {
+    char ids[2][24];
+    int nIds = 0;
+    at = now ? now : 1u;
+    pthread_mutex_lock(&lock);
+    for (int i = n - 1; i >= 0 && nIds < 2; i--)
+      if (!items[i].watched && items[i].target[0] && items[i].kind != AV_UPDATE &&
+          !(nIds && !strcmp(ids[0], items[i].target))) snprintf(ids[nIds++], sizeof ids[0], "%s", items[i].target);
+    pthread_mutex_unlock(&lock);
+    for (k = nKept = 0; k < nIds; k++) {
+      char art[512];
+      alerts_art(ids[k], kept[nKept], art, sizeof art);
+      if (kept[nKept][0]) nKept++;
+    }
+  }
+  for (k = 0; k < nKept && k < max; k++) memcpy(poster[k], kept[k], 512);
+  return k;
+}
+
 // All read: the host calls on close (the own panel and the tab).
 void notices_mark_read(void) {
   int i;
@@ -1192,7 +1322,18 @@ void notices_mark_read(void) {
 
 void notices_draw(Uint32 now) {
   float a = anim_clamp(entry, 0.0f, 1.0f), dx;
-  if (toastPending && !is_open && !card) { toastPending = 0; toastUntil = (float)now + AV_TOAST_MS; }
+  if (toastPending && !is_open && !card) {
+    toastPending = 0;
+    sayFor = SAY_MS * (float)(toastN > 3 ? 3 : toastN < 1 ? 1 : toastN);
+    toastUntil = (float)now + (island_on() ? sayFor : AV_TOAST_MS);
+  }
+  if (island_on()) {
+    alerts_behind(now);
+    island_draw(now);
+    alerts_draw(now);
+    cardDraw();
+    return;
+  }
   if (!card) drawToast(now);
   if (a < 0.01f) { cardDraw(); return; }
   dx = (1.0f - a) * 80.0f;

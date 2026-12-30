@@ -97,4 +97,23 @@ void  notices_list_draw(float x, float y, float w, float a, int focusLine);
 int   notices_list_ok(int line);
 void  notices_mark_read(void);
 
+// FOR THE LIST THAT OPENS OUT OF THE CLOCK (alerts.c), which draws them its own way.
+enum { AV_REC, AV_SCHEDULE, AV_UPDATE, AV_CHANNEL, AV_CRASH, AV_STREAM, AV_TV };
+typedef struct {
+  char id[72];
+  int  kind;
+  char title_text[160];
+  char text[420];
+  char target[24];        // imdb (schedule, streaming) or version (update)
+  int  watched;
+} Notice;
+int  notices_all(Notice *out, int max);          // what is new first, then the latest
+const char *notices_action(const Notice *a);     // what OK does, translated; NULL = nothing
+int  notices_do(const Notice *a);                // 1 = it opens something else: close
+int  notices_asked_play(void);                   // the title asked for should play at once
+void notices_seen(const Notice *a);
+void notices_dismiss(const char *id);            // off the list, for good
+int  notices_new_posters(char (*poster)[512], int max);   // of what is new, for the bell
+const char *notices_icon(int kind);
+
 #endif

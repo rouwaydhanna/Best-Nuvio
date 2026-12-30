@@ -438,3 +438,85 @@ void source_drawback(const Stream *s, const SourceWish *w, char *dst, size_t siz
   } else if (bad & SOURCE_NOT_CLEAN) snprintf(dst, size, "%s", i18n("Has subtitles burned into the picture"));
   else if (bad & SOURCE_NOT_SEEDED) snprintf(dst, size, "%s", i18n("Very few seeders"));
 }
+
+// --- in plain words, for the list ----------------------------------------------
+
+int source_limit_kbps(const Stream *s, const SourceWish *w) { int most; (void)tooHeavy(s, w, &most); return most; }
+
+void source_title(const Stream *s, const SourceWish *w, char *dst, size_t size) {
+  if (s->height_px <= 0) { snprintf(dst, size, "%s", i18n("Unknown quality")); return; }
+  // Dolby Vision that LG would play as HDR10 is called what it looks like.
+  snprintf(dst, size, "%s%s", nameBand(s->height_px), visionOf(s, w) ? " Dolby Vision" : hdrOf(s) ? " HDR" : "");
+}
+
+static int kbpsOrGuess(const Stream *s, const SourceWish *w) {
+  SourceWish g = *w;
+  if (g.minutes <= 0) g.minutes = w->series ? 45 : 110;
+  return source_kbps(s, &g);
+}
+static int hasAtmos(const Stream *s, const SourceWish *w) {
+  int k = kindOfSound(s, w);
+  return k == SOUND_ATMOS || (k == SOUND_TRUEHD && s->dolbyAtmos);
+}
+// 2 = Atmos, 1 = surround, 0 = stereo, -1 = the name doesn't say.
+static int roomOf(const Stream *s, const SourceWish *w) {
+  const SourceFacts *f = &s->facts;
+  if (hasAtmos(s, w)) return 2;
+  if (f->channels >= 6 || kindOfSound(s, w) >= SOUND_DTS) return 1;
+  return f->channels == 2 || f->channels == 1 ? 0 : -1;
+}
+
+int source_ticks(const Stream *list, int n, int best, const unsigned char *out, const SourceWish *w, char (*dst)[SOURCE_TICK], int max) {
+  const Stream *b;
+  char why[160], *cut;
+  int k = 0, room, kbps, most, bad;
+  if (best < 0 || best >= n || max < 1) return 0;
+  b = &list[best];
+  bad = source_against(b, w);
+  source_why(list, n, best, out, w, why, sizeof why);
+  if ((cut = strstr(why, ": ")) != NULL) *cut = 0;      // the details are the other lines
+  if (!why[0]) snprintf(why, sizeof why, "%s", i18n("The only one there is"));
+  snprintf(dst[k++], SOURCE_TICK, "%.*s", SOURCE_TICK - 1, why);
+  room = roomOf(b, w);
+  if (k < max && room > 0) snprintf(dst[k++], SOURCE_TICK, "%s", i18n(room == 2 ? "Dolby Atmos sound" : "Surround sound"));
+  if (k < max && w->audio[0] && strcmp(w->audio, "none") && !(bad & (SOURCE_NOT_LANGUAGE | SOURCE_NOT_SURE)) && b->facts.nLangs)
+    snprintf(dst[k++], SOURCE_TICK, i18n("In %s"), i18n(lang_name(w->audio)));
+  kbps = kbpsOrGuess(b, w);
+  most = source_limit_kbps(b, w);
+  if (k < max && kbps > 0 && !(bad & SOURCE_NOT_LIGHT))
+    snprintf(dst[k++], SOURCE_TICK, "%s", i18n(kbps * 10 <= most * 8 ? "Easy for your connection" : "Just light enough for your connection"));
+  return k;
+}
+
+int source_difference(const Stream *s, const Stream *best, const SourceWish *w, char *dst, size_t size) {
+  char part[96];
+  int a, b, warn;
+  if (!size) return 0;
+  source_drawback(s, w, dst, size);
+  warn = dst[0] != 0;
+  if (warn || !best || s == best) return warn;
+  // The picture: fewer lines, then the light in it, then how much data it gets.
+  if (bandOf(s) < bandOf(best)) add(dst, size, ", ", i18n("Less sharp"));
+  else if (bandOf(s) > bandOf(best)) add(dst, size, ", ", i18n("Sharper"));
+  if (hdrOf(best) && !hdrOf(s)) add(dst, size, ", ", i18n("no HDR"));
+  else if (visionOf(best, w) && !visionOf(s, w)) add(dst, size, ", ", i18n("no Dolby Vision"));
+  if (bandOf(s) == bandOf(best)) {
+    a = kbpsOrGuess(s, w); b = kbpsOrGuess(best, w);
+    if (a > 0 && b > 0 && a * 10 >= b * 14) add(dst, size, ", ", i18n("a richer picture"));
+    else if (a > 0 && b > 0 && a * 14 <= b * 10) add(dst, size, ", ", i18n("softer in dark scenes"));
+  }
+  a = roomOf(s, w); b = roomOf(best, w);
+  if (a >= 0 && b > a) add(dst, size, ", ", i18n(b == 2 ? "no Atmos" : "stereo sound"));
+  else if (a == 2 && b < 2) add(dst, size, ", ", i18n("with Atmos"));
+  if (othersIn(s, w) && !othersIn(best, w)) {
+    int i, two = -1;
+    for (i = 0; i < s->facts.nLangs; i++) if (!w->audio[0] || !lang_match(s->facts.langs[i], w->audio)) { two = i; break; }
+    if (s->facts.nLangs <= 2 && two >= 0) snprintf(part, sizeof part, i18n("also in %s"), i18n(lang_name(s->facts.langs[two])));
+    else snprintf(part, sizeof part, "%s", i18n("in several languages"));
+    add(dst, size, ", ", part);
+  }
+  if (!dst[0]) snprintf(dst, size, "%s", i18n("Nearly the same as the best one"));
+  // The parts are written to stand anywhere in the line: the first one begins it.
+  if (dst[0] >= 'a' && dst[0] <= 'z') dst[0] = (char)(dst[0] - 32);
+  return 0;
+}

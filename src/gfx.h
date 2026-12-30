@@ -219,7 +219,12 @@ typedef enum {
   GFX_FILM_EYE = 40,
   // and the ring of light of the pause screen (uFoco = how far round it goes).
   GFX_FILM_RING = 41,
-  GFX_NMODES = 42
+  // A TITLE'S PICTURE IN A PIECE THAT CHANGES SIZE (island.c, alerts.c): cover, with
+  // rounded corners, and the crop leans to the upper part, where the faces are.
+  // parx > 0: it dissolves to the right, gone at that share of the width.
+  // uFoco 0..1: a shade of uCor.rgb from the bottom, for the words on it.
+  GFX_PICTURE = 42,
+  GFX_NMODES = 43
 } GfxMode;
 
 typedef struct {

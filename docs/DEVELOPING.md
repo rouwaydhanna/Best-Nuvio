@@ -223,6 +223,9 @@ Classic still work: check them when you touch Home, the title page or the player
 | What a title is about (genres, length, synopsis) outside the catalog | `about.c`, from Trakt's answers and Cinemeta; Yours and the Library's Genre and Length use it | none |
 | The picture stays until the video moves | `player.c` (`coverStep`, `drawCover`), `streams.c` | with one row at a time |
 | Keep playing in a corner | `player.c` (`player_film_minimizable` on), `app.c` (`cornerStep`) | Playback |
+| Alerts, Undo and reminders speak from the clock | `island.c` is the capsule that stretches (`island_want()` every frame while something has to be said, one voice at a time), `alerts.c` the list that grows out of it and the page behind, `notices.c` what there is to tell. Walks: `alerts`, `removed` | with three places in the top bar |
+| Hold OK and the card opens | `ctxmenu.c` has the lines and what they do, `card_open.c` draws them; the page says which card it is (`card_open_from()`) and moves its row (`card_open_shift()`). Walk: `cardopen` | with three places in the top bar |
+| Sources in plain words | `streams.c` draws the panel out of the word that was pressed (`stream_sheet_from()`), `source_ticks()` and `source_difference()` in `source_rank.c` write what it says. Walks: `srctitle`, `allsrc` | Playback > Player controls |
 | The player's controls (2.1) | see "The player" below | Playback > Player controls |
 
 LG's keyboard covers the bottom third of the screen and keeps the arrows while it

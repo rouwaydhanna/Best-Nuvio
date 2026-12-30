@@ -441,6 +441,105 @@ static void drawPopup(void) {
   }
 }
 
+// The clock, the bell and Settings: one capsule in 2.0, and the place alerts come out of
+// (island.c draws them again inside of it while it is larger, without its own glass).
+static Uint32 capsuleAt;
+static GfxRect capsuleRect(void) {
+  return (GfxRect){NAV3_CLOCK_RIGHT - 104.0f, NAV_Y + NAV_H * .5f - 34, settingsX() + 38.0f - (NAV3_CLOCK_RIGHT - 104.0f), 68};
+}
+static void drawCorner(int glass, float cy, float ar, float ag, float ab) {
+  // Round buttons right of the capsule: bell (notifications) and Settings.
+  // Focused = solid white circle with a dark icon. Settings' own screen
+  // being up = the same accent underline the tabs use.
+  {
+    int new_ones = notices_n_new();
+    float bf = animFocus[focusNotices()];
+    GfxRect p = {noticesX() - 34, cy - 34, 68, 68};
+    // Same frosted glass as the capsule, so the icon reads over bright art. In
+    // 2.0 one capsule holds the clock, the bell and Settings, in that order.
+    if (three()) {
+      GfxRect all = capsuleRect();
+      if (glass) {
+        gfx_glass_top_draw(all, .5f);
+        gfx_ring(all, .5f, 1.0f, 1, 1, 1, .10f);
+      }
+    } else {
+      gfx_glass_top_draw(p, .5f);
+      gfx_ring(p, .5f, 1.0f, 1, 1, 1, .10f);
+    }
+    if (bf > .01f) { button_light(p, bf, 1.0f); gfx_color(p, .5f, 1, 1, 1, .96f * bf); }
+    float l = .82f + (.08f - .82f) * bf;
+    // What is waiting shows its face (2.19.0): the bell comes back once it was seen.
+    static float faces;
+    static Uint32 facesAt;
+    Uint32 nowF = SDL_GetTicks();
+    char face[2][512];
+    int nFaces = three() ? notices_new_posters(face, 2) : 0;
+    if (nFaces && !tex_get_larg_any(face[0], 60.0f)) nFaces = 0;
+    faces = nowF - facesAt > 400u ? (float)(nFaces > 0)
+          : anim_spring(faces, nFaces > 0 ? 1.0f : 0.0f, (float)(nowF - facesAt) / 1000.0f, NV_SPRING_FOCUS);
+    facesAt = nowF;
+    if (faces < .99f) gfx_icon((GfxRect){noticesX() - 17, cy - 17, 34, 34}, "sino", l, l, l, 1.0f - faces);
+    for (int i = nFaces - 1; i >= 0; i--) {
+      GLuint t = tex_get_larg_any(face[i], 60.0f);
+      GfxRect c = {noticesX() - 21 - 13.0f * i + (nFaces > 1 ? 6.0f : 0.0f), cy - 21, 42, 42};
+      if (!t) continue;
+      gfx_color(c, .5f, .07f, .07f, .08f, faces);
+      gfx_tex_aspect_current = tex_aspect(face[i]);
+      gfx_rect(c, t, GFX_PICTURE, 0, 0, 0, .5f, 0, 0, 0, faces * (i ? .75f : 1.0f));
+      gfx_tex_aspect_current = 0;
+      if (i) gfx_ring_outside(c, .5f, 0, 3, 1, 1, 1, .35f * faces);
+      else   gfx_ring_outside(c, .5f, 0, 3, 1.0f - .95f * bf, .79f - .74f * bf, .56f - .51f * bf, faces);
+    }
+    if (new_ones > 0 && !nFaces && faces < .02f) {
+      char nb[8];
+      snprintf(nb, sizeof nb, new_ones > 9 ? "9+" : "%d", new_ones);
+      TxtLine bt = txt_line(TXT_MINI, nb, 255, 255, 255, 255);
+      float bw = bt.w + 14.0f < 26.0f ? 26.0f : bt.w + 14.0f;
+      GfxRect br = {noticesX() + 6, cy - 32, bw, 26};
+      gfx_color(br, .5f, .90f, .22f, .24f, 1);
+      txt_draw(bt, br.x + (bw - bt.w) * .5f, br.y + (26.0f - bt.h) * .5f);
+    }
+  }
+  {
+    float sf = animFocus[focusSettings()];
+    GfxRect p = {settingsX() - 34, cy - 34, 68, 68};
+    // One frosted capsule for Settings AND the clock (1.8.0): bare digits were
+    // unreadable over bright art, and a shadow behind them looked like a smudge.
+    GfxRect both = {p.x, p.y, NAV_HOUR_RIGHT + 20.0f - p.x, p.h};
+    if (!three()) {
+      gfx_glass_top_draw(both, .5f);
+      gfx_ring(both, .5f, 1.0f, 1, 1, 1, .10f);
+    }
+    if (sf > .01f) { button_light(p, sf, 1.0f); gfx_color(p, .5f, 1, 1, 1, .96f * sf); }
+    float base = dest == MENU_SETTINGS ? 1.0f : .82f;
+    float l = base + (.08f - base) * sf;
+    gfx_icon((GfxRect){settingsX() - 18, cy - 18, 36, 36},
+              "menu_settings", l, l, l, 1);
+    if (dest == MENU_SETTINGS && sf < .5f)
+      gfx_color((GfxRect){settingsX() - 16, cy + 26, 32, 4}, .5f, ar, ag, ab, 1);
+  }
+  time_t t = time(NULL);
+  struct tm local;
+  char hour[16] = "--:--";
+  if (localtime_r(&t, &local)) strftime(hour, sizeof hour, "%H:%M", &local);
+  TxtLine clock_ = txt_line(TXT_BODY, hour, 236, 238, 242, 255);
+  txt_draw(clock_, (three() ? NAV3_CLOCK_RIGHT : NAV_HOUR_RIGHT) - clock_.w,
+               cy - clock_.h * .5f);
+}
+int menu_capsule(GfxRect *r) {
+  *r = capsuleRect();
+  return three() && capsuleAt && SDL_GetTicks() - capsuleAt < 60u;
+}
+void menu_capsule_draw(float a) {
+  float ar, ag, ab, before = gfx_opacity_group;
+  if (a <= .004f) return;
+  settings_accent(&ar, &ag, &ab);
+  gfx_opacity_group = before * a;
+  drawCorner(0, NAV_Y + NAV_H * .5f, ar, ag, ab);
+  gfx_opacity_group = before;
+}
+
 void menu_draw(Uint32 now) {
   (void)now;
   float w = width();
@@ -448,7 +547,6 @@ void menu_draw(Uint32 now) {
   float cy = NAV_Y + NAV_H * .5f;
   float ar, ag, ab;
   settings_accent(&ar, &ag, &ab);
-  float colorInk = settings_accent_ink(NULL, NULL, NULL);
   gfx_glass_top_capture();
 
   // The profile menu takes the whole pointer. A click outside closes it without
@@ -609,63 +707,8 @@ void menu_draw(Uint32 now) {
     gfx_opacity_group = before;
   }
 
-  // Round buttons right of the capsule: bell (notifications) and Settings.
-  // Focused = solid white circle with a dark icon. Settings' own screen
-  // being up = the same accent underline the tabs use.
-  {
-    int new_ones = notices_n_new();
-    float bf = animFocus[focusNotices()];
-    GfxRect p = {noticesX() - 34, cy - 34, 68, 68};
-    // Same frosted glass as the capsule, so the icon reads over bright art. In
-    // 2.0 one capsule holds the clock, the bell and Settings, in that order.
-    if (three()) {
-      GfxRect all = {NAV3_CLOCK_RIGHT - 104.0f, cy - 34, settingsX() + 38.0f - (NAV3_CLOCK_RIGHT - 104.0f), 68};
-      gfx_glass_top_draw(all, .5f);
-      gfx_ring(all, .5f, 1.0f, 1, 1, 1, .10f);
-    } else {
-      gfx_glass_top_draw(p, .5f);
-      gfx_ring(p, .5f, 1.0f, 1, 1, 1, .10f);
-    }
-    if (bf > .01f) { button_light(p, bf, 1.0f); gfx_color(p, .5f, 1, 1, 1, .96f * bf); }
-    float l = .82f + (.08f - .82f) * bf;
-    gfx_icon((GfxRect){noticesX() - 17, cy - 17, 34, 34}, "sino", l, l, l, 1);
-    if (new_ones > 0) {
-      char nb[8];
-      snprintf(nb, sizeof nb, new_ones > 9 ? "9+" : "%d", new_ones);
-      TxtLine bt = txt_line(TXT_MINI, nb, 255, 255, 255, 255);
-      float bw = bt.w + 14.0f < 26.0f ? 26.0f : bt.w + 14.0f;
-      GfxRect br = {noticesX() + 6, cy - 32, bw, 26};
-      gfx_color(br, .5f, .90f, .22f, .24f, 1);
-      txt_draw(bt, br.x + (bw - bt.w) * .5f, br.y + (26.0f - bt.h) * .5f);
-    }
-  }
-  {
-    float sf = animFocus[focusSettings()];
-    GfxRect p = {settingsX() - 34, cy - 34, 68, 68};
-    // One frosted capsule for Settings AND the clock (1.8.0): bare digits were
-    // unreadable over bright art, and a shadow behind them looked like a smudge.
-    GfxRect both = {p.x, p.y, NAV_HOUR_RIGHT + 20.0f - p.x, p.h};
-    if (!three()) {
-      gfx_glass_top_draw(both, .5f);
-      gfx_ring(both, .5f, 1.0f, 1, 1, 1, .10f);
-    }
-    if (sf > .01f) { button_light(p, sf, 1.0f); gfx_color(p, .5f, 1, 1, 1, .96f * sf); }
-    float base = dest == MENU_SETTINGS ? 1.0f : .82f;
-    float l = base + (.08f - base) * sf;
-    gfx_icon((GfxRect){settingsX() - 18, cy - 18, 36, 36},
-              "menu_settings", l, l, l, 1);
-    if (dest == MENU_SETTINGS && sf < .5f)
-      gfx_color((GfxRect){settingsX() - 16, cy + 26, 32, 4}, .5f, ar, ag, ab, 1);
-  }
-  (void)colorInk;
-
-  time_t t = time(NULL);
-  struct tm local;
-  char hour[16] = "--:--";
-  if (localtime_r(&t, &local)) strftime(hour, sizeof hour, "%H:%M", &local);
-  TxtLine clock_ = txt_line(TXT_BODY, hour, 236, 238, 242, 255);
-  txt_draw(clock_, (three() ? NAV3_CLOCK_RIGHT : NAV_HOUR_RIGHT) - clock_.w,
-               cy - clock_.h * .5f);
+  drawCorner(1, cy, ar, ag, ab);
+  capsuleAt = SDL_GetTicks();
 
   if (popupIsOpen) drawPopup();
 }

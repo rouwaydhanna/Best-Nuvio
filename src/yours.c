@@ -8,6 +8,7 @@
 #include "trakt.h"
 #include "catalog.h"
 #include "ctxmenu.h"
+#include "card_open.h"
 #include "hero_art.h"
 #include "art_stack.h"
 #include "badges.h"
@@ -82,6 +83,7 @@ static int quit, asked, goingBack, moved, started;
 static YoursPage askedPage, waitingPage;
 static HomeItem askedItem;
 static GfxRect rectFocus;
+static char rectArt[512];         // the picture in it
 
 // What is on the screen behind the row: the title the texts speak of and its
 // picture. They change together, when the picture is ready.
@@ -542,7 +544,7 @@ void yours_event(const SDL_Event *e) {
       Uint32 held = SDL_GetTicks() - okSince;
       okSince = 0;
       if (held >= NV_HOLD_MS && row < R_ALL && col[row] < rows[row].n && inCatalog(&rows[row].v[col[row]]))
-        ctx_open(rows[row].v[col[row]].idx);
+        { card_open_from(rectFocus, rectArt, 18.0f / YO_CARD_H * YO_CARD_W); ctx_open(rows[row].v[col[row]].idx); }
       else open_();
     }
     return;
@@ -964,7 +966,7 @@ static void drawCards(int r, float dy, float a, Uint32 now, float shine) {
   for (pass = 0; pass < 2; pass++)       // the one in focus over its neighbours
     for (c = 0; c < n; c++) {
       const YoCard *y = c < rows[r].n && !rows[r].v[c].page ? &rows[r].v[c] : NULL;
-      float f = focusA[r][c], x = x0 + cardX(r, c) - scrollX[r], esc = 1.0f + 0.05f * f, b, in;
+      float f = focusA[r][c], x = x0 + cardX(r, c) - scrollX[r] + (r == row ? card_open_shift(c - col[r]) : 0.0f), esc = 1.0f + 0.05f * f, b, in;
       GfxRect q;
       if ((pass == 1) != (f > 0.01f)) continue;
       if (x > NV_SCREEN_W + 20.0f || x < -YO_CARD_W - 20.0f) continue;
@@ -979,6 +981,7 @@ static void drawCards(int r, float dy, float a, Uint32 now, float shine) {
         const CatItem *ci = inCatalog(y);
         const char *u = ci && ci->poster[0] ? ci->poster : y->poster;
         char cap[96];
+        if (r == row && c == col[r]) snprintf(rectArt, sizeof rectArt, "%s", u);
         drawPoster(u, q, radius, y->title_text, f, b, &rev[r][c], r == row && c == col[r] ? shine : 0.0f, now);
         // Everything on the Watched row was watched: only the quality says something there.
         if (ci && r == R_WATCHED) avail_draw(ci, q.x, q.y, q.w, f, b);

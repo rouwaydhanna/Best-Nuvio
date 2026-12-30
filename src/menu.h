@@ -14,6 +14,7 @@
 #ifndef NV_MENU_H
 #define NV_MENU_H
 #include <SDL2/SDL.h>
+#include "gfx.h"
 
 // Stable destination IDs. Settings has its own icon on the right; the avatar
 // opens the profile list. Legacy IDs stay for internal calls.
@@ -74,4 +75,8 @@ void menu_update(float dt, Uint32 now);
 // Desenhe por ultimo: a barra flutua sobre o conteudo.
 void menu_draw(Uint32 now);
 
+// The clock, the bell and Settings of the 2.0 bar: where they are, and 1 when the bar was
+// drawn just now. The second draws them without their glass, on what island.c grows there.
+int  menu_capsule(GfxRect *r);
+void menu_capsule_draw(float a);
 #endif

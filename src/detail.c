@@ -4289,6 +4289,8 @@ static void wordOf(int action, const CatItem *ci, const char *whole, TitleWord *
   if (!w->value[0]) snprintf(w->value, sizeof w->value, "%s", value == whole ? value : i18n(value));
 }
 #define WORDS_END (NV_SCREEN_W - 64.0f)   // the box of the last word may end here
+static GfxRect wordSources;     // the list of sources opens out of it
+GfxRect detail_sources_rect(void) { return wordSources; }
 static void drawWords(const CatItem *ci, const char *dur, float y, float a) {
   static int of = -1;
   TitleWord w[DET_NBTN_ANIM];
@@ -4335,6 +4337,7 @@ static void drawWords(const CatItem *ci, const char *dur, float y, float a) {
     if (i) r.x = glide(action == ACTION_START ? GL_START : action == ACTION_REMEMBER ? GL_REMEMBER : GL_BUTTONS + action, x, &ga);
     r.x -= shift;
     { float seenA; r.w = glide(GL_WIDE + action, wide[i], &seenA); }
+    if (action == ACTION_SOURCES) wordSources = r;
     title_word_draw(action, &w[i], r, focusBtnA[i], i ? -1.0f : watched, a * ga, still);
     if (a > 0.3f) pointer_target(r.x, r.y, r.w, r.h, pointerDetail, NULL, -1, i);
     x += wide[i] + TITLE_WORD_GAP;

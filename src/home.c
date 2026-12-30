@@ -26,6 +26,7 @@
 #include "resume.h"
 #include "see_all.h"
 #include "ctxmenu.h"
+#include "card_open.h"
 #include "milestone.h"
 #include "gfx.h"
 #include "text.h"
@@ -1234,8 +1235,13 @@ static float widthRow(int r) {
 static float heightRow(int r) { return heightNatural(r) * fitRow(r); }
 // How far card c of row r is pushed right by an open (or closing) card
 // before it. Measured with that card's focus scale: see the card loop.
+static void cardOpens(void) {      // the card in focus grows into its menu (card_open.h)
+  if (hasItemFocus && !focusHero)
+    card_open_from(itemFocus.rect, itemFocus.art_img,
+                   radiusOf(itemFocus.rect.w, itemFocus.rect.h) * (itemFocus.rect.w < itemFocus.rect.h ? itemFocus.rect.w : itemFocus.rect.h));
+}
 static float pushesExp(int r, int c, float lw, float artH) {
-  float x = 0.0f;
+  float x = r == focus.row ? card_open_shift(c - focus.column) : 0.0f;
   if (r == expRow && expOpens > 0.0f && c > expColumn) {
     float escF = 1.0f + scaleOf(rows[r].kind) * (*cardFocus(r, expColumn));
     x += (artH * escF * NV_EXP_ASPECT - lw * escF) * expOpens;
@@ -1903,6 +1909,7 @@ void home_event(const SDL_Event *e) {
         }
       } else if (dur >= NV_HOLD_MS) {
         if (cardResumed(focus.row, focus.column)) ctx_mark_resumed();
+        cardOpens();
         ctx_open(rowItemIndex(&rows[focus.row], focus.column));
       } else if (rowEhChannel(&rows[focus.row])) {
         // OK on a channel card opens the guide focused on it — a channel has no
@@ -2796,6 +2803,7 @@ void home_update(float dt, Uint32 now) {
     // The context menu still owns the actions and UI. Home only fires once at
     // the threshold and consumes the following KEYUP.
     if (!focusHero && cardResumed(focus.row, focus.column)) ctx_mark_resumed();
+    if (!focusHero) cardOpens();
     ctx_open(focusHero ? heroCurrent : rowItemIndex(&rows[focus.row], focus.column));
   }
 

@@ -425,4 +425,6 @@ void detail_draw(Uint32 now);   // draw it AFTER the home: it covers
 
 // The picture behind the open page when it is of this title, else NULL.
 const char *detail_art(const char *imdb);
+// The word "Source" of the open page, as it was drawn last. Zero before that.
+GfxRect detail_sources_rect(void);
 #endif

@@ -14,6 +14,7 @@
 #include "people.h"
 #include "known_from.h"
 #include "ctxmenu.h"
+#include "card_open.h"
 #include "search.h"
 #include "discovery.h"
 #include "recent_searches.h"
@@ -525,7 +526,7 @@ static void openAt(int i, int menu) {
   if (idx < 0) idx = showcase_item_index(&items[i]);
   c = cat_item(idx);
   if (!c) return;
-  if (menu) { ctx_open(idx); return; }
+  if (menu) { card_open_from(rectFocus, items[i].poster, FI_RADIUS / FI_TILE_H * FI_TILE_W); ctx_open(idx); return; }
   askedItem.idx_ = idx;
   askedItem.rect = rectFocus;
   askedItem.art_img = c->backdrop[0] ? c->backdrop : c->poster;
@@ -1171,7 +1172,7 @@ static void drawWall(Uint32 now) {
       a = y < FI_TOP - 6.0f ? anim_clamp(1.0f - (FI_TOP - 6.0f - y) / 200.0f, 0.0f, 1.0f) : 1.0f;
       in = reveal_enters(arrivedAt, (float)(i % FI_COLS + i / FI_COLS) * 28.0f, now);
       if (a * in <= 0.01f) continue;
-      drawTile(i, x0 + (float)(i % FI_COLS) * FI_STEP_X, y + (1.0f - in) * 26.0f, a * in, now, sweepNow);
+      drawTile(i, x0 + (float)(i % FI_COLS) * FI_STEP_X + (i / FI_COLS == wallAt / FI_COLS ? card_open_shift(i - wallAt) : 0.0f), y + (1.0f - in) * 26.0f, a * in, now, sweepNow);
     }
   gfx_no_crop();
 }

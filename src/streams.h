@@ -15,6 +15,7 @@
 #include <SDL2/SDL.h>
 #include <stdint.h>
 #include "catalog.h"
+#include "gfx.h"
 
 // A lista cresce conforme a resposta dos addons; a UI virtualiza as linhas.
 
@@ -281,6 +282,8 @@ int  stream_channel_next(int current);
 int  stream_channel_deadline_long(int idx);
 
 // --- sources sheet (the list that rises over the player/detail) ---
+// Where it opens out of: the word that was pressed. Said before stream_sheet_open.
+void stream_sheet_from(GfxRect r);
 void stream_sheet_open(void);
 int  stream_sheet_is_open(void);
 // HOW MANY LINES THE SHEET SHOWS NOW — issue #132 ("only 1 source listed"). The

@@ -1,4 +1,7 @@
 #include "undo.h"
+#include "alerts.h"
+#include "island.h"
+#include "lang.h"
 #include "anim.h"
 #include "catalog.h"
 #include "discovery.h"
@@ -32,6 +35,7 @@ typedef struct {
   char imdb[64], kind[16], key[192];
   int dests, profile, tries;
   Uint32 at;        // offered at / next try
+  char name[160];
 } Undo;
 
 static Undo cur;                    // on screen
@@ -89,6 +93,9 @@ static void offer(UndoKind what, const char *imdb) {
   cur.profile = profiles_active();
   cur.at = SDL_GetTicks();
   snprintf(cur.imdb, sizeof cur.imdb, "%s", imdb);
+  { int i = cat_index_by_imdb(imdb);
+    const CatItem *c = i >= 0 ? cat_item(i) : NULL;
+    if (c) snprintf(cur.name, sizeof cur.name, "%s", c->title_text); }
 }
 void undo_offer_resume(const char *imdb, const char *key) {
   if (!imdb || !*imdb) return;
@@ -145,6 +152,22 @@ void undo_update(float dt, Uint32 now) {
       else waiting[i].at = now + UNDO_RETRY;
     }
   target = cur.what ? 1.0f : 0.0f;
+  if (island_on()) {            // the clock offers it
+    static IslandNote o;
+    const char *what = i18n(cur.what == UN_RESUME ? "Removed from Continue Watching" : "Removed from your library");
+    a = 0.0f;
+    if (!cur.what) return;
+    memset(&o, 0, sizeof o);
+    o.kind = ISLAND_UNDO;
+    snprintf(o.key, sizeof o.key, "u:%s:%u", cur.imdb, (unsigned)cur.at);
+    snprintf(o.title, sizeof o.title, "%s", cur.name[0] ? cur.name : what);
+    if (cur.name[0]) snprintf(o.line, sizeof o.line, "%s", what);
+    snprintf(o.act, sizeof o.act, "%s", i18n("Undo"));
+    o.icon = "plr_rotate-ccw";
+    alerts_art(cur.imdb, o.poster, o.art, sizeof o.art);
+    island_want(&o);
+    return;
+  }
   a = settings_animations_reduced() ? target : anim_spring(a, target, dt, NV_SPRING_SCREEN);
 }
 

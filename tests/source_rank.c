@@ -68,6 +68,10 @@ static void sound(int want, const char *audio, const MkvTrack *t, int m, const c
   if (got != want) { failures++; printf("    got %d, wanted %d\n", got, want); }
 }
 
+static void says(const char *what, const char *got, const char *want) {
+  if (strcmp(got, want)) { failures++; printf("%s: got '%s', wanted '%s'\n", what, got, want); }
+}
+
 int main(void) {
   // The tracks of the two files the C4 has played, and what could go wrong.
   MkvTrack t[4] = { track(1, "V_MPEGH/ISO/HEVC", "en", ""), track(2, "A_TRUEHD", "en", "TrueHD 7.1 Atmos"),
@@ -290,6 +294,23 @@ int main(void) {
   { char got[64];
     source_why(list, n, 0, NULL, &w, got, sizeof got);
     if (got[0]) { failures++; printf("one source alone explains itself: %s\n", got); } }
+
+  // In plain words: what speaks for the best one, and what is different about the others.
+  film(120);
+  add("Film.2024.2160p.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-A.mkv", 24, 300, "");
+  add("Film.2024.2160p.BluRay.REMUX.HDR.TrueHD.7.1.Atmos.HEVC-B.mkv", 78, 60, "");
+  add("Film.2024.1080p.WEB-DL.AAC2.0.H.264-C.mkv", 6, 60, "");
+  { char tick[4][SOURCE_TICK], got[160];
+    int k = source_ticks(list, n, 0, NULL, &w, tick, 4), warn;
+    says("tick 1", tick[0], "Best picture that won't stall");
+    says("tick 2", tick[1], "Dolby Atmos sound");
+    says("last tick", tick[k - 1], "Easy for your connection");
+    source_title(&list[0], &w, got, sizeof got); says("title", got, "4K HDR");
+    warn = source_difference(&list[1], &list[0], &w, got, sizeof got);
+    if (!warn || strncmp(got, "May stall", 9)) { failures++; printf("too heavy is a warning, got: %s\n", got); }
+    warn = source_difference(&list[2], &list[0], &w, got, sizeof got);
+    if (warn) { failures++; puts("1080p is no warning"); }
+    says("1080p", got, "Less sharp, no HDR, no Atmos"); }
 
   if (failures) { printf("source_rank: %d failure(s)\n", failures); return 1; }
   puts("source_rank: all ok");

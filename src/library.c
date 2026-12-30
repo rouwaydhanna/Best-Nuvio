@@ -68,6 +68,7 @@
 #include "card_label.h"
 #include "available.h"
 #include "ctxmenu.h"
+#include "card_open.h"
 #include "missing_art.h"
 #include "settings.h"
 #include "account_lib.h"
@@ -1044,6 +1045,7 @@ static int focusedCell(void) {
   int i = (focus.row - gradeIni()) * columns() + focus.column;
   return focus.row >= gradeIni() && i >= 0 && i < nCells ? i : -1;
 }
+static GfxRect rectFocus;         // the poster in focus as drawn
 static void openCell(int i, int menu) {
   int idx;
   if (i < 0) return;
@@ -1059,7 +1061,11 @@ static void openCell(int i, int menu) {
     if (ci && idx < 0) idx = cat_append(ci);
   }
   if (idx < 0) return;
-  if (menu) ctx_open(idx);
+  if (menu) {
+    const CatItem *ci = cat_item(idx);
+    if (display != VIS_LIST && ci) card_open_from(rectFocus, ci->poster, 24.0f);
+    ctx_open(idx);
+  }
   else request = idx;
 }
 
@@ -1766,11 +1772,13 @@ static float drawSource(const CatItem *ci, float x, float yc, float maxW, int in
 
 // A TITLE, in poster display. It is still what the screen has always
 // drawn: the focus outline is INSIDE the poster and obeys Ajustes.
+static GfxRect posterAt;          // the last one drawn, as big as it was
 static void drawPoster(const CatItem *ci, GfxRect base, float f, float a,
                           RevealArt *rv, Uint32 now) {
   float esc = 1.0f + NV_BIB_FOCUS_SCALE * f;
   float bw = base.w * esc, bh = base.h * esc;
   GfxRect card = { base.x - (bw - base.w) * 0.5f, base.y, bw, bh };
+  posterAt = card;
   // 24 px corner, as the web sheet demands — and NOT `24/NV_BIB_CARD_W`, which
   // was the old calculation. Dividing by the WIDTH over a 268x402 poster asked for
   // 0.0896 of the HEIGHT, that is 36 px: half as much again as round as measured, and
@@ -2398,10 +2406,14 @@ void library_draw(Uint32 now) {
           if (state() == EST_ITEMS) ci = lst_item(i, &tmp) ? &tmp : NULL;
           else                       ci = itemFilter(filter[i], &tmp);
           if (display == VIS_LIST) drawLineTitle(ci, top, f, a);
-          else drawPoster(ci, (GfxRect){ bibX() + c * stepC, top,
-                                            NV_BIB_CARD_W, NV_BIB_POSTER_H }, f, a,
-                             (r < BIB_MAX_LINES && c < NV_BIB_COLUMNS)
-                               ? &revArt[r][c] : NULL, now); }
+          else {
+            int at = focusedCell();
+            float moves = at >= 0 && r == at / nc ? card_open_shift(i - at) : 0.0f;
+            drawPoster(ci, (GfxRect){ bibX() + c * stepC + moves, top,
+                                      NV_BIB_CARD_W, NV_BIB_POSTER_H }, f, a,
+                       (r < BIB_MAX_LINES && c < NV_BIB_COLUMNS) ? &revArt[r][c] : NULL, now);
+            if (i == at) rectFocus = posterAt;
+          } }
       }
     }
   gfx_no_crop();

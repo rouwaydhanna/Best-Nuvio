@@ -1312,14 +1312,43 @@ static void updateProviders(void) {
 // Settings > Playback > Player controls, on the title page as well, because picking a
 // source is the last step before the film. Channels keep the older one.
 static int inLight(void) { return settings_player_light() && !player_id_channel()[0]; }
-#define LT_X     96.0f        // the list
-#define LT_W   1140.0f
-#define LT_H    126.0f        // one source
-#define LT_TOP  272.0f
-#define LT_SIDE 1300.0f       // what is known of the one in focus
-static float stepLine(void) { return inLight() ? LT_H + 16.0f : SHEET_LINE; }
-static float topList(void)  { return inLight() ? LT_TOP : SHEET_TOP; }
-static float widthStrip(void) { return inLight() ? NV_SCREEN_W - 2 * LT_X : SHEET_W - 80.0f; }
+// THE PANEL (2.19): it opens out of the word that was pressed, at the right of the picture.
+// The best source says why it is; the others only what is different about them. What is
+// known of the one in focus stands at the left, over the picture.
+static const GfxRect LT_PANEL = { 896, 40, 928, 1000 };
+#define LT_X     (LT_PANEL.x + 24)     // the list
+#define LT_W     (LT_PANEL.w - 48)
+#define LT_H    118.0f                 // one source
+#define LT_BEST  92.0f                 // the best one, plus LT_TICK for each of its lines
+#define LT_TICK  42.0f
+#define LT_END   (LT_PANEL.y + LT_PANEL.h - 64)   // under it the line about the connection
+#define LT_SIDE  96.0f                 // what is known of the one in focus
+#define LT_SIDE_W 720.0f
+static GfxRect askedFrom, opensFrom;
+void stream_sheet_from(GfxRect r) { askedFrom = r; }
+// One add-on alone needs no row to choose from.
+static int hasStrip(void) { return !inLight() || nProviders > 2; }
+static float ltTop(void) { return LT_PANEL.y + (hasStrip() ? 190.0f : 112.0f); }
+static float stepLine(void) { return inLight() ? LT_H + 12.0f : SHEET_LINE; }
+static float topList(void)  { return inLight() ? ltTop() : SHEET_TOP; }
+static float widthStrip(void) { return inLight() ? LT_W : SHEET_W - 80.0f; }
+
+// What the best one has to say: worked out when the list or what it is judged by changes.
+static char ticks[4][SOURCE_TICK];
+static int  nTicks;
+static void readTicks(int best) {
+  static unsigned forList, forWish;
+  static int forBest = -2, forOut, english;
+  int out, en = settings_lang_english();
+  unsigned char *failed;
+  pthread_mutex_lock(&autoExclLock); out = nAutoDeleted; pthread_mutex_unlock(&autoExclLock);
+  if (forList == listGen && forWish == wishGen && forBest == best && forOut == out && english == en) return;
+  forList = listGen; forWish = wishGen; forBest = best; forOut = out; english = en;
+  failed = calloc((size_t)(n > 0 ? n : 1), 1);
+  for (int j = 0; failed && j < n; j++) failed[j] = (unsigned char)autoDeleted(j);
+  nTicks = source_ticks(list, n, best, failed, &wish, ticks, 4);
+  free(failed);
+}
 
 static float widthAddon(int i) {
   if (inLight()) return film_pill_w(NULL, i ? providers[i] : i18n(providers[0]));
@@ -1361,6 +1390,7 @@ static void buildVisible(void) {
   best = stream_auto();
   if (best >= 0 && !passesFilter(best)) best = -1;
   bestVis = best;
+  if (inLight()) readTicks(best);
   if (best >= 0) vis[nVis++] = best;
   for (int g = 1; g <= 4; g++)
     for (int i = 0; i < n; i++)
@@ -1374,12 +1404,13 @@ static void buildVisible(void) {
     // The best one always gets its "Best for this TV" header (also when it is
     // the one playing, where a pill would fight "Now playing"); the groups
     // below it get one only when there is more than one group to tell apart.
-    if (g == 0 || (g != last && (groups > 1 || best >= 0))) {
+    // In the panel a source is called "4K HDR" itself, and only the best one has a header.
+    if (g == 0 || (!inLight() && g != last && (groups > 1 || best >= 0))) {
       visCab[k] = (signed char)g; y += SHEET_CAB;
     }
     last = g;
     visY[k] = y;
-    y += stepLine();
+    y += stepLine() + (inLight() && g == 0 ? LT_BEST + nTicks * LT_TICK - LT_H : 0);
   }
   altVis = y;
 }
@@ -1446,6 +1477,7 @@ static void drawAudioBars(float x, float y, float alpha, int focused,
 
 void stream_sheet_open(void) {
   int excl;
+  opensFrom=askedFrom; askedFrom=(GfxRect){0,0,0,0};
   is_open_f=1; choice=-1; focus=0; group2=3; filter=0;
   filtersOpen=0;
   offsetAddon=velAddon=0;
@@ -1499,11 +1531,11 @@ void stream_sheet_event(const SDL_Event *e) {
   if(!filtersOpen) {
     if(k==SDLK_UP) {
       if(group2==3 && focus>0) focus--;
-      else if(group2==3) group2=0;
+      else if(group2==3 && hasStrip()) group2=0;
       else { group2=-1; focus=0; }
     } else if(k==SDLK_DOWN) {
-      if(group2==-1) group2=0;
-      else if(group2==0) { group2=3; focus=0; }
+      if(group2==-1 && hasStrip()) group2=0;
+      else if(group2<=0) { group2=3; focus=0; }
       else if(focus<nf-1) focus++;
     } else if(group2==-1 && (k==SDLK_LEFT || k==SDLK_RIGHT)) {
       focus=k==SDLK_RIGHT?1:0;
@@ -1585,9 +1617,10 @@ void stream_sheet_update(float dt, Uint32 now) {
   if(filtersOpen) return;
   if(group2==3 && focus>=nf) focus=nf>0?nf-1:0;
   if(group2!=3 || !nf) return;
-  float area=NV_SCREEN_H-topList()-32;
+  float area=(inLight()?LT_END:NV_SCREEN_H-32)-topList();
   float max=altVis-area;
   float target=visY[focus]-(area-stepLine())*.5f;
+  if(inLight() && focus==0) target=0;
   // The first row of a group brings its header into view with it.
   if(visCab[focus]>=0) target-=SHEET_CAB*.5f;
   if(target>max) target=max;
@@ -1808,51 +1841,69 @@ static const char *stateOf(int i) {
   return i == current ? "Playing" : i == preferred ? "Last used" : i == bestVis ? "Best for this TV" : NULL;
 }
 
-static void rowInLight(int i, float y, float f, float dim, float a) {
+static const float AMBER[3] = { 1.0f, .72f, .34f };
+// How much of the connection it takes, and a mark where it would start to stall.
+static void weightBar(GfxRect r, int i, float a) {
+  int kbps = source_kbps(&list[i], &wish), most = source_limit_kbps(&list[i], &wish);
+  const float *lit = film_light(FILM_LIT);
+  float w;
+  if (kbps <= 0 || most <= 0) return;
+  w = r.w * anim_clamp(kbps / (most * 1.4f), .02f, 1);
+  gfx_color(r, .5f, 1, 1, 1, .12f * a);
+  if (kbps > most) gfx_color((GfxRect){ r.x, r.y, w, r.h }, .5f, AMBER[0], AMBER[1], AMBER[2], a);
+  else gfx_color((GfxRect){ r.x, r.y, w, r.h }, .5f, lit[0], lit[1], lit[2], .85f * a);
+  gfx_color((GfxRect){ r.x + r.w / 1.4f - 1.5f, r.y - 5, 3, r.h + 10 }, 0, 1, 1, 1, .62f * a);
+}
+static const char *differenceOf(int i, int *warn) {
+  static struct { unsigned list, wish; int i, best, english, warn; char text[160]; } kept[16];
+  int k = i % 16, en = settings_lang_english();
+  if (kept[k].list != listGen || kept[k].wish != wishGen || kept[k].i != i || kept[k].best != bestVis || kept[k].english != en) {
+    kept[k].list = listGen; kept[k].wish = wishGen; kept[k].i = i; kept[k].best = bestVis; kept[k].english = en;
+    kept[k].warn = source_difference(&list[i], bestVis >= 0 ? &list[bestVis] : NULL, &wish, kept[k].text, sizeof kept[k].text);
+  }
+  *warn = kept[k].warn;
+  return kept[k].text;
+}
+static void rowInLight(int i, float y, float h, float f, float dim, float a) {
   const float *lit = film_light(FILM_LIT);
   const SourceCard *c = source_card_of(i);
-  const Stream *s = &list[i];
-  GfxRect r = { LT_X, y, LT_W, LT_H };
-  const char *size = s->height_px >= 2000 ? "4K" : s->height_px >= 1080 ? "1080p" : s->height_px >= 720 ? "720p" : s->height_px > 0 ? "SD" : "?";
+  GfxRect r = { LT_X, y, LT_W, h };
   const char *state = i == current || i == preferred ? stateOf(i) : NULL;
-  float x = LT_X + 238, right = LT_X + LT_W - 30, room;
-  SourceBadge tag[SOURCE_BADGE_MAX];
-  TxtLine l, m;
-  int nt = source_badges(s, 0, tag, SOURCE_BADGE_MAX);
+  char name[64];
+  float x = LT_X + 28, right = LT_X + LT_W - 28;
+  int warn = 0;
+  TxtLine l;
   if (f > .01f) film_glow(r, 24, 60, .6f * f * a);
   film_card(r, 24, 1, a);
   a *= dim;
-  // The picture's size and the file's, one under the other.
-  film_ink_on(film_line(TXT_DK_VALUE, size, 0), LT_X + 30, y + 74, 64, i == current ? lit : FILM_WHITE, a);
-  film_ink_on(film_line(TXT_DK_LABEL, c->size, 190), LT_X + 30, y + 112, 38, FILM_SOFT, a);
-  // At the right who has it, and what it is to this TV.
-  l = film_line(TXT_DK_SUB, c->people, 320);
-  m = film_line(TXT_DK_SUB, state ? i18n(state) : c->addon, 320);
-  if (l.tex) {
-    GfxRect dot = { right - l.w - 26, y + 34, 14, 14 };
-    film_ink_on(l, right - l.w, y + 59, 38, FILM_SOFT, a);
-    gfx_color(dot, .5f, (float)(c->health >> 16) / 255, (float)(c->health >> 8 & 255) / 255, (float)(c->health & 255) / 255, a);
+  source_title(&list[i], &wish, name, sizeof name);
+  film_ink_on(film_line(TXT_DK_CARD, name, 520), x, y + 58, 44, i == current ? lit : FILM_WHITE, a);
+  // At the right the file's size, and what it is to this TV.
+  l = film_line(TXT_DK_SUB, c->size, 0);
+  film_ink_on(l, right - l.w, y + 56, 38, FILM_SOFT, a);
+  right -= l.w;
+  if (state) {
+    l = film_line(TXT_DK_SUB, i18n(state), 0);
+    right -= l.w + 28;
+    film_ink_on(l, right, y + 56, 38, lit, a);
+    if (i == current) {
+      GfxRect dot = { right - 30, y + 30, 18, 18 };
+      film_glow(dot, 9, 22, .6f * a);
+      gfx_color(dot, .5f, lit[0], lit[1], lit[2], a);
+    }
   }
-  film_ink_on(m, right - m.w, y + 107, 38, state ? lit : FILM_SOFT, a);
-  if (i == current) {
-    GfxRect dot = { right - m.w - 34, y + 77, 20, 20 };
-    film_glow(dot, 10, 22, .6f * a);
-    gfx_color(dot, .5f, lit[0], lit[1], lit[2], a);
+  if (i == bestVis) {
+    for (int k = 0; k < nTicks; k++) {
+      float ty = y + 66 + k * LT_TICK;
+      gfx_icon((GfxRect){ x + 1, ty + 9, 24, 24 }, "check", lit[0], lit[1], lit[2], a);
+      film_ink_on(film_line(TXT_DK_LABEL, ticks[k], LT_W - 110), x + 42, ty + 38, 38, FILM_WHITE, a * .94f);
+    }
+  } else {
+    const char *say = differenceOf(i, &warn);
+    if (!say[0]) say = c->sound;       // no best one to compare it with
+    film_ink_on(film_line(TXT_DK_LABEL, say, LT_W - 56), x, y + 95, 38, warn ? AMBER : FILM_SOFT, a);
   }
-  room = right - (l.w > m.w ? l.w : m.w) - 64;
-  // Between them the picture, in the colors of its kind, and the sound.
-  for (int k = 0; k < nt; k++) {
-    if (!strcmp(tag[k].txt, "4K") || !strcmp(tag[k].txt, "1440p") || !strcmp(tag[k].txt, "1080p") ||
-        !strcmp(tag[k].txt, "720p") || !strcmp(tag[k].txt, "SD")) continue;      // already there, larger
-    if (x + film_line(TXT_DK_SUB, tag[k].txt, 0).w + 30 > room) break;
-    x += tagLight(x, y + 20, &tag[k], a) + 10;
-  }
-  { char sound[128];
-    float w = room - (LT_X + 238);
-    snprintf(sound, sizeof sound, "%s", c->sound);
-    if (film_line(TXT_DK_LABEL, sound, 0).w > w) snprintf(sound, sizeof sound, "%s", c->soundShort);
-    while (film_line(TXT_DK_LABEL, sound, 0).w > w && source_card_shorten(sound)) {}
-    if (sound[0]) film_ink_on(film_line(TXT_DK_LABEL, sound, w), LT_X + 238, y + 110, 38, FILM_WHITE, a * .92f); }
+  weightBar((GfxRect){ x, y + h - 16, LT_W - 56, 4 }, i, a);
 }
 
 // The release's own name, with spaces where it has dots: "Film.2024.DDP5.1.mkv" is
@@ -1875,7 +1926,7 @@ static float factLight(float y, const char *label, const char *value, float a) {
   float h;
   if (!value[0]) return y;
   film_ink_on(film_line(TXT_DK_SUB, i18n(label), 0), LT_SIDE, y + 34, 34, film_light(FILM_LIT), a);
-  h = txt_block(TXT_DK_LABEL, value, 255, 255, 255, LT_SIDE, y + 36, NV_SCREEN_W - 96 - LT_SIDE, 38, a, 3);
+  h = txt_block(TXT_DK_LABEL, value, 255, 255, 255, LT_SIDE, y + 36, LT_SIDE_W, 38, a, 3);
   return y + 36 + (h > 38 ? h : 38) + 22;
 }
 static void sideInLight(int i, float y, float a) {
@@ -1890,21 +1941,27 @@ static void sideInLight(int i, float y, float a) {
     y += 60;
   }
   nameRelease(s, text, sizeof text);
-  y += txt_block(TXT_DK_LABEL, text, 255, 255, 255, LT_SIDE, y, NV_SCREEN_W - 96 - LT_SIDE, 40, a, 5) + 24;
-  // Why the best one is the best stands over the list, beside its name.
-  if (i != bestVis) y = factLight(y, "On this TV", aboutSource(i, bestVis), a);
+  y += txt_block(TXT_DK_LABEL, text, 255, 255, 255, LT_SIDE, y, LT_SIDE_W, 40, a, 3) + 20;
+  { float x = LT_SIDE;                  // the picture's kind, in its colors
+    for (int k = 0; k < nt; k++) {
+      if (x + film_line(TXT_DK_SUB, tag[k].txt, 0).w + 30 > LT_SIDE + LT_SIDE_W) break;
+      x += tagLight(x, y, &tag[k], a) + 10;
+    }
+    if (nt) y += 42 + 24; }
   snprintf(text, sizeof text, "%s", containerDa(s));
   for (int k = 0; k < nt; k++)
     if (!strcmp(tag[k].txt, "HEVC") || !strcmp(tag[k].txt, "AV1") || !strcmp(tag[k].txt, "AVC"))
       snprintf(text + strlen(text), sizeof text - strlen(text), ", %s", tag[k].txt);
   if (c->size[0]) snprintf(text + strlen(text), sizeof text - strlen(text), ", %s", c->size);
   y = factLight(y, "File", text, a);
+  y = factLight(y, "Sound", c->sound, a);
   text[0] = 0;
   for (int k = 0; k < nl; k++)
     snprintf(text + strlen(text), sizeof text - strlen(text), "%s%s", k ? ", " : "", i18n(lang_name(lang[k])));
   if (!nl && many) snprintf(text, sizeof text, "%s", i18n(many == 2 ? "Dual audio" : "Several languages"));
   y = factLight(y, "Languages", text, a);
-  factLight(y, "Add-on", nameAddonSource(s), a);
+  snprintf(text, sizeof text, "%s%s%s", nameAddonSource(s), c->people[0] ? ", " : "", c->people);
+  factLight(y, "Add-on", text, a);
 }
 
 static void filtersInLight(int ptr, float a, Uint32 now) {
@@ -1913,7 +1970,7 @@ static void filtersInLight(int ptr, float a, Uint32 now) {
                                     { "All", "MP4 only", "Cached", "Dubbed" } };
   static const int CHIPS[3] = { 3, 5, 4 }, GROUP[3] = { 1, 2, 4 }, FIRST[3] = { 0, 3, 8 };
   for (int line = 0; line < 3; line++) {
-    float y = LT_TOP + 24 + line * 170, x = LT_X;
+    float y = ltTop() + 8 + line * 156, x = LT_X;
     int chosen = line == 2 ? extraFilter : line ? qualityFilter : kindFilter;
     film_ink_on(film_line(TXT_DK_CARD, i18n(NAME[line]), 0), x, y + 44, 44, film_light(FILM_LIT), a);
     for (int j = 0; j < CHIPS[line]; j++) {
@@ -1925,15 +1982,15 @@ static void filtersInLight(int ptr, float a, Uint32 now) {
       w = film_pill_w(NULL, label);
       film_pill(x, y + 62, NULL, label, f, chosen == j, a * (count || chosen == j || f > .5f ? 1.0f : .5f));
       if (ptr) pointer_target(x, y + 62, w, 64, NULL, pointerSheetAux, FIRST[line] + j, 0);
-      x += w + 16;
+      x += w + 10;
     }
   }
   if (video_can_force_sdr()) {
-    float y = LT_TOP + 24 + 3 * 170 + 20, w = film_pill_w(NULL, i18n("No HDR"));
+    float y = ltTop() + 3 * 156 + 20, w = film_pill_w(NULL, i18n("No HDR"));
     film_pill(LT_X, y, NULL, i18n("No HDR"), reveal_focus(&sdrFocus, group2 == -1, now), 0, a);
     if (ptr) pointer_target(LT_X, y, w, 64, pointerSheetNoHdr, NULL, 0, 0);
     txt_block(TXT_DK_SUB, i18n("For a black picture with audio: reopens the source without HDR or Dolby Vision."),
-              207, 207, 212, LT_X + w + 28, y + (film_line(TXT_DK_SUB, "0", 0).h < 34 ? 0 : -4), 900, 36, a, 2);
+              207, 207, 212, LT_X + w + 28, y - 4, LT_W - w - 28, 36, a, 3);
   }
 }
 
@@ -1945,7 +2002,8 @@ static void drawInLight(Uint32 now) {
   static float sideK, filterK;
   static Uint32 last;
   GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
-  float a = anim_clamp(anim, 0, 1), dt = now - last > 400u ? 0.0f : anim_clamp((now - last) / 1000.0f, 0, .033f), listA, inList, sideY = LT_TOP;
+  float a = anim_clamp(anim, 0, 1), dt = now - last > 400u ? 0.0f : anim_clamp((now - last) / 1000.0f, 0, .033f), listA, inList, sideY = 96, in, whole;
+  GfxRect p;
   int ptr = is_open_f && anim > .5f && pointer_active(), nf, want;
   last = now;
   if (a < .99f) txt_boost(10);
@@ -1961,67 +2019,88 @@ static void drawInLight(Uint32 now) {
       }
     }
   }
-  film_shade(a);
-  gfx_color(screen, 0, 0, 0, 0, .30f * a);
+  if (overFilm()) { film_shade(a); gfx_color(screen, 0, 0, 0, 0, .30f * a); }
+  else gfx_color(screen, 0, 0, 0, 0, .46f * a);
   buildVisible();
   nf = nFiltered();
   filterK = dt <= 0.0f ? (float)filtersOpen : anim_ramp(filterK, filtersOpen ? 1.0f : 0.0f, dt, 200.0f);
   listA = a * listIn * (1.0f - filterK);
 
-  { TxtLine t = film_line(TXT_DK_NAME, i18n("All sources"), 900);
+  // Out of the word that was pressed; without one, out of the right edge.
+  { GfxRect b = opensFrom.w > 1 ? opensFrom : (GfxRect){ NV_SCREEN_W + 8, LT_PANEL.y + 120, 80, LT_PANEL.h - 240 };
+    const float *deep = film_light(FILM_DEEP);
+    float round_;
+    p = (GfxRect){ anim_mix(b.x, LT_PANEL.x, a), anim_mix(b.y, LT_PANEL.y, a), anim_mix(b.w, LT_PANEL.w, a), anim_mix(b.h, LT_PANEL.h, a) };
+    round_ = 34.0f / (p.w < p.h ? p.w : p.h);
+    if (round_ > .5f) round_ = .5f;
+    in = anim_clamp(a * 5, 0, 1);
+    gfx_rect((GfxRect){ p.x - 50, p.y - 30, p.w + 100, p.h + 90 }, 0, GFX_SHADOW, 1, 0, 0, .5f, 0, 0, 0, .55f * in);
+    gfx_color(p, round_, .045f + deep[0] * .25f, .047f + deep[1] * .25f, .055f + deep[2] * .25f, .965f * in);
+    gfx_ring(p, round_, 1.5f, 1, 1, 1, .10f * in); }
+  // What is in it comes once there is room for it.
+  whole = a;
+  a = anim_smooth(anim_clamp((a - .55f) / .4f, 0, 1));
+  listA = a * listIn * (1.0f - filterK);
+
+  { TxtLine t = film_line(TXT_DK_TITLE, i18n("Sources"), 400);
     char many[48];
-    film_ink_on(t, LT_X, 152, 92, FILM_WHITE, a);
+    film_ink_on(t, LT_X + 4, LT_PANEL.y + 82, 56, FILM_WHITE, a);
     snprintf(many, sizeof many, "%d", nf);
-    film_ink_on(film_line(TXT_DK_TITLE, many, 0), LT_X + t.w + 26, 148, 70, film_light(FILM_LIT), a); }
+    film_ink_on(film_line(TXT_DK_TITLE, many, 0), LT_X + 4 + t.w + 18, LT_PANEL.y + 82, 56, film_light(FILM_LIT), a); }
   { const char *label[2] = { i18n("Filters"), i18n("Reload") }, *icon[2] = { "plr_sliders-horizontal", NULL };
-    float x = NV_SCREEN_W - 96 - film_pill_w(icon[1], label[1]);
+    float x = LT_X + LT_W - film_pill_w(icon[1], label[1]), y = LT_PANEL.y + 24;
     for (int b = 1; b >= 0; b--) {
       float w = film_pill_w(icon[b], label[b]);
-      film_pill(x, 74, icon[b], label[b], reveal_focus(&topFocus[b], !filtersOpen && group2 == -1 && focus == b, now),
+      film_pill(x, y, icon[b], label[b], reveal_focus(&topFocus[b], !filtersOpen && group2 == -1 && focus == b, now),
                 b == 0 && (filtersOpen || kindFilter || qualityFilter || extraFilter), a);
-      if (ptr && !filtersOpen) pointer_target(x, 74, w, 64, pointerSheetButton, NULL, b, 0);
-      if (b) x -= film_pill_w(icon[0], label[0]) + 16;
+      if (ptr && !filtersOpen) pointer_target(x, y, w, 64, pointerSheetButton, NULL, b, 0);
+      if (b) x -= film_pill_w(icon[0], label[0]) + 12;
     } }
 
   // The add-ons that answered, one after the other.
-  { float strip = reveal_focus(&stripFocus, group2 == 0 && !filtersOpen, now), x = LT_X - offsetAddon;
+  gfx_crop(LT_X - 8, LT_PANEL.y, LT_W + 16, LT_PANEL.h);
+  if (hasStrip()) { float strip = reveal_focus(&stripFocus, group2 == 0 && !filtersOpen, now), x = LT_X - offsetAddon;
     for (int i = 0; i < nProviders; i++) {
       float w = widthAddon(i), on = reveal_focus(&chipFocus[i % SHEET_FOCUS_N], i == filter, now);
-      if (x + w > 0 && x < NV_SCREEN_W) {
-        film_pill(x, 178, NULL, i ? providers[i] : i18n(providers[0]), on * strip, on, a * (1.0f - filterK));
-        if (ptr && !filtersOpen) pointer_target(x, 178, w, 64, NULL, pointerSheetFilter, i, 0);
+      if (x + w > LT_X - 8 && x < LT_X + LT_W + 8) {
+        film_pill(x, LT_PANEL.y + 108, NULL, i ? providers[i] : i18n(providers[0]), on * strip, on, a * (1.0f - filterK));
+        if (ptr && !filtersOpen) pointer_target(x, LT_PANEL.y + 108, w, 64, NULL, pointerSheetFilter, i, 0);
       }
       x += w + 12;
     } }
+  gfx_no_crop();
 
   inList = reveal_focus(&side, group2 == 3 && !filtersOpen, now);
   if (listA > .003f) {
-    gfx_crop(0, LT_TOP - 22, NV_SCREEN_W, NV_SCREEN_H - LT_TOP + 22);
+    gfx_crop(LT_PANEL.x + 2, ltTop() - 18, LT_PANEL.w - 4, LT_END - ltTop() + 18);
     for (int pass = 0; pass < 2; pass++)
       for (int row = 0; row < nf; row++) {
-        static const char *GROUPS[5] = { "Best for this TV", "4K", "1080p", "720p", "Other" };
         int i = filtered(row), sel = group2 == 3 && focus == row;
-        float y = LT_TOP + visY[row] - scroll, f, k;
-        if (y + LT_H < LT_TOP - 60 || y - SHEET_CAB > NV_SCREEN_H) continue;
+        float y = ltTop() + visY[row] - scroll, f, k, h = i == bestVis ? LT_BEST + nTicks * LT_TICK : LT_H;
+        if (y + h < ltTop() - 60 || y - SHEET_CAB > LT_END) continue;
         // Under the add-ons a line fades, instead of being cut.
-        k = listA * anim_clamp((y - LT_TOP + 70) / 66, 0, 1);
+        k = listA * anim_clamp((y + h - ltTop()) / 66, 0, 1) * anim_clamp((LT_END - y) / 70, 0, 1);
         if (!pass && visCab[row] >= 0) {
-          TxtLine head = film_line(TXT_DK_LABEL, i18n(GROUPS[(int)visCab[row]]), 0);
-          float headA = listA * anim_clamp((y - LT_TOP) / 40, 0, 1);
-          film_ink_on(head, LT_X + 6, y - 10, 38, visCab[row] ? FILM_SOFT : film_light(FILM_LIT), headA);
-          if (!visCab[row])
-            film_ink_on(film_line(TXT_DK_SUB, aboutSource(i, i), LT_W - head.w - 40), LT_X + 6 + head.w + 28, y - 10, 38, FILM_SOFT, headA);
+          TxtLine head = film_line(TXT_DK_LABEL, i18n("Best for this TV"), 0);
+          film_ink_on(head, LT_X + 6, y - 10, 38, film_light(FILM_LIT), listA * anim_clamp((y - ltTop()) / 40, 0, 1));
         }
         if (sel != pass) continue;               // the one in focus last, its light over the others
         f = reveal_focus(&lineFocus[row % SHEET_FOCUS_N], sel, now);
-        rowInLight(i, y, f, 1.0f - .3f * inList * (1 - f), k);
-        film_frame((GfxRect){ LT_X, y, LT_W, LT_H }, 24, f, k);
-        if (ptr && !filtersOpen && y + LT_H > LT_TOP) {
-          float t = y < LT_TOP ? LT_TOP : y;
-          pointer_target(LT_X, t, LT_W, y + LT_H - t, pointerSheetLine, NULL, row, 0);
+        rowInLight(i, y, h, f, 1.0f - .24f * inList * (1 - f), k);
+        film_frame((GfxRect){ LT_X, y, LT_W, h }, 24, f, k);
+        if (ptr && !filtersOpen && y + h > ltTop() && y < LT_END) {
+          float t = y < ltTop() ? ltTop() : y;
+          pointer_target(LT_X, t, LT_W, (y + h > LT_END ? LT_END : y + h) - t, pointerSheetLine, NULL, row, 0);
         }
       }
     gfx_no_crop();
+    if (nf) {                    // what the mark on the thin lines is
+      int i = filtered(focus < nf && group2 == 3 ? focus : 0), most = source_limit_kbps(&list[i], &wish);
+      char say[96];
+      snprintf(say, sizeof say, i18n("%d Mbps is the most that plays well here"), (most + 500) / 1000);
+      gfx_color((GfxRect){ LT_X + 28, LT_PANEL.y + LT_PANEL.h - 41, 3, 18 }, 0, 1, 1, 1, .62f * listA);
+      film_ink_on(film_line(TXT_DK_SUB, say, LT_W - 80), LT_X + 44, LT_PANEL.y + LT_PANEL.h - 13, 38, FILM_SOFT, listA);
+    }
   }
   if (!nf && listA > .003f) {
     if (addons_state() == ADD_FETCHING) {
@@ -2032,9 +2111,11 @@ static void drawInLight(Uint32 now) {
       }
     } else {
       char phrase[400];
-      txt_block(TXT_DK_TEXT, reasonEmpty(phrase, sizeof phrase), 255, 255, 255, LT_X, LT_TOP + 40, LT_W - 100, 52, listA, 4);
+      txt_block(TXT_DK_TEXT, reasonEmpty(phrase, sizeof phrase), 255, 255, 255, LT_X + 4, ltTop() + 30, LT_W - 40, 52, listA, 5);
     }
   }
+
+  if (ptr) pointer_target(0, 0, LT_PANEL.x, NV_SCREEN_H, NULL, pointerSheetOutside, 0, 0);
 
   // The title, and under it the one in focus: the words change under a fade.
   { GLuint brand = logoScreen[0] ? tex_get_larg_any(logoScreen, 610) : 0;
@@ -2042,10 +2123,10 @@ static void drawInLight(Uint32 now) {
       float ar = tex_aspect(logoScreen), w = 360, h = ar > 0 ? w / ar : 90;
       if (h > 112) { h = 112; w = h * ar; }
       gfx_tex_aspect_current = 0;
-      gfx_rect((GfxRect){ LT_SIDE, sideY + 112 - h, w, h }, brand, tex_brand_dark(logoScreen) ? GFX_BRAND : GFX_TEXT, 0, 0, 0, 0, 1, 1, 1, a);
-    } else film_ink_on(film_line(TXT_DK_TITLE, titleScreen, NV_SCREEN_W - 96 - LT_SIDE), LT_SIDE, sideY + 104, 56, FILM_WHITE, a);
+      gfx_rect((GfxRect){ LT_SIDE, sideY + 112 - h, w, h }, brand, tex_brand_dark(logoScreen) ? GFX_BRAND : GFX_TEXT, 0, 0, 0, 0, 1, 1, 1, whole);
+    } else film_ink_on(film_line(TXT_DK_TITLE, titleScreen, LT_SIDE_W), LT_SIDE, sideY + 104, 56, FILM_WHITE, a);
     sideY += 124;
-    if (context[0]) film_ink_on(film_line(TXT_DK_LABEL, context, NV_SCREEN_W - 96 - LT_SIDE), LT_SIDE, sideY + 38, 38, FILM_SOFT, a);
+    if (context[0]) film_ink_on(film_line(TXT_DK_LABEL, context, LT_SIDE_W), LT_SIDE, sideY + 38, 38, FILM_SOFT, a);
     sideY += context[0] ? 78 : 26; }
   want = nf ? filtered(group2 == 3 && focus < nf ? focus : 0) : -1;
   if (shownGen != listGen) { shownGen = listGen; shown = want; }

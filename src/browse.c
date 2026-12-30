@@ -11,6 +11,7 @@
 #include "schedule.h"
 #include "catalog.h"
 #include "ctxmenu.h"
+#include "card_open.h"
 #include "hero_art.h"
 #include "art_stack.h"
 #include "badges.h"
@@ -571,7 +572,7 @@ static void open_(int menu) {
   const CatItem *c;
   int idx = v ? showcase_item_index(v) : -1;
   if (!(c = cat_item(idx))) return;
-  if (menu) { ctx_open(idx); return; }
+  if (menu) { card_open_from(rectFocus, v->poster, 18.0f / BR_CARD_H * BR_CARD_W); ctx_open(idx); return; }
   page_trailer_close();                  // the title page fades in from the picture
   memset(&askedItem, 0, sizeof askedItem);
   askedItem.idx_ = idx;
@@ -1129,7 +1130,7 @@ static void drawRows(Uint32 now) {
     }
     for (pass = 0; pass < 2; pass++)     // the one in focus over its neighbours
       for (c = 0; c < q->n; c++) {
-        float x = x0 + (float)c * BR_STEP - q->scrollX, in;
+        float x = x0 + (float)c * BR_STEP - q->scrollX + (r == row ? card_open_shift(c - q->col) : 0.0f), in;
         if ((pass == 1) != (q->focusA[c] > 0.01f)) continue;
         if (x > NV_SCREEN_W + 20.0f || x < -BR_CARD_W - 20.0f) continue;
         in = reveal_enters(q->cameAt, (x - x0) / BR_STEP * 30.0f, now);

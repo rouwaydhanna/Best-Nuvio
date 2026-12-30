@@ -163,6 +163,7 @@ behind   | only:2.0 trailers | Up Right OK expect:screen=find Down wait:900 shot
 behind2  | only:2.0 trailers seen | Up Right*2 OK expect:screen=yours Down wait:3500 expect:open=trailer shot:yours burst:ChUp,Back wait:1200 shot:quick Right wait:3500 expect:open=trailer shot:second Up wait:900 shot:up home
 # A saved film left half way and taken out of Continue Watching from Tonight: it is in neither
 # (not even as a saved title), and CH+ brings it back to its place.
+cardopen | only:2.0 tmdb seen | Down*2 Right*2 hold:OK expect:open=ctx wait:700 shot:open Down Down OK wait:700 shot:watched Left wait:700 expect:!open=ctx shot:folded Right*5 hold:OK wait:700 shot:right Back wait:500 Blue wait:900 shot:panel hold:OK wait:800 shot:middle Back*2 home
 removed  | only:2.0 | Down*2 Right*6 OK expect:open=detail expect:title=tt9900009 OK expect:open=player expect:pos>1 fast:Right*10 OK wait:2500 home until:Back:corner=0 Up*3 Down wait:1000 shot:before hold:OK expect:open=ctx Down*5 shot:remove OK wait:1500 shot:after ChUp expect:log=undo..tt9900009 wait:1500 shot:undone hold:OK expect:open=ctx Down*5 OK wait:2000 shot:again wait:9000 shot:later OK expect:!title=tt9900009 home
 # Tonight offers only what has sources: a saved film that is still in cinemas (nothing but a
 # cinema recording) stays out of it, the first time and after the app was closed.
@@ -331,6 +332,8 @@ ended    | only:2.0 | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:o
 savedrow | only:2.0 tmdb saved:5+33 | Down*2 Right*2 OK expect:open=detail expect:title=tt9900005 wait:1500 expect:saved=1 shot:page home
 # Saved on the phone while the app is open, and taken away there again: the page follows.
 savedphone | only:2.0 tmdb saved:33 | Down*2 Right*2 OK expect:open=detail expect:title=tt9900005 wait:1500 expect:saved=0 home saves:33+5 pause:16 OK expect:open=detail expect:saved=1 shot:saved home saves:33 pause:16 OK expect:open=detail expect:saved=0 shot:gone home
+# Alerts out of the clock: it says what came, the blue key opens the list, the page turns to each title.
+alerts   | only:2.0 env:NUVIO_AVISOS_DEMO=1 | wait:900 shot:says wait:5000 shot:second Blue expect:open=notices wait:900 shot:list Down wait:900 shot:episode Down*2 wait:900 shot:words Right OK wait:900 shot:gone Up*3 OK expect:open=detail expect:title=tt9900013 wait:900 shot:page home Up Right*8 shot:bell home
 # LG's Developer Mode has little time left: it is extended, and nothing is said about it.
 devmode  | only:2.0 devmode:300 | expect:log=999.h.left..extended.just.now Up Right*8 OK expect:screen=settings Down*7 Right Down shot:days Down OK wait:600 shot:kept Back*2 home Blue shot:quiet home
 # It can't be extended: the bell says so, and OK there tries again.
