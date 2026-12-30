@@ -379,6 +379,11 @@ def watchlist(path):
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
+    # Where a film was stopped goes to Trakt; nobody outside is asked (net.c, fakeNet).
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        self.out(b"{}", "application/json") if self.path.startswith("/trakt/scrobble/") else self.send_error(404)
+
     def do_GET(self):
         p = self.path.split("?")[0]
         if p.startswith("/art/") and ".." not in p:

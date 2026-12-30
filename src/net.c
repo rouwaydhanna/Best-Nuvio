@@ -1336,6 +1336,10 @@ char *net_post_st(const char *url, int seconds, const char *const *cab,
   int r;
   if (status) *status = 0;
   if (!url || !*url || !open_()) return NULL;
+#ifdef NV_MAC_VIDEO
+  char there[2000];
+  if (!strncmp(url, "https://api.trakt.tv/scrobble/", 30)) url = fakeNet(url, there, sizeof there);
+#endif
   c = takeHandle(url);
   if (!c) return NULL;
   curl_setopt(c, OPT_URL, url);
