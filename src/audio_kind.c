@@ -30,7 +30,10 @@ int audio_kind_same(const char *a, const char *b) {
 
 void audio_kind_text(const char *codec, int channels, int atmos, char *dst, size_t size) {
   static const char *NAME[] = { "", "AAC", "MP3", "Opus", "PCM", "FLAC", "DTS", "DTS-HD", "Dolby Digital", "Dolby Digital+", "Dolby AC-4", "TrueHD" };
-  const char *name = atmos ? "Atmos" : NAME[audio_kind(codec)];
+  const int kind = audio_kind(codec);
+  // Atmos comes in two: in TrueHD from a Blu-ray, and in the smaller Dolby Digital+. Only the
+  // first is said by name, since that is the one worth looking for.
+  const char *name = !atmos ? NAME[kind] : kind == AK_TRUEHD ? "TrueHD Atmos" : "Atmos";
   const char *ch = channels == 8 ? "7.1" : channels == 6 ? "5.1" : channels == 2 ? "2.0" : channels == 1 ? "1.0" : "";
   snprintf(dst, size, "%s%s%s", name, name[0] && ch[0] ? " " : "", ch);
 }

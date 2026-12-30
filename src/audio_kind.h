@@ -15,6 +15,6 @@ enum { AK_UNKNOWN, AK_AAC, AK_MP3, AK_OPUS, AK_PCM, AK_FLAC, AK_DTS, AK_DTSHD, A
 int  audio_kind(const char *codec);
 // Can the TV's name and the file's name be about the same track?
 int  audio_kind_same(const char *a, const char *b);
-// "Dolby Digital 5.1", "Atmos 5.1", "5.1" when the codec has no name, "" when nothing is known.
+// "Dolby Digital 5.1", "Atmos 5.1", "TrueHD Atmos 7.1", "5.1" when the codec has no name, "" when nothing is known.
 void audio_kind_text(const char *codec, int channels, int atmos, char *dst, size_t size);
 #endif

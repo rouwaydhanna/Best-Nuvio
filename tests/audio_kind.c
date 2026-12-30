@@ -19,7 +19,7 @@ int main(void) {
   is("dts", 6, 0, "DTS 5.1"); is("dts_hd_ma", 6, 0, "DTS-HD 5.1"); is("ac3", 6, 0, "Dolby Digital 5.1");
   is("A_EAC3", 6, 0, "Dolby Digital+ 5.1"); is("A_EAC3", 6, 1, "Atmos 5.1"); is("eac3", 2, 0, "Dolby Digital+ 2.0");
   is("flac", 8, 0, "FLAC 7.1"); is("aac", 2, 0, "AAC 2.0"); is("", 6, 0, "5.1"); is("", 0, 0, ""); is("weird", 0, 0, "");
-  is("A_TRUEHD", 8, 0, "TrueHD 7.1");
+  is("A_TRUEHD", 8, 0, "TrueHD 7.1"); is("truehd", 8, 1, "TrueHD Atmos 7.1");
   same("dts", "A_DTS", 1); same("dts_hd_ma", "A_DTS", 1); same("ac3", "A_EAC3", 1); same("ac3", "A_DTS", 0); same("", "A_DTS", 1);
   same("flac", "A_AC3", 0);
   printf(failures ? "%d FAILED\n" : "audio_kind: ok\n", failures);
