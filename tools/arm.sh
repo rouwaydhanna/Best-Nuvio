@@ -113,11 +113,15 @@ docker run --rm --platform "${NUVIO_DOCKER_PLATFORM:-linux/arm64}" --env-file "$
     -DNV_VERSION="\"$NV_VERSION\"" \
     -I$SR/usr/include -I$SR/usr/include/SDL2 \
     -lSDL2 -lSDL2_image -lSDL2_ttf -lGLESv2 -lEGL -ldl -lpthread -lz -lm $ASS_LIBS \
-    -Wl,--export-dynamic-symbol=module_appsrc_push_event || exit 1
+    -Wl,--export-dynamic-symbol=module_appsrc_push_event \
+    -Wl,--export-dynamic-symbol=gst_pipeline_new || exit 1
   # LG'"'"'s sound sink has to find that one here before its own (src/truehd_out.c). Not
   # exported, everything builds and the TrueHD goes out with the wrong format notice.
-  arm-webos-linux-gnueabi-readelf --dyn-syms -W nuvio-proto.arm | grep -qE "FUNC +GLOBAL +DEFAULT +[0-9]+ module_appsrc_push_event" ||
-    { echo "module_appsrc_push_event is not exported" >&2; exit 3; }'
+  # And LG'"'"'s player its gst_pipeline_new (src/starfish.c), or the TrueHD has no picture to follow.
+  for name in module_appsrc_push_event gst_pipeline_new; do
+    arm-webos-linux-gnueabi-readelf --dyn-syms -W nuvio-proto.arm | grep -qE "FUNC +GLOBAL +DEFAULT +[0-9]+ $name" ||
+      { echo "$name is not exported" >&2; exit 3; }
+  done'
 
 # CHECKS that the configuration really made it into the binary. Without this the only symptom
 # is the login screen saying the package went out without a server, already on the TV.

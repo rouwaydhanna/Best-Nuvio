@@ -319,6 +319,8 @@ void video_window_source(int sx,int sy,int sw,int sh,int dx,int dy,int dw,int dh
   (void)sx;(void)sy;(void)sw;(void)sh;(void)dx;(void)dy;(void)dw;(void)dh;
 #endif
 }
+const char *video_lend_window(void) { return "preview"; }
+void video_lend_place(int w, int h) { (void)w; (void)h; }
 void video_crop_reapply(void) {}
 double video_pos(void) {
 #ifdef NV_MAC_VIDEO
@@ -2717,6 +2719,20 @@ void video_window(int x, int y, int w, int h) {
     return;
   }
   acbWindowT(acb, x, y, w, h, full, &task);
+}
+
+const char *video_lend_window(void) {
+  if (!video_start()) return NULL;
+  video_stop();
+  return expWin[0] ? expWin : NULL;
+}
+void video_lend_place(int w, int h) {
+  SDL_Rect src, dst;   // never NULL, see video_window
+  if (!expWin[0] || w < 1 || h < 1) return;
+  src.x = src.y = dst.x = dst.y = 0; src.w = w; src.h = h; dst.w = 1920; dst.h = 1080;
+  printf("[video] window lent (source %dx%d) -> %d\n", w, h, sdlExpWindow(expWin, &src, &dst));
+  fflush(stdout);
+  janX = janY = janW = janH = -1; fonX = dstX = -1;   // the next film places its own
 }
 
 // uMS's response to setDisplayWindow, LOGGED — and ACTED ON.

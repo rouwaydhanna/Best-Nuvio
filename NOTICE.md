@@ -40,6 +40,13 @@ GPL-3.0-or-later, and through it from [Kodi](https://github.com/xbmc/xbmc/pull/3
 `AudioBypassWebOS.cpp`, copyright 2026 Team Kodi, under GPL-2.0-or-later. The clip it
 plays is made by `tools/truehd/make-clip.py`.
 
+The player inside the app (`src/starfish.c`, `src/dolby_out.c`, a test so far) is derived
+in part from the same Native Jelly and from Kodi's
+[MediaPipelineWebOS.cpp](https://github.com/xbmc/xbmc), copyright (C) 2026 Team Kodi,
+GPL-2.0-or-later. The clip it plays is made by `tools/dolby/make-clip.py`, whose Dolby
+Vision data comes from the [dolby_vision](https://github.com/quietvoid/dovi_tool) library
+(MIT), which is not part of the app.
+
 The two models that find and compare faces come from
 [OpenCV Zoo](https://github.com/opencv/opencv_zoo): YuNet
 (`face_detection_yunet_2023mar.onnx`), copyright 2020 Shiqi Yu, under the MIT

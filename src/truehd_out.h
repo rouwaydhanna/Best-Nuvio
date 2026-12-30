@@ -19,6 +19,7 @@ enum {
   THD_CHECKING,    // asking the TV what it has and where its sound goes
   THD_READY,       // truehd_tv() says what it found
   THD_STARTING,    // the clip is on its way, the soundbar not yet switched
+  THD_WAITING,     // switched; the picture it belongs to (truehd_with) does not play yet
   THD_PLAYING,     // the TV passes it on; whether the soundbar plays it, only an ear can tell
   THD_MIXED,       // it kept mixing the sound itself: nothing was heard
   THD_FAILED       // the clip could not be played at all
@@ -35,10 +36,15 @@ typedef struct {
 } TruehdTv;
 
 #define THD_CLIP_S 20.48f   // the clip's length; it starts over without a seam
+#define THD_LEAD_NS 300000000ull   // the clip begins this long after the pipeline's start
 
 void  truehd_open(const char *clip);   // the packed clip, tools/truehd/make-clip.py
 void  truehd_play(void);
 void  truehd_stop(void);               // back to THD_READY
+// The next truehd_play keeps time with this GStreamer pipeline, which may still be paused;
+// NULL = on its own. It has to live until truehd_quiet() after a stop.
+void  truehd_with(void *pipeline);
+int   truehd_quiet(void);              // 1 = nothing of the last run is left
 void  truehd_close(void);
 int   truehd_state(void);
 void  truehd_tv(TruehdTv *out);

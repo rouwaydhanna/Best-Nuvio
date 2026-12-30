@@ -1,0 +1,9 @@
+[package]
+name = "rpu"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+dolby_vision = "3.5"
+anyhow = "1"

@@ -495,7 +495,36 @@ picture, and films do not use it yet.
   five numbers of `Sndout EARC Outputtype` (`2 6 0 0 0` is TrueHD) and the buffers sent.
 - For films, the app would have to read the file itself and feed the picture to LG's
   player without sound, on the same clock (Native Jelly's `player/`, Kodi's
-  `MediaPipelineWebOS.cpp`).
+  `MediaPipelineWebOS.cpp`). The next section is the first step towards that.
+
+## A player of our own, for Dolby Vision (a test so far)
+
+LG's pipeline (uMS) opens the file itself, and before webOS 25 it shows Dolby Vision from
+an MKV as HDR10 (seen on a C4 with webOS 24). Kodi and Native Jelly read the film
+themselves and hand LG's in-process player (`StarfishMediaAPIs`) one picture after the
+other, Dolby Vision data included. Settings > This TV > Dolby Vision test does that with
+a clip; films do not use it yet.
+
+- `src/starfish.c` is LG's player as plain C functions, `src/dolby_out.c` the test's run,
+  `src/dolby_card.c` its card and full screen, `src/tv_bus.c` questions to the TV's
+  services. Log lines start with `[starfish]`, `[dolby]` and `[bus]`.
+- With a soundbar the TrueHD clip plays beside it: `truehd_with()` gives the sound the
+  picture's clock and base time. For that the binary exports `gst_pipeline_new`
+  (`tools/arm.sh` checks), which is how the app gets hold of LG's pipeline. The soundbar is
+  switched first, then both start.
+- LG's library may end the program with `exit(0)`, without a crash report. The step it is
+  at stands in `dolby-test.txt` while the test runs, and the card shows it the next time.
+- The small lines are for photos. First: what the player and the picture settings call the
+  picture, the place, pictures fed and dropped, the TV's error number, our reason. Second:
+  the TrueHD test's. Whether it IS Dolby Vision, the TV's own logo says.
+- `tests/dolby_out.sh` runs all of it on this machine's GStreamer with a pretend LG player.
+  In the preview `NV_DOLBY` picks the pretend TV, whose picture is black.
+- `python3 tools/dolby/make-clip.py` makes the clip (5 minutes): profile 8.1, 512 pictures,
+  exactly as long as the TrueHD clip, with a flash for each of its bells.
+- Not tried: MP4 or HLS from inside the app for uMS. On webOS 23 and 24, users report
+  stereo only over eARC for HLS and that profile 8 in MP4 does not play.
+- Blu-ray copies have Dolby Vision in two layers (profile 7). Both apps make profile 8.1 of
+  it on the way: they drop the second layer (NAL type 63) and rewrite the data (type 62).
 
 ## Translations
 

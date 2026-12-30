@@ -20,12 +20,13 @@
 // PlxNative, copyright (c) 2026 Gleb Linnik and contributors, GPL-3.0-or-later), which
 // follow Kodi's AudioBypassWebOS.cpp (https://github.com/xbmc/xbmc/pull/30556, copyright
 // (C) 2026 Team Kodi, GPL-2.0-or-later). Changed here: no Starfish and no picture, a clip
-// from a file, the system clock, fewer calls.
+// from a file, fewer calls.
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE   // RTLD_NEXT, dladdr
 #endif
 #include "truehd_out.h"
 #include "js.h"
+#include "tv_bus.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -70,6 +71,8 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;   // everything in this
 static int      state;
 static TruehdTv found = NOT_ASKED;
 static float    heard = -1.0f;
+static void    *lead;        // GStreamer pipeline of the picture the sound belongs to
+static int      sounding;    // a run has not cleaned up yet
 static unsigned turn;        // of the card: a thread whose turn has passed only cleans up
 static int      wants;       // the clip should be playing
 static char     file[512];
@@ -119,6 +122,14 @@ void truehd_play(void) {
   if (state == THD_READY || state == THD_MIXED || state == THD_FAILED) { wants = 1; state = THD_STARTING; }
   pthread_mutex_unlock(&lock);
 }
+void truehd_with(void *pipeline) {
+  pthread_mutex_lock(&lock); lead = pipeline; pthread_mutex_unlock(&lock);
+}
+int truehd_quiet(void) {
+  int r;
+  pthread_mutex_lock(&lock); r = !sounding && !wants; pthread_mutex_unlock(&lock);
+  return r;
+}
 void truehd_stop(void) {
   pthread_mutex_lock(&lock);
   if (state >= THD_STARTING) { wants = 0; heard = -1.0f; state = THD_READY; }
@@ -161,7 +172,7 @@ float truehd_at(void) {
 #define CHANNELS    8u
 #define FRAME       61440u               // one MAT frame in its burst: 20 ms
 #define FRAME_NS    20000000ull
-#define LEAD_NS     300000000ull         // the first buffer is due this long after the start
+#define LEAD_NS     THD_LEAD_NS
 #define QUEUE       (RATE * CHANNELS)    // half a second waits in appsrc
 #ifndef SWITCH_MS
 #define SWITCH_MS   8000                 // Native Jelly's bar switches in about one second
@@ -177,127 +188,18 @@ static void nap(int ms) { usleep((useconds_t)ms * 1000u); }
 
 // ---- LG's audio service, on the bus ----
 //
-// UNDER A NAME, NEVER WITHOUT ONE: from a nameless caller UMI/register takes the TV's whole
-// audio service down (measured by Native Jelly on a G6). "com.webos.avconnector.*" is what
-// the role LG writes for a native app allows. The name is kept from the first question to
-// the last goodbye: when its owner leaves the bus, the service drops the stream.
-
-#define BUS_NAME "com.webos.avconnector.roroflix"
-
-typedef struct { int code; char *message; const char *file; int line; const char *func; void *padding; unsigned long magic; } LsError;
-typedef union { LsError e; char slack[256]; } LsErr;   // as NvLsError in video.c
-typedef int (*LsFilter)(void *, void *, void *);
-static struct {
-  int  (*Register)(const char *, void **, void *);
-  int  (*Unregister)(void *, void *);
-  int  (*Attach)(void *, void *, void *);
-  int  (*CallOneReply)(void *, const char *, const char *, LsFilter, void *, unsigned long *, void *);
-  const char *(*Payload)(void *);
-  int  (*ErrorInit)(void *);
-  void (*ErrorFree)(void *);
-  void *(*ctxNew)(void);
-  int  (*ctxTurn)(void *, int);
-  void (*ctxFree)(void *);
-} ls;
-static void    *bus, *busCtx;
-static char     reply[4096];
-#ifndef NV_TRUEHD_TEST
-static unsigned replyFor, asked;
-#endif
-
-#ifndef NV_TRUEHD_TEST
-static int onReply(void *h, void *msg, void *n) {
-  (void)h;
-  if ((unsigned)(size_t)n == asked) {   // a late answer to an older question is dropped
-    const char *p = ls.Payload(msg);
-    snprintf(reply, sizeof reply, "%s", p ? p : "");
-    replyFor = asked;
-  }
-  return 1;
-}
-#endif
-
-static void lsWhy(const char *what, LsErr *e) {
-  SAY("%s: code=%d %.200s", what, e->e.code, e->e.message ? e->e.message : "");
-  if (ls.ErrorFree && e->e.message) ls.ErrorFree(e);
-}
-
-#ifndef NV_TRUEHD_TEST
-static int busOpen(void) {
-  static unsigned n;
-  char name[80];
-  LsErr e;
-  if (bus) return 1;
-  if (!ls.ctxFree) {
-    void *l = dlopen("libluna-service2.so.3", RTLD_NOW), *g = dlopen("libglib-2.0.so.0", RTLD_NOW);
-    if (!l) l = dlopen("libluna-service2.so", RTLD_NOW);
-    if (!l || !g) { SAY("no bus: %s", dlerror()); return 0; }
-    *(void **)&ls.Register = dlsym(l, "LSRegister");
-    *(void **)&ls.Unregister = dlsym(l, "LSUnregister");
-    *(void **)&ls.Attach = dlsym(l, "LSGmainContextAttach");
-    *(void **)&ls.CallOneReply = dlsym(l, "LSCallOneReply");
-    *(void **)&ls.Payload = dlsym(l, "LSMessageGetPayload");
-    *(void **)&ls.ErrorInit = dlsym(l, "LSErrorInit");
-    *(void **)&ls.ErrorFree = dlsym(l, "LSErrorFree");
-    *(void **)&ls.ctxNew = dlsym(g, "g_main_context_new");
-    *(void **)&ls.ctxTurn = dlsym(g, "g_main_context_iteration");
-    if (!ls.Register || !ls.Unregister || !ls.Attach || !ls.CallOneReply || !ls.Payload || !ls.ctxNew || !ls.ctxTurn) {
-      SAY("no bus: a function is missing"); return 0;
-    }
-    *(void **)&ls.ctxFree = dlsym(g, "g_main_context_unref");
-    if (!ls.ctxFree) return 0;
-  }
-  snprintf(name, sizeof name, "%s-%d-%u", BUS_NAME, (int)getpid(), n++);
-  memset(&e, 0, sizeof e);
-  if (ls.ErrorInit) ls.ErrorInit(&e);
-  if (!ls.Register(name, &bus, &e) || !bus) { lsWhy("the bus refused the name", &e); bus = NULL; return 0; }
-  busCtx = ls.ctxNew();
-  if (!ls.Attach(bus, busCtx, &e)) {
-    lsWhy("attach", &e);
-    ls.Unregister(bus, NULL);
-    ls.ctxFree(busCtx);
-    bus = busCtx = NULL;
-    return 0;
-  }
-  return 1;
-}
-#endif
-
-static void busClose(void) {
-  LsErr e;
-  if (!bus) return;
-  memset(&e, 0, sizeof e);
-  if (ls.ErrorInit) ls.ErrorInit(&e);
-  // A handle that will not leave still uses its context: that one stays, then.
-  if (ls.Unregister(bus, &e)) ls.ctxFree(busCtx); else lsWhy("unregister", &e);
-  bus = busCtx = NULL;
-}
-
-// Asks and waits. The answer is in `reply`, "" when there was none.
-static int call(const char *method, const char *load, int ms) {
+// The name is kept from the first question to the last goodbye: when its owner leaves the
+// bus, the service drops the stream.
+static char   reply[4096];
 #ifdef NV_TRUEHD_TEST
-  extern int truehd_test_call(const char *, const char *, char *, size_t);
-  (void)ms;
-  return truehd_test_call(method, load, reply, sizeof reply);
+int truehd_test_call(const char *method, const char *load, char *dst, size_t size);
+static int call(const char *method, const char *load, int ms) { (void)ms; return truehd_test_call(method, load, reply, sizeof reply); }
+static void busClose(void) {}
 #else
-  char uri[160];
-  LsErr e;
-  unsigned long token = 0;
-  int64_t until = now_ms() + ms;
-  reply[0] = 0;
-  if (!bus) return 0;
-  snprintf(uri, sizeof uri, "luna://com.webos.%s", method);
-  memset(&e, 0, sizeof e);
-  if (ls.ErrorInit) ls.ErrorInit(&e);
-  asked++;
-  if (!ls.CallOneReply(bus, uri, load, onReply, (void *)(size_t)asked, &token, &e)) { lsWhy(method, &e); return 0; }
-  while (replyFor != asked && now_ms() < until)
-    if (!ls.ctxTurn(busCtx, 0)) nap(4);
-  if (replyFor != asked) { SAY("%s: no answer in %d ms", method, ms); asked++; return 0; }
-  SAY("%s -> %.900s", method, reply);
-  return strstr(reply, "\"returnValue\":true") != NULL || strstr(reply, "\"returnValue\": true") != NULL;
+static TvBus *bus;
+static int call(const char *method, const char *load, int ms) { return tv_bus_ask(bus, method, load, reply, sizeof reply, ms); }
+static void busClose(void) { tv_bus_close(bus); bus = NULL; }
 #endif
-}
 
 // ---- GStreamer, as LG's own libraries load it ----
 
@@ -305,6 +207,7 @@ typedef struct { size_t type; int refs, lockstate; unsigned flags; void *copy, *
 typedef struct { Mini mini; void *pool; uint64_t pts, dts, duration; } BufferHead;   // GstBuffer's public start
 typedef struct { int type; unsigned long id; void *data; } ProbeInfo;               // GstPadProbeInfo's
 typedef struct { uint32_t domain; int code; char *message; } GErr;
+#define NO_TIME ((uint64_t)-1)
 enum { ST_NULL = 1, ST_PAUSED = 3, ST_PLAYING = 4 };
 
 #define GST_FUNCS(X) \
@@ -331,6 +234,10 @@ enum { ST_NULL = 1, ST_PAUSED = 3, ST_PLAYING = 4 };
   X(void,     use_clock, "gst_pipeline_use_clock", (void *, void *)) \
   X(uint64_t, clock_time, "gst_clock_get_time", (void *)) \
   X(uint64_t, base_time, "gst_element_get_base_time", (void *)) \
+  X(void,     set_base_time, "gst_element_set_base_time", (void *, uint64_t)) \
+  X(void,     set_start_time, "gst_element_set_start_time", (void *, uint64_t)) \
+  X(void *,   get_clock, "gst_element_get_clock", (void *)) \
+  X(int,      get_state, "gst_element_get_state", (void *, int *, int *, uint64_t)) \
   X(void *,   latency_new, "gst_query_new_latency", (void)) \
   X(int,      query, "gst_element_query", (void *, void *)) \
   X(void,     latency_read, "gst_query_parse_latency", (void *, int *, uint64_t *, uint64_t *)) \
@@ -568,7 +475,7 @@ static void check(unsigned my, TruehdTv *tv) {
               has("libaabase.so.1", "module_appsrc_push_event") && has("libaudcommon.so.1", "aud_event_value_set_int");
 #ifndef NV_TRUEHD_TEST
   if (access(UIMC, R_OK | W_OK)) { SAY("%s: %s", UIMC, strerror(errno)); tv->parts = 0; }
-  if (!busOpen()) tv->parts = 0;
+  if (!bus && !(bus = tv_bus_open("roroflix"))) tv->parts = 0;
 #endif
   if (m < 0) tv->parts = 0;   // it could not be told when to stay silent
   SAY("eARC %s, %d converters", m < 0 ? "does not say" : m ? "mixes" : "passes through", converters(uid, 64));
@@ -724,22 +631,42 @@ static int feed(gzFile f, uint64_t *frame) {
   return 1;
 }
 
-static uint64_t latency(void) {
+static uint64_t latency(void *pipe) {
   void *q = gst.latency_new();
   int live = 0;
   uint64_t least = 0, most = 0;
-  if (gst.query(P.pipe, q)) gst.latency_read(q, &live, &least, &most);
+  if (gst.query(pipe, q)) gst.latency_read(q, &live, &least, &most);
   gst.mini_unref(q);
   return least < 5000000000ull ? least : 0;
 }
 
+// Two pipelines keep time together when they share a clock and the moment it counts from.
+// 0 = the picture is not running yet.
+static int joinPicture(void *picture) {
+  int is = 0, next = 0;
+  void *clock;
+  gst.get_state(picture, &is, &next, 0);
+  if (is != ST_PLAYING || !(clock = gst.get_clock(picture))) return 0;
+  gst.use_clock(P.pipe, clock);
+  gst.unref(clock);
+  gst.set_start_time(P.pipe, NO_TIME);   // or it would choose a base time of its own
+  gst.set_base_time(P.pipe, gst.base_time(picture));
+  return 1;
+}
+
 static void run(unsigned my) {
   char path[512];
+  void *picture;
   gzFile f;
   uint64_t frame = 0, late = 0;
   int64_t started = now_ms(), played = 0, mixedAt = 0;
   int end = THD_READY, m;
-  pthread_mutex_lock(&lock); snprintf(path, sizeof path, "%s", file); pthread_mutex_unlock(&lock);
+  pthread_mutex_lock(&lock);
+  snprintf(path, sizeof path, "%s", file);
+  picture = lead; sounding = my == turn && wants;
+  m = sounding;
+  pthread_mutex_unlock(&lock);
+  if (!m) return;   // stopped before it began
   f = gzopen(path, "rb");
   if (!f) SAY("no clip: %s", path);
   if (!f || !pipeUp()) end = THD_FAILED;
@@ -748,7 +675,8 @@ static void run(unsigned my) {
     m = mixing();
     noteEarc(my, P.buffers);
     if (!played) {
-      if (P.connected && m == 0) {
+      if (P.connected && m == 0 && picture && !joinPicture(picture)) tell(my, THD_WAITING, -1.0f);
+      else if (P.connected && m == 0) {
         SAY("eARC passes through after %lld ms", (long long)(now_ms() - started));
         if (!gst.set_state(P.pipe, ST_PLAYING)) { end = THD_FAILED; break; }
         played = now_ms();
@@ -758,10 +686,19 @@ static void run(unsigned my) {
       }
     } else {
       uint64_t base = gst.base_time(P.pipe), t;
-      void *clock = gst.system_clock();
-      t = gst.clock_time(clock);
-      gst.unref(clock);
-      if (!late && now_ms() - played > 1000) { late = latency() + 1; SAY("latency %llu ms", (unsigned long long)(late / 1000000)); }
+      void *clock = gst.get_clock(P.pipe);
+      t = clock ? gst.clock_time(clock) : 0;
+      if (clock) gst.unref(clock);
+      if (!late && now_ms() - played > 1000) {
+        late = latency(P.pipe) + 1;
+        SAY("latency %llu ms, of the picture %llu", (unsigned long long)(late / 1000000), picture ? latency(picture) / 1000000ull : 0ull);
+      }
+      if (picture && base != gst.base_time(picture)) {   // it stood still for a while
+        SAY("the picture counts from another moment now");
+        gst.set_state(P.pipe, ST_PAUSED);
+        if (!joinPicture(picture)) { nap(15); continue; }
+        gst.set_state(P.pipe, ST_PLAYING);
+      }
       if (m == 0) mixedAt = 0;
       else if (!mixedAt) mixedAt = now_ms();
       else if (now_ms() - mixedAt > MIXED_MS) { SAY("eARC went back to mixing"); end = THD_MIXED; break; }
@@ -774,6 +711,7 @@ static void run(unsigned my) {
   if (P.pipe) SAY("over: %u buffers at the sink, %llu ms played", P.buffers, played ? (unsigned long long)(now_ms() - played) : 0ull);
   pipeDown();
   if (f) gzclose(f);
+  pthread_mutex_lock(&lock); sounding = 0; pthread_mutex_unlock(&lock);
   if (end != THD_READY) tell(my, end, -1.0f);
 }
 

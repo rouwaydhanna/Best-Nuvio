@@ -88,6 +88,13 @@ double video_speed_current(void);
 // function below.
 void video_window(int x, int y, int w, int h);
 
+// THE WINDOW FOR A PLAYER OF OUR OWN (starfish.h, webOS 5 on): its name, after whatever
+// played here was let go. NULL = this TV has none. Main thread, as everything about windows.
+// `video_lend_place` puts a w x h picture on the whole screen, once that player has loaded;
+// the next film here sets its own again.
+const char *video_lend_window(void);
+void        video_lend_place(int w, int h);
+
 // Real zoom: crops the SOURCE (decoded frame coordinates, see
 // video_width/video_height) and draws to the destination (screen coordinates).
 // Asking for a smaller piece of the source for the same destination is what
