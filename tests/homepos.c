@@ -247,6 +247,39 @@ int main(void) {
     free(net);
   }
 
+  // THE SCHEDULE ROW opens on what is to come, and what was watched arrives on its left later:
+  // a row nobody walked goes to its new start, one that was walked stays on its card, which is
+  // not always the first card of that show.
+  { Row keep = rows[0];
+    Row *f = &rows[0];
+    HomePos p;
+    int past[] = { 1, 2 }, next[] = { 3, 1, 4, 5 }, step;
+    memset(f, 0, sizeof *f);
+    snprintf(f->key2, sizeof f->key2, "%s", ROW_SCHEDULE_KEY);
+    f->schedule = f->usesItems = 1;
+    f->n = 4;
+    for (int i = 0; i < 4; i++) { f->items[i] = next[i]; f->agE[i] = (short)(20 + i); snprintf(f->agDay[i], 12, "2027-01-0%d", i + 1); }
+    assert(rowStart(0) == 0);
+    memset(&p, 0, sizeof p);
+    snprintf(p.key2, sizeof p.key2, "%s", ROW_SCHEDULE_KEY);
+    // The two watched cards come in; title 1 is now there twice.
+    f->n = 6; f->agPast = 2;
+    for (int i = 5; i >= 2; i--) { f->items[i] = f->items[i - 2]; f->agE[i] = f->agE[i - 2]; memcpy(f->agDay[i], f->agDay[i - 2], 12); }
+    for (int i = 0; i < 2; i++) { f->items[i] = past[i]; f->agE[i] = (short)(i + 1); snprintf(f->agDay[i], 12, "2026-12-2%d", i + 1); }
+    assert(rowStart(0) == 2);
+    step = (int)stepRow(0);
+    posApplySchedule(0, &p);
+    assert(focus.columnRemembered[0] == 2);
+    p.column = 1; p.ep = 21; p.scrollX = 0;
+    snprintf(p.day, sizeof p.day, "2027-01-02");
+    snprintf(p.itemId, sizeof p.itemId, "%s", cat_item(1)->imdb);
+    posApplySchedule(0, &p);
+    assert(focus.columnRemembered[0] == 3);              // not 0, the episode that was watched
+    assert(abs((int)scrollX[0] - 2 * step) <= 4);        // and it did not move on the screen
+    f->n = 2;                                            // nothing to come: the last one watched
+    assert(rowStart(0) == 1);
+    rows[0] = keep; scrollX[0] = 0.0f; }
+
   // Before the first key, one row at a time opens on the first card, whatever row
   // comes in while the catalog is still arriving.
   keyPressed = 0;

@@ -29,3 +29,10 @@ __attribute__((weak)) int schedule_updating(void){return 0;}
 __attribute__((weak)) int schedule_month(const char *iso){(void)iso;return 0;}
 __attribute__((weak)) const char *schedule_month_name(int m){(void)m;return "";}
 __attribute__((weak)) int schedule_pending(void){return 0;}
+/* What was watched, on the left of that row (yours.c, history.c): nothing, and no account. */
+#include "yours.h"
+#include "history.h"
+__attribute__((weak)) int yours_past(YoursPast *o,int m){(void)o;(void)m;return 0;}
+__attribute__((weak)) unsigned yours_past_signature(void){return 0;}
+__attribute__((weak)) int history_state(void){return HIST_NO_ACCOUNT;}
+__attribute__((weak)) void history_request(void){}
