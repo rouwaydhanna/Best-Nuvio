@@ -1,3 +1,4 @@
+#define _GNU_SOURCE 1          // strcasestr
 #include "mkv.h"
 #include "net.h"
 #include "audio_kind.h"

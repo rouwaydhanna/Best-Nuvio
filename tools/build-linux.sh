@@ -48,6 +48,15 @@ flags=(${NV_OTIM:--O1} -g -Wall -Wno-misleading-indentation ${san[@]+"${san[@]}"
   '-DNV_SIMKL_CLIENT_ID=""' '-DNV_SIMKL_APP=""' '-DNV_TMDB_API_KEY=""'
   -I/usr/include/SDL2 $(pkg-config --cflags $ff))
 
+# The TV's older C library hides these without _GNU_SOURCE, and the one here doesn't: 2.16.0
+# passed every check and only then failed to build for the TV.
+hidden=$(grep -lE '(^|[^A-Za-z_"])(strcasestr|strchrnul|memrchr|mempcpy|memmem|asprintf|vasprintf|qsort_r|dladdr) *\(' src/*.c |
+         while read -r f; do head -30 "$f" | grep -q '^#define _GNU_SOURCE' || echo "$f"; done)
+if [ -n "$hidden" ]; then
+  echo "error: these need '#define _GNU_SOURCE' before their first #include, or the TV's compiler refuses them:" >&2
+  echo "$hidden" >&2; exit 1
+fi
+
 obj="$(mktemp -d "${TMPDIR:-/tmp}/nuvio-obj-XXXXXX")"; trap 'rm -rf "$obj"' EXIT
 export NV_OBJ="$obj" NV_CC="$cc"
 one() {   # one <file.c> <flags...>: object and warnings side by side in $NV_OBJ

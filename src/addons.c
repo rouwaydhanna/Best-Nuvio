@@ -1,3 +1,4 @@
+#define _GNU_SOURCE 1          // strcasestr
 #include "addons.h"
 #include "subtitle_catalog.h"
 #include "lang.h"

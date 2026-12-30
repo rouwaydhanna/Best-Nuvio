@@ -1,3 +1,4 @@
+#define _GNU_SOURCE 1          // strcasestr
 #include "video.h"
 // The pipeline's last real errorCode for the current source (0 = none), for
 // the player's plain-language error card (1.6.22).
