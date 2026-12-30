@@ -336,6 +336,9 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   place. `tellPlace` is the one spot that tells Home, Trakt, Simkl and the account. In
   `video.c`, `video_reload(paused)` keeps the tracks. Walks: `leftapp`, `leftplaying`, `dies`,
   `ended` (steps `hidden`, `shown`, `break`, `again`).
+- **main.c, closing the app.** The last line of main is `net_leave()`, never
+  `return 0`: that runs OpenSSL's clean-up under the network threads, and one of
+  them crashed on its way out (2.13.2). Test `net_leave`, walk `closes`.
 - `recap.c`: "Where were we?", the card before an episode of a show nobody watched for a
   while (Settings > Playback, two weeks by default). `recap_open()` asks this TV's records,
   the Continue Watching card and Trakt (`trakt_watched_last_ms()`) when that was;

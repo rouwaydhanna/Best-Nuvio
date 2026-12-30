@@ -115,6 +115,9 @@ int  trakt_profile(ProfileData *out2);
 // Until now the app only READ Trakt; without this, watching here didn't touch the
 // "continue watching" on his other devices. Doesn't block: goes out on a thread.
 void trakt_mark(const char *imdb, double posSec, double durSec);
+// The app is closing: gives a mark that is still on its way up to `ms` to arrive.
+// Closing the app in the middle of a film sends one at the very last moment.
+void trakt_mark_wait(int ms);
 
 // The owner's watchlist ("Minha Lista") and collection ("Comprados"). `qual` is
 // "watchlist" or "collection". BLOCKS — call from the discovery thread.

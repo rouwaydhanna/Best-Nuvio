@@ -16,6 +16,7 @@
 #   pause:SEC     wait, by the clock on the wall
 #   expect:COND   wait up to 20 s for it, or fail. COND: screen=home, open=player,
 #                 !open=detail, corner=1, pos>5, title=tt9900000, log=REGEX,
+#                 before=REGEX (the log of the app before it was closed and opened again),
 #                 audio=eng (the track that plays), sub~REGEX (the subtitle that is on),
 #                 file=NAME:REGEX (a file in the app's folder),
 #                 playing=0 (paused), and of the open title page: watched=1, saved=1, left=0 (minutes),
@@ -32,6 +33,7 @@
 #   reinstall     the TV deleted the app and all it had stored, and it is installed again
 #   sign-in       somebody signs in on the sign-in screen, as the pretend account, which has two profiles
 #   again         the TV closes the app without a word, and it is opened again
+#   closes        the TV closes the app and lets it say goodbye (it must not crash), and it is opened again
 # Options: fresh (empty data folder), logged-out, no-addon, no-film,
 #          look:1.6, look:classic (Interface style), set:KEY=VALUE (a line of
 #          ajustes.txt; for a switch 0 is on and 1 is off), only:2.0 (left
@@ -301,6 +303,7 @@ leftplaying | only:2.0 | Down*2 Right*2 OK expect:open=detail wait:1000 OK expec
 dies     | only:2.0 | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*30 wait:3000 break expect:log=same.source.again expect:pos>250 wait:1500 expect:playing=1 expect:!log=discarded break expect:log=discarded wait:4000 expect:pos>250 expect:playing=1
 # Closed by the TV while paused, resumed from Continue Watching and watched to the end: its
 # page says Watched, and not the minutes that were left when it was resumed.
+closes   | only:2.0 tmdb | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*30 wait:3000 expect:playing=1 closes expect:before=the.TV.closes.the.app expect:before=pause.tt9900005.*->.ok expect:!log=.crash. wait:1500 shot:again Down wait:500 OK expect:open=player expect:pos>250 closes shot:home home closes expect:screen=home
 ended    | only:2.0 | Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Back:controls=0 fast:Right*30 wait:3000 OK wait:800 again Down wait:500 OK expect:open=player expect:pos>250 wait:1500 until:Back:controls=0 fast:Right*42 wait:6500 until:Back:!open=player wait:1500 expect:open=detail shot:page expect:watched=1 expect:left=0
 # Saved on Trakt, and opened from a row that is not the watchlist: the page says Saved.
 savedrow | only:2.0 tmdb saved:5+33 | Down*2 Right*2 OK expect:open=detail expect:title=tt9900005 wait:1500 expect:saved=1 shot:page home

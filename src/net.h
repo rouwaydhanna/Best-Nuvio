@@ -229,6 +229,14 @@ void net_notify_401(void (*f)(const char *url));
 // not the first. Calling more than once costs nothing.
 void net_prepare(void);
 
+// THE LAST LINE OF THE APP, in place of `return 0` in main: ends the process at
+// once, with what was printed already in the log. Coming back from main runs
+// exit(), and OpenSSL cleans itself up there while the network threads, which
+// nobody waits for, are still using it: one that opened a connection in that
+// instant crashed the app on its way out (tests/net_leave.c). Everything worth
+// keeping has to be on disk before this.
+void net_leave(void);
+
 // LOG-SAFE URL: only the scheme and the host, with the path cut off.
 //
 // WHY THIS EXISTS, and it is not paranoia. The debrid key travels in the PATH

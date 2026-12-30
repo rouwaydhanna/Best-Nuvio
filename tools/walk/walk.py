@@ -215,6 +215,16 @@ class App:
         if os.path.exists(self.dir + "/app.log"): os.replace(self.dir + "/app.log", self.dir + "/app-before.log")
         self.launch(self.cmd, self.env)
 
+    def closes(self):
+        """The TV closes the app and lets it say goodbye, and it is opened again."""
+        self.keys.append("closes"); self.ask("close"); self.sock.close(); self.sock = None
+        try: rc = self.app.wait(15)
+        except subprocess.TimeoutExpired: raise Broken("the app did not close in 15 s")
+        if rc: raise Broken("the app died on its way out (code %s)" % rc)
+        if os.path.exists(self.data + "/sessao-viva.txt"): raise Broken("the app closed without saying goodbye")
+        os.unlink(self.tmp + "/s"); os.replace(self.dir + "/app.log", self.dir + "/app-before.log")
+        self.launch(self.cmd, self.env)
+
     def relink(self, p, port):
         os.unlink(p); open(p, "w").write("Mock\thttp://127.0.0.1:%d/manifest.json\t1\t1\t0\n" % port)
 
@@ -363,7 +373,8 @@ def check(app, cond, s=None):
     """screen=home  open=player  !open=detail  corner=1  log=REGEX  title  pos>5  playing=0  watched=1  saved=1  left=0  season=1/8+6  audio=eng  sub~REGEX"""
     s = s or app.state()
     neg = cond.startswith("!"); c = cond[1:] if neg else cond
-    if c.startswith("log="): ok = re.search(c[4:], open(app.dir + "/app.log", errors="replace").read()) is not None
+    if c.startswith("before="): ok = re.search(c[7:], open(app.dir + "/app-before.log", errors="replace").read()) is not None
+    elif c.startswith("log="): ok = re.search(c[4:], open(app.dir + "/app.log", errors="replace").read()) is not None
     elif c.startswith("file="):   # file=ajustes.txt:REGEX - in the app's folder
         name, what = c[5:].split(":", 1); p = os.path.join(app.data, name)
         ok = os.path.exists(p) and re.search(what, open(p, errors="replace").read()) is not None
@@ -411,7 +422,7 @@ def journey(app, todo):
 def steps(app, todo):
     for st in todo:
         m = re.match(r"(\w+):(.*)", st)
-        k, v = (m[1], m[2]) if m else (st, "") if st in ("home", "controls", "keyboard-cut", "again", "hidden", "shown", "break", "reinstall", "sign-in") else ("press", st)
+        k, v = (m[1], m[2]) if m else (st, "") if st in ("home", "controls", "keyboard-cut", "again", "closes", "hidden", "shown", "break", "reinstall", "sign-in") else ("press", st)
         if k == "press":
             mm = re.match(r"(.+)\*(\d+)$", v); v, n = (mm[1], int(mm[2])) if mm else (v, 1)
             for _ in range(n): app.press(v)
@@ -441,6 +452,7 @@ def steps(app, todo):
         elif k == "wait":    # in pieces: filmed on a slow machine a long one takes longer than ask() allows
             for left in range(int(v), 0, -5000): app.ask("wait %d" % min(left, 5000))
         elif k == "again": app.again(); boot(app)
+        elif k == "closes": app.closes(); boot(app)
         elif k == "reinstall": app.reinstall(); boot(app); until(app, "screen=login")
         elif k == "sign-in":
             open(app.data + "/perfis.txt", "w").write("1\t0\t1\t0\t#E0A030\tSomebody\t\t\n2\t0\t0\t0\t#3080E0\tElse\t\t\n")

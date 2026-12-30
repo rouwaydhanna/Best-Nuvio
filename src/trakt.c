@@ -20,6 +20,7 @@
 #include <stdlib.h>
 #include <pthread.h>
 #include <time.h>
+#include <unistd.h>
 
 #define CINEMETA "https://v3-cinemeta.strem.io"
 
@@ -1830,6 +1831,16 @@ void trakt_mark(const char *imdb, double posSec, double durSec) {
     else pthread_detach(threadBrand);
   }
   pthread_mutex_unlock(&lockBrand);
+}
+
+void trakt_mark_wait(int ms) {
+  for (;; ms -= 10) {
+    int live;
+    pthread_mutex_lock(&lockBrand); live = threadBrandLive; pthread_mutex_unlock(&lockBrand);
+    if (!live) return;
+    if (ms <= 0) { printf("[trakt] closing without waiting any longer for the last mark\n"); return; }
+    usleep(10000);
+  }
 }
 
 // --- WATCHLIST: write and read ------------------------------------------------

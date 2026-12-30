@@ -7,6 +7,7 @@
 #include <strings.h>
 #include <dlfcn.h>
 #include <time.h>
+#include <unistd.h>
 
 /* Local control of the current request. The state is never shared
  * between pollings: each thread gets its own ceiling and its cancel token. */
@@ -951,6 +952,11 @@ static int open_(void) {
 }
 
 void net_prepare(void) { open_(); }
+
+void net_leave(void) {
+  fflush(stdout);
+  _exit(0);
+}
 
 char *net_download_bin(const char *url, int seconds, long *size) {
   return net_download_inner(url, seconds, size, NULL);

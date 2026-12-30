@@ -890,6 +890,8 @@ int main(int argc, char **argv) {
     // is still drawn underneath, but must not react to the D-pad.
     while (SDL_PollEvent(&e)) {
       pointer_diag(&e);
+      // Said in the log, to tell the TV closing the app from somebody pressing Back on Home.
+      if (e.type == SDL_QUIT) { printf("[main] the TV closes the app\n"); fflush(stdout); }
       if (e.type == SDL_WINDOWEVENT) {
         // Last sign of life in the session mark (notices_signal): it is what says,
         // on the next opening, whether the session that "did not say goodbye" had gone
@@ -1272,6 +1274,9 @@ int main(int argc, char **argv) {
   gfx_snap_end();
   app_end();
   live_color_write_if_need(1);
+#ifndef __EMSCRIPTEN__
+  trakt_mark_wait(2000);   // a film left by closing the app: its place, sent just now
+#endif
   tex_end();
   txt_end();
   gfx_end();
@@ -1295,6 +1300,8 @@ int main(int argc, char **argv) {
   // session marker, the seen notices) is still only in MEMFS. data.c flushes
   // to IndexedDB and closes in the callback.
   data_unload_e_quit();
-#endif
   return 0;
+#else
+  net_leave();   // and not `return 0`: the network threads are still at work (net.h)
+#endif
 }

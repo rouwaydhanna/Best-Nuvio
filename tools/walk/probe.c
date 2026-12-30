@@ -368,6 +368,8 @@ static void command(char *l) {
     SDL_PushEvent(&e); say("ok\n");
   } else if (!strcmp(l, "break")) {
     mac_video_break(); say("ok\n");
+  } else if (!strcmp(l, "close")) {   // the TV closes the app and lets it say goodbye
+    SDL_Event e; SDL_zero(e); e.type = SDL_QUIT; SDL_PushEvent(&e); say("ok\n");
   } else if (!strcmp(l, "window")) {   // another app comes to the front, and leaves again
     int away = !strcmp(arg, "hidden");
     const Uint8 what[2] = { away ? SDL_WINDOWEVENT_FOCUS_LOST : SDL_WINDOWEVENT_SHOWN,
