@@ -9,6 +9,7 @@
 #include "sync_progress.h"
 #include "watched.h"
 #include "trakt.h"
+#include "trakt_ratings.h"
 #include "simkl.h"
 #include "extras.h"
 #include "gfx.h"
@@ -184,15 +185,34 @@ static struct { float at, a; const char *rot;
 static int daResumed, resumedArmed, pedOfStart = -1;
 
 // RATING on Trakt, one row that cycles on OK: Loved it (10) -> Liked it (7) ->
-// Didn't like it (3) -> no rating. The label shows what was last sent.
+// Didn't like it (3) -> no rating. A number given on Trakt itself that is none of
+// these shows as it is ("8 of 10") and is one more stop of the round, so passing
+// through the choices and back leaves it as it was.
 static const int RATINGS[] = { 10, 7, 3, 0 };
-static const char *labelRating(int rating) {
-  return rating == 10 ? "Rating: Loved it" : rating == 7 ? "Rating: Liked it"
-       : rating == 3 ? "Rating: Didn't like it" : "Rate on Trakt";
+static char ownId[64];
+static int ownRating;
+static const char *ratingWords(int rating) {
+  static char n[24];
+  if (rating < 0) return "Asking Trakt...";
+  if (!rating) return "None yet";
+  if (rating == 10 || rating == 7 || rating == 3) return rating == 10 ? "Loved it" : rating == 7 ? "Liked it" : "Didn't like it";
+  snprintf(n, sizeof n, i18n("%d of 10"), rating);
+  return n;
 }
-static int nextRating(int rating) {
-  for (int i = 0; i < 4; i++) if (RATINGS[i] == rating) return RATINGS[(i + 1) % 4];
-  return RATINGS[0];
+static const char *labelRating(int rating) {
+  static char n[40];
+  if (rating <= 0) return "Rate on Trakt";
+  if (rating == 10 || rating == 7 || rating == 3)
+    return rating == 10 ? "Rating: Loved it" : rating == 7 ? "Rating: Liked it" : "Rating: Didn't like it";
+  snprintf(n, sizeof n, i18n("Rating: %d of 10"), rating);
+  return n;
+}
+static int nextRating(const char *id, int rating) {
+  int i;
+  for (i = 0; i < 4 && RATINGS[i] != rating; i++) {}
+  if (i == 4 && rating > 0) { snprintf(ownId, sizeof ownId, "%s", id); ownRating = rating; }
+  if (i == 3 && !strcmp(ownId, id)) return ownRating;
+  return RATINGS[i < 3 ? i + 1 : 0];
 }
 
 // --- RECOMMEND: THE FLOW NO LONGER LIVES HERE -------------------------------
@@ -314,7 +334,7 @@ static void build(void) {
            : film ? "Remind me of the digital release" : "Remind me", OP_REMIND); }
   if (trakt_active() && ci->imdb[0] &&
       (!strcmp(ci->kind, "movie") || !strcmp(ci->kind, "series")))
-    join(labelRating(trakt_rating_local(ci->imdb)), OP_RATE);
+    join(labelRating(trakt_rating(ci->imdb, ci->kind)), OP_RATE);
   if (!ofPanel && recommend_active() && ci->imdb[0] &&
       (!strcmp(ci->kind, "movie") || !strcmp(ci->kind, "series"))) {
     join("Recommend to a friend", OP_RECOMMEND);
@@ -579,7 +599,7 @@ static void apply(void) {
       build();
       break;
     case OP_RATE:
-      trakt_rate(ci->imdb, ci->kind, nextRating(trakt_rating_local(ci->imdb)));
+      trakt_rate(ci->imdb, ci->kind, nextRating(ci->imdb, trakt_rating(ci->imdb, ci->kind)));
       build();
       break;
     case OP_RECOMMEND:
@@ -782,9 +802,14 @@ static void lineWords(int act, const CatItem *ci, const char **name, const char 
     case OP_REMOVE_RESUME: *name = "Continue Watching"; *value = "Take it off"; break;
     case OP_RECOMMEND: *name = "Recommend"; *value = "To a friend"; break;
     case OP_RATE: {
-      int rating = trakt_rating_local(ci->imdb);
+      int how = trakt_rating_state(ci->imdb, ci->kind);
       *name = "Rating";
-      *value = rating == 10 ? "Loved it" : rating == 7 ? "Liked it" : rating == 3 ? "Didn't like it" : "None yet";
+      *value = ratingWords(trakt_rating(ci->imdb, ci->kind));
+      if (how == TRAKT_RATING_WAITS) {
+        static char n[48];
+        snprintf(n, sizeof n, i18n("%s, not on Trakt yet"), i18n(*value));
+        *value = trakt_rating(ci->imdb, ci->kind) ? n : "Still rated on Trakt"; *warn = 1;
+      } else if (how == TRAKT_RATING_REFUSED) { *value = "Trakt didn't take it"; *warn = 1; }
       break; }
     case OP_QUEUE: *name = "Play next"; *value = queue_has(ci->imdb) ? "In the queue" : "Off"; break;
     case OP_OF_START: *name = "Start over"; *value = "From the beginning"; break;

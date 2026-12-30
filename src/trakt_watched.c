@@ -1,5 +1,6 @@
 #include "trakt_watched.h"
 #include "trakt.h"
+#include "trakt_ratings.h"
 #include "watched_ep.h"
 #include "net.h"
 #include "js.h"
@@ -237,7 +238,7 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static int threadLive, request = 1;
 static time_t lastTurn;
 static char credUsed[220];              // the Authorization line of the last read
-static char brandMovies[40], brandEps[40], brandList[40];  // last_activities of the last good read
+static char brandMovies[40], brandEps[40], brandList[40], brandRated[84];  // last_activities of the last good read
 static int listSeen;    // brandList says something: discovery was reading the list by then
 static TvState state;                  // what Settings shows (trakt_watched_state)
 static struct {
@@ -282,7 +283,7 @@ static void activity(const char *body_text, const char *group2, const char *fiel
 
 static void *thread(void *arg) {
   TvCab *c = arg;
-  char mf[40] = "", me[40] = "", ml[40] = "";
+  char mf[40] = "", me[40] = "", ml[40] = "", rm[40] = "", rs[40] = "", mr[84];
   int st = 0;
   pthread_mutex_lock(&lock);
   state.state = TV_RUNNING;
@@ -293,8 +294,11 @@ static void *thread(void *arg) {
     activity(ativ, "movies", "watched_at", mf, sizeof mf);
     activity(ativ, "episodes", "watched_at", me, sizeof me);
     activity(ativ, "watchlist", "updated_at", ml, sizeof ml);
+    activity(ativ, "movies", "rated_at", rm, sizeof rm);
+    activity(ativ, "shows", "rated_at", rs, sizeof rs);
   }
   free(ativ);
+  snprintf(mr, sizeof mr, "%s %s", rm, rs);
   if (!ativOk) {
     // Trakt refused or did not answer: nothing else is asked this round.
     pthread_mutex_lock(&lock);
@@ -310,13 +314,19 @@ static void *thread(void *arg) {
   pthread_mutex_lock(&lock);
   int wantsMovies = !mf[0] || strcmp(mf, brandMovies);
   int wantsEps = !me[0] || strcmp(me, brandEps);
+  int wantsRated = !rm[0] || !rs[0] || strcmp(mr, brandRated) || !trakt_ratings_known();
   // The first answer only says where the watchlist stands: discovery is reading it.
   int wantsList = listSeen && (!ml[0] || strcmp(ml, brandList) || trakt_watchlist_count() < 0);
   if (!listSeen) { snprintf(brandList, sizeof brandList, "%s", ml); listSeen = 1; }
   pthread_mutex_unlock(&lock);
 
   TvTitle *movies = NULL, *series = NULL; TvEpisode *eps = NULL; TvLast *last = NULL;
-  int nf = 0, ns = 0, ne = 0, nw = 0, okF = 0, okS = 0, okL = 0, failed = 0;
+  int nf = 0, ns = 0, ne = 0, nw = 0, okF = 0, okS = 0, okL = 0, okR = 0, failed = 0;
+  // First: short, and somebody may be looking at a title's card already.
+  if (wantsRated) {
+    okR = trakt_ratings_read(c->cab);
+    if (!okR) failed = 1;
+  }
   if (wantsMovies) {
     // Paginated since July 2026 (trakt.c trakt_download_pages): one plain
     // request only brought the 100 most recent.
@@ -355,6 +365,7 @@ static void *thread(void *arg) {
     state.completed_ones = ns;
     state.episodes = ultEpisodes;
   } else { free(series); free(eps); free(last); }
+  if (okR) snprintf(brandRated, sizeof brandRated, "%s", mr);
   if (okL) snprintf(brandList, sizeof brandList, "%s", ml);
   state.state = failed ? TV_ERROR : TV_OK;
   state.errorHttp = failed ? -1 : 0;
@@ -388,7 +399,7 @@ void trakt_watched_sync_now(void) {
   pthread_mutex_lock(&lock);
   // Forget what was read, so every list is downloaded again whatever
   // /sync/last_activities says; the diff on apply still unmarks what is gone.
-  brandMovies[0] = brandEps[0] = brandList[0] = 0;
+  brandMovies[0] = brandEps[0] = brandList[0] = brandRated[0] = 0;
   request = 1;
   if (!threadLive) state.state = TV_RUNNING;   // the row says so at once
   pthread_mutex_unlock(&lock);
@@ -451,7 +462,7 @@ void trakt_watched_pump(void) {
     if (credUsed[0]) forgetApplied();
     free(ready.movies); free(ready.series); free(ready.eps); free(ready.last);
     memset(&ready, 0, sizeof ready);
-    brandMovies[0] = brandEps[0] = brandList[0] = 0;
+    brandMovies[0] = brandEps[0] = brandList[0] = brandRated[0] = 0;
     listSeen = 0;
     memset(&state, 0, sizeof state);
     snprintf(credUsed, sizeof credUsed, "%s", cred);

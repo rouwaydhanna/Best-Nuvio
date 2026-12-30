@@ -62,6 +62,7 @@
 #include "catalog.h"
 #include "discovery.h"
 #include "trakt.h"
+#include "trakt_ratings.h"
 #include "player.h"
 #include "truehd_card.h"
 #include "dolby_card.h"
@@ -1279,6 +1280,7 @@ int main(int argc, char **argv) {
   live_color_write_if_need(1);
 #ifndef __EMSCRIPTEN__
   trakt_mark_wait(2000);   // a film left by closing the app: its place, sent just now
+  trakt_ratings_wait(1500);
 #endif
   tex_end();
   txt_end();

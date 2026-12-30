@@ -4,6 +4,7 @@
 #include "restriction.h"
 #include "watch_service.h"
 #include "trakt_watched.h"
+#include "trakt_ratings.h"
 // Screen router.
 //
 // Before this, main.c chose between home and detail with an if. With menu,
@@ -2024,6 +2025,7 @@ void app_update(float dt, Uint32 now) {
   // the person had authorized on the phone.
   trakt_auth_step((unsigned)now);
   trakt_mark_pump((long)time(NULL));
+  trakt_ratings_pump((long)time(NULL));
   simkl_auth_step((unsigned)now);
 
   if (screen == SCREEN_CHOICE_PROFILE) {
@@ -3271,7 +3273,7 @@ void app_update(float dt, Uint32 now) {
   // A title page or the Library came up: what the phone changed is asked for now, and
   // not at the next round, minutes away.
   { static int was;
-    int look = detail_is_open() ? 1 + detail_index()
+    int look = ctx_is_open() ? -1000 : detail_is_open() ? 1 + detail_index()
              : screen == SCREEN_LIBRARY || screen == SCREEN_YOURS ? -(int)screen - 1 : 0;
     if (look != was && look) trakt_watched_look();
     was = look; }

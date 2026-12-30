@@ -16,7 +16,7 @@
 // and re-reads them only when /sync/last_activities says they changed. The
 // watchlist goes by the same answer: discovery reads it once, as the app starts,
 // and what is saved on the phone afterwards is fetched from here
-// (desc_refresh_watchlist).
+// (desc_refresh_watchlist). So are the ratings (trakt_ratings.h).
 //
 // The network runs on its own thread; what it learned is applied on the UI
 // thread (trakt_watched_pump), into cat_historico (titles: Home check, context

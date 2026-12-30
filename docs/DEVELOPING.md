@@ -365,6 +365,12 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   `trakt_marks`). In
   `video.c`, `video_reload(paused)` keeps the tracks. Walks: `leftapp`, `leftplaying`, `dies`,
   `ended` (steps `hidden`, `shown`, `break`, `again`).
+- `trakt_ratings.c`: the ratings on Trakt. `trakt_watched.c` reads them again when
+  `/sync/last_activities` says they changed. One given on a title's card goes out two seconds
+  after the last press, waits in `trakt-ratings-pending.txt` until Trakt accepts it, and is not
+  sent when Trakt already has it. A number that is none of the card's three choices shows as
+  "8 of 10" and stays one stop of the round (`nextRating` in `ctxmenu.c`). Test
+  `trakt_ratings`, walk `rating` (option `rated:5=8`, step `rates:`).
 - **main.c, closing the app.** The last line of main is `net_leave()`, never
   `return 0`: that runs OpenSSL's clean-up under the network threads, and one of
   them crashed on its way out (2.13.2). Test `net_leave`, walk `closes`.

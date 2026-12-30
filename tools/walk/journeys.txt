@@ -30,6 +30,7 @@
 #   home          Back until Home, or fail
 #   hidden        another app is in front; shown: this one again
 #   saves:5+33    somebody saves on the phone: these are the titles on Trakt now (with saved:)
+#   rates:5=8+21=9  the ratings on Trakt are these now (with rated:); rates:5=8+down: and it takes none
 #   break         the video dies in the middle
 #   reinstall     the TV deleted the app and all it had stored, and it is installed again
 #   sign-in       somebody signs in on the sign-in screen, as the pretend account, which has two profiles
@@ -51,6 +52,7 @@
 #          wrong (the source that looks best has only a Czech dub inside), wrong-all (they all do),
 #          torrents (every title has the same seven sources, written as Torrentio writes),
 #          saved:5+33 (with tmdb: the Trakt watchlist has these titles),
+#          rated:5=8+21=9 (with tmdb seen: Trakt has these titles rated, 1 to 10),
 #          fakes (three more sources in front of every title's own, all of them something else of
 #          two and a half minutes: one says nothing about it, two are called readme.mkv),
 #          notice (the two best sources lead to the debrid service's "couldn't open" clips),
@@ -167,6 +169,10 @@ behind2  | only:2.0 trailers seen | Up Right*2 OK expect:screen=yours Down wait:
 # A saved film left half way and taken out of Continue Watching from Tonight: it is in neither
 # (not even as a saved title), and CH+ brings it back to its place.
 cardopen | only:2.0 tmdb seen | Down*2 Right*2 hold:OK expect:open=ctx wait:700 shot:open Down Down OK wait:700 shot:watched Left wait:700 expect:!open=ctx shot:folded Right*5 hold:OK wait:700 shot:right Back wait:500 Blue wait:900 shot:panel hold:OK wait:800 shot:middle Back*2 home
+# A film rated 8 on Trakt says so. OK goes through the choices and back to its 8, and Trakt hears
+# nothing; a rating one stays on is still there after the app was closed. Trakt down: the line
+# says so, and it goes at the next start.
+rating   | only:2.0 tmdb seen rated:5=8+21=9 | expect:log=ratings.read:.2 Down*2 Right*2 hold:OK expect:open=ctx Down*4 wait:500 shot:eight fast:OK*5 stays:!log=rating.[0-9]+.for shot:same OK wait:500 shot:loved expect:log=rating.10.for.tt9900005.*HTTP.20 again expect:log=ratings.read:.2 Down*2 Right*2 hold:OK expect:open=ctx Down*4 wait:500 shot:kept rates:5=10+down OK expect:log=ratings.waiting.for.Trakt wait:700 shot:waits expect:file=trakt-ratings-pending.txt:tt9900005 again rates:5=10 expect:log=rating.7.for.tt9900005.*HTTP.20 expect:!file=trakt-ratings-pending.txt:tt9900005 Down*2 Right*2 hold:OK expect:open=ctx Down*4 wait:500 shot:liked home
 removed  | only:2.0 | Down*2 Right*6 OK expect:open=detail expect:title=tt9900009 OK expect:open=player expect:pos>1 fast:Right*10 OK wait:2500 home until:Back:corner=0 Up*3 Down wait:1000 shot:before hold:OK expect:open=ctx Down*5 shot:remove OK wait:1500 shot:after ChUp expect:log=undo..tt9900009 wait:1500 shot:undone hold:OK expect:open=ctx Down*5 OK wait:2000 shot:again wait:9000 shot:later OK expect:!title=tt9900009 home
 # Tonight offers only what has sources: a saved film that is still in cinemas (nothing but a
 # cinema recording) stays out of it, the first time and after the app was closed.

@@ -1140,6 +1140,7 @@ static int tkNext(const char *body_text, int *s, int *e, char *title_text, size_
 // error is not an empty list. `trakt_pages_partial` tells a list that stopped
 // halfway because a later page failed.
 static _Thread_local int trakt_pages_partial;
+int trakt_pages_whole(void) { return !trakt_pages_partial; }
 char *trakt_download_pages(const char *base, int limit, const char *const *cab) {
   size_t cap = 1 << 16, n = 0;
   char *all = malloc(cap), firstAnt[160] = "";
@@ -2146,80 +2147,6 @@ void trakt_watched(const char *imdb, int mark) {
 
 void trakt_watchlist(const char *imdb, int add) {
   (void)trakt_watchlist_kind(imdb, cat_kind_by_imdb(imdb), add);
-}
-
-// --- RATINGS ----------------------------------------------------------------
-typedef struct { char id[24]; char kind[12]; int rating; } TkRating;
-static struct { char id[24]; int rating; } ratingsLocal[128];
-static int nRatingsLocal;
-static pthread_mutex_t lockRatings = PTHREAD_MUTEX_INITIALIZER;
-
-static void storeRating(const char *id, int rating) {
-  int i;
-  pthread_mutex_lock(&lockRatings);
-  for (i = 0; i < nRatingsLocal && strcmp(ratingsLocal[i].id, id); i++) {}
-  if (i == nRatingsLocal) {
-    if (nRatingsLocal < (int)(sizeof ratingsLocal / sizeof *ratingsLocal)) nRatingsLocal++;
-    else i = nRatingsLocal - 1;
-    snprintf(ratingsLocal[i].id, sizeof ratingsLocal[i].id, "%s", id);
-  }
-  ratingsLocal[i].rating = rating;
-  pthread_mutex_unlock(&lockRatings);
-}
-
-int trakt_rating_local(const char *imdb) {
-  int rating = -1;
-  if (!imdb) return -1;
-  pthread_mutex_lock(&lockRatings);
-  for (int i = 0; i < nRatingsLocal; i++)
-    if (!strncmp(ratingsLocal[i].id, imdb, strlen(ratingsLocal[i].id)) &&
-        (imdb[strlen(ratingsLocal[i].id)] == 0 || imdb[strlen(ratingsLocal[i].id)] == ':'))
-      { rating = ratingsLocal[i].rating; break; }
-  pthread_mutex_unlock(&lockRatings);
-  return rating;
-}
-
-static void *sendRating(void *u) {
-  TkRating *n = (TkRating *)u;
-  const char *cab[4];
-  char aut[200], key2[140], body_text[200];
-  const char *group2 = !strcmp(n->kind, "series") ? "shows" : "movies";
-  int status = 0;
-  if (trakt_headers(cab, aut, sizeof aut, key2, sizeof key2)) {
-    if (n->rating > 0)
-      snprintf(body_text, sizeof body_text, "{\"%s\":[{\"rating\":%d,\"ids\":{\"imdb\":\"%s\"}}]}",
-               group2, n->rating, n->id);
-    else
-      snprintf(body_text, sizeof body_text, "{\"%s\":[{\"ids\":{\"imdb\":\"%s\"}}]}", group2, n->id);
-    char *resp = net_post_st(n->rating > 0 ? "https://api.trakt.tv/sync/ratings"
-                                            : "https://api.trakt.tv/sync/ratings/remove",
-                                20, cab, body_text, &status);
-    free(resp);
-  }
-  printf("[trakt] rating %d for %s (%s) -> HTTP %d\n", n->rating, n->id, n->kind, status);
-  fflush(stdout);
-  free(n);
-  return NULL;
-}
-
-int trakt_rate(const char *imdb, const char *kind, int rating) {
-  TkRating *n;
-  pthread_t t;
-  const char *dp;
-  if (!on || !imdb || imdb[0] != 't') return 0;
-  if (rating < 0 || rating > 10) rating = 0;
-  n = (TkRating *)calloc(1, sizeof *n);
-  if (!n) return 0;
-  dp = strchr(imdb, ':');
-  { size_t k = dp ? (size_t)(dp - imdb) : strlen(imdb);
-    if (k >= sizeof n->id) k = sizeof n->id - 1;
-    memcpy(n->id, imdb, k); n->id[k] = 0; }
-  snprintf(n->kind, sizeof n->kind, "%s", kind_item(kind, imdb));
-  n->rating = rating;
-  storeRating(n->id, rating);
-  if (pthread_create(&t, NULL, sendRating, n) != 0) { free(n); return 0; }
-  pthread_detach(t);
-  return 1;
 }
 
 // --- HOME ROWS STRAIGHT FROM TRAKT ------------------------------------------

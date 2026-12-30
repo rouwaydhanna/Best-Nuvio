@@ -122,10 +122,13 @@ class App:
             net = [x[4:] for x in o if x.startswith("net:")]
             phone = [x[6:] for x in o if x.startswith("saved:")]
             if phone: self.phone_saves(phone[0])
+            rates = [x[6:] for x in o if x.startswith("rated:")]
+            if rates: self.phone_rates(rates[0])
             if net: cmd[1:1] = [HERE + "/addon.py", net[0], str(len(self.name) * 7 + self.opts_seed)]
             self.procs.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=with_me,
                                                env=dict(os.environ, MOCK_TORRENTS="1" if "torrents" in o else "", MOCK_SEEN="1" if {"seen", "rewatch", "premiere"} & set(o) else "",
                                                         MOCK_AGAIN="1" if "rewatch" in o else "", MOCK_SAVED=self.tmp + "/watchlist" if phone else "",
+                                                        MOCK_RATED=self.tmp + "/ratings" if rates else "",
                                                         MOCK_FAKES=short(a, self.tmp) if "fakes" in o else "",
                                                         MOCK_NOTICE="".join(x[7:] or "always" for x in o if x.split("-")[0] == "notice"),
                                                         MOCK_CLIP=short(a, self.tmp, 30) if any(x.split("-")[0] == "notice" for x in o) else "",
@@ -191,6 +194,10 @@ class App:
     def phone_saves(self, titles):
         """The Trakt watchlist is now these titles (5+33), whoever changed it."""
         open(self.tmp + "/watchlist", "w").write(titles.replace("+", " "))
+
+    def phone_rates(self, ratings):
+        """The ratings on Trakt are now these (5=8+21=9), whoever gave them; with "down" Trakt takes none."""
+        open(self.tmp + "/ratings", "w").write(ratings.replace("+", " "))
 
     def reinstall(self):
         """LG's Developer Mode ran out: the TV deleted the app with its folder, and it is installed again."""
@@ -462,6 +469,7 @@ def steps(app, todo):
             app.session(); app.ask("sign-in"); boot(app)
         elif k in ("hidden", "shown"): app.ask("window " + k); app.ask("settle 900")
         elif k == "saves": app.phone_saves(v)
+        elif k == "rates": app.phone_rates(v)
         elif k == "break": app.ask("break"); app.ask("settle 900")
         elif k == "type": app.ask("text " + v); app.ask("settle 900")
         elif k == "phone":   # what the phone sends to the page behind the QR code, and what it hears back

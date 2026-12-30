@@ -379,12 +379,43 @@ def watchlist(path):
             for k, j in enumerate(map(int, open(f).read().split())) if title(j)[1] == kind]
 
 
+# The ratings on Trakt, with MOCK_RATED: a file with "5=8 21=9" (number of the title = what it
+# is rated), which the app's own ratings change. With "down" in it Trakt takes none.
+def rated():
+    return {int(k): int(v) for k, v in (x.split("=") for x in open(os.environ["MOCK_RATED"]).read().split() if x != "down")}
+def ratings(path):
+    if path == "last_activities":
+        when = "%d" % os.stat(os.environ["MOCK_RATED"]).st_mtime_ns
+        d = seen(path)
+        for k in ("movies", "shows"): d.setdefault(k, {})["rated_at"] = when
+        return d
+    kind = {"ratings/movies": "movie", "ratings/shows": "series"}.get(path)
+    if not kind: return None
+    what = "movie" if kind == "movie" else "show"
+    return [{"rated_at": "2026-12-01T10:00:00.000Z", "rating": v, "type": what, what: {
+             "title": title(j)[0], "ids": {"trakt": j, "tmdb": 1000 + j, "imdb": "tt99%05d" % j}}}
+            for j, v in rated().items() if title(j)[1] == kind]
+def rate(path, body):
+    f = os.environ["MOCK_RATED"]
+    if "down" in open(f).read(): return None
+    now = rated()
+    for t in body.get("movies", []) + body.get("shows", []):
+        j = int(t["ids"]["imdb"][4:]) if "imdb" in t["ids"] else t["ids"]["tmdb"] - 1000
+        if path.endswith("/remove"): now.pop(j, None)
+        else: now[j] = t["rating"]
+    open(f, "w").write(" ".join("%d=%d" % x for x in now.items()))
+    return {"added": {"movies": 1}, "not_found": {"movies": [], "shows": []}}
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
     # Where a film was stopped goes to Trakt; nobody outside is asked (net.c, fakeNet).
     def do_POST(self):
-        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.path.startswith("/trakt/sync/ratings") and os.environ.get("MOCK_RATED"):
+            r = rate(self.path, json.loads(body))
+            return self.out(json.dumps(r).encode(), "application/json") if r else self.send_error(503)
         self.out(b"{}", "application/json") if self.path.startswith("/trakt/scrobble/") else self.send_error(404)
 
     def do_GET(self):
@@ -398,6 +429,8 @@ class H(BaseHTTPRequestHandler):
             r = tmdb(p[3:], parse_qs(urlsplit(self.path).query))
             return self.out(json.dumps(r).encode(), "application/json") if r else self.send_error(404)
         if p.startswith("/devmode/"): return self.out(json.dumps(devmode(p)).encode(), "application/json")
+        if p.startswith("/trakt/sync/") and os.environ.get("MOCK_RATED") and ratings(p[12:]) is not None:
+            return self.out(json.dumps(ratings(p[12:])).encode(), "application/json")
         if p.startswith("/trakt/sync/") and os.environ.get("MOCK_SEEN") and seen(p[12:]) is not None:
             return self.out(json.dumps(seen(p[12:])).encode(), "application/json")
         if p.startswith("/trakt/sync/") and os.environ.get("MOCK_SAVED") and watchlist(p[12:]) is not None:

@@ -86,6 +86,8 @@ int trakt_playback_clear(const char *imdb);
 // Every page of a paginated Trakt list (/sync/watched/...) joined into one
 // JSON array; NULL when the first page failed. trakt.c.
 char *trakt_download_pages(const char *base, int limit, const char *const *cab);
+// 0 when this thread's last list stopped halfway: what came is not all there is.
+int trakt_pages_whole(void);
 // Marks (visto=1) or unmarks (0) a batch of episodes, in a single request.
 // SYNCHRONOUS: whoever calls from the drawing thread must hand it off to its own thread.
 int trakt_episodes_mark(const char *imdb, const WatchedPair *pairs, int count,
@@ -158,12 +160,6 @@ unsigned trakt_watchlist_gen(void);
 // what was missing was writing back: the "+" button only touched a local vector and the
 // list on other devices never knew.
 void trakt_watchlist(const char *imdb, int add);
-// RATING (Better Nuvio 1.6 "Amei / Gostei / Não gostei"): POST /sync/ratings
-// with `nota` 1..10, or /sync/ratings/remove with 0. Off the draw thread; 0 when
-// it could not even start (no Trakt, no IMDb). trakt_rating_local is what this
-// session last sent for the title (-1 when nothing was sent).
-int  trakt_rate(const char *imdb, const char *kind, int rating);
-int  trakt_rating_local(const char *imdb);
 
 // Marks (or unmarks) the title as WATCHED in /sync/history.
 //
