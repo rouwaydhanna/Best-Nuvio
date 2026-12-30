@@ -37,5 +37,8 @@ int  intro_spans(IntroSpan *out2, int max);
 // Second at which the credits start, or 0 when there is no marker. Serves
 // posplay.c, which needs the INSTANT and not "am I inside".
 double intro_credits_sec(void);
+// Second at which those credits end, 0 when they run to the end of the file (or nobody
+// knows). Something after them is one more scene.
+double intro_credits_end(void);
 int  intro_extract(const char *json,IntroSpan *out2,int max);
 #endif

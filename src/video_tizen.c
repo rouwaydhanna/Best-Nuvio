@@ -1363,6 +1363,7 @@ int    video_audio_not_supported(void) { return 0; }
 // to count here.
 int    video_finished(void)   { return 0; }
 
+double video_credits_named(void) { return creditsNamed; }
 double video_credits(void) {
   double dur;
   if (creditsNamed > 1.0) return creditsNamed;

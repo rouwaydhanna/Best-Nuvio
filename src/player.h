@@ -29,27 +29,26 @@ int player_asked_next(int *season, int *episode2);
 const CatEp *player_next_episode(void);
 // 1 in the last minutes of an episode that has a next one (source preload).
 int player_preload_next(void);
-// THE NEXT EPISODE CARD RULE, isolated from the player state so it can be
-// exercised by a test. `cred` is the second at which the credits begin
-// (0 when neither source has a marker). Returns 1 when the card should be
-// on screen.
-int player_rule_next(double posSec, double durSec, double cred);
+// WHEN THE NEXT EPISODE CARD COMES UP, without the player's state, for the tests.
+// `cred` is the second at which the credits start and `credEnd` where they end, 0 when
+// nobody knows (or they run to the end). `before` is what Settings asks for: 0 = at the
+// credits, else so many seconds before the end. 0 = not yet, 1 = by the time left, 2 =
+// the credits are rolling.
+//   - Without a mark, or with one that leaves more than 10% of the episode (at most five
+//     minutes), the card waits for the last 30 seconds.
+//   - A scene after the credits is still the episode: the same 30 seconds.
+int player_rule_card(double posSec, double durSec, double cred, double credEnd, int before);
 
 // DOES THE EPISODE COUNT AS WATCHED ON EXIT? — issue #100.
 //
-// There were TWO numbers for the same event, and they disagreed:
-//   - the "next episode" card (player_rule_next) declares the episode
-//     finished at the credits marker or 120 s from the end;
-//   - the progress sent to Trakt only became /scrobble/stop ("watched") at
-//     >= 90% of the time, because player_end only rounded the position
-//     to the end within the LAST 60 s.
-// In every episode under 20 min the 120 s fall BELOW 90% — in an 18 min one
-// the card comes up at 88.9% —, so accepting the next episode the app itself
-// offered sent /scrobble/pause and nothing marked it. You had to mark it by
-// hand, which is the report in #100.
+// There were TWO numbers for the same event, and they disagreed: the "next episode" card
+// came up at the credits or 120 s from the end, while Trakt was only told "watched" from 90%
+// on, or within the last 60 s. In an episode of 18 min the card comes at 88.9%, so taking
+// the next episode the app itself offered left this one unmarked.
 //
-// One number only: the same one that opens the card. Plus the usual 60 s of
-// slack, for those who leave over the end without going through the card.
+// Finished = the credits have started (a mark that leaves at most 10% of it, at most five
+// minutes), or without a mark the last 120 s; and always the last 60 s. THE CARD NEVER
+// COMES BEFORE THIS (player_rule_card), so whoever takes the next episode has seen this one.
 int player_rule_finished(double posSec, double durSec, double cred);
 void player_error_source(void);
 // The same card, with the cause in place of the generic phrases (issue #112):

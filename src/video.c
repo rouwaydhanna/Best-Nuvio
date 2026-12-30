@@ -339,6 +339,7 @@ double video_duration(void) {
 // post-playback falls to the last-minutes plan B, which is the same path as an
 // MKV without chapters. Better an honest stub than an invented number.
 double video_credits(void) { return 0.0; }
+double video_credits_named(void) { return 0.0; }
 double video_buffer_end(void) { return 0; }
 void video_set_dv(int dv) { (void)dv; }
 int video_playing(void) {
@@ -1779,6 +1780,7 @@ static int start(int auto_) {
 static double creditsNamed;   // chapter that identifies itself as credits
 static double creditsLast;    // inicio do ultimo capitulo, seja qual for
 
+double video_credits_named(void) { return creditsNamed; }
 double video_credits(void) {
   double dur;
   if (creditsNamed > 1.0) return creditsNamed;
