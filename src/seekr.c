@@ -1,4 +1,5 @@
 #include "seekr.h"
+#include "seekr_pale.h"
 #include "data.h"
 #include "session.h"
 #include "net.h"
@@ -46,6 +47,8 @@ static unsigned tintVersion=1;
 // Or all of it, read back from an earlier evening: SEEKR_MOMENTS over the whole film.
 static unsigned char kept[SEEKR_MOMENTS][9];
 static int keptReady;
+// Its pictures came without color (seekr_pale.h), and are given it before they are shown.
+static int pale, paleNew;      // paleNew: found out just now, the ones already open are to go
 int seekr_state(void) { int e; pthread_mutex_lock(&lock); e=stateLast; pthread_mutex_unlock(&lock); return e; }
 
 static void nameAccount(void) {
@@ -167,7 +170,9 @@ static unsigned filmHash(const char *id, int t, int e) {
 }
 // Sixteen films or episodes, each in the slot of its number; a newer one takes it over.
 static void filmFile(char *dst, size_t size, unsigned h) { snprintf(dst,size,"film-colors-%u.txt",h%16u); }
-static int filmRead(unsigned h, unsigned char out[][9]) {
+// The letter behind the colors says how the pictures came, p for pale: a file without one is
+// from before that was looked at.
+static int filmRead(unsigned h, unsigned char out[][9], int *wasPale) {
   char name_str[48],*v; unsigned was=0; int skip=0,ok=0;
   filmFile(name_str,sizeof name_str,h);
   v=data_read(name_str);
@@ -182,16 +187,18 @@ static int filmRead(unsigned h, unsigned char out[][9]) {
       }
       if (ok) out[i/9][i%9]=(unsigned char)byte;
     }
+    if (*p!='p' && *p!='n') ok=0;
+    *wasPale=ok && *p=='p';
   }
   free(v); return ok;
 }
-static void filmWrite(unsigned h, unsigned char rgb[][9]) {
+static void filmWrite(unsigned h, unsigned char rgb[][9], int isPale) {
   static const char HEX[]="0123456789abcdef";
-  char name_str[48],*v=malloc(SEEKR_MOMENTS*18+16),*p;
+  char name_str[48],*v=malloc(SEEKR_MOMENTS*18+17),*p;
   if (!v) return;
   p=v+snprintf(v,16,"%u ",h);
   for (int i=0;i<SEEKR_MOMENTS*9;i++) { int c=rgb[i/9][i%9]; *p++=HEX[c>>4]; *p++=HEX[c&15]; }
-  *p=0;
+  *p++=isPale?'p':'n'; *p=0;
   filmFile(name_str,sizeof name_str,h);
   data_write(name_str,v); free(v);
 }
@@ -254,7 +261,8 @@ static int stillThis(unsigned g, int ms) {
 // One sheet at a time, in the order of the film, with a rest between them: the film
 // itself is coming down the same line.
 static void walkFilm(unsigned g, double dur, unsigned h) {
-  int sheets=0, good=0;
+  int sheets=0, good=0, isPale;
+  PaleCount look={0};
   if (!stillThis(g,2500)) return;
   for (;;) {
     char url[768]; SeekrCue *mine; int total, first=-1; long n=0; char *jpeg=NULL;
@@ -281,6 +289,7 @@ static void walkFilm(unsigned g, double dur, unsigned h) {
       if (raw) { s=SDL_ConvertSurfaceFormat(raw,SDL_PIXELFORMAT_ABGR8888,0); SDL_FreeSurface(raw); }
       free(jpeg);
     }
+    if (s) pale_count(&look,s->pixels,s->w,s->h,s->pitch);
     Tint *got=calloc((size_t)total,sizeof *got);
     for (int i=0;s && got && i<total;i++)
       if (!strcmp(mine[i].url,url) && mine[i].x>=0 && mine[i].y>=0 && mine[i].x+mine[i].w<=s->w && mine[i].y+mine[i].h<=s->h)
@@ -299,14 +308,25 @@ static void walkFilm(unsigned g, double dur, unsigned h) {
     free(got); free(mine);
     if (!stillThis(g,700)) return;
   }
-  printf("[seekr] film colors: %d of %d sheets\n",good,sheets); fflush(stdout);
+  printf("[seekr] film colors: %d of %d sheets\n",good,sheets);
+  isPale=good*2>sheets && pale_is(&look);
+  printf("[seekr] the pictures %s: %.4f%% near white, color %.2f\n",isPale?"are pale, as HDR without its colors: they get them":"are as they should be",
+         look.lit?100.0*look.white/look.lit:0,look.lit?look.color/look.lit:0); fflush(stdout);
+  if (isPale) {
+    pthread_mutex_lock(&lock);
+    if (g==gen && tint) {
+      for (int i=0;i<nCues;i++) for (int k=0;k<SLICES*3;k++) pale_fix_color(&tint[i][0][0]+k*3);
+      pale=paleNew=1; tintVersion++;
+    }
+    pthread_mutex_unlock(&lock);
+  }
   if (sheets>0 && good==sheets) {
     unsigned char (*all)[9]=calloc(SEEKR_MOMENTS,9), *known=calloc(SEEKR_MOMENTS,1); int got=0;
     if (all && known) {
       pthread_mutex_lock(&lock);
       if (g==gen) got=colorsNoLock(dur,SEEKR_MOMENTS,all,known);
       pthread_mutex_unlock(&lock);
-      if (got==SEEKR_MOMENTS) filmWrite(h,all);
+      if (got==SEEKR_MOMENTS) filmWrite(h,all,isPale);
     }
     free(all); free(known);
   }
@@ -378,11 +398,18 @@ static void *run_query(void *arg) {
   if (walk) walkFilm(q->gen,q->dur,q->film);
   free(q); return NULL;
 }
+static void forgetFrames(void) {
+  for(int i=0;i<SEEKR_CACHE;i++) {
+    if(framesCache[i].tex) {gfx_tex_forget(framesCache[i].tex);glDeleteTextures(1,&framesCache[i].tex);}
+    framesCache[i]=(FrameCache){.cue=-1};
+  }
+}
 void seekr_prepare(const char *imdb, long tmdb, int t, int e) {
   pthread_mutex_lock(&lock);
   gen++; free(cues); cues=NULL; nCues=0; queryDone=answered=prefetchDone=0;
   cueReady=cueEmProgress=-1; scale=1.0;
   free(tint); free(tinted); tint=NULL; tinted=NULL; keptReady=0; tintVersion++;
+  pale=paleNew=0;
   for (int i=0;i<SEEKR_PREVIEWS;i++)window[i]=-1;
   if (surfaceReady) { SDL_FreeSurface(surfaceReady); surfaceReady=NULL; }
   free(sheetCache); sheetCache=NULL; sheetBytes=0; sheetUrl[0]=0;
@@ -390,13 +417,10 @@ void seekr_prepare(const char *imdb, long tmdb, int t, int e) {
   tmdbCurrent=tmdb; seasonCurrent=t; episodeCurrent=e;
   memset(keyCurrent,0,sizeof keyCurrent);
   readKeyPersonal(keyCurrent,sizeof keyCurrent);
-  if (imdb && *imdb) keptReady=filmRead(filmHash(imdb,t,e),kept);
+  if (imdb && *imdb) keptReady=filmRead(filmHash(imdb,t,e),kept,&pale);
   limitAccountCurrent=0;
   pthread_mutex_unlock(&lock);
-  for(int i=0;i<SEEKR_CACHE;i++) {
-    if(framesCache[i].tex) {gfx_tex_forget(framesCache[i].tex);glDeleteTextures(1,&framesCache[i].tex);}
-    framesCache[i]=(FrameCache){.cue=-1};
-  }
+  forgetFrames();
   useCacheFrames=0;
 }
 void seekr_close(void) { seekr_prepare(NULL,0,0,0); }
@@ -509,7 +533,12 @@ SDL_Surface *seekr_reel_picture(SeekrReel *r, int i) {
     r->sheet=openSheet(jpeg,n); free(jpeg);
     snprintf(r->url,sizeof r->url,"%s",r->cue[i].url);
   }
-  return cutOf(r->sheet,&r->cue[i]);
+  SDL_Surface *cut=cutOf(r->sheet,&r->cue[i]);
+  if (cut) {
+    pthread_mutex_lock(&lock); int fix=pale && r->gen==gen; pthread_mutex_unlock(&lock);
+    if (fix) pale_fix(cut->pixels,cut->w,cut->h,cut->pitch);
+  }
+  return cut;
 }
 
 // --- pictures of another episode ------------------------------------------------
@@ -589,8 +618,10 @@ static void *downloadTile(void *arg) {
   SDL_Surface *sheet=openSheet(jpeg,n), *cut=cutOf(sheet,&q->cue);
   if (sheet) SDL_FreeSurface(sheet);
   free(jpeg);
+  pthread_mutex_lock(&lock); int fixed=pale; pthread_mutex_unlock(&lock);
+  if (cut && fixed) pale_fix(cut->pixels,cut->w,cut->h,cut->pitch);
   pthread_mutex_lock(&lock);
-  if (q->gen==gen) {
+  if (q->gen==gen && pale==fixed) {      // else it is asked for again
     if (surfaceReady) SDL_FreeSurface(surfaceReady);
     surfaceReady=cut; cut=NULL; cueReady=q->idx_;
   }
@@ -600,10 +631,14 @@ static void *downloadTile(void *arg) {
   free(q); return NULL;
 }
 void seekr_pump(void) {
-  SDL_Surface *s=NULL; int i=-1;
+  SDL_Surface *s=NULL; int i=-1, again;
   pthread_mutex_lock(&lock);
+  again=paleNew; paleNew=0;
+  if (again && surfaceReady) { SDL_FreeSurface(surfaceReady); surfaceReady=NULL; }
+  if (again) cueReady=-1;
   if (cueReady>=0) { s=surfaceReady; surfaceReady=NULL; i=cueReady; cueReady=-1; }
   pthread_mutex_unlock(&lock);
+  if (again) forgetFrames();
   if(i<0)return;
   // Only this thread uses the textures. A worker delivers at most one cut, and
   // the cache keeps the current window before replacing the old frames.

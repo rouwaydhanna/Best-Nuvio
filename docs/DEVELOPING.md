@@ -251,6 +251,11 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   thumbnail covers several, so each takes another slice of it. A worker reads the
   thumbnails of the whole film once, slowly, and keeps the result (`film-colors-N.txt`).
   Without a key or thumbnails the bar takes the title's picture.
+- `seekr_pale.c`: thumbnails cut from an HDR film without converting it are gray and flat.
+  Once the worker has seen the whole film it decides (`pale_is()`: nothing near white, weak
+  colors), and the previews and the bar get their color back; the `p` or `n` at the end of
+  `film-colors-N.txt` keeps that. The log says what it found: `[seekr] the pictures ...`.
+  Test: `seekr_pale`, with pictures turned into HDR; no real sheet of such a film was at hand.
 - `deck.c`: the bar, the eye on it, the six words and their rows of cards. It gets a
   `DeckNow` and answers with a `DeckAsk`, which `deckDo()` in `player.c` carries out. A new
   card is a key in `build()`, its words in `drawCard()` and its OK in `act()`. The enum
@@ -268,6 +273,9 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   comment in `source_rank.h` has the weights. `rankAgain()` in `streams.c` judges the list
   again when the title's language or running time arrives. Test: `source_rank`; opening the
   list writes `[source] best: ... because: ...` to the log.
+  With our own film player on (`video_own_films()`, `video_own_truehd()`), Dolby Vision
+  counts in an MKV as in an MP4 and TrueHD is the best sound. Dolby Vision WITHOUT HDR10 in
+  an MKV (profile 5) stays behind: not seen on a TV yet. Walk: `srcown`.
 - A source is judged once more by what it does. A copy that names TrueHD has the start of its
   file read before it plays (`hasSound()` in `streams.c`): the TV leaves TrueHD out and plays
   the track beside it, so only a copy without one is skipped. One that stops to load three
