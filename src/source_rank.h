@@ -24,6 +24,7 @@
 #ifndef NV_SOURCE_RANK_H
 #define NV_SOURCE_RANK_H
 #include "streams.h"
+#include "mkv.h"
 
 // What the person wants, and what is known of the title.
 typedef struct {
@@ -32,7 +33,8 @@ typedef struct {
   int  own;             // the title's own language is the one wanted, known yet or not
   int  minutes;         // how long it runs, 0 = not known
   int  series;          // an episode, for a guess when `minutes` is 0
-  int  speedKbps;       // the most the speed test found the connection carries, 0 = never run
+  int  speedKbps;       // the most the connection carries: the speed test, or a film that kept stopping. 0 = not known
+  int  provenKbps;      // the heaviest film that played through here, 0 = none
   int  maxHeight;       // the "Maximum quality" setting, 0 = none
 } SourceWish;
 
@@ -42,7 +44,7 @@ enum {
   SOURCE_NOT_LIGHT    = 4,     // more data per second than the TV or the connection takes
   SOURCE_NOT_SURE     = 8,     // a dub is wanted and the name says nothing of it
   SOURCE_NOT_LANGUAGE = 16,    // it names its languages, and the wanted one isn't there
-  SOURCE_NOT_HEARD    = 32,    // the only sound it names is one this TV can't play
+  SOURCE_NOT_HEARD    = 32,    // looked at, and its only sound is one this TV can't play
   SOURCE_NOT_COLORED  = 64,    // its colors may come out green and purple
   SOURCE_NOT_READY    = 128,   // the debrid service has to download it first
   SOURCE_NOT_OPENED   = 256,   // a while ago it played the service's notice instead
@@ -54,6 +56,12 @@ enum {
 
 // Reads the texts of `s` into s->facts. Once per source, when it arrives.
 void source_facts(Stream *s);
+
+// "Blu-ray remux, 55 Mbps": what is known of its picture.
+void source_kind_text(const Stream *s, const SourceWish *w, char *dst, size_t size);
+// Is there an audio track in the file that this TV plays, in the language `audio` ("" =
+// any)? 1 = yes, 0 = no, -1 = no audio track was read. Told by the start of the file (mkv.h).
+int  source_has_sound(const MkvTrack *t, int n, const char *audio);
 
 int  source_against(const Stream *s, const SourceWish *w);       // SOURCE_NOT_* together
 long source_rank(const Stream *s, const SourceWish *w);          // more is better

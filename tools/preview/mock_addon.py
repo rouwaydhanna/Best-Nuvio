@@ -177,7 +177,7 @@ def streams(kind, ident):
     if os.environ.get("MOCK_TORRENTS"):
         return fake + [{"name": "[%s] Torrentio\n%s" % (c, "4k" if "2160" in f else f[:5]), "behaviorHints": {"filename": "%s.%s.%s.mkv" % (n, title(i)[2], f)},
                  "title": "%s.%s.%s\n\U0001f464 %d \U0001f4be %.2f GB \u2699\ufe0f 1337x%s" % (n, title(i)[2], f, s, gb, "\n" + l if l else ""),
-                 "url": "%s/%s.mkv" % (BASE, "film" if FILM else "none")} for c, f, s, gb, l in TORRENTS]
+                 "url": "%s/%s.mkv?%d" % (BASE, "film" if FILM else "none", k)} for k, (c, f, s, gb, l) in enumerate(TORRENTS)]
     tags = [["2160p WEB-DL DV HDR DDP5.1 Atmos HEVC NF-FLUX", 18.4], ["2160p BluRay REMUX HDR10 TrueHD 7.1-FraMeSToR", 54.0],
             ["1080p WEB-DL DDP5.1 H.264-NTb", 5.2], ["720p WEB H.264", 1.6]][i % 5 % 2:]
     if i % 9 == 8:

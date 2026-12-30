@@ -76,9 +76,29 @@ int main(int argc, char **argv) {
 
   printf("\n[2b] the TV's audio list -> TrackEntry\n");
   { MkvTrack f[6] = {{0}};
+    const char *none[3] = { "", "", "" };
+    int at[3];
     f[0].kind = 1; f[1].kind = 2; f[2].kind = 2; f[3].kind = 17; f[4].kind = 2;
-    ok(mkv_audio_at(f, 5, 0, 3) == 1 && mkv_audio_at(f, 5, 1, 3) == 2 && mkv_audio_at(f, 5, 2, 3) == 4, "in the file's order");
-    ok(mkv_audio_at(f, 5, 0, 2) == -1 && mkv_audio_at(f, 5, 3, 3) == -1, "another number of tracks: matches nothing"); }
+    ok(mkv_match_audio(f, 5, none, none, 3, at) && at[0] == 1 && at[1] == 2 && at[2] == 4, "in the file's order");
+    ok(!mkv_match_audio(f, 5, none, none, 2, at), "another number of tracks: matches nothing"); }
+  // Roro's C4, 2026-12-26: TrueHD first in the file, and the TV starts its list behind it.
+  { static MkvTrack f[5] = { { .kind = 1 }, { .kind = 2, .codec = "A_TRUEHD", .lang = "en", .name_str = "TrueHD 7.1 Atmos" },
+      { .kind = 2, .codec = "A_DTS", .lang = "en", .name_str = "DTS-HD MA 7.1" }, { .kind = 2, .codec = "A_AC3", .lang = "en" },
+      { .kind = 2, .codec = "A_AC3", .lang = "fr" } };
+    const char *codec[4] = { "dts", "ac3", "ac3", "" }, *lang[4] = { "en", "en", "fr", "" };
+    int at[4];
+    ok(mkv_match_audio(f, 5, codec, lang, 3, at) && at[0] == 2 && at[1] == 3 && at[2] == 4, "without the TrueHD one the TV left out");
+    codec[0] = "truehd"; codec[1] = "dts"; lang[2] = "en"; lang[3] = "fr"; codec[3] = "ac3";
+    ok(mkv_match_audio(f, 5, codec, lang, 4, at) && at[0] == 1 && at[3] == 4, "a TV that lists it as well"); }
+  // The other film there: the file says fr, en, it and the TV it, fr, en.
+  { static MkvTrack f[4] = { { .kind = 1 }, { .kind = 2, .codec = "A_AC3", .lang = "fr" }, { .kind = 2, .codec = "A_FLAC", .lang = "en" },
+      { .kind = 2, .codec = "A_FLAC", .lang = "it" } };
+    const char *codec[3] = { "flac", "ac3", "flac" }, *lang[3] = { "it", "fr", "en" };
+    int at[3];
+    ok(mkv_match_audio(f, 4, codec, lang, 3, at) && at[0] == 3 && at[1] == 1 && at[2] == 2, "in another order: by codec and language");
+    lang[2] = "de";
+    ok(!mkv_match_audio(f, 4, codec, lang, 3, at), "a language the file doesn't have: matches nothing"); }
+  ok(mkv_name_aside("Commentary with the director") && mkv_name_aside("Audio Description") && !mkv_name_aside("DTS-HD MA 7.1") && !mkv_name_aside(""), "somebody talking about the film");
   ok(mkv_name_original("Original") && mkv_name_original("ENG (original), DDP 5.1") && mkv_name_original("\xd0\x9e\xd1\x80\xd0\xb8\xd0\xb3\xd0\xb8\xd0\xbd\xd0\xb0\xd0\xbb") &&
      mkv_name_original("\xd0\x9e\xd0\xa0\xd0\x98\xd0\x93\xd0\x98\xd0\x9d\xd0\x90\xd0\x9b"), "a track called original, in Latin or Cyrillic");
   ok(!mkv_name_original("Dub, Movie Dubbing") && !mkv_name_original("") && !mkv_name_original("Aboriginal"), "and one that isn't");

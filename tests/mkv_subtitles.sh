@@ -64,7 +64,7 @@ for _ in $(seq 1 50); do grep -q porta "$DIR/porta.txt" 2>/dev/null && break; sl
 PORTA=$(awk '/porta/{print $2}' "$DIR/porta.txt")
 [ -n "$PORTA" ] || { echo "mkv_subtitles.sh: server didn't start"; exit 1; }
 
-cc -Isrc tests/mkv_subtitles.c src/mkv.c \
+cc -Isrc tests/mkv_subtitles.c src/mkv.c src/audio_kind.c src/langs.c \
   src/net.c src/net_url.c src/data.c -o /tmp/nuvio-mkv-legendas-tests -O1 -g -Wall \
   -I/opt/homebrew/include -Wno-deprecated-declarations
 mkdir -p "$DIR/dados"

@@ -77,6 +77,9 @@ const char *addons_name_by_id(const char *id);   // display name; "" if none
 const char *addons_base_by_id(const char *idManifest);   // "" until the probe knows the id
 int  addons_has_catalog(int i);  // 1 when the addon provides a catalog
 int  addons_has_meta(int i);      // 1 when the manifest declares meta
+// 1 when it also says it knows titles of this kind with an id like this one. Asking an
+// add-on that doesn't uses up its patience: see the note in addons.c.
+int  addons_meta_takes(int i, const char *kind, const char *id);
 
 // Starts the source search for `imdb` ("tt1234567", or "tt1234567:1:2" for an
 // episode). Returns at once; the result arrives via stream_set_list.

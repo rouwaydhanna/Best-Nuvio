@@ -55,7 +55,33 @@ static void held(int i, const char *want, const char *what) {
 #define FR "\xf0\x9f\x87\xab\xf0\x9f\x87\xb7"
 #define MB / 1024.0
 
+static MkvTrack track(int kind, const char *codec, const char *lang, const char *name) {
+  MkvTrack t;
+  memset(&t, 0, sizeof t);
+  t.kind = kind;
+  snprintf(t.codec, sizeof t.codec, "%s", codec); snprintf(t.lang, sizeof t.lang, "%s", lang); snprintf(t.name_str, sizeof t.name_str, "%s", name);
+  return t;
+}
+static void sound(int want, const char *audio, const MkvTrack *t, int m, const char *what) {
+  int got = source_has_sound(t, m, audio);
+  printf("  %-66s %s\n", what, got == want ? "ok" : "FAILED");
+  if (got != want) { failures++; printf("    got %d, wanted %d\n", got, want); }
+}
+
 int main(void) {
+  // The tracks of the two files the C4 has played, and what could go wrong.
+  MkvTrack t[4] = { track(1, "V_MPEGH/ISO/HEVC", "en", ""), track(2, "A_TRUEHD", "en", "TrueHD 7.1 Atmos"),
+                    track(2, "A_DTS", "en", "DTS-HD MA 7.1"), track(2, "A_AC3", "fr", "") };
+  sound(1, "en", t, 4, "TrueHD first and DTS-HD behind it: there is sound");
+  sound(0, "en", t, 2, "TrueHD alone: none");
+  sound(-1, "en", t, 1, "no audio track read: not known");
+  t[2] = track(2, "A_AC3", "en", "Commentary by the director");
+  sound(0, "en", t, 4, "TrueHD, a commentary and a French dub: not the film's sound");
+  sound(1, "", t, 4, "the dub will do when any language does");
+  sound(1, "fr", t, 4, "and when French is wanted");
+  t[2] = track(2, "A_AC3", "und", "");
+  sound(1, "en", t, 4, "a track without a language may be the one");
+
   // Roro's photo: an episode, 1080p only.
   episode(24);
   add("Show.S01E02.1080p.WEB-DL.6CH.x265.HEVC-PSA.mkv", 627 MB, 176, "");
@@ -64,24 +90,51 @@ int main(void) {
   add("Show.S01E02.1080p.BluRay.5.1.x265.HEVC-Y.mkv", 305 MB, 14, "");
   wins(1, "Best picture and sound: WEB-DL, 4.9 Mbps, Dolby Digital 5.1", "the photo: the untouched web file with Dolby Digital");
 
+  // Dune: Part Two on Roro's C4 (2026-12-26). The disc copy begins with TrueHD, which this
+  // TV leaves out, and played its Dolby Atmos 5.1 track.
+  film(166);
+  add("Dune.Part.Two.2024.2160p.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-FLUX.mkv", 29.3, 900, "");
+  add("Dune.Part.Two.2024.UHD.BluRay.2160p.TrueHD.Atmos.7.1.DV.HEVC.HYBRID.REMUX-FraMeSToR.mkv", 64.3, 694, "");
+  add("Dune.Part.Two.2024.2160p.BluRay.x265.10bit.HDR.DDP5.1-GRP.mkv", 18, 2400, "");
+  wins(1, "Best picture: Blu-ray remux, 55 Mbps", "Dune: the disc copy wins although its name says TrueHD");
+  held(1, "", "and nothing is said against it");
+  list[1].mute = SOURCE_MUTE;
+  wins(0, "Best picture that has sound here: WEB-DL, 25 Mbps, Dolby Atmos 5.1", "looked at, and TrueHD is all it has: the next best one");
+  held(1, "No sound here: this TV can't play the only audio it has", "and it says why");
+  list[1].mute = SOURCE_HEARD;
+  wins(1, NULL, "looked at, and it has another track");
+  // Groundhog Day there: the big ones stopped every ten seconds, and with the running time
+  // missing nothing was too heavy.
+  for (int known = 1; known >= 0; known--) {
+    film(known ? 101 : 0);
+    add("Groundhog.Day.1993.2160p.UHD.BluRay.REMUX.HDR.HEVC.TrueHD.Atmos.7.1-GRP.mkv", 72.4, 300, "");
+    add("Groundhog.Day.1993.UHD.BluRay.2160p.DV.HDR.x265.FLAC.7.1.Ita.Eng.Fre-NAHOM.mkv", 59.1, 90, GB);
+    add("Groundhog.Day.1993.2160p.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-GRP.mkv", 19.4, 200, "");
+    add("Groundhog.Day.1993.2160p.BluRay.x265.HDR.TrueHD.Atmos.7.1-GRP.mkv", 31, 200, "");
+    wins(3, NULL, known ? "Groundhog Day: the best one that doesn't stall" : "the same without a running time");
+  }
+  held(2, "", "a file of the usual size isn't too heavy without one");
+  film(0);
+  add("Dune.Part.Two.2024.UHD.BluRay.2160p.TrueHD.Atmos.7.1.DV.HEVC.HYBRID.REMUX-FraMeSToR.mkv", 50, 694, "");
+  held(0, "", "nor is a long film's, by a guess that is a bit over");
+
   // Works first.
   film(120);
   add("Film.2024.2160p.UHD.BluRay.REMUX.HDR.TrueHD.7.1.Atmos.HEVC-FraMeSToR.mkv", 52, 300, "");
   add("Film.2024.2160p.WEB-DL.DDP5.1.Atmos.HDR.H.265-FLUX.mkv", 22, 60, "");
   add("Film.2024.2160p.WEBRip.DDP5.1.HDR.x265-A.mkv", 9, 1500, "");
-  wins(1, "Best picture that has sound here: WEB-DL, 26 Mbps, Dolby Atmos 5.1", "a disc copy with only TrueHD doesn't win, nor do 1500 seeders");
-  held(0, "May have no sound: this TV can't play Dolby TrueHD", "and it says why");
+  wins(1, "Best picture that won't stall: WEB-DL, 26 Mbps, Dolby Atmos 5.1", "62 Mbps is more than LG says the TV takes, and 1500 seeders don't matter");
+  held(0, "May stall: 62 Mbps, and 60 is the most that plays well here", "and it says so");
   held(2, "", "nothing against the small one");
-  add("Film.2024.2160p.UHD.BluRay.REMUX.HDR.TrueHD.7.1.Atmos.DD5.1.HEVC-B.mkv", 50, 40, "");
-  wins(1, NULL, "a Dolby Digital track behind the TrueHD one doesn't help");
-  add("Film.2024.2160p.UHD.BluRay.REMUX.HDR.DTS-HD.MA.5.1.HEVC-C.mkv", 50, 90, "");
-  wins(4, "Best picture that has sound here: Blu-ray remux, 60 Mbps", "a disc copy with DTS-HD does win");
-  add("Film.2024.2160p.UHD.BluRay.REMUX.HDR.DTS-HD.MA.5.1.HEVC-D.mkv", 70, 90, "");
-  wins(4, NULL, "more than 60 Mbps is more than LG says the TV takes");
-  held(5, "May stall: 84 Mbps, and 60 is the most that plays well here", "and it says so");
+  add("Film.2024.2160p.UHD.BluRay.REMUX.HDR.TrueHD.7.1.Atmos.DD5.1.HEVC-B.mkv", 48, 40, "");
+  wins(3, "Best picture that won't stall: Blu-ray remux, 57 Mbps", "a disc copy the TV can carry");
+  add("Film.2024.2160p.UHD.BluRay.REMUX.HDR.DTS-HD.MA.5.1.HEVC-C.mkv", 48, 40, "");
+  wins(3, NULL, "and it stays ahead of the same with DTS-HD");
+  w.provenKbps = 65000;
+  wins(0, NULL, "65 Mbps played through here: 62 is fine");
   w.speedKbps = 40000;
   wins(1, NULL, "a measured connection of 40 Mbps rules the disc copies out");
-  held(4, "May stall: 60 Mbps, and 40 is the most that plays well here", "with its number");
+  held(4, "May stall: 57 Mbps, and 40 is the most that plays well here", "with its number");
 
   film(120);
   add("Film.2024.2160p.WEB-DL.DDP5.1.Atmos.HDR.H.265-FLUX.mkv", 22, 60, "download");

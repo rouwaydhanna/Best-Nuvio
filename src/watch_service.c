@@ -192,7 +192,7 @@ static void cw_enrich(CwCard *card) {
   int found=0;
   for(int i=0;i<addons_n() && !found;i++) {
     if(profiles_active()!=card->profile || addons_profile_da_list()!=card->profile)return;
-    if(!addons_has_meta(i))continue;
+    if(!addons_meta_takes(i,card->item.kind,card->state.progress.contentId))continue;
     snprintf(url,sizeof url,"%s/meta/%s/%s.json",addons_base(i),card->item.kind,encoded);
     char *body=net_download(url,4);if(!body)continue;
     const char *key=strstr(body,"\"meta\"");

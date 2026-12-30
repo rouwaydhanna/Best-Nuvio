@@ -178,6 +178,8 @@ void source_pref_track(const Stream *s, char *dst, unsigned size);
 // Stores the choice and WRITES. `id` may come with an episode; it is cut here.
 // Returns 1 when the table changed. A source with no provider does not enter.
 int source_pref_store(const char *id, const Stream *s);
+// Forgets this title's: what was picked doesn't play well here. 1 when there was one.
+int source_pref_drop(const char *id);
 
 // This title's preference, or NULL. EXPIRED COUNTS AS NONEXISTENT (see
 // SOURCE_PREF_VALIDITY_S): returns NULL and the row stays in the file, to be

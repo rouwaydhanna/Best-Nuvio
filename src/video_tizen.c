@@ -1359,6 +1359,8 @@ int    video_active(void)      { return active; }
 int    video_failed(void)     { return thereWasError; }
 // AVPlay does not separate "audio not supported" from a general error; no signal of its own.
 int    video_audio_not_supported(void) { return 0; }
+int    video_silent(void) { return 0; }
+int    video_left_truehd(void) { return 0; }
 // This target's trailer does not go through AVPlay (see trailer.c); there is no end
 // to count here.
 int    video_finished(void)   { return 0; }

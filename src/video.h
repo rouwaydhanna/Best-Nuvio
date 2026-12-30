@@ -175,7 +175,8 @@ int    video_ready(void);   // 1 after loadCompleted
 int    video_active(void);    // 1 as soon as there's a mediaId — it's what opens the hole
 int    video_failed(void);   // 1 after a real errorText on the current source
 int    video_error_code(void);   // last real uMS errorCode on the current source (0 = none)
-int    video_audio_not_supported(void);  // uMS errorCode 200: video goes on without sound
+int    video_audio_not_supported(void);
+int    video_silent(void);   // and nothing else plays instead  // uMS errorCode 200: video goes on without sound
 int    video_finished(void); // 1 after end of stream (endOfStream) of the current source
 
 // --- tracks -----------------------------------------------------------------
@@ -200,6 +201,10 @@ typedef struct {
   char codec[24];
   int  forced;       // the file marks it as forced: signs and foreign lines only
   int  original;     // the file marks it, or names it, as the title's own language
+  // Audio: how many channels, whether the TV says Atmos of it (only once it has played),
+  // whether the file calls it Atmos, and whether it is a commentary (mkv_name_aside).
+  int  channels, atmos, calledAtmos, aside;
+  char called[24];   // the file's name for an audio track without a language
 } VideoTrack;
 
 int  video_n_audio(void);
@@ -273,7 +278,8 @@ extern const char *const VIDEO_SUB_COLORS_PT[VIDEO_SUB_NCORES];
 void video_subtitle_style(const VideoSubtitleStyle *e);
 
 // Truth about the stream, so the screen's badges don't lie.
-int  video_has_atmos(void);
+int  video_has_atmos(void);       // of the track that plays, as the TV says
+int  video_left_truehd(void);     // the file has a TrueHD track, which this TV leaves out
 // 1 only when the PIPELINE's hdrType says DolbyVision. The source's claim
 // (video_set_dv) doesn't enter here on purpose: see the comment in video.c.
 int  video_has_dolby_vision(void);

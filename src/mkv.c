@@ -1,5 +1,7 @@
 #include "mkv.h"
 #include "net.h"
+#include "audio_kind.h"
+#include "langs.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -18,7 +20,6 @@
 // The case the 2 MB covered (cover art before Tracks) is rare; the cost was paid on
 // EVERY playback. Losing the language on such a file is better than stuttering
 // the video on all of them.
-#define MKV_SPAN  (320L * 1024)
 
 // --- EBML: variable-size integers --------------------------------------
 //
@@ -99,10 +100,37 @@ static void readText(const unsigned char *p, long n, char *dst, size_t size) {
 #define ID_FORCED      0x55AAUL       // FlagForced
 #define ID_ORIGINAL    0x55AEUL       // FlagOriginal
 
-int mkv_audio_at(const MkvTrack *fx, int n, int i, int total) {
-  int at = -1, seen = 0;
-  for (int k = 0; k < n; k++) if (fx[k].kind == 2 && seen++ == i) at = k;
-  return seen == total ? at : -1;
+int mkv_truehd(const MkvTrack *f) { return f && (!strcmp(f->codec, "A_TRUEHD") || !strcmp(f->codec, "A_MLP")); }
+
+// One to one, each with a codec and a language that can be the same.
+static int audioFits(const MkvTrack *f, const char *codec, const char *lang) {
+  int told = lang && lang[0] && strcmp(lang, "und") && f->lang[0] && !f->assumed && strcmp(f->lang, "und");
+  return audio_kind_same(f->codec, codec) && (!told || lang_match(f->lang, lang));
+}
+int mkv_match_audio(const MkvTrack *fx, int n, const char *const *codec, const char *const *lang, int nTv, int *idx) {
+  int at[MKV_MAX_TRACKS], used[MKV_MAX_TRACKS];
+  // The TV leaves TrueHD out, or lists it (other models may play it).
+  for (int left = 0; left < 2; left++) {
+    int m = 0, i, k;
+    for (k = 0; k < n && k < MKV_MAX_TRACKS; k++) if (fx[k].kind == 2 && !(left && mkv_truehd(&fx[k]))) at[m++] = k;
+    if (m != nTv || !m) continue;
+    for (i = 0; i < m && audioFits(&fx[at[i]], codec[i], lang[i]); i++) idx[i] = at[i];
+    if (i == m) return 1;
+    // Another order (the C4 listed fr, en, it as it, fr, en): each takes the first that fits.
+    memset(used, 0, sizeof used);
+    for (i = 0; i < m; i++) {
+      for (k = 0; k < m && (used[k] || !audioFits(&fx[at[k]], codec[i], lang[i])); k++) {}
+      if (k == m) break;
+      used[k] = 1; idx[i] = at[k];
+    }
+    if (i == m) return 1;
+  }
+  return 0;
+}
+
+int mkv_name_aside(const char *name) {
+  return name && (strcasestr(name, "comment") || strcasestr(name, "coment") || strcasestr(name, "kommentar") ||
+                  strcasestr(name, "descri") || strcasestr(name, "isolated"));
 }
 
 int mkv_name_original(const char *name) {
@@ -332,7 +360,7 @@ int mkv_tracks_e_caps(const char *url, MkvTrack *out2, int max,
   long n = 0;
   int found;
   if (!url || !url[0] || !out2 || max < 1) return 0;
-  buf = net_download_span(url, 20, 0, MKV_SPAN - 1, &n);
+  buf = net_download_span(url, 20, 0, MKV_HEAD - 1, &n);
   if (!buf) return 0;
   // EBML signature. Without it it is not Matroska (could be MP4, or an HTML error
   // the server returned with 200), and proceeding would be interpreting garbage.

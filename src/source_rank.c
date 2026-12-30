@@ -99,7 +99,7 @@ void source_facts(Stream *s) {
   unsigned char has[W_N] = { 0 };
   SourceFacts *f = &s->facts;
   char lang[SOURCE_LANGS_MAX][6];
-  int many = 0, n, heard, hevc;
+  int many = 0, n, hevc;
   memset(f, 0, sizeof *f);
   readText(s->label2, has);
   readText(s->description, has);
@@ -118,17 +118,21 @@ void source_facts(Stream *s) {
   f->upscaled = has[W_UPSCALED];
   f->channels = has[W_71] ? 8 : has[W_51] ? 6 : has[W_20] ? 2 : 0;
   // Atmos travels in Dolby Digital+ on streaming services and in TrueHD on a disc.
-  f->sound = has[W_TRUEHD] ? SOUND_UNKNOWN
-           : has[W_ATMOS] && (has[W_DDP] || f->from != FROM_REMUX) ? SOUND_ATMOS
+  f->sound = has[W_ATMOS] && (has[W_DDP] || (f->from != FROM_REMUX && !has[W_TRUEHD])) ? SOUND_ATMOS
            : has[W_DDP] ? SOUND_DDP : has[W_DD] ? SOUND_DD : has[W_DTSHD] ? SOUND_DTSHD : has[W_DTS] ? SOUND_DTS
            : has[W_AAC] || has[W_OTHER] ? SOUND_AAC : SOUND_UNKNOWN;
   // WHAT THIS TV CAN'T PLAY. LG's list for webOS 24 (webostv.developer.lge.com, "AV
   // Format") has no TrueHD, no FLAC in a film and no VC-1 in an MKV; 10-bit H.264 is
   // not a format any TV decodes. 3D copies show two pictures side by side.
-  // TrueHD is the first track of its file, so a Dolby Digital one behind it doesn't help:
-  // the film starts without sound until somebody picks that track by hand.
-  heard = f->sound != SOUND_UNKNOWN;
-  if (!heard) f->silent = has[W_TRUEHD] || (has[W_ATMOS] && f->from == FROM_REMUX) ? 1 : has[W_FLAC] ? 2 : 0;
+  //
+  // TRUEHD IS NOT AGAINST A SOURCE. The TV has no decoder for it, but it leaves that track
+  // out of its list and starts the next one by itself, and a disc copy nearly always has
+  // one: Roro's C4 (webOS 24, 2026-12-26) played Groundhog Day's DTS-HD and Dune's Atmos
+  // 5.1 from files that begin with TrueHD. So the name says `truehd`, the sound counts as
+  // the Dolby Digital track that comes along, and whether there is one is looked up in the
+  // file itself before it plays (stream_first_good), which sets `mute`.
+  // FLAC, missing from LG's list, was in the TV's own list there and brought no error.
+  f->truehd = has[W_TRUEHD] || (has[W_ATMOS] && f->from == FROM_REMUX && !has[W_DDP]);
   f->unplayable = has[W_3D] || has[W_DISC] || has[W_HI10] || (has[W_10BIT] && f->codec == CODEC_AVC) ||
                   (has[W_VC1] && f->codec == CODEC_OLD);
   f->cam = (unsigned char)source_is_cam(s);
@@ -161,6 +165,20 @@ static int colorsOff(const Stream *s) {
          f->from != FROM_REMUX && f->from != FROM_BLURAY;
 }
 
+int source_has_sound(const MkvTrack *fx, int n, const char *audio) {
+  int any = 0;
+  for (int k = 0; k < n; k++) {
+    const MkvTrack *f = &fx[k];
+    if (f->kind != 2) continue;
+    any = 1;
+    if (mkv_truehd(f) || mkv_name_aside(f->name_str)) continue;
+    // A track that names no language may well be the one.
+    if (!audio || !audio[0] || !strcmp(audio, "none") || f->assumed || !f->lang[0] || !strcmp(f->lang, "und") ||
+        lang_match(f->lang, audio)) return 1;
+  }
+  return any ? 0 : -1;
+}
+
 int source_kbps(const Stream *s, const SourceWish *w) {
   double kbps;
   if (s->sizeMB <= 0 || w->minutes <= 0) return 0;
@@ -171,11 +189,21 @@ int source_kbps(const Stream *s, const SourceWish *w) {
 }
 
 // What LG says the TV takes: 60 Mbps in 4K, 40 below (webOS 24, "AV Format").
+// Roro's C4 agrees (2026-12-26): 55 Mbps played, 102 stopped every ten seconds. A heavier
+// one that did play through raises it (`provenKbps`), one that kept stopping lowers it.
+//
+// WITHOUT A RUNNING TIME the usual one is taken, and it has to be a good deal too much: a
+// long film is not heavy. That day nobody had said how long Groundhog Day runs, so nothing
+// was ever too heavy, and 60 GB for 101 minutes came out as the best.
 static int tooHeavy(const Stream *s, const SourceWish *w, int *limit) {
-  int kbps = source_kbps(s, w), max = s->height_px >= 2160 ? 60000 : 40000;
+  SourceWish guess = *w;
+  int max = s->height_px >= 2160 ? 60000 : 40000;
+  if (w->provenKbps > max) max = w->provenKbps;
   if (w->speedKbps > 0 && w->speedKbps < max) max = w->speedKbps;
   if (limit) *limit = max;
-  return kbps > max;
+  if (w->minutes > 0) return source_kbps(s, w) > max;
+  guess.minutes = w->series ? 45 : 110;
+  return source_kbps(s, &guess) > max + max / 4;
 }
 
 // 1 = names it, 0 = says nothing about it, -1 = names others.
@@ -199,7 +227,7 @@ int source_against(const Stream *s, const SourceWish *w) {
     // A name without a language is in the title's own: only a dub has to be announced.
     else if (!k && w->original[0] && !lang_match(w->audio, w->original)) bad |= SOURCE_NOT_SURE;
   }
-  if (f->silent) bad |= SOURCE_NOT_HEARD;
+  if (s->mute == SOURCE_MUTE) bad |= SOURCE_NOT_HEARD;
   if (colorsOff(s)) bad |= SOURCE_NOT_COLORED;
   if (s->outsideCache) bad |= SOURCE_NOT_READY;
   if (s->trouble && s->trouble != NOTICE_LOADING) bad |= SOURCE_NOT_OPENED;
@@ -231,11 +259,16 @@ static int pictureOf(const Stream *s, const SourceWish *w) {
   if (codec == CODEC_AV1 && s->height_px >= 2160) p -= 50;
   return p > 0 ? p : 0;
 }
+static int kindOfSound(const Stream *s) {
+  const SourceFacts *f = &s->facts;
+  return f->sound == SOUND_UNKNOWN && s->dolbyAtmos && !f->truehd ? SOUND_ATMOS : f->sound;
+}
 static int soundOf(const Stream *s) {
   static const int WORTH[] = { [SOUND_UNKNOWN] = 0, [SOUND_AAC] = 0, [SOUND_DTS] = 6, [SOUND_DTSHD] = 8, [SOUND_DD] = 10,
                                [SOUND_DDP] = 14, [SOUND_ATMOS] = 22 };
   const SourceFacts *f = &s->facts;
-  int kind = f->sound == SOUND_UNKNOWN && s->dolbyAtmos && !f->silent ? SOUND_ATMOS : f->sound;
+  int kind = kindOfSound(s);
+  if (kind == SOUND_UNKNOWN && f->truehd) return WORTH[SOUND_DD] + 10;   // the 5.1 track beside it
   return WORTH[kind] + (f->channels >= 6 || kind == SOUND_ATMOS ? 10 : f->channels == 2 ? -5 : 0);
 }
 static int peopleOf(const Stream *s) {
@@ -276,8 +309,9 @@ static const char *nameBand(int height) {
 static void nameSound(const Stream *s, char *dst, size_t size) {
   static const char *NAME[] = { "", "", "DTS", "DTS-HD", "Dolby Digital", "Dolby Digital+", "Dolby Atmos" };
   const SourceFacts *f = &s->facts;
-  int kind = f->sound == SOUND_UNKNOWN && s->dolbyAtmos && !f->silent ? SOUND_ATMOS : f->sound;
-  const char *ch = f->channels == 8 ? "7.1" : f->channels == 6 ? "5.1" : "";
+  int kind = kindOfSound(s);
+  // The 7.1 of the name is the TrueHD track's; which channels the other one has it doesn't say.
+  const char *ch = f->truehd ? "" : f->channels == 8 ? "7.1" : f->channels == 6 ? "5.1" : "";
   snprintf(dst, size, "%s%s%s", NAME[kind], NAME[kind][0] && ch[0] ? " " : "", ch);
 }
 static void add(char *dst, size_t size, const char *between, const char *part) {
@@ -295,6 +329,9 @@ static void namePicture(const Stream *s, const SourceWish *w, char *dst, size_t 
   else if (kbps > 0) snprintf(rate, sizeof rate, "%.1f Mbps", kbps / 1000.0);
   add(dst, size, ", ", rate);
 }
+
+// "Blu-ray remux, 55 Mbps".
+void source_kind_text(const Stream *s, const SourceWish *w, char *dst, size_t size) { namePicture(s, w, dst, size); }
 
 // Resolution, and in 4K HDR before SDR: what has to be equal before quality is compared.
 static int levelOf(const Stream *s) { int band = bandOf(s); return band * 2 + (band == 4 && hdrOf(s)); }
@@ -379,7 +416,7 @@ void source_drawback(const Stream *s, const SourceWish *w, char *dst, size_t siz
   else if (bad & SOURCE_NOT_READY) snprintf(dst, size, "%s", i18n("Has to be downloaded first"));
   else if (bad & SOURCE_NOT_COLORED) snprintf(dst, size, "%s", i18n("May turn green and purple: Dolby Vision without HDR10 behind it"));
   else if (bad & SOURCE_NOT_HEARD)
-    snprintf(dst, size, i18n("May have no sound: this TV can't play %s"), s->facts.silent == 2 ? "FLAC" : "Dolby TrueHD");
+    snprintf(dst, size, "%s", i18n("No sound here: this TV can't play the only audio it has"));
   else if (bad & SOURCE_NOT_LANGUAGE) snprintf(dst, size, i18n("No %s audio, going by its name"), lang);
   else if (bad & SOURCE_NOT_SURE) snprintf(dst, size, i18n("Doesn't say it has %s audio"), lang);
   else if (bad & SOURCE_NOT_LIGHT) {

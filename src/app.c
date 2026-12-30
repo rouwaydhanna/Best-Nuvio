@@ -107,6 +107,7 @@
 #include "stalker.h"
 #include "xtream.h"
 #include "source_pref.h"
+#include "stall_watch.h"
 #include "source_notice.h"
 #include "video.h"
 #include "addons.h"
@@ -223,6 +224,7 @@ static unsigned sourceVODDubGen;        // and the list it was in
 #define VOD_DUBS_MAX 2
 static Uint32 sourceVODSince;
 static int    sourceNoticeCard;         // the card on screen is about a source that played a notice
+static int    sourceVODHeavy;           // left for stopping to load again and again
 static void clearSourceVOD(void);
 #define CHANNEL_SOURCE_DEADLINE_MS 12000
 // SHORT DEADLINE for a source that ALREADY PROVED bad. The playlist check
@@ -372,6 +374,7 @@ static void clearSourceVOD(void) {
   sourceVODAuto = 0;
   sourceVODAttempts = 0;
   sourceVODFakes = 0;
+  sourceVODHeavy = 0;
   sourceVODDubs = 0; sourceVODDub = -1;
   sourceVODSince = 0;
   sourceNoticeCard = 0;
@@ -1219,6 +1222,54 @@ static void refuseWrongAudio(void) {
   }
   snprintf(text, sizeof text, i18n("This source has no %s audio"), i18n(lang_name(lang)));
   player_toast(text, 5000);
+}
+// The one that plays is taken out and the next one follows by itself, at the same place in
+// the film. 0 = there is no other that would do better: it stays.
+static int leaveSource(int current, const char *text) {
+  if (current < 0 || VOD_SOURCE_MAX_ATTEMPTS < 2) return 0;
+  stream_auto_delete(current);
+  if (!stream_auto_fine()) { stream_auto_restore(current); return 0; }
+  if (sourceVODAttempts > 0) sourceVODAttempts--;   // it opened: not a failed attempt
+  player_drop_source(text);
+  return requestNextSourceVOD();
+}
+// NO SOUND ON THIS TV, whatever was read before it played. Picked by hand, a line says so.
+static void refuseSilent(void) {
+  int current = stream_current();
+  if (waitingSource != 0 || !player_is_open() || player_wants_quit() || player_is_away() || !player_silent()) return;
+  milestone("source: no sound this TV can play");
+  if (!player_id_channel()[0]) {
+    stream_mark_mute(current, SOURCE_MUTE);
+    if (sourceVODAuto && leaveSource(current, i18n("Skipped a source without sound for this TV"))) return;
+  }
+  player_toast(i18n("This TV can't play this source's audio. Switch the source or the audio track."), 6000);
+}
+// TOO HEAVY FOR THE WAY HERE: it stops to load again and again. The weight is remembered
+// (streams.c), so the next film starts with one that plays through. Twice per film at most:
+// after that the trouble is somewhere else.
+#define VOD_HEAVY_MAX 2
+static void refuseHeavy(void) {
+  int kbps, said, current;
+  char id[24];
+  if (waitingSource != 0 || !player_is_open() || player_wants_quit()) return;
+  said = player_keeps_up(&kbps);
+  if (!said) return;
+  current = stream_current();
+  printf("[source] %d %s: %d kbps\n", current, said == STALL_SMOOTH ? "plays through" : "keeps stopping to load", kbps);
+  fflush(stdout);
+  if (said == STALL_SMOOTH) { stream_weight_played(kbps); return; }
+  milestone("source: keeps stopping to load");
+  stream_weight_stopped(kbps);
+  if (sourceVODAuto && sourceVODHeavy < VOD_HEAVY_MAX) {
+    int remembered = current == stream_preferred();
+    sourceVODHeavy++;
+    if (leaveSource(current, i18n("That one kept stopping to load. Opening one that plays through"))) {
+      // Picked by hand another day, it would be the first one again the next time.
+      if (remembered) { idBaseOfTitle(id, sizeof id); if (id[0]) source_pref_drop(id); stream_prefer(-1); }
+      return;
+    }
+  }
+  if (!sourceVODAuto) player_toast(i18n("This source keeps stopping to load. A lighter one from the list will play better"), 7000);
 }
 static void tryNextSourceVOD(void) {
   static int wasLoading;
@@ -2974,6 +3025,8 @@ void app_update(float dt, Uint32 now) {
 
   refuseWrongLength();
   refuseWrongAudio();
+  refuseSilent();
+  refuseHeavy();
   tryNextSourceVOD();
   processTorrentJob();
 

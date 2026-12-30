@@ -2466,10 +2466,10 @@ static int containsNoBox(const char *text, const char *span) {
   return 0;
 }
 
-static int addonMetaPreferred(void) {
+static int addonMetaPreferred(const char *id) {
   int best = -1;
   for (int i = 0; i < addons_n(); i++) {
-    if (!addons_has_meta(i) ||
+    if (!addons_meta_takes(i, "series", id) ||
         containsNoBox(addons_name(i), "cinemeta") ||
         containsNoBox(addons_base(i), "cinemeta.strem.io")) continue;
     if (best < 0 || containsNoBox(addons_name(i),"xperience")) {
@@ -4143,7 +4143,7 @@ int desc_addon_enrich_episodes(const char *json, CatEp *eps, int n) {
 }
 
 static int desc_addon_fetch_episodes(const char *series2, CatEp *eps, int n) {
-  int addon = addonMetaPreferred(), made_ones = 0;
+  int addon = addonMetaPreferred(series2), made_ones = 0;
   char url[900], id[64] = "";
   char *body_text;
   const char *meta, *obj, *end_pos;
@@ -4284,13 +4284,13 @@ static int publishEpisodes(const char *body_text, int targetItem, const char *ti
 // Validating the answer's ID avoids using another title's info if an add-on
 // reuses the same route or answers with a generic fallback.
 static char *metaSeriesOfAddons(const char *id) {
-  int preferred = addonMetaPreferred();
+  int preferred = addonMetaPreferred(id);
   for (int step = -1; step < addons_n(); step++) {
     int i = step < 0 ? preferred : step;
     char url[ADD_URL_MAX + 96], replyId[64] = "";
     char *body_text;
     const char *meta, *obj, *end_pos;
-    if (i < 0 || (step >= 0 && i == preferred) || !addons_has_meta(i) ||
+    if (i < 0 || (step >= 0 && i == preferred) || !addons_meta_takes(i, "series", id) ||
         containsNoBox(addons_base(i), "cinemeta.strem.io")) continue;
     if (snprintf(url, sizeof url, "%s/meta/series/%s.json",
                  addons_base(i), id) >= (int)sizeof url) continue;

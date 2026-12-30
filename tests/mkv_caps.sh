@@ -4,7 +4,7 @@
 # src/*.c does not need to think about this; whoever lists sources by hand does.
 set -eu
 cd "$(dirname "$0")/.."
-cc -Isrc tests/mkv_caps.c src/net.c src/net_url.c -o /tmp/nuvio-mkv-caps-tests \
+cc -Isrc tests/mkv_caps.c src/audio_kind.c src/langs.c src/net.c src/net_url.c -o /tmp/nuvio-mkv-caps-tests \
   -I/opt/homebrew/include -Wno-deprecated-declarations 2>/dev/null || \
-cc -Isrc tests/mkv_caps.c src/net.c src/net_url.c -o /tmp/nuvio-mkv-caps-tests -I/opt/homebrew/include
+cc -Isrc tests/mkv_caps.c src/audio_kind.c src/langs.c src/net.c src/net_url.c -o /tmp/nuvio-mkv-caps-tests -I/opt/homebrew/include
 /tmp/nuvio-mkv-caps-tests

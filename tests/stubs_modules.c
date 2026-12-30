@@ -99,6 +99,7 @@ W int orig_lang_of(const char *imdb, char *dst, unsigned size) { (void)imdb; if 
 W int addons_n(void) { return 0; }
 W unsigned addons_version(void) { return 0; }
 W int addons_has_meta(int i) { (void)i; return 0; }
+W int addons_meta_takes(int i, const char *kind, const char *id) { (void)kind; (void)id; return addons_has_meta(i); }
 W const char *addons_base(int i) { (void)i; return ""; }
 W int addons_build_url(int i, const char *resource, char *dst, size_t size) {
   const char *base = addons_base(i);   // the test's own, when it has addons

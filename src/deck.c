@@ -942,10 +942,10 @@ static void drawSkip(float a, float shown) {
   if (pointer_active()) pointer_target(r.x, r.y, r.w, r.h, stayUp, clickSkip, 0, 0);
 }
 static void drawInfo(const DeckNow *n, float a) {
-  TxtLine l[3];
+  TxtLine l[4];
   float w = 0;
   int m = 0;
-  for (int i = 0; i < 3; i++) if (n->info[i][0]) { l[m] = film_line(TXT_DK_LABEL, n->info[i], 1100); if (l[m].w > w) w = (float)l[m].w; m++; }
+  for (int i = 0; i < 4; i++) if (n->info[i][0]) { l[m] = film_line(TXT_DK_LABEL, n->info[i], 1100); if (l[m].w > w) w = (float)l[m].w; m++; }
   if (!m) return;
   gfx_color((GfxRect){ SIDE, 60, w + 60, m * 42.0f + 44 }, 20.0f / (m * 42.0f + 44), 0, 0, 0, .62f * a);
   for (int i = 0; i < m; i++) film_ink(l[i], SIDE + 30, 82 + i * 42.0f + (42 - l[i].h) * .5f, FILM_WHITE, a);
