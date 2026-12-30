@@ -36,6 +36,7 @@ typedef struct {
 
 void film_prepare(void);                 // main thread, early: opens LG's library, on a thread of its own
 int  film_can(void);                     // this TV has the parts, and they are ready
+int  film_truehd(void);                  // the soundbar takes TrueHD. 1 until a film found out that it doesn't
 void film_start(const FilmOrder *o);     // copies what it needs; the film before it is stopped
 void film_stop(void);
 int  film_gone(void);                    // 1 = the TV's decoder is free again

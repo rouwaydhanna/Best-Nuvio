@@ -162,6 +162,8 @@ void video_set_film(int may);
 // sound: video_fetch and video_choose_audio cost nothing now.
 int  video_can_land(void);
 int  video_own(void);            // 1 = that player plays
+int  video_own_films(void);      // 1 = it is on and ready: Dolby Vision out of an MKV too, for source_rank.h
+int  video_own_truehd(void);     // and the soundbar gets the TrueHD of one
 // It looked at this film and left it to LG's player: why, in a few words. "" = it did not.
 const char *video_own_left(void);
 int  video_audio_leaves(int i);  // 1 = this sound is one only LG's player has: choosing it gives the film to that one

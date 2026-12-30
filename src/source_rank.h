@@ -15,7 +15,7 @@
 //   2. RESOLUTION, and in 4K HDR before SDR.
 //   3. QUALITY, one number: the data the picture gets for its format, where it was
 //      copied from, the sound, and a little for the seeders. Twice the data is worth
-//      100, the best sound 32 and all the seeders in the world 24: the picture decides,
+//      100, the best sound 40 and all the seeders in the world 24: the picture decides,
 //      the sound decides between similar pictures and seeders between near equals.
 //      A copy that carries other languages besides the title's own gives a part of it
 //      back: its extra data is sound nobody here listens to.
@@ -36,6 +36,8 @@ typedef struct {
   int  speedKbps;       // the most the connection carries: the speed test, or a film that kept stopping. 0 = not known
   int  provenKbps;      // the heaviest film that played through here, 0 = none
   int  maxHeight;       // the "Maximum quality" setting, 0 = none
+  int  vision;          // our own film player is on: Dolby Vision out of an MKV too (film_out.h)
+  int  truehd;          // and the soundbar gets the TrueHD of one
 } SourceWish;
 
 enum {
@@ -59,9 +61,10 @@ void source_facts(Stream *s);
 
 // "Blu-ray remux, 55 Mbps": what is known of its picture.
 void source_kind_text(const Stream *s, const SourceWish *w, char *dst, size_t size);
-// Is there an audio track in the file that this TV plays, in the language `audio` ("" =
-// any)? 1 = yes, 0 = no, -1 = no audio track was read. Told by the start of the file (mkv.h).
-int  source_has_sound(const MkvTrack *t, int n, const char *audio);
+// Is there an audio track in the file that is heard here, in the language `audio` ("" =
+// any)? `truehd` as in SourceWish. 1 = yes, 0 = no, -1 = no audio track was read. Told by the
+// start of the file (mkv.h).
+int  source_has_sound(const MkvTrack *t, int n, const char *audio, int truehd);
 
 int  source_against(const Stream *s, const SourceWish *w);       // SOURCE_NOT_* together
 long source_rank(const Stream *s, const SourceWish *w);          // more is better

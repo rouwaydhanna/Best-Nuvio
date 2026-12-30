@@ -353,6 +353,8 @@ void video_set_film(int may) { (void)may; }
 int  video_can_land(void) { return 0; }
 int  video_own(void) { return getenv("NV_OWN_PLAYER") != NULL; }   // the preview's stand-in: what the app does then
 const char *video_own_left(void) { return ""; }
+int  video_own_films(void) { return video_own(); }
+int  video_own_truehd(void) { return video_own(); }
 int  video_audio_leaves(int i) { (void)i; return 0; }
 int video_playing(void) {
 #ifdef NV_MAC_VIDEO
@@ -3027,6 +3029,8 @@ int    video_playing(void)  { return is_playing; }
 int    video_ready(void)   { return ready; }
 int    video_can_land(void) { return filmOn && !ready && media[0] && film_state() == FILM_READY; }
 int    video_own(void)     { return filmOn && ready; }
+int    video_own_films(void)  { return settings_own_player() && film_can(); }
+int    video_own_truehd(void) { return video_own_films() && film_truehd(); }
 const char *video_own_left(void) { const int i = filmOn ? 0 : filmWas(urlCurrent); return i ? filmLeft[i - 1] : ""; }
 int    video_audio_leaves(int i) { return filmOn && !film_audio_ours(i); }
 // There's media loaded. The hole in the surface uses THIS and not

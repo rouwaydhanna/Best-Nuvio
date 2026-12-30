@@ -145,6 +145,8 @@ int  film_can(void) {
   if (r < 0) film_prepare();
   return r > 0;
 }
+static int barTakes = -1;                // what the last film with TrueHD found; -1 = none yet. Under `lock`
+int  film_truehd(void) { int r; SHARED(r = barTakes); return r != 0; }
 
 // --- a film ----------------------------------------------------------------------------------
 
@@ -392,6 +394,7 @@ static int openFilm(Film *f) {
   }
   if (!(seen >> f->video & 1)) return finish(f, FILM_NOT_OURS, src_failed(f->src) ? "the source failed" : "no keyframe at the start");
   f->bar = (uint8_t)(bar && (!refused || now_ms() - refused > REFUSED_MS) && truehd_film_ready());
+  if (bar) SHARED(barTakes = f->bar);
   if (!f->dolby && !f->bar) return finish(f, FILM_NOT_OURS, bar ? "TrueHD, but the sound does not go to a soundbar that takes it" : "no Dolby Vision and no TrueHD");
   if (!mine(f->my)) return 0;
   pthread_mutex_lock(&lock);
@@ -632,6 +635,7 @@ static int step(Film *f) {
       const int other = otherSound(f);
       SAY("the soundbar does not take over the TrueHD");
       refused = now;
+      SHARED(barTakes = 0);
       if (other < 0) return finish(f, FILM_BROKEN, "no other sound in it");
       useSound(f, other);
       if (f->phase == PH_RUN && !f->dry) tell(f, "{\"bufferingStart\":true}");
@@ -803,6 +807,7 @@ void film_start(const FilmOrder *o) {
 #else
 void   film_prepare(void) {}
 int    film_can(void) { return 0; }
+int    film_truehd(void) { return 0; }
 void   film_start(const FilmOrder *o) { (void)o; }
 void   film_stop(void) {}
 int    film_gone(void) { return 1; }

@@ -1429,6 +1429,8 @@ void video_set_dv(int dv) { dvRequest = dv ? 1 : 0; (void)dvRequest; }
 void video_set_film(int may) { (void)may; }
 int  video_can_land(void) { return 0; }
 int  video_own(void) { return 0; }
+int  video_own_films(void) { return 0; }
+int  video_own_truehd(void) { return 0; }
 const char *video_own_left(void) { return ""; }
 int  video_audio_leaves(int i) { (void)i; return 0; }
 void video_set_mp4(int ehMp4) { sourceMp4 = ehMp4; }

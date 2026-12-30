@@ -16,7 +16,7 @@
 
 enum { FROM_UNKNOWN, FROM_REMUX, FROM_BLURAY, FROM_WEB, FROM_WEBRIP, FROM_TV, FROM_DVD };
 enum { CODEC_UNKNOWN, CODEC_AVC, CODEC_HEVC, CODEC_AV1, CODEC_OLD };
-enum { SOUND_UNKNOWN, SOUND_AAC, SOUND_DTS, SOUND_DTSHD, SOUND_DD, SOUND_DDP, SOUND_ATMOS };
+enum { SOUND_UNKNOWN, SOUND_AAC, SOUND_DTS, SOUND_DTSHD, SOUND_DD, SOUND_DDP, SOUND_ATMOS, SOUND_TRUEHD };
 
 enum { W_REMUX, W_BLURAY, W_WEB, W_WEBRIP, W_TV, W_DVD, W_X264, W_AVC, W_X265, W_H265, W_HEVC, W_AV1, W_OLD, W_VC1,
        W_10BIT, W_HI10, W_UPSCALED, W_3D, W_DISC, W_HDR, W_ATMOS, W_TRUEHD, W_FLAC, W_DTSHD, W_DTS, W_DDP, W_DD, W_AAC,
@@ -130,7 +130,8 @@ void source_facts(Stream *s) {
   // one: Roro's C4 (webOS 24, 2026-12-26) played Groundhog Day's DTS-HD and Dune's Atmos
   // 5.1 from files that begin with TrueHD. So the name says `truehd`, the sound counts as
   // the Dolby Digital track that comes along, and whether there is one is looked up in the
-  // file itself before it plays (stream_first_good), which sets `mute`.
+  // file itself before it plays (stream_first_good), which sets `mute`. With our own film
+  // player on it does count, and as the best there is (kindOfSound).
   // FLAC, missing from LG's list, was in the TV's own list there and brought no error.
   f->truehd = has[W_TRUEHD] || (has[W_ATMOS] && f->from == FROM_REMUX && !has[W_DDP]);
   f->unplayable = has[W_3D] || has[W_DISC] || has[W_HI10] || (has[W_10BIT] && f->codec == CODEC_AVC) ||
@@ -150,28 +151,34 @@ static int bandOf(const Stream *s) {
   int h = s->height_px;
   return h >= 2160 ? (s->facts.upscaled ? 2 : 4) : h >= 1440 ? 3 : h >= 1080 ? 2 : h >= 720 ? 1 : 0;
 }
-// DOLBY VISION ONLY COUNTS IN AN MP4. Measured on an LG C9 (webOS 4.10): an MKV
-// announced as Dolby Vision played as HDR10 ("THE TV DOWNGRADED to HDR10"). webOS
+// WITH LG'S PLAYER DOLBY VISION ONLY COUNTS IN AN MP4. Measured on an LG C9 (webOS 4.10):
+// an MKV announced as Dolby Vision played as HDR10 ("THE TV DOWNGRADED to HDR10"). webOS
 // triggers native Dolby Vision on MP4 and falls to HDR10 on MKV.
-static int visionOf(const Stream *s) { return s->dolbyVision && s->mp4; }
+//
+// With ours it counts in both: Roro's C4 (2026-12-30) showed its Dolby Vision logo for a
+// Blu-ray remux of 55 Mbps, while the list still put an MP4 in front of it for the
+// difference that was gone.
+static int visionOf(const Stream *s, const SourceWish *w) { return s->dolbyVision && (s->mp4 || w->vision); }
 static int hdrOf(const Stream *s) { return s->facts.hdr || s->dolbyVision || badges_source_hdr(s->badges) != NULL; }
 // GREEN AND PURPLE. Behind Dolby Vision a disc always has HDR10 to fall back to. A
 // streaming service's file has it only when its name says HDR as well: without it
 // (profile 5) the picture is stored in colors only a Dolby Vision decoder understands,
 // and an MKV doesn't reach that one. Roro has seen it happen on the C4 (2026-12-25).
+// Our own player should show it right, but no such file has been tried on a TV yet, and when
+// it gives one back LG's takes it: so this stays against it, on or off.
 static int colorsOff(const Stream *s) {
   const SourceFacts *f = &s->facts;
   return s->dolbyVision && !s->mp4 && !f->hdr && !badges_source_hdr(s->badges) &&
          f->from != FROM_REMUX && f->from != FROM_BLURAY;
 }
 
-int source_has_sound(const MkvTrack *fx, int n, const char *audio) {
+int source_has_sound(const MkvTrack *fx, int n, const char *audio, int truehd) {
   int any = 0;
   for (int k = 0; k < n; k++) {
     const MkvTrack *f = &fx[k];
     if (f->kind != 2) continue;
     any = 1;
-    if (mkv_truehd(f) || mkv_name_aside(f->name_str)) continue;
+    if ((mkv_truehd(f) && !truehd) || mkv_name_aside(f->name_str)) continue;
     // A track that names no language may well be the one.
     if (!audio || !audio[0] || !strcmp(audio, "none") || f->assumed || !f->lang[0] || !strcmp(f->lang, "und") ||
         lang_match(f->lang, audio)) return 1;
@@ -253,21 +260,25 @@ static int pictureOf(const Stream *s, const SourceWish *w) {
   if (codec == CODEC_UNKNOWN && s->height_px >= 2160) codec = CODEC_HEVC;
   if (kbps < 100) kbps = USUAL[band][f->from == FROM_REMUX ? 0 : f->from == FROM_BLURAY || (f->from == FROM_WEB && !f->again) ? 1 : 2];
   p = (int)(100.0 * log2(kbps * WORTH[codec] / 50.0) + .5) + FROM[f->from] - (f->again == 2 ? 25 : f->again ? 10 : 0);
-  if (visionOf(s)) p += 70;
+  if (visionOf(s, w)) p += 70;
   if (hdrOf(s) && band < 4) p += 60;
   // LG names AV1 for 4K, but not inside an MKV or MP4.
   if (codec == CODEC_AV1 && s->height_px >= 2160) p -= 50;
   return p > 0 ? p : 0;
 }
-static int kindOfSound(const Stream *s) {
+static int kindOfSound(const Stream *s, const SourceWish *w) {
   const SourceFacts *f = &s->facts;
+  if (w->truehd && f->truehd && !s->mp4) return SOUND_TRUEHD;
   return f->sound == SOUND_UNKNOWN && s->dolbyAtmos && !f->truehd ? SOUND_ATMOS : f->sound;
 }
-static int soundOf(const Stream *s) {
+static int soundOf(const Stream *s, const SourceWish *w) {
   static const int WORTH[] = { [SOUND_UNKNOWN] = 0, [SOUND_AAC] = 0, [SOUND_DTS] = 6, [SOUND_DTSHD] = 8, [SOUND_DD] = 10,
                                [SOUND_DDP] = 14, [SOUND_ATMOS] = 22 };
   const SourceFacts *f = &s->facts;
-  int kind = kindOfSound(s);
+  int kind = kindOfSound(s, w);
+  // Nothing is left out of it. Over Dolby Digital+ with Atmos by a little when it has no
+  // Atmos itself, and by more when it has.
+  if (kind == SOUND_TRUEHD) return s->dolbyAtmos ? 40 : 34;
   if (kind == SOUND_UNKNOWN && f->truehd) return WORTH[SOUND_DD] + 10;   // the 5.1 track beside it
   return WORTH[kind] + (f->channels >= 6 || kind == SOUND_ATMOS ? 10 : f->channels == 2 ? -5 : 0);
 }
@@ -293,10 +304,11 @@ static int othersIn(const Stream *s, const SourceWish *w) {
 }
 
 long source_rank(const Stream *s, const SourceWish *w) {
-  int band = bandOf(s), q = pictureOf(s, w) + soundOf(s) + peopleOf(s) - othersIn(s, w);
-  // On LG an MP4 also stutters least: enough to decide between near equals.
+  int band = bandOf(s), q = pictureOf(s, w) + soundOf(s, w) + peopleOf(s) - othersIn(s, w);
+  // On LG an MP4 also stutters least: enough to decide between near equals. Not where the
+  // MKVs worth choosing go to a player of our own.
 #ifndef __EMSCRIPTEN__
-  if (s->mp4) q += 12;
+  if (s->mp4 && !w->vision) q += 12;
 #endif
   return (2047 - source_against(s, w)) * 100000L + (band * 2 + (band == 4 && hdrOf(s))) * 10000L + (q < 0 ? 0 : q > 9999 ? 9999 : q);
 }
@@ -306,13 +318,13 @@ long source_rank(const Stream *s, const SourceWish *w) {
 static const char *nameBand(int height) {
   return height >= 2160 ? "4K" : height >= 1440 ? "1440p" : height >= 1080 ? "1080p" : height >= 720 ? "720p" : "SD";
 }
-static void nameSound(const Stream *s, char *dst, size_t size) {
-  static const char *NAME[] = { "", "", "DTS", "DTS-HD", "Dolby Digital", "Dolby Digital+", "Dolby Atmos" };
+static void nameSound(const Stream *s, const SourceWish *w, char *dst, size_t size) {
+  static const char *NAME[] = { "", "", "DTS", "DTS-HD", "Dolby Digital", "Dolby Digital+", "Dolby Atmos", "TrueHD" };
   const SourceFacts *f = &s->facts;
-  int kind = kindOfSound(s);
+  int kind = kindOfSound(s, w);
   // The 7.1 of the name is the TrueHD track's; which channels the other one has it doesn't say.
-  const char *ch = f->truehd ? "" : f->channels == 8 ? "7.1" : f->channels == 6 ? "5.1" : "";
-  snprintf(dst, size, "%s%s%s", NAME[kind], NAME[kind][0] && ch[0] ? " " : "", ch);
+  const char *ch = f->truehd && kind != SOUND_TRUEHD ? "" : f->channels == 8 ? "7.1" : f->channels == 6 ? "5.1" : "";
+  snprintf(dst, size, "%s%s%s%s", NAME[kind], kind == SOUND_TRUEHD && s->dolbyAtmos ? " Atmos" : "", NAME[kind][0] && ch[0] ? " " : "", ch);
 }
 static void add(char *dst, size_t size, const char *between, const char *part) {
   size_t k = strlen(dst);
@@ -323,7 +335,7 @@ static void namePicture(const Stream *s, const SourceWish *w, char *dst, size_t 
   int kbps = source_kbps(s, w);
   char rate[32] = "";
   dst[0] = 0;
-  if (visionOf(s)) add(dst, size, ", ", "Dolby Vision");
+  if (visionOf(s, w)) add(dst, size, ", ", "Dolby Vision");
   add(dst, size, ", ", NAME[s->facts.from]);
   if (kbps >= 9500) snprintf(rate, sizeof rate, "%d Mbps", (kbps + 500) / 1000);
   else if (kbps > 0) snprintf(rate, sizeof rate, "%.1f Mbps", kbps / 1000.0);
@@ -348,7 +360,7 @@ void source_why(const Stream *list, int n, int best, const unsigned char *out, c
   dst[0] = 0;
   if (best < 0 || best >= n) return;
   b = &list[best];
-  against = source_against(b, w); level = levelOf(b); picture = pictureOf(b, w); sound = soundOf(b);
+  against = source_against(b, w); level = levelOf(b); picture = pictureOf(b, w); sound = soundOf(b, w);
   for (int i = 0; i < n; i++) {
     const Stream *s = &list[i];
     int bad, p;
@@ -366,7 +378,7 @@ void source_why(const Stream *list, int n, int best, const unsigned char *out, c
     beside++;
     if (second < 0 || source_rank(s, w) > source_rank(&list[second], w)) second = i;
     if (p > topPicture) topPicture = p;
-    if (soundOf(s) > topSound) topSound = soundOf(s);
+    if (soundOf(s, w) > topSound) topSound = soundOf(s, w);
     if (peopleOf(s) > topPeople) topPeople = peopleOf(s);
   }
   if (!others) return;
@@ -378,14 +390,14 @@ void source_why(const Stream *list, int n, int best, const unsigned char *out, c
     return;
   }
   if (!beside && !better) {
-    snprintf(dst, size, i18n("The only one in %s"), !sameSize ? nameBand(b->height_px) : visionOf(b) ? "Dolby Vision" : "HDR");
+    snprintf(dst, size, i18n("The only one in %s"), !sameSize ? nameBand(b->height_px) : visionOf(b, w) ? "Dolby Vision" : "HDR");
     return;
   }
-  nameSound(b, name, sizeof name);
+  nameSound(b, w, name, sizeof name);
   if (picture < topPicture) {
     if (sound > topSound && name[0]) snprintf(dst, size, i18n("Close to the best picture, best sound: %s"), name);
     else snprintf(dst, size, "%s", i18n(b->hasSeeders && peopleOf(b) > topPeople &&
-                  picture + sound <= pictureOf(&list[second], w) + soundOf(&list[second])
+                  picture + sound <= pictureOf(&list[second], w) + soundOf(&list[second], w)
                   ? "Close to the best picture, most seeders" : "Close to the best picture"));
     return;
   }

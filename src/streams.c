@@ -535,8 +535,12 @@ static void rankAgain(int anyway) {
   w.speedKbps = carried();
   w.provenKbps = weight.played;
   w.maxHeight = heightMax();
+  w.vision = video_own_films();
+  w.truehd = video_own_truehd();
   if (!anyway && !memcmp(&w, &wish, sizeof w)) return;
   pthread_mutex_lock(&seeLock);
+  // Looked at with the other player in mind: a copy with nothing but TrueHD is one to look at again.
+  for (int i = 0; w.truehd != wish.truehd && i < n; i++) if (list[i].facts.truehd) list[i].mute = 0;
   wish = w;
   wishGen++;
   for (int i = 0; rank && i < n; i++) rank[i] = source_rank(&list[i], &wish);
@@ -569,6 +573,8 @@ long stream_points(const Stream *s) {
   if (!s) return 0;
   memset(&w, 0, sizeof w);
   w.maxHeight = heightMax();
+  w.vision = video_own_films();
+  w.truehd = video_own_truehd();
   return source_rank(s, &w);
 }
 int  stream_fits_no_ceiling(const Stream *s) { return s ? fitsNoCeiling(s) : 1; }
@@ -743,21 +749,22 @@ int stream_ask_chosen(int i, unsigned gen, char *url, unsigned size, volatile in
 }
 
 // A COPY THAT NAMES TRUEHD: does it carry another track in the wanted language, one this TV
-// plays? The start of the file says so, asked of the server the link led to and not of the
+// plays (or that one itself, when our own film player sends it to the soundbar)? The start of the file says so, asked of the server the link led to and not of the
 // add-on again. 0 = no, and it stays marked. What can't be read counts as yes: the player
 // notices by itself (player_silent).
 static int hasSound(int i, Check *c, const char *address) {
   MkvTrack *t = malloc(sizeof *t * MKV_MAX_TRACKS);
   char audio[sizeof wish.audio], *head = NULL;
   long size = 0;
-  int r = -1;
+  int r = -1, own;
   pthread_mutex_lock(&seeLock);
   snprintf(audio, sizeof audio, "%s", wish.audio);
+  own = wish.truehd;
   pthread_mutex_unlock(&seeLock);
   if (t && (head = net_download_span(address, 6, 0, MKV_HEAD - 1, &size)) != NULL)
-    r = source_has_sound(t, mkv_tracks_of_span((unsigned char *)head, size, t, MKV_MAX_TRACKS, NULL, 0, NULL), audio);
+    r = source_has_sound(t, mkv_tracks_of_span((unsigned char *)head, size, t, MKV_MAX_TRACKS, NULL, 0, NULL), audio, own);
   free(head); free(t);
-  printf("[source] %d begins with TrueHD: %s\n", i, r > 0 ? "there is another track for this TV" : r < 0 ? "couldn't look inside" : "no other track, left out");
+  printf("[source] %d begins with TrueHD: %s\n", i, r > 0 ? own ? "it has a track that is heard here" : "there is another track for this TV" : r < 0 ? "couldn't look inside" : "no other track, left out");
   pthread_mutex_lock(&seeLock);
   if (listGen == c->gen && i < n && r >= 0) markMute(i, r ? SOURCE_HEARD : SOURCE_MUTE);
   pthread_mutex_unlock(&seeLock);
@@ -1729,10 +1736,10 @@ static void drawSourceLine(int i, int sel, int auto_f, float x, float y, float a
   int ns, ni;
   float wInfo = 0.0f;
   // MP4 HIGHLIGHTED: filled pill in the accent color, because on LG it's the
-  // container worth choosing (see source_rank.c). Over the light focused row it
+  // container worth choosing (see source_rank.c), until our own film player is on. Over the light focused row it
   // wears the resting surface, like the "Sua escolha anterior" mark.
   { float ar, ag, ab;
-    int ehMp4 = !strcmp(cont, "MP4"), ink;
+    int ehMp4 = !strcmp(cont, "MP4") && !wish.vision, ink;
     TxtLine m;
     GfxRect pil;
     if (ehMp4) { settings_accent(&ar, &ag, &ab); ink = settings_ink_focus();

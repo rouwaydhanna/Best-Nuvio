@@ -63,7 +63,7 @@ static MkvTrack track(int kind, const char *codec, const char *lang, const char 
   return t;
 }
 static void sound(int want, const char *audio, const MkvTrack *t, int m, const char *what) {
-  int got = source_has_sound(t, m, audio);
+  int got = source_has_sound(t, m, audio, w.truehd);
   printf("  %-66s %s\n", what, got == want ? "ok" : "FAILED");
   if (got != want) { failures++; printf("    got %d, wanted %d\n", got, want); }
 }
@@ -103,6 +103,25 @@ int main(void) {
   held(1, "No sound here: this TV can't play the only audio it has", "and it says why");
   list[1].mute = SOURCE_HEARD;
   wins(1, NULL, "looked at, and it has another track");
+  // OUR OWN FILM PLAYER ON (2026-12-30): the C4 shows Dolby Vision out of an MKV and the
+  // soundbar gets the TrueHD. An MP4 had 82 points for being the only one that could.
+  w.vision = w.truehd = 1;
+  wins(1, "Best picture and sound: Dolby Vision, Blu-ray remux, 55 Mbps, TrueHD Atmos 7.1", "with our own player it is Dolby Vision and TrueHD");
+  list[1].mute = 0;
+  sound(1, "en", t, 2, "and TrueHD alone is sound");
+  for (int own = 0; own < 2; own++) {
+    film(130);
+    w.vision = w.truehd = own;
+    add("Film.2024.2160p.UHD.BluRay.REMUX.DV.HDR10.HEVC.DDP7.1.Atmos-GRP.mp4", 50, 300, "");
+    add("Film.2024.2160p.UHD.BluRay.REMUX.DV.HDR.HEVC.TrueHD.Atmos.7.1-GRP.mkv", 50, 120, "");
+    add("Film.2024.2160p.WEB-DL.DDP5.1.Atmos.DV.H.265-GRP.mkv", 48, 900, "");
+    wins(own, own ? "Best picture and sound: Dolby Vision, Blu-ray remux, 55 Mbps, TrueHD Atmos 7.1"
+                  : "Best picture and sound: Dolby Vision, Blu-ray remux, 55 Mbps, Dolby Atmos 7.1",
+         own ? "the disc in an MKV, before the same disc in an MP4" : "with LG's player the MP4");
+    held(2, "May turn green and purple: Dolby Vision without HDR10 behind it", "Dolby Vision alone in an MKV: careful either way");
+  }
+  w.truehd = 0;
+  wins(0, NULL, "a soundbar that doesn't take TrueHD: the better sound of the two that is heard");
   // Groundhog Day there: the big ones stopped every ten seconds, and with the running time
   // missing nothing was too heavy.
   for (int known = 1; known >= 0; known--) {
