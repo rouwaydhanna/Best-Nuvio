@@ -14,6 +14,7 @@
 #include "layout.h"
 #include "subtitle.h"
 #include "subtitle_engine.h"
+#include "guests.h"
 #include "ass_render.h"
 #include "settings.h"
 #include "catalog.h"
@@ -1487,6 +1488,28 @@ void tracks_time_draw(Uint32 now) {
   (void)fr; (void)fg; (void)fb;
 }
 
+// Names keep their capital when a subtitle in all caps is rewritten (sub_case.c). The
+// cast and the guests arrive when they arrive, so the list is made again every second.
+static void subtitleNames(Uint32 now) {
+  static Uint32 last;
+  static Guest guest[GUESTS_MAX];
+  static char roles[(CAT_CAST_MAX + GUESTS_MAX) * 65 + 1];
+  const CatItem *c;
+  size_t n = 0;
+  int season = 0, episode2 = 0, m;
+  subtitle_normal_case(settings_subtitle_normal_case());
+  if (last && now - last < 1000) return;
+  last = now ? now : 1u;
+  c = cat_item(player_index());
+  player_episode_current(&season, &episode2);
+  roles[0] = 0;
+  if (c) {
+    m = season > 0 ? guests_copy(c->imdb, season, episode2, guest, GUESTS_MAX) : 0;
+    for (int i = 0; i < c->nCast; i++) n += (size_t)snprintf(roles + n, sizeof roles - n, "%s\n", c->cast[i].role);
+    for (int i = 0; i < m; i++) n += (size_t)snprintf(roles + n, sizeof roles - n, "%s\n", guest[i].role);
+  }
+  subtitle_names(roles);
+}
 void tracks_update(float dt,Uint32 now) {
   anim=anim_spring(anim,is_open_f?1.0f:0.0f,dt,NV_SPRING_SCREEN);
   audioAutoStep(now);
@@ -1495,6 +1518,7 @@ void tracks_update(float dt,Uint32 now) {
   preferEmbedded();
   autoSync();
   updateTime(dt);
+  subtitleNames(now);
   subtitle_engine_tick(player_pos_subtitle_sec(), player_sub_style()->delayMs);
   if(subtitle_engine_take_error())player_toast(i18n("Could not load this subtitle"),5000);
 }

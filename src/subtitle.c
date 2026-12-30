@@ -1,6 +1,7 @@
 #include "subtitle.h"
 #include "net.h"
 #include "ass_render.h"
+#include "sub_case.h"
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,11 +14,17 @@
 #define CUE_LIMIT 20000
 /* One immutable document, one owner, the player's media time. A load cannot
  * publish into another selection. libass remains the ASS renderer. */
-typedef struct { SubtitleCue *cue; double *ends; int n,ass; char *body; } Document;
+typedef struct { SubtitleCue *cue; double *ends; int n,ass,recased; char *body; } Document;
 static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
 static Document *active;
 static unsigned generation=1,rendererGeneration;
 static int state=SUB_OFF,rendererPending;
+/* A track in ALL CAPS is shown as people write (sub_case.c). A built-in track comes in
+ * windows of two minutes: what it looks like is counted over all of them. */
+static int normalCase=1;
+static SubCaseCount caseCount;
+static unsigned caseOwner;
+static char caseNames[2048];
 static void destroy(Document *d){if(d){free(d->cue);free(d->ends);free(d->body);free(d);}}
 static char *trim(char *s){while(isspace((unsigned char)*s))s++;char *e=s+strlen(s);while(e>s&&isspace((unsigned char)e[-1]))*--e=0;return s;}
 static int emit(char *out,size_t *n,unsigned cp){
@@ -168,8 +175,44 @@ static int extract(const char *body,SubtitleCue **out,int ass){
 int subtitle_extract_srt(const char *body,SubtitleCue **out){return extract(body,out,0);}
 int subtitle_extract_ass(const char *body,SubtitleCue **out){return extract(body,out,1);}
 int subtitle_extract(const char *body,SubtitleCue **out){return extract(body,out,subtitle_eh_ass(body));}
-static Document *document(char *utf8){
+/* The text of every Dialogue line; the codes in it stay as they are. */
+static void recaseAss(char *body,const char *names){
+  SubCaseState st;memset(&st,0,sizeof st);int fields=10,events=0;
+  for(char *line=body;line;){char *next=strchr(line,'\n');if(next)*next=0;
+    char *t=line;while(*t==' '||*t=='\t')t++;
+    if(*t=='[')events=!strncasecmp(t,"[Events]",8);
+    else if(events&&!strncasecmp(t,"Format:",7)){fields=1;for(char *p=t;(p=strchr(p,','));p++)fields++;}
+    else if(!strncasecmp(t,"Dialogue:",9)){char *p=t+9;int k=1;while(k<fields&&(p=strchr(p,','))){p++;k++;}
+      if(p)sub_case_fix(&st,p,1,0,0,names);}
+    if(next)*next='\n';
+    line=next?next+1:NULL;}
+}
+static void recase(Document *d,unsigned owner){
+  char names[sizeof caseNames];SubCaseCount c={0};int yes;
+  for(int i=0;i<d->n;i++)sub_case_count(&c,d->cue[i].text,0);
+  pthread_mutex_lock(&lock);
+  if(caseOwner!=owner){caseOwner=owner;memset(&caseCount,0,sizeof caseCount);}
+  caseCount.upper+=c.upper;caseCount.lower+=c.lower;caseCount.words+=c.words;caseCount.english+=c.english;
+  yes=normalCase&&sub_case_all_caps(&caseCount);memcpy(names,caseNames,sizeof names);
+  pthread_mutex_unlock(&lock);
+  if(!yes)return;
+  if(d->ass){recaseAss(d->body,names);free(d->cue);d->cue=NULL;d->n=subtitle_extract_ass(d->body,&d->cue);}
+  else {SubCaseState st;memset(&st,0,sizeof st);for(int i=0;i<d->n;i++)sub_case_fix(&st,d->cue[i].text,0,d->cue[i].start,d->cue[i].end_pos,names);}
+  d->recased=1;
+}
+/* Who is in the film, one role per line. The cast often arrives after the subtitle, so
+ * the names are also put into what is already loaded. */
+void subtitle_names(const char *roles){
+  char names[sizeof caseNames];sub_case_names(roles,names,sizeof names);
+  pthread_mutex_lock(&lock);
+  if(strcmp(names,caseNames)){memcpy(caseNames,names,sizeof names);
+    if(active&&active->recased&&!active->ass)for(int i=0;i<active->n;i++)sub_case_name_again(active->cue[i].text,names);}
+  pthread_mutex_unlock(&lock);
+}
+void subtitle_normal_case(int on){pthread_mutex_lock(&lock);normalCase=on;pthread_mutex_unlock(&lock);}
+static Document *document(char *utf8,unsigned owner){
   if(!utf8)return NULL;Document *d=calloc(1,sizeof *d);if(!d){free(utf8);return NULL;}d->body=utf8;d->ass=subtitle_eh_ass(utf8);d->n=subtitle_extract(utf8,&d->cue);
+  recase(d,owner);
   if(d->n){d->ends=malloc((size_t)d->n*sizeof *d->ends);if(!d->ends){destroy(d);return NULL;}double end=0;for(int i=0;i<d->n;i++){if(d->cue[i].end_pos>end)end=d->cue[i].end_pos;d->ends[i]=end;}}
   return d;
 }
@@ -183,10 +226,10 @@ int subtitle_state(void){pthread_mutex_lock(&lock);int s=state;pthread_mutex_unl
 int subtitle_on_em(unsigned g){pthread_mutex_lock(&lock);int yes=g==generation&&state!=SUB_OFF;pthread_mutex_unlock(&lock);return yes;}
 void subtitle_disable(void){pthread_mutex_lock(&lock);generation++;Document *old=active;active=NULL;state=SUB_OFF;rendererPending=1;pthread_mutex_unlock(&lock);destroy(old);ass_render_gen(subtitle_gen());}
 static unsigned begin(void){subtitle_disable();pthread_mutex_lock(&lock);state=SUB_LOADING;unsigned g=generation;pthread_mutex_unlock(&lock);return g;}
-unsigned subtitle_set_body_if(const char *body,unsigned owner){Document *d=document(body?subtitle_decode(body,strlen(body)):NULL);return publish(d,owner,1);}
-int subtitle_update_body_if(const char *body,unsigned owner){Document *d=document(body?subtitle_decode(body,strlen(body)):NULL);return publish(d,owner,0)!=0;}
+unsigned subtitle_set_body_if(const char *body,unsigned owner){Document *d=document(body?subtitle_decode(body,strlen(body)):NULL,owner);return publish(d,owner,1);}
+int subtitle_update_body_if(const char *body,unsigned owner){Document *d=document(body?subtitle_decode(body,strlen(body)):NULL,owner);return publish(d,owner,0)!=0;}
 int subtitle_install_window(const char *body,unsigned owner){
-  Document *d=document(body?subtitle_decode(body,strlen(body)):NULL);
+  Document *d=document(body?subtitle_decode(body,strlen(body)):NULL,owner);
   if(!d)return 0;
   pthread_mutex_lock(&lock);
   if(owner!=generation){pthread_mutex_unlock(&lock);destroy(d);return 0;}
@@ -208,7 +251,7 @@ static void *download(void *p){Request *r=p;NetControl ctl={.max_bytes=DOCUMENT_
   for(char *h=strtok_r(r->headers,"\n",&save);h && nh<63;h=strtok_r(NULL,"\n",&save))headers[nh++]=h;
   headers[nh]=NULL;
   char *bytes=net_download_bin_measured_control(r->url,20,headers,&ctl,&n,&measure);char *utf8=bytes?subtitle_decode(bytes,(size_t)n):NULL;free(bytes);
-  Document *d=document(utf8);publish(d,r->owner,0);free(r);return NULL;
+  Document *d=document(utf8,r->owner);publish(d,r->owner,0);free(r);return NULL;
 }
 void subtitle_load(const char *url){subtitle_load_headers(url,NULL);}
 void subtitle_load_headers(const char *url,const char *headers){unsigned g=begin();Request *r=calloc(1,sizeof *r);if(!r||!url||!*url){free(r);publish(NULL,g,0);return;}r->owner=g;snprintf(r->url,sizeof r->url,"%s",url);snprintf(r->headers,sizeof r->headers,"%s",headers?headers:"");pthread_t t;if(pthread_create(&t,NULL,download,r)){free(r);publish(NULL,g,0);}else pthread_detach(t);}

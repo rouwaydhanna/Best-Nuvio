@@ -366,6 +366,14 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   five or six people in the scene the pause screen has no room for the line. The log says
   `[known] person ...`. Test: `known_from`; walks: `known`, `known2`, `knownold`, with the
   option `seen`, which gives the pretend Trakt a history.
+- `sub_case.c`: English subtitles in capital letters only are shown in normal ones (Playback >
+  Fix all-caps subtitles). `document()` in `subtitle.c` counts letters and usual words over the
+  whole track, or over the windows of a built-in one, and rewrites the cues before anybody
+  reads them. Names keep their capital: from the film's cast and guests (`subtitle_names()`),
+  from the lists in `sub_case_words.h`, and any word those lists don't know. The lists are
+  made by `tools/subtitles/make-words.py`; a wrong word is put right there, in `ADD`, `DROP`
+  or `SLANG`. What the TV draws itself and picture subtitles can't be changed. Test:
+  `sub_case`; walks: `caps`, `capsoff` (option `net:caps`).
 - A seek: the TV needs a second or more to jump and reports the old place meanwhile, so
   `media_clock.c` stands on the chosen place until a report comes from there (or the TV
   says `seekDone`, or the film runs somewhere else for three seconds). `video_seeking()`

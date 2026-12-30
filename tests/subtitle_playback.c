@@ -43,6 +43,13 @@ int main(int argc,char **argv){
     printf("PASS busy: the app has it after %.1fs\n",(SDL_GetTicks64()-asked)/1000.0);
     mac_video_stop();SDL_Quit();return 0;
   }
+  if(!strcmp(argv[2],"caps")) {
+    char line[768];
+    assert(subtitle_text(3,0,line,sizeof line)&&!strcmp(line,"What are you doing, Phil?"));
+    assert(subtitle_text(7,0,line,sizeof line)&&!strcmp(line,"I don't know. This is not for you."));
+    puts("PASS caps: a built-in track in capital letters is shown in normal ones");
+    mac_video_stop();SDL_Quit();return 0;
+  }
   int ass=!strcmp(argv[2],"ass");
   assert(ass_render_active()==ass);
   char text[768];double first=-1;
