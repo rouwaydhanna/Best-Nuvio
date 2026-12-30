@@ -221,6 +221,8 @@ typedef enum {
   AJ_EP_SPOTLIGHT,
   // 1.8: subtitles come on for the seconds you go back over (tracks.c).
   AJ_SUB_CATCH,
+  // 2.14: subtitles that come in all caps, shown in normal letters (sub_case.c).
+  AJ_SUB_CAPS,
   // 2.0 (Roro, 2026-12-22). AJ_STYLE20 is the visible "Interface style" and the
   // preset; AJ_STYLE16 stays as the internal "modern look" flag that both 2.0
   // and 1.6 turn on. The rows after it are what 2.0 is made of, each on its own.
@@ -726,6 +728,7 @@ static const Option OPTIONS[AJ_N] = {
   [AJ_QUIET_BADGES] = ESC("Quiet poster badges", V_ON, 2),
   [AJ_EP_SPOTLIGHT] = ESC("Big episode details", V_ON, 2),
   [AJ_SUB_CATCH] = ESC("Subtitles when you go back", V_ON, 2),
+  [AJ_SUB_CAPS] = ESC("Fix all-caps subtitles", V_ON, 2),
   [AJ_STYLE20] = ESC("Interface style", V_STYLE20, 3),
   [AJ_COLOR] = ESC("Background color", V_COLOR, 3),
   [AJ_COLOR_FROM] = ESC("Background color from", V_COLOR_FROM, 2),
@@ -882,6 +885,7 @@ static const char *KEY[AJ_N] = {
   [AJ_WATCHED_DIM] = "watchedDimLocal", [AJ_QUIET_BADGES] = "quietBadgesLocal",
   [AJ_EP_SPOTLIGHT] = "epSpotlightLocal",
   [AJ_SUB_CATCH] = "legendaVoltarLocal",
+  [AJ_SUB_CAPS] = "subCapsLocal",
   // LOCAL: the 2.0 look and the corner belong to this TV.
   [AJ_STYLE20] = "style20Local", [AJ_COLOR] = "colorLocal", [AJ_COLOR_FROM] = "colorFromLocal",
   [AJ_ONE_ROW] = "oneRowLocal", [AJ_TONIGHT] = "tonightLocal",
@@ -980,7 +984,7 @@ static const Item SCREEN[] = {
       OPC(AJ_M_ON_PLAY), OPC(AJ_HIDE_BAD), OPC(AJ_SOURCE_REFILL), OPC(AJ_QUALITY),
     ROT("Audio and subtitles"),
       OPC(AJ_AUD_LANGUAGE), OPC(AJ_SUB_LANGUAGE), OPC(AJ_SUB_FAVORITES),
-      OPC(AJ_SUB_STYLE), OPC(AJ_SUB_CATCH),
+      OPC(AJ_SUB_STYLE), OPC(AJ_SUB_CAPS), OPC(AJ_SUB_CATCH),
     ROT("Trailers"),
       OPC(AJ_M_TRAILERS), OPC(AJ_TRAILER_WHICH), OPC(AJ_TRAILER_ASPECT),
       OPC(AJ_TRAILER_SOURCE),
@@ -1230,6 +1234,7 @@ int settings_ep_thin(void)          { return value[AJ_EP_THIN] == 0 || settings_
 int settings_page_tabs(void)       { return value[AJ_PAGE_TABS] == 0 || settings_one_row(); }
 int settings_subtitle_hdr_smooth(void) { return value[AJ_SUB_HDR] == 0; }
 int settings_subtitle_catch_up(void) { return value[AJ_SUB_CATCH] == 0; }
+int settings_subtitle_normal_case(void) { return value[AJ_SUB_CAPS] == 0; }
 int settings_controls_hdr(void)     { return value[AJ_CTRL_HDR] == 0; }
 int settings_art_drift(void)        { return value[AJ_ART_DRIFT] == 0 && !settings_animations_reduced(); }
 int settings_ready_line(void)       { return value[AJ_READY_LINE] == 0; }
@@ -1942,7 +1947,7 @@ static int onlyOfThisDevice(int op) {
     case AJ_STYLE16: case AJ_SOURCE_TITLES: case AJ_FOCUS_GLOW:
     case AJ_FOCUS_DARKENS: case AJ_BG_OLED:
     case AJ_BAR_RIGHT: case AJ_EP_THIN: case AJ_PAGE_TABS:
-    case AJ_SUB_HDR: case AJ_SUB_CATCH: case AJ_CTRL_HDR:
+    case AJ_SUB_HDR: case AJ_SUB_CATCH: case AJ_SUB_CAPS: case AJ_CTRL_HDR:
     case AJ_ART_DRIFT: case AJ_READY_LINE: case AJ_WATCHED_DIM: case AJ_QUIET_BADGES:
     case AJ_EP_SPOTLIGHT:
     case AJ_STYLE20: case AJ_COLOR: case AJ_COLOR_FROM: case AJ_ONE_ROW:
@@ -2751,6 +2756,7 @@ static const char *helpOption(int op) {
              : "A soft glow in the accent color around the focused card.";
     case AJ_FOCUS_DARKENS: return "Cards that are not in focus get a little darker, so the focus stands out from across the room.";
     case AJ_BAR_RIGHT: return "Removes the profile picture from the top bar. To switch profiles, use Accounts > Manage profiles. Off puts it back in the left corner.";
+    case AJ_SUB_CAPS: return "Some English subtitles come in capital letters only. This shows them in normal letters, with capitals for names. It can't change the few that the TV draws itself or that are pictures.";
     case AJ_SUB_CATCH: return "With subtitles off, going back a few seconds turns them on until you reach the point you left, then they turn off again.";
     case AJ_ART_DRIFT: return "The background picture on Home and on title pages moves and zooms very slowly instead of standing still. Off when Animations is set to Reduced.";
     case AJ_READY_LINE: return "Once your add-ons have answered, shows beside Play what will start: resolution, HDR format, Atmos and size.";

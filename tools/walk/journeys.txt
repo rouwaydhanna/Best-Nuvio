@@ -66,6 +66,7 @@
 #          can't be extended, devmode:over has ended, devmode:hidden can't be read. It also has
 #          a database that survives reinstall; with db:refuse it takes nothing from apps),
 #          net:subs (an add-on with subtitles, for who asks with the file's name),
+#          net:caps (the same, IN CAPITAL LETTERS),
 #          net:flaky, net:strange (see addon.py), tmdb (TMDB and Trakt answer
 #          too, from mock_addon.py: Find has all of its rows), seekr (thumbnails, an
 #          intro and credits for every title, from the same place), hitch:MS (with --film: one
@@ -243,6 +244,9 @@ known2   | only:2.0 tmdb seen | expect:log=trakt_watched.*episodes Down OK expec
 knownold | look:1.6 set:playerLookLocal=1 set:destaqueRotacaoLocal=1 tmdb seen | expect:log=trakt_watched.*episodes Down*2 Right*2 OK expect:open=detail wait:1000 Down*2 expect:log=known.*watched,.first wait:2000 shot:cast OK wait:2500 shot:titles home wait:800 Up*4 Down wait:500 OK expect:open=player expect:pos>1 OK Right*6 OK expect:open=player_panel wait:1500 shot:panel OK wait:2000 shot:list home
 # The player's source cards, as Torrentio describes them, and another one picked there.
 torrents | only:2.0 torrents | Down OK expect:open=player expect:pos>1 until:Down:open=deck_row Right*4 Down wait:500 shot:cards Right*2 wait:400 shot:more Right*3 shot:last Left*4 OK wait:2500 expect:open=player expect:pos>1 until:Down:open=deck_row Right*4 wait:500 shot:other home
+# Subtitles in capital letters are shown in normal ones, unless Settings says no.
+caps     | only:2.0 dub-signs net:caps tmdb set:audioIdioma=3 set:legendaIdioma=3 | Down OK expect:open=player expect:pos>1 expect:sub~^English wait:6000 shot:one wait:5000 shot:two home
+capsoff  | only:2.0 dub-signs net:caps tmdb set:audioIdioma=3 set:legendaIdioma=3 set:subCapsLocal=1 | Down OK expect:open=player expect:pos>1 expect:sub~^English wait:6000 shot:one home
 # The player's long lists: every subtitle and its style, every source with the filters.
 allsubs  | only:2.0 seekr dub net:subs | Down OK expect:open=player expect:pos>1 wait:1500 until:Down:open=deck_row Down Right*12 wait:300 OK wait:900 Down wait:400 shot:list Right OK wait:600 shot:on Left*3 wait:400 shot:audio Right Up*9 wait:300 OK wait:700 shot:style Down*3 Right wait:300 Down*6 OK wait:600 shot:speech Back*3 wait:600 ChUp wait:900 shot:timing Down wait:300 Back home
 allsrc   | only:2.0 seekr torrents | Down OK expect:open=player expect:pos>1 until:Down:open=deck_row Right*4 Down Right*8 OK wait:900 shot:list Down*3 wait:400 shot:down Down*3 wait:400 shot:last Up*9 OK wait:600 shot:filters Down Right*2 OK wait:600 Back wait:600 shot:filtered OK wait:2500 expect:open=player expect:pos>1 until:Back:controls=0 shot:other home

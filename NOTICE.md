@@ -47,3 +47,14 @@ license, and SFace (`face_recognition_sface_2021dec.onnx`) under the Apache Lice
 2.0. `tools/faces/make-model.py` changed both files: another format, normalization
 folded into the layers, most weights rounded to one byte. They are in
 `deploy/app/art/faces` with their licenses.
+
+The word lists in `src/sub_case_words.h` are made by `tools/subtitles/make-words.py`
+from the English Hunspell dictionary (`en_US`, 2020.12.07) of
+[SCOWL](http://wordlist.sourceforge.net), copyright 2000-2018 Kevin Atkinson:
+"Permission to use, copy, modify, distribute and sell these word lists, the associated
+scripts, the output created from the scripts, and its documentation for any purpose is
+hereby granted without fee, provided that the above copyright notice appears in all
+copies and that both that copyright notice and this permission notice appear in
+supporting documentation. Kevin Atkinson makes no representations about the suitability
+of this array for any purpose. It is provided "as is" without express or implied
+warranty."

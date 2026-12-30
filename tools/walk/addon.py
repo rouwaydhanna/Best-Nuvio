@@ -92,6 +92,9 @@ def subtitles(self):
         if "filename=" not in p: return out(self, b'{"subtitles":[]}', "application/json")
         time.sleep(1.5)
         return out(self, json.dumps({"subtitles": [{"id": "%s-1" % l, "lang": l, "url": "%s/%s.srt" % (g["BASE"], l)} for l in ("cze", "eng")]}).encode(), "application/json")
+    elif p.endswith(".srt") and mode == "caps":
+        lines = ["WHAT ARE YOU DOING HERE, PHIL?", "I DON'T KNOW. THIS IS\nNOT FOR YOU, IRIS.", "- WE HAVE TO GO TO NEW YORK.\n- THAT'S WHAT MY MOM SAID!"]
+        return out(self, "".join("%d\n00:%02d:%02d,000 --> 00:%02d:%02d,900\n%s\n\n" % (i + 1, i // 12, i % 12 * 5, i // 12, i % 12 * 5 + 4, lines[i % 3]) for i in range(500)).encode(), "text/plain")
     elif p.endswith(".srt"):
         return out(self, "".join("%d\n00:%02d:%02d,000 --> 00:%02d:%02d,500\nLine %d\n\n" % (i + 1, i // 12, i % 12 * 5, i // 12, i % 12 * 5 + 3, i + 1) for i in range(500)).encode(), "text/plain")
     get(self)
@@ -99,5 +102,5 @@ def subtitles(self):
 
 H.out = out
 if mode == "channels": H.do_GET = do_GET
-if mode == "subs": H.do_GET = subtitles
+if mode in ("subs", "caps"): H.do_GET = subtitles
 g["SERVER"].serve_forever()
