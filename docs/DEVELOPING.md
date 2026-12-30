@@ -540,7 +540,8 @@ a clip, and the film player below with films.
 ## A film player of our own: Dolby Vision and TrueHD from an MKV
 
 Settings > Playback > Player > "Dolby Vision and TrueHD in films" (`ownFilmPlayerLocal`,
-off at first). On, `src/film_out.c` plays a film in place of LG's pipeline.
+on since 2.18.3: Roro's C4 showed Dolby Vision and played TrueHD in step with the picture, also
+after a skip and a pause). On, `src/film_out.c` plays a film in place of LG's pipeline.
 
 Which films: an MKV with an index (Cues) and HEVC that has Dolby Vision (profile 5, 7 or 8),
 or whose TrueHD the soundbar takes. The source's name has to promise one of the two

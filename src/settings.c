@@ -1115,7 +1115,6 @@ static int value[AJ_N] = {
   [AJ_PROT_SWAP] = 1,           /* change picture every 20 s */
   [AJ_CARD_SIZE] = 1,           /* medium */
   [AJ_RECAP] = 2,               /* after two weeks */
-  [AJ_OWN_PLAYER] = 1,          /* off until the viewer turns it on */
   [AJ_SUB_HDR] = 1,             /* dimmer subtitles on HDR: off */
 };
 

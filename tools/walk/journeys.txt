@@ -194,8 +194,8 @@ dolby    | | Up Right*8 OK expect:screen=settings Down*7 Right Down*7 shot:row O
 dolbyhdr | env:NV_DOLBY=hdr10 | Up Right*8 OK expect:screen=settings Down*7 Right Down*7 OK expect:open=dolby_card wait:1200 OK wait:3200 shot:plays Back wait:600 Back expect:!open=dolby_card Back*2 home
 dolbyno  | env:NV_DOLBY=fails env:NV_TRUEHD=speakers | Up Right*8 OK expect:screen=settings Down*7 Right Down*7 OK expect:open=dolby_card wait:1200 shot:ready OK wait:2600 shot:failed Back expect:!open=dolby_card Back*2 home
 dolbycut | env:NV_DOLBY=cut | Up Right*8 OK expect:screen=settings Down*7 Right Down*7 OK expect:open=dolby_card wait:1200 shot:cut Right*2 OK expect:!open=dolby_card Back*2 home
-# The film player of our own is turned on, and stays on when Settings opens again.
-ownplayer | | Up Right*8 OK expect:screen=settings Down*3 Right Down*9 shot:row OK wait:600 shot:on expect:file=ajustes.txt:ownFilmPlayerLocal.0 Back*2 home Up Right*8 OK expect:screen=settings Right Down*9 wait:500 shot:kept OK expect:file=ajustes.txt:ownFilmPlayerLocal.1 Back*2 home
+# The film player of our own is on; turned off, it stays off when Settings opens again.
+ownplayer | | Up Right*8 OK expect:screen=settings Down*3 Right Down*9 shot:row OK wait:600 shot:off expect:file=ajustes.txt:ownFilmPlayerLocal.1 Back*2 home Up Right*8 OK expect:screen=settings Right Down*9 wait:500 shot:kept OK expect:file=ajustes.txt:ownFilmPlayerLocal.0 Back*2 home
 # A film left in the middle: its place goes to Trakt, and nothing is left waiting.
 traktplace | only:2.0 tmdb seen | expect:log=trakt_watched.*episodes Down*2 Right*2 OK expect:open=detail wait:1000 OK expect:open=player expect:pos>1 until:Back:controls=0 hidden wait:1500 expect:log=trakt..pause.*HTTP.200 expect:!log=waiting.for.Trakt
 # Technical info says that it plays the film; no subtitle is ever left to the TV.
