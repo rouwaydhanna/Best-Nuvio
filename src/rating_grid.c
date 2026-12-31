@@ -278,7 +278,7 @@ void rating_grid_draw(const RatingGrid *g, const RatingSide *side, float x, floa
   // Episode names on the left, then all the cells, then all the numbers: one GL program
   // each instead of two per cell.
   if (long_ || wide) gfx_crop(long_ && !wide ? 0.0f : z.x - LABEL_W, z.y - 6.0f,
-                              z.w + LABEL_W + 12.0f + (long_ && !wide ? z.x : 0.0f), z.vis * z.py + 6.0f);
+                              z.w + LABEL_W + 12.0f + (long_ && !wide ? z.x : 0.0f), z.vis * z.py + 3.0f);
   for (i = 0; i < z.rows; i++) {
     float cy = z.y + i * z.py - scrY;
     TxtLine l;
@@ -288,7 +288,7 @@ void rating_grid_draw(const RatingGrid *g, const RatingSide *side, float x, floa
     txt_draw_alpha(l, z.x - 16.0f - l.w, cy + (ch - l.h) * 0.5f, a * (0.72f + 0.28f * near_(ringY, i, z.py)));
   }
   if (long_ || wide) gfx_no_crop();
-  if (long_ || wide) gfx_crop(z.x - 6.0f, z.y - 6.0f, z.w + 12.0f, z.vis * z.py + 6.0f);
+  if (long_ || wide) gfx_crop(z.x - 6.0f, z.y - 6.0f, z.w + 12.0f, z.vis * z.py + 3.0f);
   for (pass = 0; pass < 2; pass++)
     for (t = 0; t < g->n; t++) {
       float cx = z.x + t * z.px - scrX;
