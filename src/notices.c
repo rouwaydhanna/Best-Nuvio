@@ -1,5 +1,6 @@
 #include "notices.h"
 #include "alerts.h"
+#include "crash.h"
 #include "island.h"
 #include "backup.h"
 #include "devmode.h"
@@ -695,7 +696,9 @@ void notices_start(void) {
 #ifdef __EMSCRIPTEN__
     readLogPrev();
 #endif
-    { char id[72], ttl[160], txt[420];
+    // Only what crashed goes in the list. Where crash.c watches for it, a session that ended
+    // without a report was closed by the TV (Back held down, the app list, an update, power).
+    if (crash_reported()) { char id[72], ttl[160], txt[420];
       snprintf(id, sizeof id, "crash:%s", crashWhen);
       snprintf(ttl, sizeof ttl, "%s", i18n("The app closed on its own"));
       snprintf(txt, sizeof txt, i18n("At %s Roroflix stopped without warning. If you like, send that session's log to help find the cause."), crashWhen);

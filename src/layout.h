@@ -84,6 +84,7 @@
 // BACK scancode in LG's SDL (SDL_SCANCODE_WEBOS_BACK). It is not in the
 // standard SDL_scancode.h, which is why it comes as a number.
 #define NV_SCANCODE_BACK 482
+#define NV_SCANCODE_EXIT 505   // Back held down: the TV itself tells it from a press
 #define NV_SCANCODE_BLUE 489 // SDL_webOS.h: SDL_WEBOS_SCANCODE_BLUE
 #define NV_SCANCODE_RED 486 // SDL_webOS.h; taken app-wide by the log panel (log.c)
 #define NV_SCANCODE_YELLOW 488 // SDL_webOS.h sequence (guide.c uses it in the Guide)

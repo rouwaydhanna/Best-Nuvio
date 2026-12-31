@@ -679,5 +679,10 @@ This TV.
 - **Focus is never a binary flag in drawing.** Use the spring value and
   crossfade two cached text rasters, or the UI "jumps". Text cache keys on
   colour, so per-frame colours re-rasterize every frame.
+- **Back held down is the key Exit** (scancode 505), which the TV tells from a
+  press by itself. The app asks for it (`SDL_WEBOS_ACCESS_POLICY_KEYS_EXIT`) and
+  closes with everything saved; without that hint the TV kills the process.
 - **Crashes:** `src/crash.c` writes a report on a signal and shows it on the
-  next launch; Settings > This TV > Send log uploads the logs and shows a link.
+  next launch. A session that ended without a report was closed by the TV: one
+  line in the log, no card. Walks `heldback`, `killed`, `closes`. Settings > This TV >
+  Send log uploads the logs and shows a link.

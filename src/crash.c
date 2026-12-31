@@ -290,12 +290,51 @@ static void line(const char *s) {
   if (nLines < CRASH_LINES) snprintf(lines[nLines++], sizeof lines[0], "%s", s);
 }
 
+int crash_reported(void) {
+#ifdef NV_CRASH_POSIX
+  char *r = data_read(CRASH_FILE);
+  free(r);
+  return r != NULL;
+#else
+  return 1;
+#endif
+}
+
+// How a session without a crash report ended, for the log: who sent the SIGTERM
+// if there was one, and the memory at the end, which tells an app that ate too
+// much from one that was closed.
+static void endedByTV(int say) {
+#ifdef NV_CRASH_POSIX
+  char *term = data_read(CRASH_TERM_FILE);
+  if (say) {
+    char buf[8192], *p, *mem = NULL;
+    FILE *f = fopen("/tmp/nuvio-anterior.log", "rb");
+    size_t n = 0;
+    if (f) {
+      long size;
+      fseek(f, 0, SEEK_END); size = ftell(f);
+      fseek(f, size > (long)sizeof buf - 1 ? size - (long)sizeof buf + 1 : 0, SEEK_SET);
+      n = fread(buf, 1, sizeof buf - 1, f); fclose(f);
+    }
+    buf[n] = 0;
+    for (p = buf; (p = strstr(p, "rss=")) != NULL; p += 4) mem = p;
+    if (mem) mem[strcspn(mem, "\r\n")] = 0;
+    printf("[crash] the TV ended the previous session, no crash: %s; at the end %s\n",
+           term ? term : "without a signal (SIGKILL or power)", mem ? mem : "?");
+    fflush(stdout);
+  }
+  if (term) { free(term); data_erase(CRASH_TERM_FILE); }
+#else
+  (void)say;
+#endif
+}
+
 void crash_start(int died) {
   char *rel = data_read(CRASH_FILE);
-  if (!died && !rel) return;
+  endedByTV(died && !rel);
+  if (!rel) return;
   nLines = 0;
-  if (rel) {
-    char *p = rel, *nl;
+  { char *p = rel, *nl;
     int stack = 0;
     line("Crash report (signal) from the previous session:");
     while (*p) {
@@ -319,75 +358,6 @@ void crash_start(int died) {
     }
     free(rel);
     data_erase(CRASH_FILE);
-  } else {
-    // No crash signal: webOS closed the app (SIGTERM, recorded with its sender
-    // in falha-term.txt), killed it outright (SIGKILL, nothing recorded), or
-    // the TV went off. Worth a card when the video stack was busy at the end
-    // and the app was on screen.
-    char *term = data_read(CRASH_TERM_FILE);
-    FILE *f = fopen("/tmp/nuvio-anterior.log", "rb");
-    int video = 0, inScreen = !term || strstr(term, "app on screen") != NULL;
-    // 64 KB: frame telemetry (~500 bytes every 3 s) kept writing while the
-    // app sat in the background, and an 8 KB tail had already lost the
-    // trailer lines by the time the system closed it.
-    static char tail[65536];
-    tail[0] = 0;
-    if (f) {
-      long size; size_t n;
-      fseek(f, 0, SEEK_END); size = ftell(f);
-      fseek(f, size > (long)sizeof tail - 1 ? size - (long)sizeof tail + 1 : 0, SEEK_SET);
-      n = fread(tail, 1, sizeof tail - 1, f); tail[n] = 0;
-      fclose(f);
-      video = strstr(tail, "[trailer]") || strstr(tail, "[video]");
-    }
-    if (term) printf("[crash] SIGTERM from the previous session: %s\n", term);
-    // On screen or not: Roro's exits left no card in 1.5.102 either, which
-    // fits the system first hiding the app and closing it in the background.
-    (void)inScreen;
-    if (!video) {
-      printf("[crash] previous session without farewell (%s, %s): no card\n",
-             term ? "SIGTERM" : "no signal", inScreen ? "on screen" : "in the background");
-      if (term) { free(term); data_erase(CRASH_TERM_FILE); }
-      return;
-    }
-    if (term) {
-      char *p = term, *nl;
-      line(inScreen ? "The system closed the app (SIGTERM) while it was on screen:"
-                   : "The system closed the app (SIGTERM) after it went to the background:");
-      while (*p) {
-        char l[600], out[200];
-        nl = strchr(p, '\n');
-        snprintf(l, sizeof l, "%.*s", nl ? (int)(nl - p) : (int)strlen(p), p);
-        p = nl ? nl + 1 : p + strlen(p);
-        if (!strncmp(l, "meminfo ", 8)) {
-          long tot = 0, liv = 0, avail = 0; const char *q;
-          if ((q = strstr(l, "MemTotal:"))) tot = atol(q + 9);
-          if ((q = strstr(l, "MemFree:"))) liv = atol(q + 8);
-          if ((q = strstr(l, "MemAvailable:"))) avail = atol(q + 13);
-          snprintf(out, sizeof out, "TV memory: total %ld MB, free %ld MB, available %ld MB",
-                   tot / 1024, liv / 1024, avail / 1024);
-          line(out);
-        } else if (!strncmp(l, "statm ", 6)) {
-          long pg = 0, res = 0;
-          sscanf(l + 6, "%ld %ld", &pg, &res);
-          snprintf(out, sizeof out, "App memory (RSS): %ld MB", res * 4096 / 1048576);
-          line(out);
-        } else line(l);
-      }
-      free(term); data_erase(CRASH_TERM_FILE);
-    } else {
-      line("The app was killed without any signal (SIGKILL: usually the system");
-      line("out of memory), or the TV was switched off.");
-    }
-    // Memory just before: the last frame telemetry line.
-    { char *q = NULL, *r = tail;
-      while ((r = strstr(r, "FPS="))) { q = r; r += 4; }
-      if (q && (r = strstr(q, "rss="))) {
-        char out[120]; int n = 0;
-        while (r[n] && r[n] != '\n' && n < 100) n++;
-        snprintf(out, sizeof out, "Last telemetry: %.*s", n, r);
-        line(out);
-      } }
   }
   // The last lines the previous session wrote.
   { FILE *f = fopen("/tmp/nuvio-anterior.log", "rb");
@@ -405,10 +375,10 @@ void crash_start(int died) {
         while (q > buf && q[-1] != '\n') q--;
         // Frame telemetry every 3 s would crowd out the lines that matter:
         // the last 4 lines, then only the trailer/video/window/key lines.
-        { static const char *const TAGS[] = { "[trailer]", "[video] plano", "[video] load", "[video] acb",
-            "[video] volume", "[janela]", "[main]", "[mem]", "[tecla]", "[video] tv", "[fakeacb]" };
+        { static const char *const TAGS[] = { "[trailer]", "[video] plane", "[video] load", "[video] acb",
+            "[video] volume", "[window]", "[main]", "[mem]", "[key]", "[video] tv", "[fakeacb]" };
           int worth = 0, t;
-          if (strncmp(q, "FPS=", 4) && strncmp(q, "[quadro]", 8) && strncmp(q, "[falha]", 7)) {
+          if (strncmp(q, "FPS=", 4) && strncmp(q, "[frame]", 7) && strncmp(q, "[crash]", 7)) {
             if (k < 4) worth = 1;
             for (t = 0; !worth && t < (int)(sizeof TAGS / sizeof *TAGS); t++)
               if (!strncmp(q, TAGS[t], strlen(TAGS[t]))) worth = 1;

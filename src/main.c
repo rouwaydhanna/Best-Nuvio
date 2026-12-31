@@ -458,6 +458,10 @@ int main(int argc, char **argv) {
   // log of all SDL events showed nothing: the key was never
   // delivered, and the code it uses was not the one I was looking for either.
   SDL_SetHint("SDL_WEBOS_ACCESS_POLICY_KEYS_BACK", "true");
+  // BACK HELD DOWN is a key of its own (Exit). Unless the app asks for it, the TV
+  // answers it by ending the process on the spot: nothing is saved, and the next
+  // start took it for a crash (Roro, 31/12/2026). The event loop closes the app.
+  SDL_SetHint("SDL_WEBOS_ACCESS_POLICY_KEYS_EXIT", "true");
 
 #ifdef __EMSCRIPTEN__
   // SDL_Delay NEVER via emscripten_sleep. With -sASYNCIFY SDL2 swaps
@@ -896,6 +900,14 @@ int main(int argc, char **argv) {
       pointer_diag(&e);
       // Said in the log, to tell the TV closing the app from somebody pressing Back on Home.
       if (e.type == SDL_QUIT) { printf("[main] the TV closes the app\n"); fflush(stdout); }
+      // Back held down closes the app from anywhere, before any screen sees the key.
+      if ((e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) && e.key.keysym.scancode == NV_SCANCODE_EXIT) {
+        if (e.type == SDL_KEYUP) continue;
+        printf("[main] Back held down: closing\n"); fflush(stdout);
+        SDL_zero(e); e.type = SDL_QUIT;
+        app_event(&e);
+        continue;
+      }
       if (e.type == SDL_WINDOWEVENT) {
         // Last sign of life in the session mark (notices_signal): it is what says,
         // on the next opening, whether the session that "did not say goodbye" had gone
@@ -1282,6 +1294,7 @@ int main(int argc, char **argv) {
   trakt_mark_wait(2000);   // a film left by closing the app: its place, sent just now
   trakt_ratings_wait(1500);
 #endif
+#ifdef __EMSCRIPTEN__
   tex_end();
   txt_end();
   gfx_end();
@@ -1290,7 +1303,6 @@ int main(int argc, char **argv) {
   IMG_Quit();
   SDL_Quit();
   printf("end\n");
-#ifdef __EMSCRIPTEN__
   // ACTUALLY EXIT ON TIZEN. Here the frame loop has ended and main returns,
   // but with EXIT_RUNTIME=0 the page STAYS up — with the canvas frozen on the
   // last frame and nothing responding. From the couch this is indistinguishable from
@@ -1307,6 +1319,10 @@ int main(int argc, char **argv) {
   data_unload_e_quit();
   return 0;
 #else
+  // Everything is on disk. Tearing down pictures, fonts and window first would only
+  // wait for downloads (tex_end), with the last frame standing still on the TV: the
+  // system takes it all back when the process ends.
+  printf("end\n");
   net_leave();   // and not `return 0`: the network threads are still at work (net.h)
 #endif
 }

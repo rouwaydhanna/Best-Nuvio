@@ -222,14 +222,17 @@ class App:
         """The TV closes the app without a word, as it does behind another one, and it is opened again."""
         self.keys.append("again"); self.sock.close(); self.sock = None
         self.app.kill(); self.app.wait(); between()
-        for f in ("/s", "/data/sessao-viva.txt"):   # the second one asks about a crash, over everything
-            if os.path.exists(self.tmp + f): os.unlink(self.tmp + f)
+        if os.path.exists(self.tmp + "/s"): os.unlink(self.tmp + "/s")
         if os.path.exists(self.dir + "/app.log"): os.replace(self.dir + "/app.log", self.dir + "/app-before.log")
         self.launch(self.cmd, self.env)
 
-    def closes(self):
-        """The TV closes the app and lets it say goodbye, and it is opened again."""
-        self.keys.append("closes"); self.ask("close"); self.sock.close(); self.sock = None
+    def crashed(self):
+        """A crash, as src/crash.c writes it down in the signal (the sanitizer keeps the real one to itself)."""
+        self.again(lambda: open(self.data + "/falha.txt", "w").write("versao 0\nsinal 11 codigo 1 endereco 0x1c fio 1 nuvio\npc ? 0x0\n"))
+
+    def closes(self, how="closes"):
+        """The TV closes the app and lets it say goodbye, or Back is held down, and it is opened again."""
+        self.keys.append(how); self.ask("close" if how == "closes" else "key Exit 0"); self.sock.close(); self.sock = None
         try: rc = self.app.wait(15)
         except subprocess.TimeoutExpired: raise Broken("the app did not close in 15 s")
         if rc: raise Broken("the app died on its way out (code %s)" % rc)
@@ -434,7 +437,7 @@ def journey(app, todo):
 def steps(app, todo):
     for st in todo:
         m = re.match(r"(\w+):(.*)", st)
-        k, v = (m[1], m[2]) if m else (st, "") if st in ("home", "controls", "keyboard-cut", "again", "closes", "hidden", "shown", "break", "reinstall", "sign-in") else ("press", st)
+        k, v = (m[1], m[2]) if m else (st, "") if st in ("home", "controls", "keyboard-cut", "again", "closes", "heldback", "crashed", "hidden", "shown", "break", "reinstall", "sign-in") else ("press", st)
         if k == "press":
             mm = re.match(r"(.+)\*(\d+)$", v); v, n = (mm[1], int(mm[2])) if mm else (v, 1)
             for _ in range(n): app.press(v)
@@ -464,7 +467,8 @@ def steps(app, todo):
         elif k == "wait":    # in pieces: filmed on a slow machine a long one takes longer than ask() allows
             for left in range(int(v), 0, -5000): app.ask("wait %d" % min(left, 5000))
         elif k == "again": app.again(); boot(app)
-        elif k == "closes": app.closes(); boot(app)
+        elif k in ("closes", "heldback"): app.closes(k); boot(app)
+        elif k == "crashed": app.crashed(); boot(app)
         elif k == "reinstall": app.reinstall(); boot(app); until(app, "screen=login")
         elif k == "sign-in":
             open(app.data + "/perfis.txt", "w").write("1\t0\t1\t0\t#E0A030\tSomebody\t\t\n2\t0\t0\t0\t#3080E0\tElse\t\t\n")

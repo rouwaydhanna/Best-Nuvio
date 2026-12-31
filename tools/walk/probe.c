@@ -217,7 +217,7 @@ static const struct { const char *name; int scan; SDL_Keycode sym; } KEYS[] = {
   {"Left", SDL_SCANCODE_LEFT, SDLK_LEFT}, {"Right", SDL_SCANCODE_RIGHT, SDLK_RIGHT},
   {"OK", SDL_SCANCODE_RETURN, SDLK_RETURN}, {"Back", NV_SCANCODE_BACK, 0},
   {"Red", NV_SCANCODE_RED, 0}, {"Green", NV_SCANCODE_GREEN, 0},
-  {"Yellow", NV_SCANCODE_YELLOW, 0}, {"Blue", NV_SCANCODE_BLUE, 0},
+  {"Yellow", NV_SCANCODE_YELLOW, 0}, {"Blue", NV_SCANCODE_BLUE, 0}, {"Exit", NV_SCANCODE_EXIT, 0},
   {"ChUp", NV_SCANCODE_CH_UP, 0}, {"ChDown", NV_SCANCODE_CH_DOWN, 0},
   {"Play", SDL_SCANCODE_AUDIOPLAY, SDLK_AUDIOPLAY}, {"Pause", SDL_SCANCODE_PAUSE, SDLK_PAUSE},
   {"0", SDL_SCANCODE_0, SDLK_0}, {"1", SDL_SCANCODE_1, SDLK_1}, {"5", SDL_SCANCODE_5, SDLK_5},
