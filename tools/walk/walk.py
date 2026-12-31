@@ -134,6 +134,7 @@ class App:
                                                         MOCK_CLIP=short(a, self.tmp, 30) if any(x.split("-")[0] == "notice" for x in o) else "",
                                                         MOCK_IN_CINEMAS="1" if "in-cinemas" in o else "", MOCK_PREMIERE="1" if "premiere" in o else "",
                                                         MOCK_WRONG=only_dub(a, self.tmp) if "wrong" in o else "",
+                                                        MOCK_GRAPH="".join(x[6:] for x in o if x.startswith("graph:")),
                                                         MOCK_DEVMODE="".join(x[8:] for x in o if x.startswith("devmode:")))))
             wait_port(port)
             if "tmdb" in o:

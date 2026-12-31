@@ -129,6 +129,12 @@ float series_audio_arc(GfxRect r);
 // Rating palette (tenths -> fill color, and the gray of text drawn on it),
 // shared by the episode bars and the title page's whole-show grid.
 void series_audio_color_rating(int ratingDec, float *r, float *g, float *b, float *tx);
+// Its level: 0 "Absolute Cinema" (9.6 and up) .. 7 "Garbage", -1 = not rated; the lowest
+// rating that belongs to it; and its word.
+#define SA_LEVELS 8
+int series_audio_level(int ratingTenths);
+int series_audio_level_from(int level);
+const char *series_audio_word(int level);
 float series_audio_radar(GfxRect r);
 float series_audio_digital(GfxRect r);
 

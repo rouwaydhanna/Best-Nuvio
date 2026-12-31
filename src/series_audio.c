@@ -1136,21 +1136,30 @@ static float empty(GfxRect r, float y) {
 // 9.5 and from zero every bar would look the same), but every bar now carries
 // its own number, so the truncated axis can't mislead.
 
-// Rating palette shared by the bars here and the grid on the title page. The
-// common "TV heatmap" scheme people know from rating-graph sites: deep green is
-// a classic, yellow is fine, orange/red/purple is a bad episode. `tx` is the
-// gray level (0..1) of text drawn ON the color.
+// The colors of a rating, shared by the bars here and the grid of the title page
+// (rating_grid.c). Taken pixel by pixel from the picture of seriesgraph.com that Roro
+// sent (2026-12-31), and so are the words. `ink` is the gray level of text on them.
+static const struct { int from; const char *word; float r, g, b, ink; } LEVELS[SA_LEVELS] = {
+  { 96, "Absolute Cinema", 0.114f, 0.620f, 0.937f, 1.00f },   // #1D9EEF
+  { 90, "Excellent",       0.094f, 0.416f, 0.235f, 1.00f },   // #186A3C
+  { 80, "Great",           0.153f, 0.714f, 0.392f, 0.04f },   // #27B664
+  { 70, "Good",            0.957f, 0.816f, 0.275f, 0.04f },   // #F4D046
+  { 60, "Passable",        0.949f, 0.616f, 0.059f, 0.04f },   // #F29D0F
+  { 50, "Mid",             0.906f, 0.306f, 0.235f, 1.00f },   // #E74E3C
+  { 40, "Bad",             0.388f, 0.231f, 0.467f, 1.00f },   // #633B77
+  {  1, "Garbage",         0.290f, 0.235f, 0.200f, 1.00f },   // #4A3C33
+};
+int series_audio_level(int tenths) {
+  int k;
+  for (k = 0; k < SA_LEVELS; k++) if (tenths >= LEVELS[k].from) return k;
+  return -1;
+}
+int series_audio_level_from(int k)     { return k >= 0 && k < SA_LEVELS ? LEVELS[k].from : 0; }
+const char *series_audio_word(int k)   { return k >= 0 && k < SA_LEVELS ? LEVELS[k].word : ""; }
 void series_audio_color_rating(int ratingDec, float *r, float *g, float *b, float *tx) {
-  float rr, gg, bb, t;
-  if      (ratingDec >= 90) { rr=0.086f; gg=0.420f; bb=0.231f; t=1.00f; }  /* #166B3B */
-  else if (ratingDec >= 85) { rr=0.118f; gg=0.584f; bb=0.322f; t=1.00f; }  /* #1E9552 */
-  else if (ratingDec >= 80) { rr=0.341f; gg=0.765f; bb=0.443f; t=0.06f; }  /* #57C371 */
-  else if (ratingDec >= 70) { rr=0.957f; gg=0.796f; bb=0.278f; t=0.06f; }  /* #F4CB47 */
-  else if (ratingDec >= 60) { rr=0.918f; gg=0.502f; bb=0.165f; t=0.06f; }  /* #EA802A */
-  else if (ratingDec >= 50) { rr=0.851f; gg=0.267f; bb=0.231f; t=1.00f; }  /* #D9443B */
-  else if (ratingDec >  0)  { rr=0.420f; gg=0.243f; bb=0.494f; t=1.00f; }  /* #6B3E7E */
-  else                    { rr=0.200f; gg=0.204f; bb=0.224f; t=0.62f; }  /* no rating */
-  *r = rr; *g = gg; *b = bb; *tx = t;
+  int k = series_audio_level(ratingDec);
+  if (k < 0) { *r = 0.165f; *g = 0.169f; *b = 0.184f; *tx = 0.62f; return; }
+  *r = LEVELS[k].r; *g = LEVELS[k].g; *b = LEVELS[k].b; *tx = LEVELS[k].ink;
 }
 
 #define SA_GROWS_MS 380.0f

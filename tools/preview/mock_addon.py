@@ -407,6 +407,19 @@ def rate(path, body):
     return {"added": {"movies": 1}, "not_found": {"movies": [], "shows": []}}
 
 
+# Every season of a show with its episodes' ratings, with MOCK_GRAPH: how many episodes each
+# season has ("13+13+13"). The first three are Daredevil's, the rest go up and down through every
+# color; the last season's last two episodes have no rating yet.
+DAREDEVIL = (84,89,82,86,87,89,85,89,91,84,87,86,93), (88,86,94,94,81,84,85,90,94,90,86,88,91), (82,84,84,95,88,95,87,90,91,86,91,93,96)
+def graph(show):
+    sizes = [int(x) for x in os.environ["MOCK_GRAPH"].split("+")]
+    def rating(s, e):
+        if len(sizes) > 1 and s == len(sizes) and e > sizes[-1] - 2 and s > 3: return 0
+        return (DAREDEVIL[s - 1][e - 1] if s <= 3 and e <= 13 else 42 + (s * 17 + e * 5) % 57) / 10
+    return [{"number": s, "episodes": [{"number": e, "title": "Episode %d" % e, "rating": rating(s, e)} for e in range(1, n + 1)]}
+            for s, n in enumerate(sizes, 1)]
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
@@ -435,6 +448,8 @@ class H(BaseHTTPRequestHandler):
             return self.out(json.dumps(seen(p[12:])).encode(), "application/json")
         if p.startswith("/trakt/sync/") and os.environ.get("MOCK_SAVED") and watchlist(p[12:]) is not None:
             return self.out(json.dumps(watchlist(p[12:])).encode(), "application/json")
+        m = re.match(r"/trakt/shows/(tt\d+)/seasons$", p)
+        if m and os.environ.get("MOCK_GRAPH"): return self.out(json.dumps(graph(m[1])).encode(), "application/json")
         m = re.match(r"/trakt/shows/(\d+)/progress/watched$", p)
         if m and AGAIN and int(m[1]) in SEEN_SHOWS: return self.out(json.dumps(progress(int(m[1]))).encode(), "application/json")
         if p.startswith("/trakt/"): return self.out(json.dumps(history() if p == "/trakt/sync/history" else []).encode(), "application/json")

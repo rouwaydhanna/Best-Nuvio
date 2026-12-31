@@ -79,6 +79,7 @@
 #include "recommend.h"
 #include "rec_send.h"
 #include "series_audio.h"
+#include "rating_grid.h"
 #include "series_quotes.h"
 #include <stdio.h>
 #include <string.h>
@@ -596,6 +597,11 @@ static int seasonEm(int c);
 static int epAbsolute(int c);
 static int epVisible(void);
 static float baseDaTabActive(void);
+static int   ratingsShown(void);
+static int   ratingsKey(SDL_Keycode k);
+static void  hmStep(float dt);
+static void  hmReset(void);
+static void  hmOpen(void);
 // THE SEASON CHOSEN ON THE PAGE, translated to the extras.h index.
 //
 // These are two different counts and mixing them is the same defect that
@@ -837,6 +843,7 @@ static float winTop = 652.0f, velWin;
 static float restBar = ONE_PG_REST_EPS;   // where the first names stand at rest, one of the two
 static float buttonsK = 1.0f;    // the buttons are on the screen: they leave for a row in focus
 static float tabsK;              // and the text comes down to the names, into their place
+static int   arriveNow;          // the page stands at the row in focus at once, under a fade
 static int   dropNow;            // the page opens in its place at rest, without gliding there
 // How much of the way down the title's text is: 1 = at rest, 0 = a row has the focus.
 static float heroDrop(void) {
@@ -924,6 +931,7 @@ static void recomputeLayout(void) {
     // slack because a long name wraps onto two ("Geneva Robertson-Dworet" in
     // the owner's own capture) and pushes the role down.
     y = baseDaTabActive() + NV_DETP_EL_GAP_TRAKT;
+    if (ratingsShown() && y > docEnd) docEnd = y;
     // THE THREE AUDIENCE BANDS come before the comments, stacked by the same
     // rule: they are born where the active tab ends and push what comes after.
     // Height from the last draw (see audAlt), because each chart only says how
@@ -1506,7 +1514,7 @@ void detail_open(const HomeItem *it) {
   buttonsK = 1.0f; tabsK = 0.0f;
   memset(barK, 0, sizeof barK);
   for (int k = 0; k < 16; k++) lineFocusA[k] = 1.0f;
-  relFocus = 0; pedOpen = -1; ratTemp = 0; ratSync = 0;
+  relFocus = 0; pedOpen = -1; ratTemp = 0; ratSync = 0; hmReset();
   trailer_close(); trailerSince = 0; trailerTried = 0; trailerFade = 0.0f; fullK = 0.0f; fullBack = 0;
   trailerStage = 0; trailerDeadline = 0;
   trailerNoSourceLogged = 0;
@@ -2526,15 +2534,10 @@ void detail_event(const SDL_Event *e) {
     // The "Mais como este" tab is a VERTICAL LIST inside the cast row. While it
   // is open, up/down move within it instead of switching rows — it is the same
   // as the web, where the list has its own focus.
-  // In the per-episode rating panel, left/right switch SEASON.
-  if (e->type == SDL_KEYDOWN && focus.row == SEC_CAST && !personIsOpen &&
-      tabIdOf(tabInfo) == TAB_RATINGS && ehSeries() &&
-      extras_n_seasons() > 0) {
-    int nt = extras_n_seasons();
-    // The charts below switch along with it, right away, if they were already open.
-    if (e->key.keysym.sym == SDLK_RIGHT && ratTemp + 1 < nt) { snapRatings(); ratTemp++; if (audIsOpen) openAudience(); return; }
-    if (e->key.keysym.sym == SDLK_LEFT  && ratTemp > 0)      { snapRatings(); ratTemp--; if (audIsOpen) openAudience(); return; }
-  }
+  // In the grid of ratings the arrows go from episode to episode; at its top and
+  // bottom they pass on to the page.
+  if (e->type == SDL_KEYDOWN && level >= 1 && focus.row == SEC_CAST && !personIsOpen && ratingsShown() &&
+      ratingsKey(e->key.keysym.sym)) { okDownEm = 0; return; }
 
   // On the episode bars (1.5.108) left/right switch season as well: the bars
   // are where the person is reading, and the grid that owns the choice may be
@@ -2782,6 +2785,8 @@ void detail_event(const SDL_Event *e) {
         // the page in this same frame; Back from the list reopens it (trail).
         leaving = 1; t = 0.0f;
       }
+    } else if (focus.row == SEC_CAST && ratingsShown()) {
+      hmOpen();
     } else if (focus.row == SEC_EPISODES) {
       // LONG PRESS OPENS THE WATCHED MENU; the short tap keeps opening the
       // sources, which is what this card has always done.
@@ -3492,6 +3497,7 @@ void detail_update(float dt, Uint32 now) {
   // visible as a jerk when the cast or the trailers arrive.
   // What comes in above the row in focus pushes the page, not the row: it stays where
   // the eye is.
+  hmStep(dt);
   { int r = focus.row, hold = onePg() && level >= 1 && r >= 0 && r < N_SECTIONS;
     float before = hold ? groupTop[r] : 0.0f;
     recomputeLayout();
@@ -3654,8 +3660,16 @@ void detail_update(float dt, Uint32 now) {
         targetY += leftover * (float)series_quotes_selected()
                        / (float)(series_quotes_n() - 1);
     }
+    // The grid of ratings is a whole screen: it ends at the foot instead.
+    if (focus.row == SEC_CAST && ratingsShown())
+      targetY = fmaxf(targetY, baseDaTabActive() - ONE_PG_BOTTOM);
     if (targetY > maxY) targetY = maxY;
     if (targetY < 0.0f) targetY = 0.0f;
+  }
+  if (arriveNow) {
+    arriveNow = 0;
+    scrollY = targetY; velY = velWin = 0.0f;
+    if (onePg() && focus.row >= 0) winTop = rowWin[focus.row];
   }
   scrollY = anim_spring2(&velY, scrollY, targetY, dt, NV_SPRING2_SCROLL);
   { float ms = dt * 1000.0f > 33.0f ? 33.0f : dt * 1000.0f;
@@ -6095,182 +6109,129 @@ static void cardRating(float x, float y, const char *brand, const char *value,
 // the web does the same (`.filter(([,,value]) => value != null)`), and a row
 // of "-" tells nothing. IMDb comes from the catalog when mdbList did not
 // answer for it.
-// EPISODE RATING CHIP. The colors and ranges are the web's
-// (ratingToneClass, metaDetailsScreen.js:912, and the
-// .series-episode-rating-chip.* rules): >=9 excellent, >=8 great, >=7.5 good,
-// >=7 mixed, >=6 bad, >0 awful. The number is the Trakt rating, not IMDb's.
-static void colorDaRating(int ratingDec, float *r, float *g, float *b, float *tx) {
-  series_audio_color_rating(ratingDec, r, g, b, tx);
-}
-
-
-// SERIES panel: THE WHOLE SHOW AT A GLANCE (1.5.108, Roro 2026-12-09: "only
-// shows one season at a time ... a way to see an overview of the scores across
-// the whole show"). A season x episode heatmap: one row per season, one cell
-// per episode, colored with the shared rating palette, the number written in
-// the cell when the cell is wide enough, and the season's average on the left.
-// The chosen season (ratTemp, left/right) is outlined; the bar chart below
-// shows that season in detail, so even a show too long for numbers in the
-// cells (South Park) reads exactly one row down.
-//
-// COST, counted: one draw per cell plus one per number. Values are read through
-// a cache refreshed every HM_REFRESH_MS instead of every frame (each read is a
-// mutex + table scan in imdb_ep.c), and at most HM_LINES_MAX seasons are drawn,
-// a window that follows the chosen one.
-#define HM_LINES_MAX  8
-#define HM_CEL_H       46.0f
-#define HM_GAP          5.0f
-#define HM_ROT_W      150.0f
-#define HM_CAB_H       50.0f
-#define HM_FOOTER_H    38.0f
+// EVERY EPISODE'S RATING, as a grid (rating_grid.h has how it looks and why). What is
+// here fills it: Trakt's list of seasons, and IMDb's rating of each episode where it is
+// known. The values are read every HM_REFRESH_MS and not every frame (each one is a mutex
+// and a search in imdb_ep.c), and only the seasons on screen ask IMDb, three at a time:
+// a show of 27 does not ask for all of them.
 #define HM_REFRESH_MS 500
-
-static short hmRating[EX_TEMP_MAX][EX_EP_MAX];
-static int   hmImdb, hmIdx = -1, hmNt;
+static RatingGrid hm;
+static int    hmImdb, hmIdx = -1, hmFirst, hmN;
 static Uint32 hmWhen;
 
-static void hmWindow(int nt, int *first, int *nv) {
-  int p = 0, v = nt < HM_LINES_MAX ? nt : HM_LINES_MAX;
-  if (nt > v) {
-    p = ratTemp - v / 2;
-    if (p > nt - v) p = nt - v;
-    if (p < 0) p = 0;
-  }
-  *first = p; *nv = v;
+static int ratingsShown(void) {   // the grid is what the tabs have open
+  return ehSeries() && tabIdOf(tabInfo) == TAB_RATINGS && extras_n_seasons() > 0;
 }
-
-static float hmHeight(void) {
-  int nt = extras_n_seasons(), p, nv;
-  if (nt <= 0) return 0.0f;
-  hmWindow(nt, &p, &nv);
-  return HM_CAB_H + nv * (HM_CEL_H + HM_GAP) - HM_GAP + HM_FOOTER_H;
-}
-
 static void hmUpdate(void) {
-  int nt = extras_n_seasons(), p, nv, t, i;
+  int nt = extras_n_seasons(), first, nv, t, i;
   Uint32 now = SDL_GetTicks();
   if (nt > EX_TEMP_MAX) nt = EX_TEMP_MAX;
-  if (hmIdx == idx && hmNt == nt && now - hmWhen < HM_REFRESH_MS) return;
-  hmIdx = idx; hmNt = nt; hmWhen = now; hmImdb = 0;
-  hmWindow(nt, &p, &nv);
-  // Only the visible window is read, so a 27-season show asks IMDb for the
-  // seasons on screen (three at a time, imdbep's own limit), not all of them.
-  for (t = p; t < p + nv; t++) {
-    int ne = extras_n_eps(t);
+  if (hmIdx != idx) { memset(&hm, 0, sizeof hm); rating_grid_reset(); }
+  rating_grid_window(&hm, &first, &nv);
+  if (hmIdx == idx && hm.n == nt && first == hmFirst && nv == hmN && now - hmWhen < HM_REFRESH_MS) return;
+  if (hm.n != nt) {
+    memset(&hm, 0, sizeof hm);
+    hm.n = nt;
+    for (t = 0; t < nt; t++) hm.season[t] = extras_season_number(t);
+    rating_grid_window(&hm, &first, &nv);
+  }
+  hmIdx = idx; hmFirst = first; hmN = nv; hmWhen = now; hmImdb = 0;
+  for (t = 0; t < nt; t++) {
+    int ne = extras_n_eps(t), last, same;
     if (ne > EX_EP_MAX) ne = EX_EP_MAX;
+    // The row is the episode's number, so one that is missing leaves its place empty; a
+    // season that goes on counting from the one before starts at the top all the same.
+    last = ne > 0 ? extras_ep_number(t, ne - 1) : 0;
+    same = ne > 0 && extras_ep_number(t, 0) == 1 && last <= EX_EP_MAX;
+    hm.rows[t] = same ? last : ne;
+    memset(hm.ep[t], 0, sizeof hm.ep[t]);
     for (i = 0; i < ne; i++) {
-      int fi = 0;
-      hmRating[t][i] = (short)ratingEpChart(t, i, &fi);
-      hmImdb |= fi;
+      int e = extras_ep_number(t, i), r = same ? e - 1 : i, imdb = 0;
+      if (r < 0 || r >= EX_EP_MAX) continue;
+      hm.ep[t][r] = (short)e;
+      hm.rating[t][r] = (short)(t >= first && t < first + nv ? ratingEpChart(t, i, &imdb) : extras_ep_rating(t, i));
+      hmImdb |= imdb;
     }
   }
+}
+static int hmInside;
+static void hmReset(void) { hmIdx = -1; hmInside = 0; memset(&hm, 0, sizeof hm); rating_grid_reset(); }
+static void hmStep(float dt) {
+  int inside = level >= 1 && focus.row == SEC_CAST && !personIsOpen && !leaving && ratingsShown();
+  if (ratingsShown()) hmUpdate();
+  if (inside && !hmInside) rating_grid_enter(&hm, ratTemp);
+  hmInside = inside;
+  rating_grid_step(&hm, dt, inside);
+}
+static const CatEp *hmEpisode(void) {   // the page's own entry for the cell in focus
+  int t = rating_grid_season(), r = rating_grid_row(), i, n = cat_n_episodes(idx);
+  if (t >= hm.n) return NULL;
+  for (i = 0; i < n; i++) {
+    const CatEp *e = cat_episode(idx, i);
+    if (e && e->season == hm.season[t] && e->episode2 == hm.ep[t][r]) return e;
+  }
+  return NULL;
+}
+static float hmHeight(void) { hmUpdate(); return rating_grid_height(&hm); }
+
+// OK on a cell: the page goes to that episode's card, where OK plays it.
+static void hmOpen(void) {
+  const CatEp *e = hmEpisode();
+  const CatItem *ci = cat_item(idx);
+  int c, k, n;
+  if (!e || !ci) return;
+  for (c = 0; c < ci->nSeasons && seasonEm(c) != e->season; c++) {}
+  if (ci->nSeasons > 0 && c >= ci->nSeasons) return;
+  app_snap_screen();
+  if (ci->nSeasons > 0 && c != season) { season = c; goToSeason(c, 0); }
+  n = epVisible();
+  for (k = 0; k < n; k++) if (cat_episode(idx, epAbsolute(k)) == e) break;
+  if (k >= n) return;
+  printf("[detail] from the ratings to S%dE%d\n", e->season, e->episode2);
+  focus.row = SEC_EPISODES; focus.column = k;
+  focus.columnRemembered[SEC_EPISODES] = k; epAnchor = k;
+  arriveNow = 1; epBorn = 2;      // the whole page changes behind one fade; nothing flies past
+  hmReset();
+}
+static void pointerRating(int t, int r) {
+  level = 1; focus.row = SEC_CAST; focus.column = 0;
+  rating_grid_put(&hm, t, r);
+  if (t < hm.n) ratTemp = t;
+  hmInside = 1;
+}
+// The arrows inside the grid; 0 = the page has it. The charts of the other layouts,
+// which stand below, follow the season.
+static int ratingsKey(SDL_Keycode k) {
+  int moved;
+  hmUpdate();
+  moved = k == SDLK_RIGHT ? rating_grid_move(&hm, 1, 0) : k == SDLK_LEFT ? rating_grid_move(&hm, -1, 0)
+        : k == SDLK_DOWN  ? rating_grid_move(&hm, 0, 1) : k == SDLK_UP   ? rating_grid_move(&hm, 0, -1) : 0;
+  if (moved && rating_grid_season() != ratTemp) {
+    ratTemp = rating_grid_season();
+    if (audIsOpen) openAudience();
+  }
+  return moved;
 }
 
 static void drawRatingsEpisode(float x, float y, float a) {
-  int nt = extras_n_seasons(), t, i, first, nv, maxEps = 1;
-  float cw, gx = x + HM_ROT_W, gw = NV_SCREEN_W - NV_DETP_X - gx;
-  int numbers;
-  char txt[48];
-  if (nt > EX_TEMP_MAX) nt = EX_TEMP_MAX;
-  if (ratTemp >= nt) ratTemp = 0;
+  const CatItem *ci = cat_item(idx);
+  const CatEp *e;
+  RatingSide s;
+  char year[64], rest[64];
+  int asked = settings_ratings_chart_imdb();
+  if (!ci) return;
   hmUpdate();
-  hmWindow(nt, &first, &nv);
-  for (t = 0; t < nt; t++) {
-    int ne = extras_n_eps(t);
-    if (ne > maxEps) maxEps = ne;
-  }
-  if (maxEps > EX_EP_MAX) maxEps = EX_EP_MAX;
-  cw = (gw + HM_GAP) / (float)maxEps - HM_GAP;
-  if (cw > 84.0f) cw = 84.0f;
-  if (cw < 6.0f) cw = 6.0f;
-  numbers = cw >= 44.0f;
-
-  // HEADER: whose ratings + the palette legend, right-aligned to the grid.
-  { const CatItem *ci = cat_item(idx);
-    int notice = !hmImdb && settings_ratings_chart_imdb();
-    const char *cab = hmImdb ? "IMDb ratings · whole show"
-                    : !notice ? "Trakt ratings · whole show"
-                    : (ci && imdb_ep_loading(ci->imdb, extras_season_number(ratTemp)))
-                      ? "Loading IMDb ratings… showing Trakt's for now"
-                      : "IMDb ratings unavailable — showing Trakt's";
-    TxtLine l = notice ? txt_line(TXT_COND_DET_META2, i18n(cab), 245, 190, 70, 255)
-                       : txt_line(TXT_COND_DET_META2, i18n(cab), 200, 202, 210, 255);
-    static const int SUB[] = { 90, 85, 80, 70, 60, 50, 40 };
-    static const char *const LEGT[] = { "9+", "8.5+", "8+", "7+", "6+", "5+", "<5" };
-    float lx = NV_SCREEN_W - NV_DETP_X, ly = y + 4.0f;
-    int k;
-    txt_draw_alpha(l, x, y + 4.0f, a);
-    for (k = 6; k >= 0; k--) {
-      float cr, cg, cb, tx;
-      TxtLine lt = txt_line(TXT_COND_CW_BADGE, LEGT[k], 170, 173, 182, 255);
-      lx -= lt.w;
-      txt_draw_alpha(lt, lx, ly + (l.h - lt.h) * 0.5f, a);
-      lx -= 8.0f + 18.0f;
-      colorDaRating(SUB[k], &cr, &cg, &cb, &tx);
-      gfx_color((GfxRect){ lx, ly + (l.h - 18.0f) * 0.5f, 18.0f, 18.0f }, 0.25f,
-              cr, cg, cb, a);
-      lx -= 18.0f;
-    } }
-
-  y += HM_CAB_H;
-  for (t = first; t < first + nv; t++) {
-    int ne = extras_n_eps(t), sum = 0, q = 0, sel = (t == ratTemp);
-    float ry = y + (t - first) * (HM_CEL_H + HM_GAP);
-    if (ne > maxEps) ne = maxEps;
-    for (i = 0; i < ne; i++) if (hmRating[t][i] > 0) { sum += hmRating[t][i]; q++; }
-    // Row label: "S2" and the season average in its own color.
-    { int c = sel ? 255 : 190;
-      TxtLine ls;
-      snprintf(txt, sizeof txt, i18n("S%d"), extras_season_number(t));
-      ls = txt_line(TXT_COND_PANEL_ITEM, txt, c, c, c + (sel ? 0 : 6), 255);
-      txt_draw_alpha(ls, x, ry + (HM_CEL_H - ls.h) * 0.5f, a);
-      if (q > 0) {
-        int med = (sum + q / 2) / q;
-        float cr, cg, cb, tx;
-        GfxRect pm = { x + 54.0f, ry + 7.0f, 70.0f, HM_CEL_H - 14.0f };
-        colorDaRating(med, &cr, &cg, &cb, &tx);
-        gfx_ring(pm, 0.5f, 2.0f, cr, cg, cb, a);
-        snprintf(txt, sizeof txt, "%.1f", med / 10.0);
-        { TxtLine lm = txt_line(TXT_COND_CW_BADGE, txt, 240, 242, 246, 255);
-          txt_draw_alpha(lm, pm.x + (pm.w - lm.w) * 0.5f,
-                             pm.y + (pm.h - lm.h) * 0.5f, a); }
-      } }
-    for (i = 0; i < ne; i++) {
-      int nd = hmRating[t][i];
-      float cx = gx + i * (cw + HM_GAP), cr, cg, cb, tx;
-      GfxRect c = { cx, ry, cw, HM_CEL_H };
-      colorDaRating(nd, &cr, &cg, &cb, &tx);
-      gfx_color(c, (cw < 16.0f ? cw * 0.3f : 7.0f) / HM_CEL_H, cr, cg, cb,
-              a * (nd > 0 ? 1.0f : 0.8f));
-      if (numbers) {
-        int k = (int)(tx * 255.0f);
-        TxtLine lv;
-        if (nd > 0) snprintf(txt, sizeof txt, "%.1f", nd / 10.0);
-        else        snprintf(txt, sizeof txt, "–");
-        lv = txt_line(TXT_COND_PANEL_ITEM, txt, k, k, k, 255);
-        txt_draw_alpha(lv, cx + (cw - lv.w) * 0.5f,
-                           ry + (HM_CEL_H - lv.h) * 0.5f, a);
-      }
-    }
-    // The chosen season: a white outline around its whole row.
-    if (sel && ne > 0) {
-      GfxRect o = { gx - 6.0f, ry - 5.0f, ne * (cw + HM_GAP) - HM_GAP + 12.0f,
-                    HM_CEL_H + 10.0f };
-      gfx_ring(o, 12.0f / o.h, 3.0f, 1.0f, 1.0f, 1.0f, a * 0.95f);
-    }
-  }
-  // FOOTER: episode numbers would not fit per cell on long shows, so the
-  // footer says how to read and move instead.
-  { float fy = y + nv * (HM_CEL_H + HM_GAP) + 6.0f;
-    char pe[160];
-    if (nt > nv)
-      snprintf(pe, sizeof pe, i18n("Seasons %d–%d of %d  ·  left/right picks the season for the chart below"),
-               extras_season_number(first),
-               extras_season_number(first + nv - 1), nt);
-    else
-      snprintf(pe, sizeof pe, "%s", i18n("Columns = episodes  ·  left/right picks the season for the chart below"));
-    { TxtLine l = txt_line(TXT_COND_DET_META2, pe, 150, 153, 162, 255);
-      txt_draw_alpha(l, x, fy, a); } }
+  e = hmEpisode();
+  splitMeta(ci->meta, year, sizeof year, rest, sizeof rest);
+  memset(&s, 0, sizeof s);
+  s.poster = ci->poster; s.title = ci->title_text; s.years = year;
+  s.rating = imdb_ep_rating_item(ci);
+  s.episode = e ? e->name_str : NULL;
+  s.warn = !hmImdb && asked;
+  s.source = hmImdb ? "IMDb ratings" : !asked ? "Trakt ratings"
+           : imdb_ep_loading(ci->imdb, hm.season[rating_grid_season()]) ? "Loading IMDb ratings… showing Trakt's for now"
+           : "IMDb ratings unavailable — showing Trakt's";
+  rating_grid_draw(&hm, &s, x, y, a, pointerRating);
 }
 
 static void drawRatings(float x, float y, float a) {
@@ -7480,7 +7441,7 @@ static void drawDetail(Uint32 now) {
   if (tex && rv < 1.0f)
     gfx_color(target, 0.0f, NV_COLOR_BG_R, NV_COLOR_BG_G, NV_COLOR_BG_B, aEntry);
   drawArtDetail(target, tex, art_img, artPoster,
-                     tex ? rv * aEntry * (onePg() ? 1.0f : 1.0f - 0.85f * pg) : 1.0f, pg);
+                     tex ? rv * aEntry * (onePg() ? 1.0f - 0.84f * rating_grid_focus() : 1.0f - 0.85f * pg) : 1.0f, pg);
   // The show's art comes back at full strength behind the episode spotlight,
   // with Home's ramps: dark under the text on the left and under the cards.
   if (epSpotA > 0.005f && tex && !artPoster && !trailer_is_open() && !onePg()) {

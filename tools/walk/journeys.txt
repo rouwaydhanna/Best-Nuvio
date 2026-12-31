@@ -53,6 +53,7 @@
 #          torrents (every title has the same seven sources, written as Torrentio writes),
 #          saved:5+33 (with tmdb: the Trakt watchlist has these titles),
 #          rated:5=8+21=9 (with tmdb seen: Trakt has these titles rated, 1 to 10),
+#          graph:13+13+13 (with tmdb: every show has these seasons, each episode with its rating),
 #          fakes (three more sources in front of every title's own, all of them something else of
 #          two and a half minutes: one says nothing about it, two are called readme.mkv),
 #          notice (the two best sources lead to the debrid service's "couldn't open" clips),
@@ -362,3 +363,9 @@ reinstall | only:2.0 devmode:600 set:animacoes=1 queue | Up Right*8 OK expect:sc
 nocopy   | only:2.0 devmode:600 db:refuse | Up Right*8 OK expect:screen=settings Down*7 Right Down OK wait:900 shot:extended Down OK expect:log=no.place.accepts wait:900 shot:refused Back*2 home
 # The screensaver after a minute: four titles with their IMDb score, and after the TV was off it goes on with others.
 saver    | set:protetorAtrasoLocal=1 set:protetorTrocaLocal=0 | wait:10000 wait:10000 wait:10000 wait:10000 wait:10000 wait:11000 expect:log=screensaver..turned.on expect:log=starts.with.tt[0-9:]+,.IMDb.[1-9] wait:8000 wait:8000 wait:8000 wait:8000 expect:file=screensaver-seen.txt:^([0-9a-f]{16}\s){4} shot:first again wait:10000 wait:10000 wait:10000 wait:10000 wait:10000 wait:11000 expect:log=titles,.[3-5].remembered wait:8000 wait:8000 expect:file=screensaver-seen.txt:^([0-9a-f]{16}\s){6} shot:later Down home
+# Every episode's rating as a grid: the arrows go from one to the next, a short season keeps the
+# row for the one after it, OK goes to the episode's card, and Up at the top is the tabs again.
+graph    | only:2.0 tmdb graph:13+13+13 | Down*3 OK expect:open=detail wait:2500 Down*3 wait:900 Right wait:900 shot:tab Down wait:900 shot:top Down*4 Right wait:900 shot:cell OK wait:900 expect:log=from.the.ratings.to.S2E5 shot:card Down*2 wait:900 shot:again Up wait:900 shot:tabs home
+graphlong | only:2.0 tmdb graph:10+22+24+24+22+20+18+13+13+10+8+24+12+13+13+22+20+9 | Down*3 OK expect:open=detail wait:2500 Down*3 Right wait:900 shot:tab Down wait:900 shot:top Right Down*19 wait:900 shot:low Right*8 wait:900 shot:short Right*9 wait:900 shot:last home
+graphfew | only:2.0 tmdb graph:6 | Down*3 OK expect:open=detail wait:2500 Down*3 Right*1 Down Right Down*2 wait:900 shot:cell home
+graphold | look:1.6 tmdb graph:13+22+8 | Down*3 OK expect:open=detail wait:2500 Down*3 wait:900 Right wait:900 shot:tab Down*3 wait:900 shot:cell Right Down*30 wait:900 shot:end home

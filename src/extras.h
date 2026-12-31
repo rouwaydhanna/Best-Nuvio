@@ -105,7 +105,7 @@ int  extras_comment_ep_rating(int i);
 // 64 and not 12: in step with CAT_TEMP_MAX (#79) — the ratings tab cut off South
 // Park at S12 too.
 #define EX_TEMP_MAX 64
-#define EX_EP_MAX   30
+#define EX_EP_MAX   64    // anime has seasons of 50 and more
 int  extras_n_seasons(void);
 int  extras_season_number(int t);
 int  extras_n_eps(int t);
