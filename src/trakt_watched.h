@@ -42,6 +42,9 @@ void trakt_watched_state(TvState *out);
 // milliseconds since 1970; 0 when Trakt doesn't know the show. `id` is the IMDb id or
 // "tmdb:<n>". UI thread.
 long long trakt_watched_last_ms(const char *id);
+// 1 once Trakt has said which episodes were watched (the map of watched_ep.h has them
+// all). UI thread.
+int trakt_watched_known(void);
 // Somebody is looking at what is saved or watched (a title page, the Library): asks
 // Trakt on the next frame if anything changed, unless it was asked moments ago. UI thread.
 void trakt_watched_look(void);

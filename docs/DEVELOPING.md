@@ -622,8 +622,8 @@ only tests, tools, docs or CI must **not** bump the version. Don't edit
 
 `.github/workflows/phone-alerts.yml` runs `tools/phone_alerts.py` every morning
 and afternoon, without the TV: a push through the ntfy app when a movie on the
-Trakt watchlist gets its digital release. The rules are at the top of the script;
-they are close to the TV's own "Now streaming" notices (`arrival.c`), but streaming
+Trakt watchlist gets its digital release, and when an episode of a followed show comes
+out (below). The rules are at the top of the script; the movies' are close to the TV's own "Now streaming" notices (`arrival.c`), but streaming
 services alone don't count. Secrets: `PHONE_ALERTS` (Trakt name, space, ntfy
 topic) and `TMDB_API_KEY`. The logs are public: they get counts, never a title or
 the name. Test: `bash tools/test-all.sh phone_alerts`.
@@ -632,6 +632,14 @@ The **Reminder** on a movie's title page (until its digital release) is the save
 itself, because saved movies are what these alerts and the bell follow. The day it shows is
 `schedule_digital_to_come`: the earliest of the region's and the US's. That rule is in three
 places (`schedule.c`, `arrival.c`, `phone_alerts.py`): change them together.
+
+**Shows remind by themselves**, the ones saved and the ones started, without anybody asking.
+What came out is told when the episode right before it was watched (for the first of a
+season, the last one of the season before). For somebody behind nothing is said, then or
+later. Episodes of the same day are one reminder. The rule is in two places, `dropState` in
+`schedule.c` and `show_news` in `phone_alerts.py`: change them together. `lembretes-p<N>.txt`
+has only the exceptions: turned off for one show, or asked for on a show nobody follows.
+Turning one off on the TV doesn't reach the phone. Walk: `reminded`.
 
 ## Git
 

@@ -12,6 +12,8 @@ from urllib.parse import parse_qs, urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 USER, TOPIC, KEY = "some_body", "topic-abc123", "tmdbkey"
 saved, movies, pushes, down = [], {}, [], {}   # what the pretend services know
+shows, wanted, seen = {}, [], {}   # {id: [(season, episode, moment)]}, saved ids, {id: {(s, e)}}
+clock = ""                         # the day of this run: episodes come out at noon
 
 
 def entry(number):
@@ -20,6 +22,20 @@ def entry(number):
         return {"type": "show", "show": {"title": "A show", "ids": {"tmdb": 3}}}
     film = {"title": f"Movie {number}", "ids": {"tmdb": number, "slug": f"movie-{number}"}}
     return film if number % 2 else {"type": "movie", "movie": film}
+
+
+def show(number):
+    return {"title": f"Show {number}", "ids": {"trakt": number, "tmdb": number, "slug": f"show-{number}"}}
+
+
+def episode(season, number, when):
+    last = season == 9
+    return {"season": season, "number": number, "title": f"Part {number}", "first_aired": when,
+            "episode_type": "series_finale" if last else "standard"}
+
+
+def weekly(season, *days):
+    return [(season, n + 1, day + "T10:00:00.000Z") for n, day in enumerate(days)]
 
 
 class Services(BaseHTTPRequestHandler):
@@ -44,6 +60,32 @@ class Services(BaseHTTPRequestHandler):
             ids = saved[(page - 1) * size:page * size]
             return self.reply(200, [entry(i) for i in ids],
                 X_Pagination_Page_Count=str(-(-len(saved) // size)))
+        if url.path.startswith("/trakt/") and "shows" in down:
+            return self.reply(down["shows"], {})
+        if url.path == f"/trakt/users/{USER}/watchlist/shows":
+            # The movies of the watchlist come along here.
+            return self.reply(200, [entry(1), entry(2)] + [{"type": "show", "show": show(i)} for i in wanted])
+        if url.path == f"/trakt/users/{USER}/watched/shows":
+            assert query["extended"] == ["progress"]
+            return self.reply(200, [{"show": show(i), "seasons": [
+                {"number": s, "episodes": [{"number": e} for t, e in sorted(pairs) if t == s]
+                    + [{"number": 99, "completed": False}]} for s in {s for s, _ in pairs}]}
+                for i, pairs in seen.items()])
+        if url.path.startswith("/trakt/shows/"):
+            number, what, *rest = url.path.split("/")[3:]
+            if number in down:
+                return self.reply(down[number], {})
+            episodes = shows.get(int(number), [])
+            if what == "last_episode":
+                out = [e for e in episodes if e[2][:10] <= clock]
+                if not out:
+                    self.send_response(204)
+                    return self.end_headers()
+                return self.reply(200, episode(*max(out)))
+            found = [episode(*e) for e in episodes if e[0] == int(rest[0])]
+            return self.reply(200, found) if found else self.reply(404, {})
+        if url.path.startswith("/tmdb/tv/"):
+            return self.reply(200, {"backdrop_path": "/show.jpg"})
         if url.path.startswith("/tmdb/movie/"):
             assert query["api_key"] == [KEY]
             movie = int(url.path.split("/")[-1])
@@ -86,6 +128,8 @@ state = Path(tempfile.mkdtemp()) / "state.json"
 
 def day(date, code=0, secret=f"{USER} {TOPIC}"):
     """One run on that day: the pushes it sent, as (title, message)."""
+    global clock
+    clock = date
     pushes.clear()
     run = subprocess.run(
         [sys.executable, str(ROOT / "tools/phone_alerts.py"), str(state)],
@@ -96,7 +140,7 @@ def day(date, code=0, secret=f"{USER} {TOPIC}"):
     log = run.stdout + run.stderr
     assert run.returncode == code, log
     # The log is public.
-    for private in (USER, TOPIC, KEY, "Movie ", "127.0.0.1"):
+    for private in (USER, TOPIC, KEY, "Movie ", "Show ", "Part ", "127.0.0.1"):
         assert private not in log, log
     return [(p["title"], p["message"]) for p in pushes]
 
@@ -120,7 +164,9 @@ saved += [1, 2, 3, -1, 4, 5]
 same(day("2026-12-24"), [
     ("Movie 3 is out", "Digital release today in Sweden. In Sweden it's on Viaplay and SF Anytime."),
     ("Movie alerts are on", "Watching 2 saved movies that aren't out yet. Next: Movie 2 (22 Jan 2027)."
-                            " 1 of them have no digital date yet.")])
+                            " 1 of them have no digital date yet."),
+    ("Show reminders are on", "Watching 0 shows, saved or started. You hear about a new season or episode "
+                              "when you're up to date with the show.")])
 same(day("2026-12-24"), [])
 
 # Saved between two runs: told when it came out after the last one, quiet when before.
@@ -177,27 +223,84 @@ for n in range(20, 24):
 same(day("2027-01-28"), [("4 saved movies are out", "Movie 20\nMovie 21\nMovie 22\nMovie 23")])
 
 # Trakt refuses for a week: told once, and again only after it has worked.
-down["trakt"] = 403
+down.update(trakt=403, shows=403)
 same(day("2027-01-29"), [])
 same(day("2027-02-03"), [])
-stopped = ("Movie alerts have stopped working", "The last check that worked was on 28 Jan. "
+stopped = ("Phone alerts have stopped working", "The last check that worked was on 28 Jan. "
                                                 "Ask Claude to look at the phone alerts.")
 same(day("2027-02-04"), [stopped])
 same(day("2027-02-05"), [])
 down.clear()
 same(day("2027-02-06"), [])
-down["trakt"] = 403
+down.update(trakt=403, shows=403)
 same(day("2027-02-13"), [(stopped[0], stopped[1].replace("28 Jan", "6 Feb"))])
 down.clear()
 
 # Neither works, nor the phone: one failed run, one email.
 same(day("2027-02-14"), [])
-down.update(trakt=500, ntfy=500)
+down.update(trakt=500, shows=500, ntfy=500)
 same(day("2027-02-21", code=1), [])
 same(day("2027-02-22"), [])
 
 # A state that can't be read is a new start.
 down.clear()
 state.write_bytes(b"\xff\x00not json")
-same([title for title, _ in day("2027-02-23")], ["Movie alerts are on"])
+same([title for title, _ in day("2027-02-23")], ["Movie alerts are on", "Show reminders are on"])
+
+# --- Shows ---------------------------------------------------------------------
+# One: saved, season 1 watched. Two: the same, but its finale wasn't watched. Three: saved, and
+# it only begins. Four: a whole season on one day, after one watched whole. Nothing that is
+# out already is told.
+saved.clear()
+s1 = weekly(1, "2026-01-01", "2026-01-08", "2026-01-15")
+shows[1] = s1 + weekly(2, "2027-03-05", "2027-03-12", "2027-03-19", "2027-03-26")
+shows[2] = list(shows[1])
+shows[3] = weekly(1, "2027-03-05", "2027-03-12")
+shows[4] = s1 + weekly(2, *["2027-03-05"] * 8)
+wanted += [1, 3]
+seen.update({1: {(1, 1), (1, 2), (1, 3)}, 2: {(1, 1), (1, 2)}, 4: {(1, 1), (1, 2), (1, 3)}})
+same(day("2027-03-01"), [])
+same(day("2027-03-04"), [])
+same(sorted(day("2027-03-05")), [
+    ("Show 1: season 2 is out", "The first episode is here."),
+    ("Show 3: season 1 is out", "The first episode is here."),
+    ("Show 4: season 2 is out", "8 episodes are out.")])
+first = next(p for p in pushes if p["title"].startswith("Show 1"))
+assert first["click"] == "https://trakt.tv/shows/show-1/seasons/2/episodes/1", first
+assert first["attach"].endswith("/w780/show.jpg")
+same(day("2027-03-05"), [])
+# A week later: the first episode wasn't watched, so not a word, and none when it is afterwards.
+same(day("2027-03-12"), [])
+seen[1].add((2, 1))
+same(day("2027-03-13"), [])
+# Up to date again: the next one is told. Two on one day are one alert.
+seen[1].add((2, 2))
+same(day("2027-03-19"), [("Show 1: new episode", "Season 2, episode 3: Part 3.")])
+seen[1].add((2, 3))
+same(day("2027-03-25"), [])
+shows[1].append((2, 5, "2027-03-26T10:00:00.000Z"))
+down["ntfy"] = 429                       # and the phone gets it with the next run
+same(day("2027-03-26"), [])
+del down["ntfy"]
+same(day("2027-03-27"), [("Show 1: 2 new episodes", "Season 2, episodes 4 to 5.")])
+# Watched before the round came by: nothing to say.
+shows[1].append((2, 6, "2027-04-02T10:00:00.000Z"))
+seen[1] |= {(2, 4), (2, 5), (2, 6)}
+same(day("2027-04-02"), [])
+# The finale, and Trakt down for shows only: the movies don't wait for it.
+shows[5] = weekly(9, "2027-03-28", "2027-04-04")
+seen[5] = {(9, 1)}
+down["shows"] = 500
+movie(30, {"US": "2027-04-04"})
+saved.append(30)
+same(day("2027-04-04"), [("Movie 30 is out", "Digital release today in the US.")])
+del down["shows"]
+same(day("2027-04-05"), [("Show 5: new episode", "Season 9, episode 2: Part 2. It's the finale.")])
+# Many on one day share one alert.
+for n in range(10, 15):
+    shows[n] = weekly(1, "2027-04-10")
+    wanted.append(n)
+same(day("2027-04-09"), [])
+same(day("2027-04-10"), [("New episodes of 5 shows", "\n".join(f"Show {n}" for n in range(10, 15)))])
+same(day("2027-04-11"), [])
 print("phone alerts: ok")

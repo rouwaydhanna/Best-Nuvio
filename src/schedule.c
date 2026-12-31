@@ -9,6 +9,8 @@
 #include "js.h"
 #include "air_date.h"
 #include "trakt.h"
+#include "trakt_watched.h"
+#include "watched_ep.h"
 #include "saved.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -66,17 +68,23 @@ typedef struct {
   // AG_LANC_EM_POSTER with no dataNext). dataUlt = the latest release that passed.
   int  movie, lanc;
   char digital[12];     // field 24: AgItem.digital
+  // Fields 25-30: AgItem.firstE, opens, before, the S/E of the last episode they
+  // were read for, and AgItem.lastAt. Another last episode since then = not known.
+  int  firstE, opens, before, dropT, dropE;
+  long long lastAt;
 } AgReg;
 
 static AgReg cache[AG_CACHE_MAX];
 static int   nCache;
 static int   cacheDirty;
 
-// Reminder: the title, the date that was in effect when the owner asked, and
-// whether the notice for that date has already been given. The date travels
-// along on purpose — when TMDB postpones the episode, the reminder stays valid
-// and "avisado" (notified) is zeroed because the date changed. Without it, a
-// postponement would notify on the old day and never again.
+// What was said about a title's reminder (schedule.h). `notified`:
+//   REM_OFF    turned off;
+//   REM_ASKED  asked for on the day `data`: whatever comes out from then on is told;
+//   REM_TOLD   what came out on the day `data` was told.
+// A postponed episode comes out on another day, so it is told again by itself.
+// Files from before 2.23.0 have no REM_OFF, and in `data` the next date.
+enum { REM_OFF = -1, REM_ASKED = 0, REM_TOLD = 1 };
 typedef struct { char imdb[24]; char data[12]; int notified; } AgReminder;
 #define AG_REMIND_MAX 120
 static AgReminder reminders[AG_REMIND_MAX];
@@ -396,7 +404,7 @@ static void writeCache(void) {
     used += (size_t)snprintf(txt + used, cap - used,
                               "%s\t%s\t%s\t%d\t%d\t%d\t%s\t%s\t%s\t%lld"
                               "\t%s\t%s\t%s\t%d\t%d\t%s\t%d\t%d"
-                              "\t%lld\t%d\t%d\t%d\t%d\t%s\n",
+                              "\t%lld\t%d\t%d\t%d\t%d\t%s\t%d\t%d\t%d\t%d\t%d\t%lld\n",
                               cache[i].imdb, t, po, cache[i].status,
                               cache[i].season, cache[i].episode2, ne,
                               cache[i].dataNext, cache[i].dataUlt,
@@ -405,7 +413,9 @@ static void writeCache(void) {
                               cache[i].duration, cache[i].seasons, ge,
                               cache[i].ultT, cache[i].ultE,
                               cache[i].premiere, cache[i].premiereT, cache[i].premiereE,
-                              cache[i].movie, cache[i].lanc, cache[i].digital);
+                              cache[i].movie, cache[i].lanc, cache[i].digital,
+                              cache[i].firstE, cache[i].opens, cache[i].before,
+                              cache[i].dropT, cache[i].dropE, cache[i].lastAt);
     if (used + AG_LINE_BYTES >= cap) break;
   }
   data_write_light(file("agenda"), txt);
@@ -448,6 +458,12 @@ static void readCache(void) {
     q = field(q, n, sizeof n); r.movie = atoi(n);
     q = field(q, n, sizeof n); r.lanc = atoi(n);
     q = field(q, r.digital, sizeof r.digital);
+    q = field(q, n, sizeof n); r.firstE = atoi(n);
+    q = field(q, n, sizeof n); r.opens = atoi(n);
+    q = field(q, n, sizeof n); r.before = atoi(n);
+    q = field(q, n, sizeof n); r.dropT = atoi(n);
+    q = field(q, n, sizeof n); r.dropE = atoi(n);
+    q = field(q, n, sizeof n); r.lastAt = atoll(n);
     (void)q;
     if (r.imdb[0]) cache[nCache++] = r;
     while (*p && *p != '\n') p++;
@@ -593,16 +609,6 @@ void schedule_register(const char *imdb, const char *title_text, const char *pos
   if (dataUlt && ehIso(dataUlt)) snprintf(r->dataUlt, sizeof r->dataUlt, "%.10s", dataUlt);
   r->watched = (long long)time(NULL);
   cacheDirty = 1;
-  { // Postponement: if the reminder's date changed, the notice for that day is no
-    // longer valid and goes back to being pending.
-    int i;
-    for (i = 0; i < nReminders; i++)
-      if (!strcmp(reminders[i].imdb, id) &&
-          strcmp(reminders[i].data, r->dataNext)) {
-        snprintf(reminders[i].data, sizeof reminders[i].data, "%s", r->dataNext);
-        reminders[i].notified = 0;
-      }
-  }
   writeCache();
   pthread_mutex_unlock(&lock);
 }
@@ -658,6 +664,12 @@ const AgItem *schedule_log(const char *imdb) {
   it.movie = r->movie; it.lanc = r->lanc;
   snprintf(it.digital, sizeof it.digital, "%s", r->digital);
   it.known = 1;
+  if (r->ultT > 0 && r->ultE > 0) {
+    it.lastT = r->ultT; it.lastE = r->ultE;
+    if (r->dropT == r->ultT && r->dropE == r->ultE) {
+      it.firstE = r->firstE; it.opens = r->opens; it.before = r->before; it.lastAt = r->lastAt;
+    }
+  }
   pthread_mutex_unlock(&lock);
   it.reminder = schedule_reminder(id);
   return &it;
@@ -739,16 +751,33 @@ int schedule_phrase(const char *imdb, char *dst, size_t size) {
 // ---------------------------------------------------------------------------
 // lembretes
 // ---------------------------------------------------------------------------
-int schedule_reminder(const char *imdb) {
-  char id[24];
+// What was said about it: a copy of its line, or 0 when nothing was.
+static int said(const char *id, AgReminder *out) {
   int i, has = 0;
-  seriesOf(id, sizeof id, imdb);
-  if (!id[0]) return 0;
   pthread_mutex_lock(&lock);
-  for (i = 0; i < nReminders; i++)
-    if (!strcmp(reminders[i].imdb, id)) { has = 1; break; }
+  for (i = 0; i < nReminders && !has; i++)
+    if (!strcmp(reminders[i].imdb, id)) { *out = reminders[i]; has = 1; }
   pthread_mutex_unlock(&lock);
   return has;
+}
+
+// Reminded about without asking. What was saved or unsaved a moment ago counts before the
+// list is made again.
+static int isFollowed(const char *id) {
+  int i;
+  if (saved_has(id)) return 1;
+  for (i = 0; i < nFollows; i++)
+    if (!strcmp(follows[i].imdb, id))
+      return follows[i].started || (follows[i].follow && !saved_removed_ms(id));
+  return 0;
+}
+
+int schedule_reminder(const char *imdb) {
+  AgReminder l;
+  char id[24];
+  seriesOf(id, sizeof id, imdb);
+  if (!id[0]) return 0;
+  return said(id, &l) ? l.notified != REM_OFF : isFollowed(id);
 }
 
 int schedule_can_remember(const char *imdb) {
@@ -787,77 +816,119 @@ static int isKept(const char *id) {
 
 int schedule_toggle_reminder(const char *imdb) {
   char id[24];
-  int i, found = -1, new_one = 0;
+  int i, on, follow;
   const AgItem *r;
   seriesOf(id, sizeof id, imdb);
   if (!id[0]) return 0;
-  r = schedule_log(imdb);
+  r = schedule_log(id);
+  on = schedule_reminder(id);
+  follow = isFollowed(id);
   pthread_mutex_lock(&lock);
-  for (i = 0; i < nReminders; i++)
-    if (!strcmp(reminders[i].imdb, id)) { found = i; break; }
-  if (found >= 0) {
-    reminders[found] = reminders[--nReminders];
-    new_one = 0;
-    if (keeping && nKept < 16 && !isKept(id)) snprintf(keptIds[nKept++], sizeof keptIds[0], "%s", id);
-  } else if (r && r->dataNext[0] && nReminders < AG_REMIND_MAX) {
+  for (i = 0; i < nReminders && strcmp(reminders[i].imdb, id); i++) {}
+  if (i < nReminders) reminders[i] = reminders[--nReminders];
+  if (on && keeping && nKept < 16 && !isKept(id)) snprintf(keptIds[nKept++], sizeof keptIds[0], "%s", id);
+  // Followed is on by itself, not followed is off: only the other way round is a line.
+  if (on == follow && nReminders < AG_REMIND_MAX && (on || (r && r->dataNext[0]))) {
     AgReminder *l = &reminders[nReminders++];
     memset(l, 0, sizeof *l);
     snprintf(l->imdb, sizeof l->imdb, "%s", id);
-    snprintf(l->data, sizeof l->data, "%s", r->dataNext);
-    new_one = 1;
-  }
+    snprintf(l->data, sizeof l->data, "%s", schedule_today());
+    l->notified = on ? REM_OFF : REM_ASKED;
+    on = !on;
+  } else on = follow;
   writeReminders();
   pthread_mutex_unlock(&lock);
-  return new_one;
+  return on;
+}
+
+// Trakt had everything as watched: its count is from before the new ones came out. While some
+// are left it can't say which, so that settles it only where the episode has no number.
+static int caughtUp(const char *id, int unnumbered) {
+  int aired = 0, done = 0, r = trakt_active() ? trakt_series_progress(id, &aired, &done) : 0;
+  return r == 1 || (unnumbered && r == 2 && aired > 0 && aired - done <= 1);
+}
+
+// THE RULE of what is worth a reminder (schedule.h, "EVERYTHING FOLLOWED").
+static int dropState(const AgDrop *d, int before) {
+  const char *id = d->it->imdb;
+  if (d->season <= 0) return caughtUp(id, 1) ? AG_DROP_DUE : AG_DROP_BEHIND;
+  if (watched_ep_state(id, d->season, d->first) == 1 || watched_ep_state(id, d->season, d->last) == 1)
+    return AG_DROP_SEEN;
+  if (d->opens && d->season == 1) return AG_DROP_DUE;
+  if (d->opens ? before > 0 && watched_ep_state(id, d->season - 1, before) == 1
+               : watched_ep_state(id, d->season, d->first - 1) == 1) return AG_DROP_DUE;
+  return caughtUp(id, 0) ? AG_DROP_DUE : AG_DROP_BEHIND;
+}
+
+int schedule_drops(AgDrop *out2, int max, int days) {
+  int i, n = 0;
+  long long now = todayForced[0] ? daysOfIso(todayForced) * 86400LL + 86399 : (long long)time(NULL);
+  // Until Trakt has said what was watched, everybody looks behind.
+  if (trakt_active() && !trakt_watched_known()) return 0;
+  for (i = 0; i < nFollows && n < max; i++) {
+    const AgItem *it = &follows[i];
+    AgDrop d;
+    AgReminder l;
+    int days_, before, told = said(it->imdb, &l);
+    if (it->movie || !it->reminder) continue;
+    memset(&d, 0, sizeof d);
+    d.it = it;
+    days_ = it->dataNext[0] ? schedule_days(it->dataNext) : AG_NO_DATA;
+    // Its day has come and the record is from before that. Its hour too, where it is known.
+    if (days_ != AG_NO_DATA && days_ <= 0 && it->premiere <= now) {
+      d.when = it->dataNext;
+      d.season = it->season; d.first = d.last = it->episode2;
+      d.opens = d.first == 1;
+      before = it->lastT == d.season - 1 ? it->lastE : 0;
+    } else {
+      days_ = it->dataUlt[0] ? schedule_days(it->dataUlt) : AG_NO_DATA;
+      if (days_ == AG_NO_DATA || it->lastAt > now) continue;
+      d.when = it->dataUlt;
+      d.season = it->lastT; d.last = it->lastE;
+      d.first = it->firstE > 0 ? it->firstE : it->lastE;
+      d.opens = it->firstE > 0 ? it->opens : d.first == 1;
+      before = it->before;
+    }
+    if (days_ > 0 || days_ < -days) continue;
+    d.told = told && l.notified == REM_TOLD && !strcmp(d.when, l.data);
+    d.state = dropState(&d, before);
+    if (d.state == AG_DROP_BEHIND && told &&
+        (l.notified == REM_ASKED ? strcmp(d.when, l.data) >= 0 : !strcmp(d.when, l.data)))
+      d.state = AG_DROP_DUE;                       // asked for
+    out2[n++] = d;
+  }
+  return n;
 }
 
 void schedule_mark_notified(const char *imdb) {
   char id[24];
   int i;
+  const char *day = NULL;
   seriesOf(id, sizeof id, imdb);
+  for (i = 0; i < nFollows && !day; i++)
+    if (!strcmp(follows[i].imdb, id)) {
+      int d = follows[i].dataNext[0] ? schedule_days(follows[i].dataNext) : AG_NO_DATA;
+      day = d != AG_NO_DATA && d <= 0 ? follows[i].dataNext : follows[i].dataUlt;
+    }
+  if (!day || !day[0]) return;
   pthread_mutex_lock(&lock);
-  for (i = 0; i < nReminders; i++)
-    if (!strcmp(reminders[i].imdb, id)) { reminders[i].notified = 1; break; }
-  writeReminders();
+  for (i = 0; i < nReminders && strcmp(reminders[i].imdb, id); i++) {}
+  if (i < nReminders && reminders[i].notified != REM_OFF) {
+    snprintf(reminders[i].data, sizeof reminders[i].data, "%.10s", day);
+    reminders[i].notified = REM_TOLD;
+    writeReminders();
+  }
   pthread_mutex_unlock(&lock);
 }
 
 int schedule_due(const AgItem **out2, int max) {
-  int i, n = 0;
-  for (i = 0; i < nFollows && n < max; i++) {
-    int d;
-    // A movie on its day is the bell's "Now streaming" (arrival.c), not an episode.
-    if (follows[i].movie) continue;
-    if (!follows[i].reminder || !follows[i].dataNext[0]) continue;
-    { int j, notified = 0;
-      pthread_mutex_lock(&lock);
-      for (j = 0; j < nReminders; j++)
-        if (!strcmp(reminders[j].imdb, follows[i].imdb)) { notified = reminders[j].notified; break; }
-      pthread_mutex_unlock(&lock);
-      if (notified) continue; }
-    d = schedule_days(follows[i].dataNext);
-    if (d == AG_NO_DATA || d > 0) continue;
-    out2[n++] = &follows[i];
-  }
-  return n;
-}
-
-int schedule_premieres(const AgItem **out2, const char **when, int max, int days) {
-  int i, n = 0;
-  for (i = 0; i < nFollows && n < max; i++) {
-    const char *iso = NULL;
-    int d;
-    if (follows[i].reminder || follows[i].movie) continue;
-    d = follows[i].dataNext[0] ? schedule_days(follows[i].dataNext) : AG_NO_DATA;
-    if (d != AG_NO_DATA && d <= 0 && d >= -days) iso = follows[i].dataNext;
-    else if (follows[i].dataUlt[0]) {
-      d = schedule_days(follows[i].dataUlt);
-      if (d != AG_NO_DATA && d <= 0 && d >= -days) iso = follows[i].dataUlt;
-    }
-    if (!iso) continue;
-    out2[n] = &follows[i];
-    when[n] = iso;
-    n++;
+  static AgDrop v[AG_MAX];
+  int i, n = 0, q = schedule_drops(v, AG_MAX, AG_DROP_DAYS);
+  for (i = 0; i < q && n < max; i++) {
+    AgReminder l;
+    if (v[i].state != AG_DROP_DUE || !said(v[i].it->imdb, &l)) continue;
+    if (l.notified == REM_TOLD && !strcmp(l.data, v[i].when)) continue;
+    out2[n++] = v[i].it;
   }
   return n;
 }
@@ -898,7 +969,7 @@ static int keyOrder(const AgItem *a) {
   return 100005;
 }
 
-// filme: 1 movie, 0 series, -1 = whatever the record says (a reminder).
+// filme: 1 movie, 0 series, -1 = whatever the record says (on the list only for its reminder).
 // comecou: this source proves the owner STARTED the show (Continue watching,
 // local progress, Trakt history) — a watchlist entry doesn't.
 static void puts_(const char *imdb, const char *title_text, const char *poster, int movie,
@@ -916,6 +987,7 @@ static void puts_(const char *imdb, const char *title_text, const char *poster, 
   memset(it, 0, sizeof *it);
   it->movie = movie > 0;
   it->started = started;
+  it->follow = movie >= 0;
   snprintf(it->imdb, sizeof it->imdb, "%s", id);
   if (title_text) snprintf(it->title_text, sizeof it->title_text, "%s", title_text);
   if (poster) snprintf(it->poster, sizeof it->poster, "%s", poster);
@@ -936,6 +1008,8 @@ static void puts_(const char *imdb, const char *title_text, const char *poster, 
     if (movie < 0) it->movie = r->movie;
     it->lanc = r->lanc;
     snprintf(it->digital, sizeof it->digital, "%s", r->digital);
+    it->lastT = r->lastT; it->lastE = r->lastE;
+    it->firstE = r->firstE; it->opens = r->opens; it->before = r->before; it->lastAt = r->lastAt;
     // The cache is what has the good title when the catalog has not published yet —
     // it is the first-startup case, in which the screen opens before discovery.
     if (!it->title_text[0] && r->title_text[0])
@@ -943,7 +1017,10 @@ static void puts_(const char *imdb, const char *title_text, const char *poster, 
     if (!it->poster[0] && r->poster[0])
       snprintf(it->poster, sizeof it->poster, "%s", r->poster);
   }
-  it->reminder = schedule_reminder(id);
+  { AgReminder l;
+    int has = said(id, &l);
+    it->asked = has && l.notified != REM_OFF;
+    it->reminder = has ? it->asked : it->follow; }
 }
 
 // Bumped only when what the list SAYS changes: schedule_build runs every frame
@@ -1014,8 +1091,8 @@ static int visibleStatus(const AgItem *it) {
 
 static int visible(const AgItem *it) {
   if (!visibleStatus(it)) return 0;
-  // A reminder is the owner's explicit ask: it stays. Movies have no "caught up".
-  if (it->movie || it->reminder || isKept(it->imdb)) return 1;
+  // A reminder that was asked for stays. Movies have no "caught up".
+  if (it->movie || it->asked || isKept(it->imdb)) return 1;
   return emDay(it) == 1;
 }
 
@@ -1105,10 +1182,10 @@ int schedule_build(void) {
   //    disappears from the screen without the owner turning it off is worse
   //    than one extra row.
   { char ids[AG_REMIND_MAX][24];
-    int k, q;
+    int k, q = 0;
     pthread_mutex_lock(&lock);
-    q = nReminders;
-    for (k = 0; k < q; k++) snprintf(ids[k], sizeof ids[k], "%s", reminders[k].imdb);
+    for (k = 0; k < nReminders; k++)
+      if (reminders[k].notified != REM_OFF) snprintf(ids[q++], sizeof ids[0], "%s", reminders[k].imdb);
     pthread_mutex_unlock(&lock);
     for (k = 0; k < q && nFollows < AG_MAX; k++) puts_(ids[k], NULL, NULL, -1, 0);
     for (k = 0; k < nKept && nFollows < AG_MAX; k++) puts_(keptIds[k], NULL, NULL, -1, 0); }
@@ -1299,6 +1376,8 @@ typedef struct {
   char synopsis[400], kindEp[24], net[64], genre_name[48];
   int  duration, seasons;
   int  ultT, ultE;
+  int  firstE, opens, before;   // AgItem's, of ultT/ultE
+  long long lastAt;
   long long premiere;       // UTC seconds of the next episode; 0 = no instant
   int  premiereT, premiereE, premiereRequested;
   int  next, ult;
@@ -1369,6 +1448,12 @@ static int tmdbRead(AgSearch *b, const char *body_text) {
     }
   }
   b->seasons = (int)js_num(body_text, end_pos, "number_of_seasons", 0.0);
+  if (b->ultT > 1) {
+    const char *o;
+    for (o = js_array(body_text, end_pos, "seasons"); o && *o == '{'; o = js_next(js_end(o)))
+      if ((int)js_num(o, js_end(o), "season_number", -1.0) == b->ultT - 1)
+        b->before = (int)js_num(o, js_end(o), "episode_count", 0.0);
+  }
   // THE NETWORK is the first of networks[]. A series may have several
   // (co-production), and the first is the one TMDB treats as the main one — and
   // it is the same one that the logo row on the title screen draws first.
@@ -1404,7 +1489,31 @@ static int tmdbRead(AgSearch *b, const char *body_text) {
   return 1;
 }
 
-static int tmdbFetch(AgSearch *b, const char *imdb, long idT, const char *key2) {
+// WHAT ELSE CAME OUT THE DAY OF THE LAST EPISODE. The show's own body only names the last
+// one, and of a season that came out whole that is its finale. One request more, and only
+// while it is news (the reminders need it) and it isn't the season's first anyway.
+static void tmdbDrop(AgSearch *b, long idT, const char *key2, const char *today) {
+  char url[300], *c;
+  const char *v;
+  long ago = daysOfIso(today) - daysOfIso(b->dataUlt);
+  int e;
+  if (b->ultT <= 0 || b->ultE <= 0) return;
+  if (b->ultE == 1) { b->firstE = b->opens = 1; return; }
+  if (!ehIso(b->dataUlt) || !ehIso(today) || ago < 0 || ago > AG_DROP_DAYS) return;
+  snprintf(url, sizeof url, "https://api.themoviedb.org/3/tv/%ld/season/%d?api_key=%s", idT, b->ultT, key2);
+  c = download(url, NULL, NULL);
+  if (!c) return;
+  for (v = js_array(c, NULL, "episodes"), e = 0; v && *v == '{'; v = js_next(js_end(v)), e++) {
+    char day[16] = "";
+    int number = (int)js_num(v, js_end(v), "episode_number", 0.0);
+    js_text_root_em(v, js_end(v), "air_date", day, sizeof day);
+    if (number <= 0 || strcmp(day, b->dataUlt) || (b->firstE && b->firstE < number)) continue;
+    b->firstE = number; b->opens = e == 0;
+  }
+  free(c);
+}
+
+static int tmdbFetch(AgSearch *b, const char *imdb, long idT, const char *key2, const char *today) {
   char url[400];
   char *body_text;
   int ok;
@@ -1428,6 +1537,7 @@ static int tmdbFetch(AgSearch *b, const char *imdb, long idT, const char *key2) 
   if (!body_text) return 0;
   ok = tmdbRead(b, body_text);
   free(body_text);
+  if (ok) tmdbDrop(b, idT, key2, today);
   return ok;
 }
 
@@ -1529,10 +1639,13 @@ static void traktFetch(AgSearch *b, const char *imdb, const char *today) {
   // THE AIRING TIME for the Home's Schedule row. TMDB, when it decided the next
   // episode, only has the DAY; Trakt's first_aired is the real instant. One
   // extra request, and only for an episode in the next 14 days (the row's
-  // horizon), only when it is the SAME S/E TMDB named.
-  if (b->next && !b->premiereRequested && b->dataNext[0] && b->temp > 0 && today) {
-    long d = daysOfIso(b->dataNext) - daysOfIso(today);
-    if (daysOfIso(today) && d >= -1 && d <= 14) {
+  // horizon), only when it is the SAME S/E TMDB named. And for one that TMDB calls the last
+  // one since today or yesterday: it does so when the day begins, hours before the episode,
+  // and as long as Trakt has it as the next one it isn't out.
+  if (b->next && !b->premiereRequested && ehIso(today)) {
+    long h = daysOfIso(today), d = b->dataNext[0] && b->temp > 0 ? daysOfIso(b->dataNext) - h : 99;
+    long ago = b->dataUlt[0] && b->ultT > 0 ? h - daysOfIso(b->dataUlt) : 99;
+    if ((d >= -1 && d <= 14) || (ago >= 0 && ago <= 1)) {
       int t = 0, e = 0;
       char data[16] = "";
       long long inst = 0;
@@ -1541,7 +1654,8 @@ static void traktFetch(AgSearch *b, const char *imdb, const char *today) {
       if (r >= 0) b->premiereRequested = 1;
       if (r == 1 && inst > 0 && t == b->temp && e == b->ep) {
         b->premiere = inst; b->premiereT = t; b->premiereE = e;
-      }
+      } else if (r == 1 && inst > 0 && t == b->ultT && e <= b->ultE && e >= (b->firstE ? b->firstE : b->ultE))
+        b->lastAt = inst;
     }
   }
   if (!b->ult) {
@@ -1664,6 +1778,26 @@ static int cinemetaRead(AgSearch *b, const char *body_text, const char *today) {
     }
     foundSomething = 1;
   }
+  // The same as tmdbDrop, from the list that is already here.
+  if (b->ultT > 0 && b->ultE > 0 && !b->firstE) {
+    char last[12] = "", day[12];
+    int turn, low = 0;
+    for (turn = 0; turn < 2; turn++)
+      for (v = js_array(m, end_pos, "videos"); v && v < end_pos; v = js_next(js_end(v))) {
+        const char *vf = js_end(v);
+        char rel[40] = "";
+        int t = (int)js_num(v, vf, "season", 0.0), e = (int)js_num(v, vf, "episode", 0.0);
+        if (!turn && t == b->ultT - 1 && t > 0 && e > b->before) b->before = e;
+        if (t != b->ultT || e <= 0) continue;
+        if (!low || e < low) low = e;
+        js_text_root_em(v, vf, "released", rel, sizeof rel);
+        if (!ehIso(rel)) continue;
+        air_day(rel, american, day);
+        if (!turn) { if (e == b->ultE) snprintf(last, sizeof last, "%s", day); }
+        else if (last[0] && !strcmp(day, last) && (!b->firstE || e < b->firstE)) b->firstE = e;
+      }
+    b->opens = b->firstE > 0 && b->firstE == low;
+  }
   return foundSomething || b->status[0];
 }
 
@@ -1675,6 +1809,20 @@ static void cinemetaFetch(AgSearch *b, const char *imdb, const char *today) {
   if (!body_text) return;
   cinemetaRead(b, body_text, today);
   free(body_text);
+}
+
+static void registerDrop(const char *imdb, const AgSearch *b) {
+  char id[24];
+  AgReg *r;
+  seriesOf(id, sizeof id, imdb);
+  pthread_mutex_lock(&lock);
+  r = findLocked(id);
+  if (r) {
+    r->firstE = b->firstE; r->opens = b->opens; r->before = b->before;
+    r->dropT = b->ultT; r->dropE = b->ultE; r->lastAt = b->lastAt; cacheDirty = 1;
+    writeCache();
+  }
+  pthread_mutex_unlock(&lock);
 }
 
 // From AgSearch to the cache. The caller's `titulo` (the catalog's) wins over
@@ -1696,6 +1844,7 @@ static int writeSearch(const char *imdb, const char *title_text, const AgSearch 
   // -1 = "asked, the source had no number": stops needsFetch re-asking.
   if (b->dataUlt[0])
     schedule_register_ult(imdb, b->ultT > 0 ? b->ultT : -1, b->ultE > 0 ? b->ultE : -1);
+  if (b->ultT > 0 && b->ultE > 0) registerDrop(imdb, b);
   return 1;
 }
 
@@ -1712,7 +1861,7 @@ static void fetchSeries(const char *imdb, const char *title_text, const char *po
                         long idT, const char *key2, const char *today) {
   AgSearch b;
   memset(&b, 0, sizeof b);
-  if (key2 && key2[0]) tmdbFetch(&b, imdb, idT, key2);
+  if (key2 && key2[0]) tmdbFetch(&b, imdb, idT, key2, today);
   traktFetch(&b, imdb, today);
   // Cinemeta comes in when the DATE is missing, or when what the screen draws is
   // missing and neither the catalog nor the previous source gave it (name,
@@ -1967,14 +2116,6 @@ static void registerMovie(const char *imdb, const char *title_text, const AgSear
   if (b->duration > 0) r->duration = b->duration;
   r->watched = (long long)time(NULL);
   cacheDirty = 1;
-  { // A reminder follows the release day, like a series' postponement.
-    int i;
-    for (i = 0; i < nReminders; i++)
-      if (!strcmp(reminders[i].imdb, imdb) && next[0] && strcmp(reminders[i].data, next)) {
-        snprintf(reminders[i].data, sizeof reminders[i].data, "%s", next);
-        reminders[i].notified = 0;
-      }
-  }
   writeCache();
   pthread_mutex_unlock(&lock);
 }
@@ -2141,7 +2282,7 @@ int schedule_pending(void) {
   for (i = 0; i < nFollows; i++) {
     if (needsFetch(follows[i].imdb) && !triedRecent(follows[i].imdb)) q++;
     // Trakt's "caught up?" answer still on its way (the Home's startup hold).
-    else if (!follows[i].movie && !follows[i].reminder && visibleStatus(&follows[i]) &&
+    else if (!follows[i].movie && !follows[i].asked && visibleStatus(&follows[i]) &&
              emDay(&follows[i]) < 0) q++;
   }
   return q;
@@ -2183,7 +2324,7 @@ int schedule_ep_recent(const char *imdb, int days, int *season, int *episode2) {
   r = findLocked(id);
   if (r) {
     // The NEXT episode's day has come (the record is from before it aired), or
-    // the LAST one aired within the window. Same two cases as schedule_premieres.
+    // the LAST one aired within the window. Same two cases as schedule_drops.
     int d = r->dataNext[0] ? schedule_days(r->dataNext) : AG_NO_DATA;
     if (d != AG_NO_DATA && d <= 0 && d >= -days && r->season > 0 && r->episode2 > 0) {
       *season = r->season; *episode2 = r->episode2; ok = 1;

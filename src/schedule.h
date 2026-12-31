@@ -36,14 +36,24 @@
 // closed app, and this app has no background service. Saying "we will notify
 // you" would be a lie.
 //
-// What the reminder DOES, and it is real:
-//   - it stores the intent in lembretes-p<N>.txt, per profile, through the same
-//     atomic data_write as the session (fileirasui-p<N>.txt pattern);
-//   - the series goes to the top of the Agenda screen, with the day marked;
-//   - when the day ARRIVES, schedule_due() returns the reminders that are due
-//     and not yet notified, once per episode — the same content-mark discipline
-//     as update.c and rec_intro.c. Whoever opens the app sees the notice;
-//     whoever does not sees nothing, and the interface does not promise otherwise.
+// EVERYTHING FOLLOWED IS REMINDED ABOUT, WITHOUT ASKING (Roro, 2026-12-31: "by
+// default everything Ive saved should have a reminder to it"). A movie's is its
+// digital release (arrival.h). A show's is an episode that is NEXT FOR THE PERSON:
+//   - the first episode of a season, when the season before it was watched to its end
+//     (or when it is the very first of the show);
+//   - any other episode, when the one right before it was watched;
+//   - somebody behind is told nothing: "if I havent watched the first episode and the
+//     next comes out then no reminder".
+// Episodes that come out on one day are one reminder (AgDrop). The rule is dropState()
+// in schedule.c, and show_news() in tools/phone_alerts.py for the phone: change them
+// together.
+//
+// lembretes-p<N>.txt, per profile, keeps only what differs from that:
+//   - a show whose reminder was turned OFF;
+//   - a show nobody follows, for which one was asked. The first thing that comes out
+//     after asking is told whatever was watched; from then on the rule above.
+// Whoever opens the app sees the notice (notices.c); on the older looks one that was
+// asked for has a card too (schedule_due, schedule_notice.c).
 //
 // ---------------------------------------------------------------------------
 // WHAT LIST IS "THE SERIES I FOLLOW"
@@ -85,7 +95,8 @@ typedef struct {
   char nameEp[120];
   char dataNext[12];      // ISO "2026-09-18"; "" = no date
   char dataUlt[12];       // ISO date of the last episode that aired
-  int  reminder;          // 1 = the owner asked to be reminded
+  int  reminder;          // 1 = what comes out is told (the default for what is followed)
+  int  asked;             // 1 = the owner asked for that reminder: it stays on the Schedule
   // --- WHAT CAME IN THE SAME BODY AND WAS THROWN AWAY -----------------------
   //
   // The five fields below come out of the SAME /tv/<id> that this module already
@@ -124,6 +135,13 @@ typedef struct {
   // 1 = a source proves the owner started the show (Continue watching, local
   // progress, Trakt history). Without Trakt it decides "caught up".
   int started;
+  int follow;             // saved or started, and not only on the list for its reminder
+  // THE LAST DAY AN EPISODE CAME OUT (dataUlt), for the reminders. 0 = not known.
+  int lastT, lastE;       // its last episode
+  int firstE;             // its first one: a whole season can come out on one day
+  int opens;              // 1 = that one is the first of its season
+  int before;             // the last episode number of the season before it
+  long long lastAt;       // UTC seconds, when TMDB called it out before its hour; else 0
 } AgItem;
 
 // Which release of a movie dataNext is.
@@ -185,7 +203,8 @@ int schedule_digital_to_come(const char *imdb, char day[12]);
 // unknown). MAIN THREAD; the answer lands in the record.
 void schedule_look_up_movie(const char *imdb, const char *title_text, long tmdb, int year);
 
-int schedule_reminder(const char *imdb);            // 1 = ligado
+// 1 = on, which is what everything followed is until it is turned off.
+int schedule_reminder(const char *imdb);
 // Turns on/off and STORES. Returns the new state. Ignores whoever cannot be reminded.
 int schedule_toggle_reminder(const char *imdb);
 // The Schedule was opened: a title whose reminder is taken off from here on stays on the list,
@@ -257,20 +276,32 @@ int schedule_milestone(const AgItem *it, char *dst, size_t size);
 void schedule_support(const AgItem *it, char *dst, size_t size);
 
 // --- due reminders ----------------------------------------------------------
-// SERIES reminders whose date has arrived and that have not yet been notified (a
-// movie's day is arrival.c's). Fills
-// `saida` with pointers into the built list. Call schedule_build first.
+// The reminders somebody ASKED for whose episode came out and that were not given yet
+// (a movie's day is arrival.c's). Fills `out2` with pointers into the followed list. Call
+// schedule_build first.
 int schedule_due(const AgItem **out2, int max);
-// Marks as notified and STORES: the same episode does not notify twice.
+// Marks as given and STORES: what came out that day is not told twice.
 void schedule_mark_notified(const char *imdb);
 
-// NEW EPISODES OF EVERY FOLLOWED SERIES (no reminder needed), for the
-// notification bell. An episode that aired in the last `dias` days: the next
-// episode's date has arrived, or the last episode's date is that recent.
-// Series with a reminder are left out (schedule_due covers them). `quando`
-// receives, per item, the ISO date that aired (pointer into the item). Call
-// schedule_build first. Dedup is the caller's: the date goes in its id.
-int schedule_premieres(const AgItem **out2, const char **when, int max, int days);
+// WHAT CAME OUT of the shows with a reminder in the last `days` days, one entry per show
+// (its latest day), and whether it is next for the person. A show about which that isn't
+// known yet (Trakt still answering) is left out. Call schedule_build first; telling each
+// one once is the caller's part.
+typedef enum {
+  AG_DROP_BEHIND = 0,     // something before it wasn't watched: not a word
+  AG_DROP_DUE,            // up to date until it came out: this is the reminder
+  AG_DROP_SEEN            // already watched
+} AgDropState;
+typedef struct {
+  const AgItem *it;
+  const char *when;       // ISO day, inside the item
+  int season, first, last;   // which episodes; 0 = the source gave no numbers
+  int opens;              // 1 = `first` is the first of its season
+  int state;              // AgDropState
+  int told;               // said already, by the card or by a version before 2.23.0
+} AgDrop;
+#define AG_DROP_DAYS 14   // as long as a movie's release is news (CH_WINDOW_DAYS)
+int schedule_drops(AgDrop *out2, int max, int days);
 
 // Season/episode of the last aired episode, stored with the record (the three
 // sources all give it). Called by the background update; 0/0 is ignored.

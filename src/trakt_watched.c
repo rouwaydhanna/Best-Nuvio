@@ -255,6 +255,8 @@ static TvEpisode *aEps;
 static int inMovies, inSeries, inEps;
 static TvLast *aLast;                   // when each show was watched last
 static int inLast;
+static int epsKnown;
+int trakt_watched_known(void) { return epsKnown; }
 
 long long trakt_watched_last_ms(const char *id) {
   TvLast want, *v;
@@ -430,7 +432,7 @@ static void forgetApplied(void) {
   for (int i = 0; i < inEps; i++) watched_ep_set(aEps[i].id, aEps[i].temp, aEps[i].ep, 0);
   free(aMovies); free(aSeries); free(aEps); free(aLast);
   aMovies = aSeries = NULL; aEps = NULL; aLast = NULL;
-  inMovies = inSeries = inEps = inLast = 0;
+  inMovies = inSeries = inEps = inLast = epsKnown = 0;
 }
 
 void trakt_watched_pump(void) {
@@ -453,7 +455,7 @@ void trakt_watched_pump(void) {
         watched_ep_set(aEps[i].id, aEps[i].temp, aEps[i].ep, 0);
     free(aEps); aEps = ready.eps; inEps = ready.nEps;
     free(aLast); aLast = ready.last; inLast = ready.last ? ready.nLast : 0;
-    ready.series = NULL; ready.eps = NULL; ready.last = NULL; ready.seriesNew = 0;
+    ready.series = NULL; ready.eps = NULL; ready.last = NULL; ready.seriesNew = 0; epsKnown = 1;
   }
   // 2. A different account (or none): forget, and read again from scratch.
   const char *cred = on ? cab.aut : "";

@@ -1,17 +1,24 @@
 #!/usr/bin/env python3
-"""A push to the phone when a saved movie gets its digital release.
+"""A push to the phone when something saved comes out: a movie's digital release,
+or the next episode of a show.
 
 Run twice a day by .github/workflows/phone-alerts.yml; the TV can be off. It
-reads the public Trakt watchlist, asks TMDB when each movie can first be bought
-or rented online, and sends the news to the ntfy app.
+reads the public Trakt watchlist and what was watched, asks TMDB when each movie
+can first be bought or rented online, and sends the news to the ntfy app.
 
     PHONE_ALERTS="trakt-name ntfy-topic" TMDB_API_KEY=... phone_alerts.py state.json
 
 - Digital release = the first "digital" date in Sweden or the US; anywhere else
   only when those two have none. No date at all: the first day a service in one
   of the two has it.
-- state.json remembers which movies are out, so each one is told once. Movies
-  already out when they are first seen are never told.
+- Shows: the saved ones and the ones that were started. An episode is told when
+  the person was up to date until it came out: the one right before it is watched
+  (for the first of a season, the last of the season before; the first of the show
+  has nothing before it). Somebody behind is told nothing, now or later. What comes
+  out on one day is one alert. The app has the same rule: dropState() in
+  src/schedule.c. Change them together.
+- state.json remembers what is out, so each one is told once. What was already out
+  when it is first seen is never told.
 - The repository is public, and so are its logs: nothing here prints a title,
   the Trakt name, the topic or an address. Only counts.
 - A service that doesn't answer is not a failure (every failed run is an email
@@ -37,7 +44,9 @@ PAUSE = float(os.environ.get("ALERTS_PAUSE", "5"))   # seconds before a second t
 COUNTRIES = {"SE": "Sweden", "US": "the US"}         # in order of preference
 DIGITAL = 4                                          # TMDB's release type
 OLD_DAYS = 730      # no digital date after this long: it never gets one, it is out
-SEPARATE = 3        # more movies than this on one day share one alert
+SEPARATE = 3        # more news of a kind than this in one round share one alert
+OLD_EPISODE_DAYS = 14   # after this long an episode is no news, even if no round saw it
+SAME_DAY = datetime.timedelta(hours=20)
 BROKEN_DAYS = 7
 
 
@@ -60,6 +69,8 @@ def ask(service, url, headers=None, body=None):
             time.sleep(PAUSE * attempt)
         try:
             with urllib.request.urlopen(request, timeout=30) as answer:
+                if answer.status == 204:     # Trakt: there is no such episode
+                    raise Missing(service)
                 return json.load(answer), answer.headers
         except urllib.error.HTTPError as error:
             if error.code == 404:
@@ -80,26 +91,36 @@ def trakt_key():
     return re.search(r'^TRK="([^"]+)"', env, re.M).group(1)
 
 
-def saved_movies(user):
-    """{TMDB id: Trakt's movie} of the whole watchlist, page by page."""
-    headers = {"trakt-api-version": "2", "trakt-api-key": trakt_key()}
-    base = f"{TRAKT}/users/{urllib.parse.quote(user, safe='')}/watchlist/movies"
-    found, others, page, pages = {}, [], 1, 1
+def trakt(path):
+    return ask("Trakt", f"{TRAKT}/{path}",
+               {"trakt-api-version": "2", "trakt-api-key": trakt_key()})
+
+
+def trakt_list(user, path):
+    """Every entry of one of the person's lists, page by page."""
+    page, pages = 1, 1
     while page <= pages:
         try:
-            items, info = ask("Trakt", f"{base}?page={page}&limit=100", headers)
+            items, info = trakt(f"users/{urllib.parse.quote(user, safe='')}/{path}"
+                                f"{'&' if '?' in path else '?'}page={page}&limit=100")
         except Missing:
             raise Down("Trakt: no such name") from None
-        for item in items:
-            # Under "movie", or the entry itself when the list has one kind only.
-            movie = item.get("movie") or (item if item.get("ids") and "show" not in item else {})
-            if movie.get("ids", {}).get("tmdb"):
-                found[str(movie["ids"]["tmdb"])] = movie
-            else:
-                others.append(sorted(item))
+        yield from items
         # Without the header, a full page means there may be another one.
         pages = min(int(info.get("X-Pagination-Page-Count") or page + (len(items) >= 100)), 50)
         page += 1
+
+
+def saved_movies(user):
+    """{TMDB id: Trakt's movie} of the whole watchlist."""
+    found, others = {}, []
+    for item in trakt_list(user, "watchlist/movies"):
+        # Under "movie", or the entry itself when the list has one kind only.
+        movie = item.get("movie") or (item if item.get("ids") and "show" not in item else {})
+        if movie.get("ids", {}).get("tmdb"):
+            found[str(movie["ids"]["tmdb"])] = movie
+        elif "show" not in item:
+            others.append(sorted(item))
     if others:   # names of fields, nothing of what is in them
         print(f"Entries that aren't a movie TMDB has: {len(others)}, like {others[0]}.")
     return found
@@ -244,6 +265,146 @@ def check(state, user, topic, key, today):
         raise trouble
 
 
+def followed_shows(user):
+    """{Trakt id: (Trakt's show, the (season, episode) pairs watched)}, saved or started."""
+    found = {}
+    for item in trakt_list(user, "watched/shows?extended=progress"):
+        seen = {(season["number"], episode["number"])
+                for season in item.get("seasons") or [] for episode in season.get("episodes") or []
+                if episode.get("completed") is not False}
+        found[str(item["show"]["ids"]["trakt"])] = (item["show"], seen)
+    for item in trakt_list(user, "watchlist/shows"):
+        show = item.get("show") or (item if item.get("ids") and "movie" not in item else {})
+        if show.get("ids", {}).get("trakt"):
+            found.setdefault(str(show["ids"]["trakt"]), (show, set()))
+    return found
+
+
+def moment(text):
+    return datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def season_out(show_id, number, now):
+    """The episodes of a season that are out, in order."""
+    try:
+        season = trakt(f"shows/{show_id}/seasons/{number}?extended=full")[0]
+    except Missing:
+        return []
+    return sorted((e for e in season if e.get("first_aired") and moment(e["first_aired"]) <= now),
+                  key=lambda e: e["number"])
+
+
+def last_day(show_id, last, now):
+    """(what came out together with the last episode, the (season, episode) before that)."""
+    season = season_out(show_id, last["season"], now)
+    fresh = [e for e in season if moment(last["first_aired"]) - moment(e["first_aired"]) < SAME_DAY
+             and e["number"] <= last["number"]] or [last]
+    earlier = [e for e in season if e["number"] < fresh[0]["number"]]
+    if earlier:
+        return fresh, (last["season"], earlier[-1]["number"])
+    if last["season"] <= 1:
+        return fresh, None
+    before = season_out(show_id, last["season"] - 1, now)
+    # A season Trakt doesn't have can't have been watched there.
+    return fresh, (last["season"] - 1, before[-1]["number"] if before else 0)
+
+
+def episode_words(show, fresh, opens):
+    """Title and message of what came out."""
+    first, last = fresh[0], fresh[-1]
+    title, number = show["title"], first["season"]
+    if opens and len(fresh) > 1:
+        return f"{title}: season {number} is out", f"{len(fresh)} episodes are out."
+    if opens:
+        return f"{title}: season {number} is out", "The first episode is here."
+    if len(fresh) > 1:
+        return f"{title}: {len(fresh)} new episodes", \
+            f"Season {number}, episodes {first['number']} to {last['number']}."
+    name = f": {last['title']}" if last.get("title") else ""
+    text = f"Season {number}, episode {last['number']}{name}."
+    if "finale" in (last.get("episode_type") or "") and "mid" not in last["episode_type"]:
+        text += " It's the finale."
+    return f"{title}: new episode", text
+
+
+def show_news(show_id, show, seen, since, now):
+    """(when its last episode came out, None or what to say about it)."""
+    try:
+        last = trakt(f"shows/{show_id}/last_episode?extended=full")[0]
+    except Missing:
+        return since, None
+    if not last.get("first_aired") or last["first_aired"] <= since or last["season"] < 1:
+        return since, None
+    aired = moment(last["first_aired"])
+    if aired > now or (now - aired).days >= OLD_EPISODE_DAYS:
+        return since, None
+    fresh, before = last_day(show_id, last, now)
+    news_ = {(e["season"], e["number"]) for e in fresh}
+    if news_ & seen or (before and before not in seen):
+        return last["first_aired"], None
+    return last["first_aired"], (*episode_words(show, fresh, not before or before[0] < last["season"]),
+                                 last)
+
+
+def backdrop(show, key):
+    """A picture without spoilers, or nothing: the alert goes without it."""
+    try:
+        path = ask("TMDB", f"{TMDB}/tv/{show['ids']['tmdb']}?api_key={key}")[0].get("backdrop_path")
+    except (Down, Missing, KeyError):
+        return {}
+    return {"attach": "https://image.tmdb.org/t/p/w780" + path} if path else {}
+
+
+def check_shows(state, user, topic, key, now):
+    """The same for shows: state["shows"] has when the last episode dealt with came out."""
+    shows = followed_shows(user)
+    stamp = now.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    told = state.setdefault("shows", {})
+    since = state.get("shows_ok") or stamp       # one saved since the last round
+    if shows:
+        for gone in set(told) - set(shows):
+            del told[gone]
+    out, trouble = [], None
+    for show_id, (show, seen) in shows.items():
+        try:
+            when, what = show_news(show_id, show, seen, told.get(show_id, since), now)
+        except Down as problem:
+            trouble = problem
+            break
+        if what:
+            out.append((show_id, show, when, what))
+        else:
+            told[show_id] = when
+    sent = 0
+    try:
+        if len(out) > SEPARATE:
+            push(topic, f"New episodes of {len(out)} shows",
+                 "\n".join(show["title"] for _, show, _, _ in out), tags=["tv"])
+            told.update({show_id: when for show_id, _, when, _ in out})
+            sent = 1
+        else:
+            for show_id, show, when, (title, text, last) in out:
+                extra = backdrop(show, key)
+                if show["ids"].get("slug"):
+                    extra["click"] = (f"https://trakt.tv/shows/{show['ids']['slug']}"
+                                      f"/seasons/{last['season']}/episodes/{last['number']}")
+                push(topic, title, text, tags=["tv"], **extra)
+                told[show_id] = when
+                sent += 1
+        if not trouble and not state.get("shows_welcomed"):
+            push(topic, "Show reminders are on",
+                 f"Watching {len(shows)} shows, saved or started. You hear about a new season or "
+                 "episode when you're up to date with the show.", tags=["tv"])
+            state["shows_welcomed"] = True
+            sent += 1
+    except Down as problem:
+        trouble = problem
+    print(f"Shows: {len(shows)}. Alerts sent: {sent}.")
+    if trouble:
+        raise trouble
+    state["shows_ok"] = stamp
+
+
 def broken(state, topic, today):
     """Nothing has worked for a week: says so once. 0 when the phone knows."""
     since = datetime.date.fromisoformat(state["last_ok"])
@@ -251,7 +412,7 @@ def broken(state, topic, today):
         return 0
     state["told"] = True
     try:
-        push(topic, "Movie alerts have stopped working",
+        push(topic, "Phone alerts have stopped working",
              f"The last check that worked was on {short(state['last_ok'], today)}. "
              "Ask Claude to look at the phone alerts.")
         return 0
@@ -275,9 +436,10 @@ def main(path):
     user, topic = setup
     if os.environ.get("GITHUB_ACTIONS"):
         print(f"::add-mask::{user}\n::add-mask::{topic}")
-    today = datetime.datetime.now(ZoneInfo("Europe/Stockholm")).date()
+    now = datetime.datetime.now(datetime.timezone.utc)
     if os.environ.get("ALERTS_TODAY"):
-        today = datetime.date.fromisoformat(os.environ["ALERTS_TODAY"])
+        now = datetime.datetime.fromisoformat(os.environ["ALERTS_TODAY"] + "T12:00:00+00:00")
+    today = now.astimezone(ZoneInfo("Europe/Stockholm")).date()
 
     yesterday = today - datetime.timedelta(1)
     state = {"last_ok": yesterday.isoformat(), "welcomed": False, "films": {}}
@@ -285,16 +447,20 @@ def main(path):
         state = json.loads(path.read_text(encoding="utf-8"))
     except (FileNotFoundError, ValueError):   # the first run, or another secret since
         pass
-    result = 0
-    try:
-        check(state, user, topic, key, today)
+    result, fine = 0, True
+    for part, when in (check, today), (check_shows, now):   # one doesn't wait for the other
+        try:
+            part(state, user, topic, key, when)
+        except Exception as problem:   # whatever it is, the next round tries again
+            fine = False
+            if isinstance(problem, Down):
+                print(f"Not finished ({problem}). The next run tries again.")
+            else:   # its message could hold a title or an address: only where it was
+                where = traceback.extract_tb(problem.__traceback__)[-1]
+                print(f"Not finished ({type(problem).__name__} in {where.name}, line {where.lineno}).")
+    if fine:
         state["last_ok"], state["told"] = today.isoformat(), False
-    except Exception as problem:   # whatever it is, the next round tries again
-        if isinstance(problem, Down):
-            print(f"Not finished ({problem}). The next run tries again.")
-        else:   # its message could hold a title or an address: only where it was
-            where = traceback.extract_tb(problem.__traceback__)[-1]
-            print(f"Not finished ({type(problem).__name__} in {where.name}, line {where.lineno}).")
+    else:
         result = broken(state, topic, today)
     path.write_text(json.dumps(state))
     return result

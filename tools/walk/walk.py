@@ -127,13 +127,13 @@ class App:
             if rates: self.phone_rates(rates[0])
             if net: cmd[1:1] = [HERE + "/addon.py", net[0], str(len(self.name) * 7 + self.opts_seed)]
             self.procs.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=with_me,
-                                               env=dict(os.environ, MOCK_TORRENTS="1" if "torrents" in o else "", MOCK_SEEN="1" if {"seen", "rewatch", "premiere"} & set(o) else "",
+                                               env=dict(os.environ, MOCK_TORRENTS="1" if "torrents" in o else "", MOCK_SEEN="1" if {"seen", "rewatch", "premiere", "aired"} & set(o) else "",
                                                         MOCK_AGAIN="1" if "rewatch" in o else "", MOCK_SAVED=self.tmp + "/watchlist" if phone else "",
                                                         MOCK_RATED=self.tmp + "/ratings" if rates else "",
                                                         MOCK_FAKES=short(a, self.tmp) if "fakes" in o else "",
                                                         MOCK_NOTICE="".join(x[7:] or "always" for x in o if x.split("-")[0] == "notice"),
                                                         MOCK_CLIP=short(a, self.tmp, 30) if any(x.split("-")[0] == "notice" for x in o) else "",
-                                                        MOCK_IN_CINEMAS="1" if "in-cinemas" in o else "", MOCK_PREMIERE="1" if "premiere" in o else "",
+                                                        MOCK_IN_CINEMAS="1" if "in-cinemas" in o else "", MOCK_PREMIERE="1" if "premiere" in o else "", MOCK_AIRED="1" if "aired" in o else "",
                                                         MOCK_WRONG=only_dub(a, self.tmp) if "wrong" in o else "",
                                                         MOCK_GRAPH="".join(x[6:] for x in o if x.startswith("graph:")),
                                                         MOCK_DEVMODE="".join(x[8:] for x in o if x.startswith("devmode:")))))
@@ -180,7 +180,7 @@ class App:
             h = 1469598103934665603
             for b in b"demo": h = (h ^ b) * 1099511628211 & (1 << 64) - 1
             open("%s/seekr-%016x-key.txt" % (self.data, h), "w").write("sk_live_" + "0" * 64)
-        if "rewatch" in o or "account" in o: env["NV_PROBE_ACCOUNT"] = "1"
+        if {"rewatch", "account", "aired"} & set(o): env["NV_PROBE_ACCOUNT"] = "1"
         if a.film: env["NV_PROBE_FILM"] = self.tmp + "/film"
         for x in o:
             if x.startswith("hitch:"): env["NV_PROBE_HITCH"] = x[6:]

@@ -160,7 +160,7 @@ static int  sheetDur;
 // old parse threw them away, as it threw away the movie's status and runtime
 // before the tech sheet existed.
 static char agStatus[32], agDataNext[16], agDataUlt[16], agNameEp[120];
-static int  agTemp, agEp;
+static int  agTemp, agEp, agUltT, agUltE;
 static struct { char yt[16], name_str[80], mini[80]; } trailer[EX_TRAILER_MAX];
 static int  nTrailer;
 // The hero needs a trailer before the person opens the detail page, but loading
@@ -789,7 +789,7 @@ static void *fetch(void *arg) {
         // object in the body and the ended series would inherit the date of something else.
         if (series2) {
           const char *b = strstr(body_text, "\"next_episode_to_air\"");
-          agTemp = agEp = 0;
+          agTemp = agEp = agUltT = agUltE = 0;
           agDataNext[0] = agNameEp[0] = agDataUlt[0] = 0;
           js_text(body_text, endC, "status", agStatus, sizeof agStatus);
           if (b) {
@@ -807,8 +807,11 @@ static void *fetch(void *arg) {
           if (b) {
             const char *o = strchr(b, '{');
             const char *null = strstr(b, "null");
-            if (o && (!null || null > o))
+            if (o && (!null || null > o)) {
               js_text(o, js_end(o), "air_date", agDataUlt, sizeof agDataUlt);
+              agUltT = (int)js_num(o, js_end(o), "season_number", 0.0);
+              agUltE = (int)js_num(o, js_end(o), "episode_number", 0.0);
+            }
           }
         }
         if (!series2) {
@@ -985,9 +988,11 @@ static void *fetch(void *arg) {
         // OUTSIDE THE LOCK on purpose: schedule_register writes to disk and has
         // its own lock. Holding this module's lock during a file write
         // would make drawing wait for the disk on the main thread.
-        if (series2 && (agStatus[0] || agDataNext[0]))
+        if (series2 && (agStatus[0] || agDataNext[0])) {
           schedule_register(id, NULL, NULL, agStatus, agTemp, agEp, agNameEp,
                            agDataNext, agDataUlt);
+          schedule_register_ult(id, agUltT, agUltE);
+        }
         // TRAILER OF THE MOST RECENT SEASON, when the title has none
         // (#123). One extra GET only in that case; the season trailer belongs to the
         // series, not to an episode.
@@ -1272,7 +1277,7 @@ static void resetPublished(void) {
   nTrailer = sheetDur = nStudio = 0;
   sheetStatus[0] = sheetCountries[0] = sheetCert[0] = sheetLanc[0] = 0;
   agStatus[0] = agDataNext[0] = agDataUlt[0] = agNameEp[0] = 0;
-  agTemp = agEp = 0;
+  agTemp = agEp = agUltT = agUltE = 0;
   memset(watched2, 0, sizeof watched2);
   progressReady = nextT = nextE = 0;
   epsShown = epsWatched = 0;

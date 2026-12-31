@@ -12,6 +12,20 @@
 // a test in this repository has already overwritten the owner's real data. Here the .sh
 // exports NUVIO_DADOS to a temporary folder and the first check is that
 // data_dir() is EXACTLY it. If it is not, the test aborts without writing anything.
+#include "trakt.h"
+#include "trakt_watched.h"
+// What Trakt says of a show, when the test wants to say it: -1 = the real ones answer.
+static int saysTrakt = -1, saysAired, saysDone;
+static int test_active(void) { return saysTrakt >= 0 || trakt_active(); }
+static int test_known(void) { return saysTrakt >= 0 || trakt_watched_known(); }
+static int test_progress(const char *id, int *aired, int *done) {
+  if (saysTrakt < 0) return trakt_series_progress(id, aired, done);
+  *aired = saysAired; *done = saysDone;
+  return saysTrakt;
+}
+#define trakt_active test_active
+#define trakt_watched_known test_known
+#define trakt_series_progress test_progress
 #include "../src/schedule.c"
 #include "profiles.h"
 #include "settings.h"
@@ -68,6 +82,10 @@ static char *fakeDownload(const char *url, int seconds, const char *const *cab, 
   }
   if (strstr(url, "api.themoviedb.org/3/find/")) {
     nTmdb++; *st = 200; return strdup("{\"tv_results\":[{\"id\":93740}]}"); }
+  if (strstr(url, "/tv/93740/season/3?")) {     // the last two came out together
+    nTmdb++; *st = 200; return strdup("{\"episodes\":[{\"episode_number\":6,\"air_date\":\"2026-09-05\"},"
+      "{\"episode_number\":7,\"air_date\":\"2026-09-12\"},{\"episode_number\":8,\"air_date\":\"2026-09-12\"},"
+      "{\"episode_number\":9,\"air_date\":\"2026-09-19\"}]}"); }
   if (strstr(url, "api.themoviedb.org/3/tv/93740")) {
     nTmdb++; *st = 200; return readFile("tests/fixtures/tmdb_tv_voltando.json"); }
   return NULL;
@@ -380,26 +398,6 @@ int main(void) {
   CHECK(schedule_reminder("tt10255564") == 1, "profile 1 gets its reminder back");
   CHECK(schedule_log("tt1520211") == NULL, "profile 1 does NOT see what profile 2 wrote");
 
-  // --- POSTPONEMENT: a new date resets the notice ------------------------
-  // If TMDB postpones the episode, the reminder stays valid and the notice is
-  // due again. Without this, a postponement would notify on the old day and never again.
-  schedule_mark_notified("tt10255564");
-  { int i, notified = -1;
-    for (i = 0; i < nReminders; i++)
-      if (!strcmp(reminders[i].imdb, "tt10255564")) notified = reminders[i].notified;
-    CHECK(notified == 1, "marked as notified"); }
-  schedule_register("tt10255564", NULL, NULL, "Returning Series", 3, 9,
-                   "The Last Empress", "2026-09-26", "2026-09-12");
-  { int i, notified = -1;
-    char data[12] = "";
-    for (i = 0; i < nReminders; i++)
-      if (!strcmp(reminders[i].imdb, "tt10255564")) {
-        notified = reminders[i].notified;
-        snprintf(data, sizeof data, "%s", reminders[i].data);
-      }
-    CHECK(notified == 0, "data nova zera o avisado");
-    CHECK(!strcmp(data, "2026-09-26"), "e adota a data nova: [%s]", data); }
-
   // --- EXPIRED REMINDER ----------------------------------------------------
   // The calendar is built from the catalog, and the test runs without any catalog: what
   // holds the line up here is the third schedule_build source — whoever has a
@@ -413,7 +411,17 @@ int main(void) {
     if (q == 1) CHECK(!strcmp(dev[0]->imdb, "tt10255564"), "e o certo");
     schedule_mark_notified("tt10255564");
     q = schedule_due(dev, 4);
-    CHECK(q == 0, "notified only once, got %d", q); }
+    CHECK(q == 0, "notified only once, got %d", q);
+    // Postponed after all: it comes out on another day, and is told then.
+    schedule_register("tt10255564", NULL, NULL, "Returning Series", 3, 9, "The Last Empress", "2026-09-26", "2026-09-12");
+    schedule_build();
+    CHECK(schedule_due(dev, 4) == 0, "postponed: not out yet");
+    schedule_set_today("2026-09-26");
+    watched_ep_set("tt10255564", 3, 8, 1);
+    schedule_build();
+    CHECK(schedule_due(dev, 4) == 1, "and on its new day it is told");
+    watched_ep_forget();
+    schedule_set_today("2026-09-16"); }
 
   // A still-future date does not expire.
   schedule_register("tt10255564", NULL, NULL, "Returning Series", 3, 9,
@@ -560,13 +568,22 @@ int main(void) {
   } else {
     nCinemeta = nTrakt = nTmdb = 0;
     fetchSeries("tt10255564", "", "", 0, desc_key_tmdb(), "2026-09-16");
-    CHECK(nTmdb == 2 && nCinemeta == 0 && nTrakt == 0,
-            "with a key: only TMDB (find + tv), no Cinemeta (tm=%d cm=%d tr=%d)", nTmdb, nCinemeta, nTrakt);
+    CHECK(nTmdb == 3 && nCinemeta == 0 && nTrakt == 0,
+            "with a key: only TMDB (find, tv, the season that is news), no Cinemeta (tm=%d cm=%d tr=%d)", nTmdb, nCinemeta, nTrakt);
     { const AgItem *r = schedule_log("tt10255564");
       CHECK(r && !strcmp(r->dataNext, "2026-09-19"), "data do TMDB: [%s]", r ? r->dataNext : "");
       CHECK(r && !strcmp(r->net, "Apple TV+"), "rede so o TMDB tem: [%s]", r ? r->net : "");
       CHECK(r && !strcmp(r->genre_name, "Sci-Fi & Fantasy"), "genres[0].name do TMDB: [%s]", r ? r->genre_name : "");
-      CHECK(r && strstr(r->poster, "image.tmdb.org"), "cartaz do TMDB: [%s]", r ? r->poster : ""); }
+      CHECK(r && strstr(r->poster, "image.tmdb.org"), "cartaz do TMDB: [%s]", r ? r->poster : "");
+      restart();
+      r = schedule_log("tt10255564");
+      CHECK(r && r->lastT == 3 && r->lastE == 8 && r->firstE == 7 && !r->opens,
+            "episodes 7 and 8 on one day, from the disk: S%dE%d first %d opens %d",
+            r ? r->lastT : -1, r ? r->lastE : -1, r ? r->firstE : -1, r ? r->opens : -1); }
+    // Weeks later that day is no news: one request less.
+    nTmdb = 0;
+    fetchSeries("tt10255564", "", "", 0, desc_key_tmdb(), "2026-10-16");
+    CHECK(nTmdb == 2, "old news isn't asked about, got %d", nTmdb);
   }
   schedule_net_test(NULL);
 
@@ -650,6 +667,122 @@ int main(void) {
     schedule_net_test(NULL);
     schedule_set_today(NULL); }
 
+  // =========================================================================
+  // REMINDED WITHOUT ASKING (Roro, 2026-12-31)
+  // =========================================================================
+  { AgDrop v[8];
+    AgSearch b;
+    CatItem ci;
+    const char *id = "tt8800001";
+#define DROP(what, wanted) do { int q_; schedule_build(); q_ = schedule_drops(v, 8, AG_DROP_DAYS); \
+      CHECK(q_ == 1 && v[0].state == (wanted), "%s: %d, state %d", what, q_, q_ ? v[0].state : -1); } while (0)
+#define NO_DROP(what) do { schedule_build(); CHECK(schedule_drops(v, 8, AG_DROP_DAYS) == 0, "%s", what); } while (0)
+    nReminders = 0; nCache = 0; writeReminders(); watched_ep_forget();
+    schedule_set_today("2027-02-10");
+    memset(&ci, 0, sizeof ci);
+    snprintf(ci.imdb, sizeof ci.imdb, "%s", id);
+    snprintf(ci.title_text, sizeof ci.title_text, "A show");
+    snprintf(ci.kind, sizeof ci.kind, "series");
+    saved_set(&ci, 1);
+
+    // Season 2 begins today; season 1 had 8 episodes.
+    schedule_register(id, "A show", "", "Returning Series", 2, 1, "Back", "2027-02-10", "2026-03-01");
+    schedule_register_ult(id, 1, 8);
+    schedule_build();
+    CHECK(schedule_reminder(id), "saved: its reminder is on");
+    DROP("season 1 not watched", AG_DROP_BEHIND);
+    watched_ep_set(id, 1, 7, 1);
+    DROP("all but its finale", AG_DROP_BEHIND);
+    watched_ep_set(id, 1, 8, 1);
+    DROP("season 1 watched", AG_DROP_DUE);
+    CHECK(v[0].opens && v[0].season == 2 && v[0].first == 1, "and it is the new season");
+    schedule_set_today("2027-02-09");
+    NO_DROP("the day before: nothing");
+    schedule_set_today("2027-02-10");
+
+    // The next week. The record knows what came out as "last" now.
+    schedule_set_today("2027-02-17");
+    memset(&b, 0, sizeof b);
+    snprintf(b.status, sizeof b.status, "Returning Series");
+    snprintf(b.dataUlt, sizeof b.dataUlt, "2027-02-17"); b.ultT = 2; b.ultE = 2; b.firstE = 2;
+    snprintf(b.dataNext, sizeof b.dataNext, "2027-02-24"); b.temp = 2; b.ep = 3;
+    writeSearch(id, "A show", &b);
+    DROP("episode 1 not watched: not a word about 2", AG_DROP_BEHIND);
+    watched_ep_set(id, 2, 1, 1);
+    DROP("episode 1 watched: 2 is told", AG_DROP_DUE);
+    CHECK(!v[0].opens && v[0].first == 2 && v[0].last == 2, "episode 2, and only it");
+    watched_ep_set(id, 2, 2, 1);
+    DROP("2 watched somewhere else", AG_DROP_SEEN);
+    schedule_set_today("2027-02-24");
+    DROP("3 is out, the record is a week old", AG_DROP_DUE);
+    CHECK(v[0].first == 3, "episode 3, got %d", v[0].first);
+    schedule_set_today("2027-03-20");
+    NO_DROP("a month later it is no news");
+
+    // A whole season on one day: one reminder, by the season before it.
+    memset(&b, 0, sizeof b);
+    snprintf(b.status, sizeof b.status, "Returning Series");
+    snprintf(b.dataUlt, sizeof b.dataUlt, "2027-03-19");
+    b.ultT = 3; b.ultE = 8; b.firstE = 1; b.opens = 1; b.before = 3;
+    writeSearch(id, "A show", &b);
+    DROP("season 2 not finished", AG_DROP_BEHIND);
+    // Trakt's count from before the season came out: some left, and fewer than came out now.
+    saysTrakt = 2; saysAired = 11; saysDone = 10;
+    DROP("one left on Trakt, from the season before", AG_DROP_BEHIND);
+    saysAired = saysDone = 0;
+    DROP("Trakt with no answer", AG_DROP_BEHIND);
+    saysTrakt = 1; saysAired = saysDone = 11;
+    DROP("all watched on Trakt, which numbers it otherwise", AG_DROP_DUE);
+    saysTrakt = -1;
+    watched_ep_set(id, 2, 3, 1);
+    restart();
+    DROP("season 2 watched, season 3 is out whole", AG_DROP_DUE);
+    CHECK(v[0].opens && v[0].first == 1 && v[0].last == 8, "eight episodes, one reminder");
+    // TMDB says "out" when the day begins; Trakt knows the hour.
+    b.lastAt = daysOfIso("2027-03-21") * 86400LL;
+    writeSearch(id, "A show", &b);
+    NO_DROP("its hour hasn't come");
+    b.lastAt = 0;
+    writeSearch(id, "A show", &b);
+
+    // Turned off for this one show, across a restart, and on again.
+    CHECK(schedule_toggle_reminder(id) == 0 && !schedule_reminder(id), "turned off");
+    restart();
+    NO_DROP("off: not a word");
+    CHECK(!schedule_reminder(id), "still off after a restart");
+    CHECK(schedule_toggle_reminder(id) == 1 && nReminders == 0, "on again, as everything");
+    DROP("and it is told", AG_DROP_DUE);
+    // Unsaved, and nothing of it was started here: no reminder.
+    saved_set(&ci, 0);
+    CHECK(!schedule_reminder(id), "unsaved: off at once");
+    NO_DROP("unsaved: not a word");
+
+    // The very first episode of a saved show has nothing before it.
+    snprintf(ci.imdb, sizeof ci.imdb, "tt8800002"); saved_set(&ci, 1);
+    schedule_register("tt8800002", "New one", "", "Returning Series", 1, 1, "Pilot", "2027-03-20", "");
+    DROP("a show that begins", AG_DROP_DUE);
+    schedule_register("tt8800002", "New one", "", "Returning Series", 1, 2, "Two", "2027-03-20", "2027-03-13");
+    schedule_register_ult("tt8800002", 1, 1);
+    DROP("and its second one, with the first not watched", AG_DROP_BEHIND);
+    saved_set(&ci, 0);
+
+    // Asked for on a show nobody follows: the first thing that comes out is told whatever was
+    // watched, and from then on it goes by the same rule.
+    schedule_register("tt8800003", "Asked", "", "Returning Series", 4, 5, "Five", "2027-03-22", "2027-03-15");
+    CHECK(schedule_toggle_reminder("tt8800003") == 1, "asked for");
+    schedule_set_today("2027-03-22");
+    DROP("asked: told", AG_DROP_DUE);
+    CHECK(!v[0].told, "not said yet");
+    schedule_mark_notified("tt8800003");
+    restart();
+    DROP("the same day, after it was said", AG_DROP_DUE);
+    CHECK(v[0].told, "said already: not new again");
+    schedule_register("tt8800003", "Asked", "", "Returning Series", 4, 6, "Six", "2027-03-29", "2027-03-22");
+    schedule_set_today("2027-03-29");
+    DROP("the next one, with that one not watched", AG_DROP_BEHIND);
+    nReminders = 0; watched_ep_forget();
+    schedule_set_today(NULL); }
+
   { // The Schedule's filter.
     AgItem it;
     schedule_set_today("2026-12-09");
@@ -670,8 +803,10 @@ int main(void) {
     it.started = 0;
     CHECK(!visible(&it), "never started (only on the list): out");
     it.reminder = 1;
+    CHECK(!visible(&it), "the reminder everything has doesn't bring it in");
+    it.asked = 1;
     CHECK(visible(&it), "with a reminder stays even without starting");
-    it.reminder = 0; it.started = 1;
+    it.reminder = it.asked = 0; it.started = 1;
     it.status = AG_UNKNOWN; it.dataUlt[0] = 0;
     CHECK(!visible(&it), "unknown with nothing: out");
     it.known = 0;

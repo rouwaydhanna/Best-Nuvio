@@ -68,6 +68,8 @@
 #          coming:few (the schedule has a show in 3 days, a film in 10 and a show in 40), coming:none,
 #          seen (with tmdb: Trakt has watched films and shows, whole and in part),
 #          premiere (with tmdb: a show came out today, and its first episode was watched),
+#          aired (with tmdb: today Lost has a new season and 3 Body Problem a new episode, both
+#          with all before them watched, and Locke & Key a new season nobody is ready for),
 #          rewatch (the same, and one of the shows seen whole is being watched again; its
 #          cards know their episodes, as with account),
 #          account (the add-ons are the account's: Continue Watching knows the next episode),
@@ -363,6 +365,8 @@ savedrow | only:2.0 tmdb saved:5+33 | Down*2 Right*2 OK expect:open=detail expec
 # Saved on the phone while the app is open, and taken away there again: the page follows.
 savedphone | only:2.0 tmdb saved:33 | Down*2 Right*2 OK expect:open=detail expect:title=tt9900005 wait:1500 expect:saved=0 home saves:33+5 pause:16 OK expect:open=detail expect:saved=1 shot:saved home saves:33 pause:16 OK expect:open=detail expect:saved=0 shot:gone home
 # Alerts out of the clock: it says what came, the blue key opens the list, the page turns to each title.
+# Shows remind by themselves, only of what comes right after what was watched.
+reminded | only:2.0 tmdb aired | expect:log=trakt_watched.*episodes expect:file=avisos-vistos.txt:estreia:tt9900027:2:1 expect:!file=avisos-vistos.txt:estreia:tt9900021 wait:4000 shot:says Blue expect:open=notices wait:900 shot:list Down*2 wait:900 shot:end home expect:file=avisos-vistos.txt:estreia:tt9900021:3:1 expect:file=avisos-vistos.txt:estreia:tt9900015:2:2
 alerts   | only:2.0 env:NUVIO_AVISOS_DEMO=1 | wait:900 shot:says wait:5000 shot:second Blue expect:open=notices wait:900 shot:list Down wait:900 shot:episode Down*2 wait:900 shot:words Right OK wait:900 shot:gone Up*3 OK expect:open=detail expect:title=tt9900013 wait:900 shot:page home Up Right*8 shot:bell home
 # LG's Developer Mode has little time left: it is extended, and nothing is said about it.
 devmode  | only:2.0 devmode:300 | expect:log=999.h.left..extended.just.now Up Right*8 OK expect:screen=settings Down*7 Right Down shot:days Down OK wait:600 shot:kept Back*2 home Blue shot:quiet home

@@ -12,7 +12,8 @@
 //
 // FIVE ORIGINS, one same item:
 //   rec      friend recommendation (recommend.c)         -> opens Saved
-//   agenda   episode of a series with a reminder premiered -> opens the title
+//   agenda   a followed series has a new season or episode, and the person is up to
+//            date (schedule.h, EVERYTHING FOLLOWED) -> opens the title
 //   update   new version on GitHub (update.c)       -> opens the card
 //   canal    owner's notice, from avisos.json in the repo
 //            itself (raw.githubusercontent.com)          -> read only

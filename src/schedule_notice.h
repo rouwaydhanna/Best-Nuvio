@@ -6,10 +6,9 @@
 // something — the update card (update.c) and the Social explainer
 // (rec_intro.c), both with a per-content mark on disk.
 //
-// This card follows the same discipline: it opens on the home, once per
-// EPISODE (the mark is the reminder date, saved in lembretes-p<N>.txt), and
-// lists what premiered. Once closed, it does not come back — unless TMDB announces a new
-// date, and then it is another episode.
+// This card follows the same discipline: it opens on the home, once per EPISODE (what was
+// told is in lembretes-p<N>.txt), and lists what came out. Only for shows whose reminder was
+// asked for: what is followed reminds by itself in the alerts (notices.c), without a card.
 #ifndef NV_SCHEDULE_NOTICE_H
 #define NV_SCHEDULE_NOTICE_H
 #include <SDL2/SDL.h>

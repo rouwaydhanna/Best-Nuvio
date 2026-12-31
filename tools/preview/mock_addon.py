@@ -80,6 +80,10 @@ NOT_OUT = {6: (-20, 45), 8: (-10, None)} if os.environ.get("MOCK_IN_CINEMAS") el
 # With MOCK_PREMIERE this show came out today, two episodes at once and then one a week. TMDB
 # still says the first is the next to air, and Trakt has it as watched.
 PREMIERE = 0 if os.environ.get("MOCK_PREMIERE") else None
+# With MOCK_AIRED three shows of the list have news today (tv/<id> and its season): a season
+# out whole for somebody who watched the one before it, one for somebody who didn't, and the
+# next episode for somebody up to date.
+AIRED = {21: (3, 1, 8), 27: (2, 1, 8), 15: (2, 2, 2)} if os.environ.get("MOCK_AIRED") else {}
 CATALOGS = [("popular", "movie", "Popular"), ("popular", "series", "Popular"),
             ("new", "movie", "New releases"), ("top", "series", "Top rated")]
 
@@ -295,6 +299,9 @@ def tmdb(path, q):
                                 for k, p in enumerate(reversed(people(j + 1)[:3]))]}
     if len(at) == 7 and at[6] == "images": return {"id": 1, "stills": [{"file_path": "/bg-%d.jpg" % (j + k)} for k in range(7)]}
     if len(at) == 4 and at[2] == "season" and tv:    # how long each episode runs; the last one's isn't known yet
+        if j in AIRED and int(at[3]) == AIRED[j][0]:
+            return {"season_number": int(at[3]), "episodes": [{"episode_number": e, "name": "Episode %d" % e,
+                    "air_date": str(datetime.date.today() - datetime.timedelta(7 * (e < AIRED[j][1])))} for e in range(1, AIRED[j][2] + 1)]}
         return {"season_number": int(at[3]), "episodes": [{"episode_number": e, "crew": [], "guest_stars": [], "vote_average": 0,
                 "runtime": None if e == 8 else (59, 47, 125, 52, 38, 61, 44)[e - 1]} for e in range(1, 9)]}
     if at[2:]: return None
@@ -310,6 +317,11 @@ def tmdb(path, q):
     if tv: d.update(number_of_seasons=j % 5 + 1, content_ratings={"results": [{"iso_3166_1": "US", "rating": rate}]})
     else: d.update(runtime=92 + j % 60, release_dates={"results": [{"iso_3166_1": "US", "release_dates": [{"certification": rate}]}]})
     if tv and j == PREMIERE: d.update(status="Returning Series", next_episode_to_air={"season_number": 1, "episode_number": 1, "name": "One", "air_date": str(datetime.date.today())})
+    if tv and j in AIRED:
+        season, _, last = AIRED[j]
+        d.update(status="Returning Series", next_episode_to_air=None, number_of_seasons=season,
+                 seasons=[{"season_number": n, "episode_count": 8} for n in range(1, season + 1)],
+                 last_episode_to_air={"season_number": season, "episode_number": last, "name": "The last one", "air_date": str(datetime.date.today())})
     if at[0] == "movie" and j in NOT_OUT:      # in theaters, and with or without a digital day
         cinema, digital = (n and str(datetime.date.today() + datetime.timedelta(n)) for n in NOT_OUT[j])
         d.update(release_date=cinema, release_dates={"results": [{"iso_3166_1": "US", "release_dates": [
@@ -451,7 +463,7 @@ class H(BaseHTTPRequestHandler):
         m = re.match(r"/trakt/shows/(tt\d+)/seasons$", p)
         if m and os.environ.get("MOCK_GRAPH"): return self.out(json.dumps(graph(m[1])).encode(), "application/json")
         m = re.match(r"/trakt/shows/(\d+)/progress/watched$", p)
-        if m and AGAIN and int(m[1]) in SEEN_SHOWS: return self.out(json.dumps(progress(int(m[1]))).encode(), "application/json")
+        if m and (AGAIN or AIRED) and int(m[1]) in SEEN_SHOWS: return self.out(json.dumps(progress(int(m[1]))).encode(), "application/json")
         if p.startswith("/trakt/"): return self.out(json.dumps(history() if p == "/trakt/sync/history" else []).encode(), "application/json")
         if p.startswith("/seekr/") or p.startswith("/introdb/"): return self.scenes(p, parse_qs(urlsplit(self.path).query))
         m = re.match(r"/t/p/\w+/(?:\w+-)?face-(\d)\.jpg$", p)

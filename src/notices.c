@@ -835,6 +835,20 @@ void notices_end(void) {
   watchedWrite();
 }
 
+// "From · season 4, first episode", "From · season 4, 8 episodes", "From — S4E9 · The Last Tree".
+static void episodeWords(const AgDrop *d, char *dst, size_t size) {
+  const char *t = d->it->title_text, *name = d->when == d->it->dataNext ? d->it->nameEp : "";
+  int n = d->last - d->first + 1;
+  char day[48];
+  if (d->season <= 0) {
+    schedule_when(d->when, day, sizeof day);
+    snprintf(dst, size, i18n("%s · out %s"), t, day);
+  } else if (d->opens && n > 1) snprintf(dst, size, i18n("%s · season %d, %d episodes"), t, d->season, n);
+  else if (d->opens) snprintf(dst, size, i18n("%s · season %d, first episode"), t, d->season);
+  else if (n > 1) snprintf(dst, size, i18n("%s · %d new episodes"), t, n);
+  else snprintf(dst, size, i18n("%s — S%dE%d%s%s"), t, d->season, d->first, name[0] ? " · " : "", name);
+}
+
 // Sources the app already has: one item per state, updated every loop.
 static void harvestLocal(void) {
   int new_ones = 0;
@@ -855,34 +869,26 @@ static void harvestLocal(void) {
       snprintf(txt, sizeof txt, i18n("Version %s is available. You are on %s."), v, NV_VERSION);
       new_ones += by(id, AV_UPDATE, i18n("Update available"), txt, v);
     } }
-  // Schedule: overdue reminders (schedule_notice.c keeps opening its card;
-  // here the trace stays in the list for whoever closed the card without reading).
-  { const AgItem *dev[8];
-    int q = schedule_due(dev, 8), i;
+  // What came out of the shows with a reminder (schedule_drops): told when the person was up
+  // to date. For somebody behind it goes on the list of what was seen, so that catching up
+  // the day after doesn't bring it up late.
+  { static AgDrop v[40];
+    int q = schedule_drops(v, 40, AG_DROP_DAYS), i;
     for (i = 0; i < q; i++) {
-      char id[72], txt[300];
-      snprintf(id, sizeof id, "agenda:%s:%s", dev[i]->imdb, dev[i]->dataNext);
-      if (dev[i]->season > 0 && dev[i]->episode2 > 0)
-        snprintf(txt, sizeof txt, i18n("%s — S%dE%d%s%s"), dev[i]->title_text, dev[i]->season, dev[i]->episode2,
-                 dev[i]->nameEp[0] ? " · " : "", dev[i]->nameEp);
-      else snprintf(txt, sizeof txt, "%s", dev[i]->title_text);
-      new_ones += by(id, AV_SCHEDULE, i18n("New episode"), txt, dev[i]->imdb);
-    } }
-  // Every followed series (watchlist, library, in progress), not just the
-  // ones with "Remind me": an episode that aired in the last week. The date
-  // is in the id, so each episode notifies once.
-  { const AgItem *est[12];
-    const char *when_[12];
-    int q = schedule_premieres(est, when_, 12, 7), i;
-    for (i = 0; i < q; i++) {
-      char id[72], txt[300], day[48];
-      snprintf(id, sizeof id, "estreia:%s:%s", est[i]->imdb, when_[i]);
-      schedule_when(when_[i], day, sizeof day);
-      if (when_[i] == est[i]->dataNext && est[i]->season > 0 && est[i]->episode2 > 0)
-        snprintf(txt, sizeof txt, i18n("%s — S%dE%d%s%s"), est[i]->title_text, est[i]->season, est[i]->episode2,
-                 est[i]->nameEp[0] ? " · " : "", est[i]->nameEp);
-      else snprintf(txt, sizeof txt, i18n("%s · out %s"), est[i]->title_text, day);
-      new_ones += by(id, AV_SCHEDULE, i18n("New episode"), txt, est[i]->imdb);
+      const AgDrop *d = &v[i];
+      const AgItem *it = d->it;
+      char id[72], old[72], txt[300];
+      if (d->season > 0) snprintf(id, sizeof id, "estreia:%s:%d:%d", it->imdb, d->season, d->first);
+      else snprintf(id, sizeof id, "estreia:%s:%s", it->imdb, d->when);
+      // Before 2.23.0 its id had the day.
+      snprintf(old, sizeof old, "estreia:%s:%s", it->imdb, d->when);
+      if (wasWatched(old)) markWatched(id);
+      if (dismissed(old)) markWatched(offKey(id));
+      if (d->state == AG_DROP_SEEN) { take_out(id); continue; }
+      if (d->state == AG_DROP_BEHIND) { markWatched(id); continue; }
+      if (d->told) markWatched(id);   // on the list, and no longer new
+      episodeWords(d, txt, sizeof txt);
+      new_ones += by(id, AV_SCHEDULE, i18n(d->opens ? "New season" : "New episode"), txt, it->imdb);
     } }
   // Followed movies that became available to stream (arrival.c): the digital
   // release, or a later check finding them on a subscription/free service.
@@ -1273,7 +1279,7 @@ void notices_seen(const Notice *a) {
     }
   pthread_mutex_unlock(&lock);
   // The reminder was given: its card has nothing left to say (schedule_notice.h).
-  if (hit && a->kind == AV_SCHEDULE && !strncmp(a->id, "agenda:", 7)) schedule_mark_notified(a->target);
+  if (hit && a->kind == AV_SCHEDULE) schedule_mark_notified(a->target);
 }
 void notices_dismiss(const char *id) {
   Notice a;

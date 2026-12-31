@@ -2165,7 +2165,7 @@ void schedule_ui_draw(Uint32 now) {
   // Nothing on the schedule yet: there is no row to press OK on.
   if (n > 0)
   { TxtLine l = txt_line(TXT_COND_CAPTION,
-                           i18n("Press OK to set a reminder. It shows when you open the app that day."),
+                           i18n("Reminders are on for what you follow. Press OK to turn one off or on."),
                            170, 172, 180, 255);
     txt_draw(l, x, yc);
     yc += (float)l.h + 8.0f; }
