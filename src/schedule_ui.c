@@ -150,6 +150,11 @@
 #include "badges.h"
 #include "discovery.h"
 #include "history.h"
+#include "app.h"
+#include "card_open.h"
+#include "coming_up.h"
+#include "live_color.h"
+#include "pointer.h"
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
@@ -653,16 +658,19 @@ int schedule_ui_start(void) {
   for (i = 0; i <= HIST_MAX; i++) animH[i] = 0.0f;
   focusH = 0; scrollH = 0.0f; velH = 0.0f;
   inTabs = 0;
+  coming_start();
   history_request();
   histVersionView = -1;
   histSync();
   schedule_start();
+  schedule_keep(1);
   schedule_build();
   versionView = schedule_version();
   // One network pass per screen opening, and only for the followed series with a
   // missing or old record. See the long note in schedule.c: this is the only
   // request of the feature that does not come for free.
   schedule_update_consecutive();
+  if (coming_on() && coming_first() >= 0) focus = coming_first();
   // The headlines of each title, on their own thread and with a 6 h cache: it is
   // what the row's quote and the context menu's panel show.
   { int i, n = schedule_n();
@@ -680,12 +688,19 @@ int schedule_ui_wants_quit(void) { int s = quit; quit = 0; return s; }
 static void toggleReminder(void) {
   const AgItem *it = schedule_list(focus);
   if (it && it->imdb[0]) {
-    schedule_toggle_reminder(it->imdb);
+    int on = schedule_toggle_reminder(it->imdb);
+    if (coming_on()) coming_said(it, on);
     swapEm = SDL_GetTicks();
     // Rebuilds so the reminder's state returns to the row in the same frame. The
     // order does not change (the key is the date), so the focus stays where it was.
     schedule_build();
   }
+}
+
+static void askOpen(const AgItem *it) {
+  if (!it) return;
+  snprintf(askedOpen, sizeof askedOpen, "%s", it->imdb);
+  snprintf(askedKind, sizeof askedKind, "%s", it->movie ? "movie" : "tv");
 }
 
 #define CTX_N 3
@@ -720,15 +735,17 @@ void schedule_ui_event(const SDL_Event *e) {
     if (dur >= NV_HOLD_MS) {
       const AgItem *it = schedule_list(focus);
       if (!it) return;
+      card_open_from((GfxRect){ 0, 0, 0, 0 }, NULL, 0); card_open_taken();   // none on the page: in the middle
       ctxIsOpen = 1; ctxFocus = 0; ctxItem = focus;
       news_request(it->imdb, it->title_text, it->net, 1);
-    } else toggleReminder();
+    } else if (coming_on() && !coming_reminds(schedule_list(focus))) askOpen(schedule_list(focus));
+    else toggleReminder();
     return;
   }
   if (e->type != SDL_KEYDOWN) return;
   if (ctxIsOpen == 2) {
     int nn = news_n(schedule_list(ctxItem) ? schedule_list(ctxItem)->imdb : "");
-    if (back) { ctxIsOpen = 1; return; }
+    if (back) { if (coming_on()) app_snap_screen(); ctxIsOpen = 1; return; }
     if (k == SDLK_DOWN && notFocus < nn - 1) notFocus++;
     else if (k == SDLK_UP && notFocus > 0) notFocus--;
     return;
@@ -737,12 +754,13 @@ void schedule_ui_event(const SDL_Event *e) {
     const AgItem *it = schedule_list(ctxItem);
     int no = ctxOptions(it);
     if (back) { ctxIsOpen = 0; return; }
+    if (k == SDLK_LEFT && coming_on()) { ctxIsOpen = 0; return; }   // folded back, as every card
     if (k == SDLK_DOWN && ctxFocus < no - 1) ctxFocus++;
     else if (k == SDLK_UP && ctxFocus > 0) ctxFocus--;
     else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
       if (e->key.repeat) return;
-      if (ctxFocus == 0 && it) { snprintf(askedOpen, sizeof askedOpen, "%s", it->imdb); askedKind[0] = 0; ctxIsOpen = 0; }
-      else if (ctxFocus == 1) { ctxIsOpen = 2; notFocus = 0; }
+      if (ctxFocus == 0 && it) { askOpen(it); ctxIsOpen = 0; }
+      else if (ctxFocus == 1) { if (coming_on()) app_snap_screen(); ctxIsOpen = 2; notFocus = 0; }
       else { focus = ctxItem; toggleReminder(); ctxIsOpen = 0; }
     }
     return;
@@ -752,8 +770,8 @@ void schedule_ui_event(const SDL_Event *e) {
     // THE TAB PILLS. Moving the focus switches the tab at once, as the Home's
     // top bar does: there is no "focused but not chosen" tab to explain.
     int full = tab == 0 ? n > 0 : nH > 0;
-    if (k == SDLK_LEFT && tab > 0) tab--;
-    else if (k == SDLK_RIGHT && tab < 1) { tab++; history_request(); }
+    if (k == SDLK_LEFT && tab > 0) { if (coming_on()) app_snap_screen(); tab--; }
+    else if (k == SDLK_RIGHT && tab < 1) { if (coming_on()) app_snap_screen(); tab++; history_request(); }
     else if (k == SDLK_UP) quit = 1;
     else if ((k == SDLK_DOWN || k == SDLK_RETURN || k == SDLK_KP_ENTER) && full) inTabs = 0;
     return;
@@ -763,6 +781,11 @@ void schedule_ui_event(const SDL_Event *e) {
     else if (k == SDLK_UP) focusH--;
     else if (k == SDLK_DOWN && focusH < histFocusable() - 1) focusH++;
     else if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && !e->key.repeat) okSince = SDL_GetTicks();
+    return;
+  }
+  if (coming_on() && (k == SDLK_UP || k == SDLK_DOWN || k == SDLK_LEFT || k == SDLK_RIGHT)) {
+    int to = coming_move(focus, k);
+    if (to < 0) inTabs = 1; else focus = to;
     return;
   }
   if (k == SDLK_UP && focus == 0) { inTabs = 1; return; }
@@ -873,6 +896,8 @@ void schedule_ui_update(float dt, Uint32 now) {
     animTab[i] = reduces ? a : anim_spring(animTab[i], a, dt,
                                        a > animTab[i] ? NV_SPRING_FOCUS : NV_SPRING_BLUR);
   }
+  // The pictures side by side have no list to scroll.
+  if (coming_on() && tab == 0) { coming_update(dt, now, focus); return; }
   for (i = 0; i < histFocusable(); i++) {
     float a = (!inTabs && tab == 1 && focusH == i) ? 1.0f : 0.0f;
     animH[i] = reduces ? a
@@ -1664,12 +1689,53 @@ static void pillFocus(GfxRect lr, float ar, float ag, float ab, float a) {
   gfx_rect(light, 0, GFX_SHADOW, 1.0f, 0, 0, 0.5f, ar, ag, ab, 0.35f * a);
   gfx_color(lr, 16.0f / lr.h, ar, ag, ab, a);
 }
+// In the 2.0 look the same lines stand on the card that every held title opens.
+static void pointLine(int i, int b) { (void)b; ctxFocus = i; }
+static void pointOut(int a, int b) { (void)a; (void)b; ctxIsOpen = 0; }
+static int cardLines;
+static void lineTarget(int i, GfxRect r) { if (i < cardLines) pointer_target(r.x, r.y, r.w, r.h, pointLine, NULL, i, 0); }
+static void drawContextCard(const AgItem *it, float a) {
+  static CatItem who;
+  static float f[CTX_N], mix = 1;
+  static int was = -1;
+  static Uint32 last;
+  const CatItem *ci = scheduleCatalogItem(it);
+  float dt = clock_ - last < 100u ? (float)(clock_ - last) / 1000.0f : 0;
+  CardLine v[CTX_N];
+  int i, n = ctxOptions(it);
+  if (clock_ - last >= 100u) { was = it->reminder; mix = 1; for (i = 0; i < CTX_N; i++) f[i] = i == ctxFocus; }
+  last = clock_;
+  if (was != it->reminder) { was = it->reminder; mix = 0; }
+  mix = anim_ramp(mix, 1, dt, 180);
+  memset(&who, 0, sizeof who);
+  snprintf(who.title_text, sizeof who.title_text, "%s", it->title_text);
+  snprintf(who.poster, sizeof who.poster, "%s", ci && ci->poster[0] ? ci->poster : it->poster);
+  memset(v, 0, sizeof v);
+  v[0].name = "Title page";  v[0].value = "Open";
+  v[1].name = "Latest news"; v[1].value = "Read";
+  v[2].name = "Reminder";    v[2].value = it->reminder ? "On" : "Off"; v[2].was = it->reminder ? "Off" : "On";
+  for (i = 0; i < n; i++) {
+    f[i] = anim_spring(f[i], i == ctxFocus ? 1.0f : 0.0f, dt, NV_SPRING_FOCUS);
+    v[i].mix = i == 2 ? mix : 1; v[i].at = (float)i; v[i].a = 1; v[i].f = f[i];
+  }
+  cardLines = n;
+  txt_boost(4);
+  if (ctxIsOpen && pointer_active()) {
+    GfxRect p = card_open_rect();
+    pointer_layer();
+    pointer_target(0, 0, NV_SCREEN_W, NV_SCREEN_H, NULL, pointOut, 0, 0);
+    pointer_target(p.x, p.y, p.w, p.h, NULL, NULL, 0, 0);
+  }
+  card_open_draw(&who, v, n, (float)n, a, 0, ctxIsOpen && pointer_active() ? lineTarget : NULL);
+}
+
 static void drawContext(float a) {
   const AgItem *it = schedule_list(ctxItem);
   GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
   float ar, ag, ab, ink = settings_accent_ink(&ar, &ag, &ab);
   int tf = settings_ink_focus(), tf2 = settings_ink_focus2();
   if (!it) return;
+  if (coming_on() && ctxIsOpen != 2) { drawContextCard(it, a); return; }
   gfx_color(screen, 0.0f, 0.0f, 0.0f, 0.0f, 0.62f * a);
   if (ctxIsOpen == 2) {
     int n = news_n(it->imdb), i;
@@ -1681,12 +1747,14 @@ static void drawContext(float a) {
     float y;
     if (h > maxH) h = maxH;
     r = (GfxRect){ (NV_SCREEN_W - AGN_W) * 0.5f, (NV_SCREEN_H - h) * 0.5f + (1.0f - a) * 24.0f, AGN_W, h };
+    // Under the top bar, which stays.
+    if (coming_on() && r.y < 112.0f) { r.y = 112.0f; if (h > NV_SCREEN_H - 152.0f) r.h = NV_SCREEN_H - 152.0f; }
     panelFloating(r, ar, ag, ab, a);
     t = txt_line_cut(TXT_COND_TITLE2, it->title_text, 246, 247, 250, 255, AGN_W - 96.0f);
     txt_draw_alpha(t, r.x + 48.0f, r.y + 40.0f, a);
     t = txt_line(TXT_COND_CAPTION, i18n("Latest news · Google News"), 150, 153, 162, 255);
-    txt_draw_alpha(t, r.x + 48.0f, r.y + 40.0f + 58.0f, a);
-    y = r.y + 150.0f;
+    txt_draw_alpha(t, r.x + 48.0f, r.y + 40.0f + 66.0f, a);
+    y = r.y + 156.0f;
     if (!resp) {
       t = txt_line(TXT_COND_BODY, i18n("Searching…"), 170, 174, 184, 255);
       txt_draw_alpha(t, r.x + 48.0f, y + 30.0f, a);
@@ -1996,6 +2064,26 @@ static void drawTabHistory(float x, float xDir, float yc, Uint32 now) {
   }
 }
 
+// THE TWO TABS, from `px` on, centred on `cy`: on the title's line, right after the word. A
+// row of their own would take 80 px from the list, which on this screen is a whole card.
+static void drawTabs(float px, float cy) {
+  const char *rot[2] = { i18n("Up next"), i18n("Watch history") };
+  float ph = 60.0f;
+  int a;
+  for (a = 0; a < 2; a++) {
+    TxtLine l = txt_line(TXT_COND_CALLOUT, rot[a], 255, 255, 255, 255);
+    GfxRect r = { px, cy - ph * 0.5f, (float)l.w + 64.0f, ph };
+    int color = drawTab(r, animTab[a], tab == a), ink = settings_ink_focus();
+    TxtLine lc = txt_line(TXT_COND_CALLOUT, rot[a], color, color, color, 255);
+    tabX[a] = r.x; tabW[a] = r.w;
+    txt_draw_ink(TXT_COND_CALLOUT, rot[a], 0.0f, tab == a ? color : 200, ink, animTab[a],
+                 r.x + (r.w - (float)lc.w) * 0.5f, r.y + (r.h - (float)lc.h) * 0.5f, 1.0f);
+    px += r.w + 16.0f;
+  }
+}
+
+static void pointStrip(int i, int b) { (void)b; focus = i; inTabs = 0; }
+
 void schedule_ui_draw(Uint32 now) {
   float x = settings_content_x();
   float xDir = NV_SCREEN_W - NV_MARGIN_X;
@@ -2006,6 +2094,15 @@ void schedule_ui_draw(Uint32 now) {
   float top, base = listBase();
   float yc = AG_TOP;
   clock_ = now;
+  // The 2.0 look: what is coming, side by side (coming_up.h).
+  if (coming_on() && tab == 0) {
+    const char *art = coming_art(focus);
+    if (art[0]) live_color_set(art, LIVE_COLOR_HOME);
+    coming_draw(now, focus, pointStrip);
+    drawTabs(x, AG_TOP + 26.0f);
+    if (ctxA > 0.01f) drawContext(ctxA);
+    return;
+  }
   drawArt();
 
   // HEADER STACKED BY MEASURED HEIGHT, not by hard-coded offsets: the
@@ -2013,22 +2110,7 @@ void schedule_ui_draw(Uint32 now) {
   // ON TOP OF the "g" in "Agenda". A fixed offset is only right for one font.
   { TxtLine t = txt_line(TXT_COND_TITLE1, i18n("Schedule"), 255, 255, 255, 255);
     txt_draw(t, x, yc);
-    // THE TWO TABS, on the title's line: right after the word, centred on its
-    // height. A row of their own would take 80 px from the list, which on this
-    // screen is a whole card.
-    { const char *rot[2] = { i18n("Up next"), i18n("Watch history") };
-      float px = x + (float)t.w + 40.0f, ph = 60.0f;
-      int a;
-      for (a = 0; a < 2; a++) {
-        TxtLine l = txt_line(TXT_COND_CALLOUT, rot[a], 255, 255, 255, 255);
-        GfxRect r = { px, yc + ((float)t.h - ph) * 0.5f + 4.0f, (float)l.w + 64.0f, ph };
-        int color = drawTab(r, animTab[a], tab == a), ink = settings_ink_focus();
-        TxtLine lc = txt_line(TXT_COND_CALLOUT, rot[a], color, color, color, 255);
-        tabX[a] = r.x; tabW[a] = r.w;
-        txt_draw_ink(TXT_COND_CALLOUT, rot[a], 0.0f, tab == a ? color : 200, ink, animTab[a],
-                     r.x + (r.w - (float)lc.w) * 0.5f, r.y + (r.h - (float)lc.h) * 0.5f, 1.0f);
-        px += r.w + 16.0f;
-      } }
+    drawTabs(x + (float)t.w + 40.0f, yc + (float)t.h * 0.5f + 4.0f);
     // TODAY'S DATE in the top-right corner, with its baseline aligned to the
     // title's. That quadrant had always been empty, and the full-length date is the
     // one piece of calendar the season does not give: "in 6 days" does not say

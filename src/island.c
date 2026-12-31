@@ -56,7 +56,7 @@ static float actW(const char *s) { return s[0] ? (float)film_line(TXT_DET_SIN, s
 static float noteW(const IslandNote *n) {
   float a = (float)film_line(TXT_TW_WORD, n->title, TEXT_MAX).w, b = (float)film_line(TXT_DET_SIN, n->line, TEXT_MAX).w;
   float k = actW(n->act);
-  return TEXT_X + (a > b ? a : b) + (k > 0 ? k + 30.0f : 0.0f) + ALONE_W + (CLUSTER_W - ALONE_W) * clusterK;
+  return TEXT_X + (a > b ? a : b) + (k > 0 ? k + 30.0f : 24.0f * clusterK) + ALONE_W + (CLUSTER_W - ALONE_W) * clusterK;
 }
 
 void island_update(float dt, Uint32 now) {

@@ -10,6 +10,7 @@ something to show. Written only where there is no file yet.
 NV_SEED_AWAY=21: everything was watched that many days earlier (the walks' option away).
 NV_SEED_EARLY=1: the last film saved is one still in cinemas, with no real source (option early).
 NV_SEED_UNDATED=1: one show on the schedule is coming back and nobody knows when (option undated).
+NV_SEED_COMING=few or none: a show in 3 days, a film at home in 10 and a show in 40, or nothing (option coming:few).
 """
 import datetime, json, os, re, sys, time
 
@@ -67,7 +68,18 @@ write("salvos.txt", "# nuvio salvos v1\n" + "".join(
 AIR = [("From", 3, 2, 0, "When We Go"), ("It: Welcome to Derry", 1, 8, 1, "Winter Fire"),
        ("The Terminal List", 2, 3, 2, "Ghosts"), ("The Night Manager", 2, 1, 4, "Episode 1"),
        ("The Day of the Jackal", 2, 1, 9, "Return"), ("Widow's Bay", 1, 6, 6, "The Tide")]
+COMING = os.environ.get("NV_SEED_COMING")
+if COMING:
+    AIR = [("It: Welcome to Derry", 1, 8, 3, "Winter Fire"), ("Fallout", 3, 1, 40, "")] if COMING == "few" else []
 rows, remind = "", ""
+if COMING:                               # the others are over
+    for n in ("Fallout", "3 Body Problem", "WandaVision", "From", "The Night Manager", "Lost"):
+        if n not in [a[0] for a in AIR]:
+            rows += "\t".join([ident(n), n, "", "3", "0", "0", "", "", "2020-01-01", str(NOW)] + [""] * 14) + "\n"
+if COMING == "few":
+    n, day = "Project Hail Mary", (TODAY + datetime.timedelta(days=10)).isoformat()
+    rows += "\t".join(str(x) for x in [ident(n), n, "%s/poster/%02d.jpg" % (ART, INDEX[n]), 0, 0, 0, "", day, "", NOW,
+        "", "", "", 0, 0, "", 0, 0, 0, 0, 0, 1, 2, day]) + "\n"
 for n, s, e, d, name in AIR:
     day = TODAY + datetime.timedelta(days=d)
     at = int(time.mktime(day.timetuple())) + 21 * 3600

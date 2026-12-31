@@ -776,6 +776,15 @@ int schedule_digital_to_come(const char *imdb, char day[12]) {
          (r->status == AG_PRODUCTION && !r->dataUlt[0]);
 }
 
+static char keptIds[16][24];
+static int  nKept, keeping;
+void schedule_keep(int on) { keeping = on; nKept = 0; }
+static int isKept(const char *id) {
+  int i;
+  for (i = 0; i < nKept; i++) if (!strcmp(keptIds[i], id)) return 1;
+  return 0;
+}
+
 int schedule_toggle_reminder(const char *imdb) {
   char id[24];
   int i, found = -1, new_one = 0;
@@ -789,6 +798,7 @@ int schedule_toggle_reminder(const char *imdb) {
   if (found >= 0) {
     reminders[found] = reminders[--nReminders];
     new_one = 0;
+    if (keeping && nKept < 16 && !isKept(id)) snprintf(keptIds[nKept++], sizeof keptIds[0], "%s", id);
   } else if (r && r->dataNext[0] && nReminders < AG_REMIND_MAX) {
     AgReminder *l = &reminders[nReminders++];
     memset(l, 0, sizeof *l);
@@ -1005,7 +1015,7 @@ static int visibleStatus(const AgItem *it) {
 static int visible(const AgItem *it) {
   if (!visibleStatus(it)) return 0;
   // A reminder is the owner's explicit ask: it stays. Movies have no "caught up".
-  if (it->movie || it->reminder) return 1;
+  if (it->movie || it->reminder || isKept(it->imdb)) return 1;
   return emDay(it) == 1;
 }
 
@@ -1100,7 +1110,8 @@ int schedule_build(void) {
     q = nReminders;
     for (k = 0; k < q; k++) snprintf(ids[k], sizeof ids[k], "%s", reminders[k].imdb);
     pthread_mutex_unlock(&lock);
-    for (k = 0; k < q && nFollows < AG_MAX; k++) puts_(ids[k], NULL, NULL, -1, 0); }
+    for (k = 0; k < q && nFollows < AG_MAX; k++) puts_(ids[k], NULL, NULL, -1, 0);
+    for (k = 0; k < nKept && nFollows < AG_MAX; k++) puts_(keptIds[k], NULL, NULL, -1, 0); }
 
   // 4. MOVIES on the watchlist, last: a long watchlist must not push followed
   //    series out of the AG_MAX slots. The ones that may still have a release

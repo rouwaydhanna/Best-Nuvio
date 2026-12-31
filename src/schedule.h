@@ -188,6 +188,9 @@ void schedule_look_up_movie(const char *imdb, const char *title_text, long tmdb,
 int schedule_reminder(const char *imdb);            // 1 = ligado
 // Turns on/off and STORES. Returns the new state. Ignores whoever cannot be reminded.
 int schedule_toggle_reminder(const char *imdb);
+// The Schedule was opened: a title whose reminder is taken off from here on stays on the list,
+// also one that was there only because of it. Off by mistake is one OK away from on.
+void schedule_keep(int on);
 
 // --- calendar ---------------------------------------------------------------
 // Rebuilds the list of followed series from the catalog, the progress and the

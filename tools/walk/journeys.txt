@@ -63,6 +63,7 @@
 #          in-cinemas (with tmdb: two films are not out digitally, one has a day for it),
 #          row:KEY (a row of Home that is off at first is on, above the others: row:bn_schedule),
 #          undated (one show on the schedule is coming back and nobody knows when),
+#          coming:few (the schedule has a show in 3 days, a film in 10 and a show in 40), coming:none,
 #          seen (with tmdb: Trakt has watched films and shows, whole and in part),
 #          premiere (with tmdb: a show came out today, and its first episode was watched),
 #          rewatch (the same, and one of the shows seen whole is being watched again; its
@@ -322,7 +323,14 @@ remindme | only:2.0 tmdb in-cinemas | Down*2 Right*3 OK expect:open=detail expec
 remindlate | only:2.0 tmdb in-cinemas net:late | wait:5000 Down*2 Right*3 OK expect:open=detail expect:title=tt9900006 fast:Right*2 shot:before expect:log=tt9900006.*digital=20 wait:900 shot:after OK wait:900 expect:watched=1 shot:pressed home
 # A saved film in theaters with no streaming day has its own heading, "In theaters", at the
 # end of the Schedule tab and of its row on Home: it never says "No date announced".
-theaters | only:2.0 tmdb in-cinemas undated | Up Right*2 OK expect:screen=yours Right*12 OK wait:900 expect:screen=schedule Down*7 wait:900 shot:tab home
+theaters | only:2.0 tmdb in-cinemas undated | Up Right*2 OK expect:screen=yours Right*12 OK wait:900 expect:screen=schedule Right*6 wait:900 shot:tab Down wait:1200 shot:nodate OK expect:open=detail Back wait:900 shot:back home
+# What is coming, side by side: a reminder set and taken off again, the menu on a held OK, its news,
+# the watch history beside it, and the title page of what is on.
+coming | only:2.0 | Up Right*2 OK expect:screen=yours Right*12 OK wait:1200 expect:screen=schedule shot:first Right wait:900 shot:second OK wait:700 shot:reminder wait:3000 OK Right*2 wait:900 shot:fourth hold:OK wait:700 shot:menu Down*2 OK wait:900 shot:on hold:OK Down OK wait:900 shot:news Back Back fast:Right*3,Left*4 wait:900 Up shot:tabs Right wait:900 shot:history Left wait:900 Down hold:OK OK expect:open=detail Back wait:900 expect:screen=schedule shot:back home
+comingfew | only:2.0 coming:few | Up Right*2 OK expect:screen=yours Right*12 OK wait:1200 expect:screen=schedule shot:first Right wait:900 shot:film OK expect:open=detail Back wait:900 Right wait:900 shot:far home
+comingnone | only:2.0 coming:none | Up Right*2 OK expect:screen=yours Down*3 Right*2 OK wait:1500 expect:screen=schedule shot:asleep Right wait:900 Left home
+# The Schedule of the older looks is still the list.
+oldsched | look:1.6 | Up Right*4 OK wait:1200 expect:screen=schedule shot:list Down OK wait:700 hold:OK wait:700 shot:menu Back home
 # The Schedule row on Home opens on what comes next, with what was watched on its left; it
 # comes back to the card it was left on, and Back at the top of Home asks before it closes.
 schedrow | only:2.0 tmdb in-cinemas undated row:bn_schedule | expect:log=tt9900008.*no.3 wait:1500 Down wait:900 shot:start Left*2 wait:900 shot:past Left*2 wait:900 shot:oldest Right*4 Down wait:600 Up wait:900 shot:again Right*8 wait:900 shot:end Left*4 OK expect:open=detail Back wait:900 shot:back home
