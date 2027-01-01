@@ -83,6 +83,8 @@ PREMIERE = 0 if os.environ.get("MOCK_PREMIERE") else None
 # With MOCK_AIRED three shows of the list have news today (tv/<id> and its season): a season
 # out whole for somebody who watched the one before it, one for somebody who didn't, and the
 # next episode for somebody up to date.
+# With MOCK_LATE Trakt says nothing for that many seconds: a slow start.
+LATE = time.time() + float(os.environ.get("MOCK_LATE") or 0)
 AIRED = {21: (3, 1, 8), 27: (2, 1, 8), 15: (2, 2, 2)} if os.environ.get("MOCK_AIRED") else {}
 CATALOGS = [("popular", "movie", "Popular"), ("popular", "series", "Popular"),
             ("new", "movie", "New releases"), ("top", "series", "Top rated")]
@@ -523,6 +525,7 @@ class H(BaseHTTPRequestHandler):
             r = tmdb(p[3:], parse_qs(urlsplit(self.path).query))
             return self.out(json.dumps(r).encode(), "application/json") if r else self.send_error(404)
         if p.startswith("/live/") or p == "/player_api.php": return self.channels(p, parse_qs(urlsplit(self.path).query))
+        while p.startswith("/trakt/") and time.time() < LATE: time.sleep(0.1)
         if p.startswith("/devmode/"): return self.out(json.dumps(devmode(p)).encode(), "application/json")
         if p == "/trakt/users/hidden/dropped" and os.environ.get("MOCK_DROPPED"): return self.out(json.dumps(dropped(p)).encode(), "application/json")
         if p.startswith("/trakt/sync/") and os.environ.get("MOCK_RATED") and ratings(p[12:]) is not None:

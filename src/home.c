@@ -1878,6 +1878,8 @@ static int posterFullEvent(const SDL_Event *e);
 // both are ready — at most NV_HOLDS_MAX_MS. Once released it never holds
 // again in this run.
 #define NV_HOLDS_MAX_MS 8000u
+#define NV_HOLDS_QUIET_MS 8000u
+#define NV_HOLDS_LATE_MS 20000u
 static int homeFreed;
 static int homeHolding(Uint32 now) {
   static Uint32 since;
@@ -1888,6 +1890,20 @@ static int homeHolding(Uint32 now) {
          desc_resume_ready(profiles_active(), addons_version());
   agOk = row_hidden(ROW_SCHEDULE_KEY) || !row_on_local(ROW_SCHEDULE_KEY) ||
          (cwOk && !schedule_updating() && schedule_pending() == 0 && history_state() != HIST_LOADING);
+  // NOT ON THE WRONG ROW (Roro, 2027-01-01). On a slow start the rows came without Tonight and
+  // Continue watching: "What is next for you", as tall as the screen, was the first one for a
+  // moment and went away when Trakt had answered. So they wait for what there is to go on with.
+  // An answer with nothing in it may be a network that was not awake yet: it counts when
+  // nothing else has come for a while.
+  { static unsigned had; static Uint32 quiet;
+    unsigned has = cat_revision() * 31u + prog_revision() * 7u + watched_ep_revision();
+    int top = 0, there = 0;
+    while (top < nRows && rows[top].n + rows[top].seeAll < 1) top++;
+    for (int r = 0; r < nRows; r++)
+      there |= rows[r].n > 0 && (rows[r].tonight || rows[r].listContinues || !strcmp(rows[r].key2, "continue_watching"));
+    if (has != had || !quiet) { had = has; quiet = now ? now : 1u; }
+    if ((settings_tonight() || !row_hidden("continue_watching")) && now - since < NV_HOLDS_LATE_MS &&
+        (!cwOk || (!there && (trakt_active() || (top < nRows && rows[top].schedule)) && now - quiet < NV_HOLDS_QUIET_MS))) return 1; }
   if ((cwOk && agOk) || now - since >= NV_HOLDS_MAX_MS) {
     homeFreed = 1;
     printf("[home] rows released after %u ms (cw %s, schedule %s)\n",
@@ -2913,8 +2929,8 @@ static void syncRows(void) {
   // the two questions the owner asks when Home comes up short.
   { int tall = 0;
     for (r = 0; r < nRows; r++) tall += rows[r].tall;
-    printf("[home] %d rows on screen (limit %d, %d row(s) in the catalog, %d tall)\n",
-           nRows, row_limit(), nCat, tall); }
+    printf("[home] %d rows on screen (limit %d, %d row(s) in the catalog, %d tall), the first: %s\n",
+           nRows, row_limit(), nCat, tall, rows[0].key2); }
 }
 
 int home_has_rows(void) { return nRows > 0; }
@@ -5406,7 +5422,16 @@ void home_draw(Uint32 now) {
   float pd = detail_progress();
   const int tall = tallAlone() && !homeHolding(now);
   if (tall) tallDraw(now);
-  else if (settings_hero_on()) drawHero(now, pd);
+  else if (settings_hero_on()) {
+    // One row at a time: no pictures of titles that only happened to come first. The one of
+    // Tonight comes up with its row.
+    static float shown; static Uint32 at;
+    int hold = oneRow() && homeHolding(now);
+    shown = hold ? 0.0f : !at || now - at > 1000u || settings_animations_reduced() ? 1.0f : anim_ramp(shown, 1.0f, (float)(now - at) / 1000.0f, 420.0f);
+    at = now ? now : 1u;
+    if (!hold) drawHero(now, pd);
+    if (!hold && shown < 1.0f) gfx_color((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0, 0.02f, 0.02f, 0.025f, 1.0f - anim_smooth(shown));
+  }
   if (settings_hero_on())
     if (!oneRow()) pointer_target(0, 0, NV_SCREEN_W, shelfTop() - 96, pointerHero, NULL, 0, 0);
 
@@ -5430,7 +5455,7 @@ void home_draw(Uint32 now) {
   // port drew the rows loose over the whole screen, and that's why the row
   // going out the top showed across the hero block instead of vanishing. The
   // hero doesn't scroll: only its content changes with focus.
-  if (nRows > 0 && homeHolding(now)) {
+  if (homeHolding(now)) {
     // Three dots breathing in turn, and the word: the rows are coming.
     float x = settings_content_x(), yy = shelfTop() - scrollY + 10.0f + descent;
     if (settings_style16()) {
