@@ -80,6 +80,7 @@
 #          cards know their episodes, as with account),
 #          account (the add-ons are the account's: Continue Watching knows the next episode),
 #          queue (four titles are lined up to watch next),
+#          shady (a second add-on, whose server made its own certificate: it is refused)
 #          devmode:HOURS (a TV with LG's Developer Mode, which has that much left; devmode:90,stuck
 #          can't be extended, devmode:over has ended, devmode:hidden can't be read. It also has
 #          a database that survives reinstall; with db:refuse it takes nothing from apps),
@@ -215,16 +216,16 @@ substyle | | Up Right*8 OK expect:screen=settings Down*3 Right Down*17 OK shot:s
 # Home with the spotlight off (older looks): rows from the top bar down, no step above the first one.
 nospot   | set:oneRowLocal=1 set:heroSectionEnabled=1 | shot:start Right*2 Down*2 Right shot:rows Back wait:600 shot:top Up shot:bar Down*2 OK expect:open=detail Back wait:900 shot:back home
 # The TrueHD sound test: a soundbar that plays it, one the TV keeps mixing for, and none.
-truehd   | | Up Right*8 OK expect:screen=settings Down*8 Right Down*6 shot:row OK expect:open=truehd_card wait:900 shot:ready OK wait:2600 shot:plays wait:2600 shot:next OK shot:stopped Right OK expect:!open=truehd_card shot:after OK expect:open=truehd_card wait:900 OK wait:1500 Back expect:!open=truehd_card Back*2 home
-truehdmix | env:NV_TRUEHD=mixes | Up Right*8 OK expect:screen=settings Down*8 Right Down*6 OK expect:open=truehd_card wait:900 OK wait:2200 shot:mixes Back expect:!open=truehd_card Back*2 home
-truehdtv | env:NV_TRUEHD=speakers | Up Right*8 OK expect:screen=settings Down*8 Right Down*6 OK expect:open=truehd_card wait:900 shot:none OK expect:!open=truehd_card Back*2 home
-truehdodd | env:NV_TRUEHD=other | Up Right*8 OK expect:screen=settings Down*8 Right Down*6 OK expect:open=truehd_card wait:900 OK wait:2600 shot:odd Back expect:!open=truehd_card Back*2 home
+truehd   | | Up Right*8 OK expect:screen=settings Down*8 Right Down*7 shot:row OK expect:open=truehd_card wait:900 shot:ready OK wait:2600 shot:plays wait:2600 shot:next OK shot:stopped Right OK expect:!open=truehd_card shot:after OK expect:open=truehd_card wait:900 OK wait:1500 Back expect:!open=truehd_card Back*2 home
+truehdmix | env:NV_TRUEHD=mixes | Up Right*8 OK expect:screen=settings Down*8 Right Down*7 OK expect:open=truehd_card wait:900 OK wait:2200 shot:mixes Back expect:!open=truehd_card Back*2 home
+truehdtv | env:NV_TRUEHD=speakers | Up Right*8 OK expect:screen=settings Down*8 Right Down*7 OK expect:open=truehd_card wait:900 shot:none OK expect:!open=truehd_card Back*2 home
+truehdodd | env:NV_TRUEHD=other | Up Right*8 OK expect:screen=settings Down*8 Right Down*7 OK expect:open=truehd_card wait:900 OK wait:2600 shot:odd Back expect:!open=truehd_card Back*2 home
 # The Dolby Vision test: with the soundbar, stopped by OK; in HDR10 and without the sound;
 # refused by the TV; and after the app had closed in the middle of it.
-dolby    | | Up Right*8 OK expect:screen=settings Down*8 Right Down*7 shot:row OK expect:open=dolby_card wait:1200 shot:ready OK wait:700 shot:starting wait:2600 shot:plays OK wait:900 shot:stopped Right OK wait:2600 shot:picture Back wait:600 expect:open=dolby_card Back expect:!open=dolby_card Back*2 home
-dolbyhdr | env:NV_DOLBY=hdr10 | Up Right*8 OK expect:screen=settings Down*8 Right Down*7 OK expect:open=dolby_card wait:1200 OK wait:3200 shot:plays Back wait:600 Back expect:!open=dolby_card Back*2 home
-dolbyno  | env:NV_DOLBY=fails env:NV_TRUEHD=speakers | Up Right*8 OK expect:screen=settings Down*8 Right Down*7 OK expect:open=dolby_card wait:1200 shot:ready OK wait:2600 shot:failed Back expect:!open=dolby_card Back*2 home
-dolbycut | env:NV_DOLBY=cut | Up Right*8 OK expect:screen=settings Down*8 Right Down*7 OK expect:open=dolby_card wait:1200 shot:cut Right*2 OK expect:!open=dolby_card Back*2 home
+dolby    | | Up Right*8 OK expect:screen=settings Down*8 Right Down*8 shot:row OK expect:open=dolby_card wait:1200 shot:ready OK wait:700 shot:starting wait:2600 shot:plays OK wait:900 shot:stopped Right OK wait:2600 shot:picture Back wait:600 expect:open=dolby_card Back expect:!open=dolby_card Back*2 home
+dolbyhdr | env:NV_DOLBY=hdr10 | Up Right*8 OK expect:screen=settings Down*8 Right Down*8 OK expect:open=dolby_card wait:1200 OK wait:3200 shot:plays Back wait:600 Back expect:!open=dolby_card Back*2 home
+dolbyno  | env:NV_DOLBY=fails env:NV_TRUEHD=speakers | Up Right*8 OK expect:screen=settings Down*8 Right Down*8 OK expect:open=dolby_card wait:1200 shot:ready OK wait:2600 shot:failed Back expect:!open=dolby_card Back*2 home
+dolbycut | env:NV_DOLBY=cut | Up Right*8 OK expect:screen=settings Down*8 Right Down*8 OK expect:open=dolby_card wait:1200 shot:cut Right*2 OK expect:!open=dolby_card Back*2 home
 # The film player of our own is on; turned off, it stays off when Settings opens again.
 ownplayer | | Up Right*8 OK expect:screen=settings Down*3 Right Down*9 shot:row OK wait:600 shot:off expect:file=ajustes.txt:ownFilmPlayerLocal.1 Back*2 home Up Right*8 OK expect:screen=settings Right Down*9 wait:500 shot:kept OK expect:file=ajustes.txt:ownFilmPlayerLocal.0 Back*2 home
 # A film left in the middle: its place goes to Trakt, and nothing is left waiting.
@@ -398,6 +399,7 @@ reminded | only:2.0 tmdb aired | expect:log=trakt_watched.*episodes expect:file=
 alerts   | only:2.0 env:NUVIO_AVISOS_DEMO=1 | wait:900 shot:says wait:5000 shot:second Blue expect:open=notices wait:900 shot:list Down wait:900 shot:episode Down*2 wait:900 shot:words Right OK wait:900 shot:gone Up*3 OK expect:open=detail expect:title=tt9900013 wait:900 shot:page home Up Right*8 shot:bell home
 # LG's Developer Mode has little time left: it is extended, and nothing is said about it.
 devmode  | only:2.0 devmode:300 | expect:log=999.h.left..extended.just.now Up Right*8 OK expect:screen=settings Down*8 Right Down shot:days Down OK wait:600 shot:kept Back*2 home Blue shot:quiet home
+servers  | only:2.0 shady | expect:log=localhost.*is.refused wait:6000 shot:says Blue expect:open=notices wait:900 shot:list Back*2 home Up Right*8 OK expect:screen=settings Down*8 Right Down wait:600 shot:check Down wait:600 shot:row OK wait:900 shot:card OK wait:600 expect:file=servers.txt:allow.localhost shot:allowed Down OK wait:600 shot:after Back*2 home
 # It can't be extended: the bell says so, and OK there tries again.
 devstuck | only:2.0 devmode:90,stuck | expect:log=90.h.left..could.not.be.extended wait:3000 shot:toast Blue wait:900 shot:bell OK wait:900 shot:again home Up Right*8 OK Down*7 Right Down shot:row Back*2 home
 devover  | only:2.0 devmode:over | expect:log=LG.knows.no.session wait:3000 Blue wait:900 shot:bell home Up Right*8 OK Down*7 Right Down shot:row Back*2 home

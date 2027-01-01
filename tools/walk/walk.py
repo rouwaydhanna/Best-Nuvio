@@ -142,6 +142,11 @@ class App:
                                                         MOCK_GRAPH="".join(x[6:] for x in o if x.startswith("graph:")),
                                                         MOCK_DEVMODE="".join(x[8:] for x in o if x.startswith("devmode:")))))
             wait_port(port)
+            if "shady" in o:       # a second add-on, whose server can't prove who it is (tls.py)
+                own = free_port()
+                self.procs.append(subprocess.Popen([sys.executable, HERE + "/tls.py", str(own), str(port), self.tmp], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=with_me))
+                wait_port(own)
+                with open(art + "/addons.txt", "a") as f: f.write("Shady\thttps://localhost:%d/manifest.json\t1\t1\t0\n" % own)
             if "tmdb" in o:
                 for f, t in (("tmdb.txt", "0123456789abcdef0123456789abcdef\n"), ("trakt.txt", "mock\tmock\n")):
                     if os.path.lexists(art + "/" + f): os.remove(art + "/" + f)

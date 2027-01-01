@@ -103,6 +103,7 @@ const char *lang_name(const char *s) { return s; }
 const char *lang_group_code(const char *s) {return !strcasecmp(s,"pt-BR")?"pt-br":s;}
 const char *net_url_public(const char *url, char *dst, unsigned size) {
   snprintf(dst, size, "%s", url ? url : ""); return dst; }
+int net_refused(const char *url) { (void)url; return 0; }
 void milestone(const char *s) { (void)s; }
 int  source_cache_take(const char *id, const char *kind, Stream **l, int *n) {
   (void)id; (void)kind; *l = NULL; *n = 0; return FC_NOTHING; }

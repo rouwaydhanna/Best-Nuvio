@@ -34,7 +34,7 @@ static const char *const KEEP[] = {
   "fileirasui*.txt", "bibliotecaui*.txt", "listas*.txt", "arte-escolhida-p*.txt",
   "fila-p*.txt", "salvos.txt", "saved-removed.txt", "buscas*.txt",
   "guia-fav.txt", "guia-modo.txt", "guia-preview.txt", "guia-lembretes-p*.txt",
-  "live-sources-p*.txt", "live-tv-p*.txt", "live-guide-p*.txt", "nord.txt",
+  "live-sources-p*.txt", "live-tv-p*.txt", "live-guide-p*.txt", "nord.txt", "servers.txt",
   "dropped-p*.txt", "lembretes*.txt", "restricao-p*.txt", "fontepref-p*.txt",
   "legpref-p*.txt", "legmemo-p*.txt", "serieaud-*.txt",
   "vitrine-regiao.txt", "vitrine-meus-servicos.txt",

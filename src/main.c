@@ -55,6 +55,7 @@
 #include "log.h"
 #include "notices.h"
 #include "devmode.h"
+#include "trusted.h"
 #include "video.h"
 #include "addons.h"
 #include "settings.h"
@@ -565,6 +566,7 @@ int main(int argc, char **argv) {
   // and is the one that establishes the language and the mirror of the row limit. Rereading the
   // same file twice is cheap and leaves that block intact.
   settings_dir(data_dir()[0] ? data_dir() : dirArt);
+  trusted_start(dirArt);       // from here on servers have to say who they are
   // SAME FOLDER AS settings_dir right above, and for the same reason: without this
   // art/player.txt (subtitle style, aspect) wrote to the ART folder, not the
   // DATA one — and only the data one survives the TV killing the process (issue

@@ -149,6 +149,26 @@ Settings > Live TV > NordVPN.
 - Only the TV can tell whether its libcurl can use a secure proxy and whether the BBC lets Nord's
   servers in: both are in the log, lines `[nord]`.
 
+## Is the server the one it says it is
+
+Until 2.27.3 `net.c` encrypted but never looked at a certificate, so somebody in between could
+read logins. Now every https request of the app checks it against the app's own list,
+`art/net/roots.pem` (the TV's is from the factory), and a server that fails gets nothing, no
+login either. `net.h` has the rules ("WHO IS AT THE OTHER END"), `trusted.c` the words: an
+alert under the clock, the reason in an empty source list, and Settings > This TV > Security.
+
+- **When the TV is the one that is wrong**, nothing is checked and the app works as before: no
+  list, a clock behind `NOT_BEFORE` in `net.c`, or no server ever having passed on this TV. Once
+  one has passed, that last way is closed for good (`servers.txt`, "proven").
+- An add-on or a list can be allowed by the person. The app's own services can't
+  (`trusted_ours`): a new one belongs in that list.
+- Not covered: what LG's player fetches by itself (most films, trailers, Live TV). The plugin
+  service checks by itself, as Node does.
+- Everything new goes through `perform()` in `net.c`; a bare `curl_perform` would skip the check.
+- The list gets old: take a new one from Mozilla (https://curl.se/docs/caextract.html) now and then.
+- In the log: `[net] servers are checked`, and `... is refused: ...` once per server.
+- Test: `bash tests/servers.sh`. Walk: `servers` (option `shady`: an add-on with a homemade certificate).
+
 ## Before a release: everything in one go
 
 ```

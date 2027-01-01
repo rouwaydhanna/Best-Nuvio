@@ -38,6 +38,8 @@
 #include "dolby_card.h"
 #include "nord.h"
 #include "nord_card.h"
+#include "trusted.h"
+#include "net.h"
 #include "qr_tex.h"
 #include "field.h"
 #include <ctype.h>
@@ -235,6 +237,8 @@ typedef enum {
   AJ_SUB_CATCH,
   // 2.14: subtitles that come in all caps, shown in normal letters (sub_case.c).
   AJ_SUB_CAPS,
+  // Who the app talks to (trusted.h): the check itself, and the servers that failed it.
+  AJ_SERVERS, AJ_SERVERS_BAD,
   // 2.0 (Roro, 2026-12-22). AJ_STYLE20 is the visible "Interface style" and the
   // preset; AJ_STYLE16 stays as the internal "modern look" flag that both 2.0
   // and 1.6 turn on. The rows after it are what 2.0 is made of, each on its own.
@@ -821,6 +825,8 @@ static const Option OPTIONS[AJ_N] = {
   [AJ_EP_SPOTLIGHT] = ESC("Big episode details", V_ON, 2),
   [AJ_SUB_CATCH] = ESC("Subtitles when you go back", V_ON, 2),
   [AJ_SUB_CAPS] = ESC("Fix all-caps subtitles", V_ON, 2),
+  [AJ_SERVERS] = ESC("Check who servers are", V_ON, 2),
+  [AJ_SERVERS_BAD] = ACTION("Blocked servers"),
   [AJ_STYLE20] = ESC("Interface style", V_STYLE20, 3),
   [AJ_COLOR] = ESC("Background color", V_COLOR, 3),
   [AJ_COLOR_FROM] = ESC("Background color from", V_COLOR_FROM, 2),
@@ -989,6 +995,7 @@ static const char *KEY[AJ_N] = {
   [AJ_EP_SPOTLIGHT] = "epSpotlightLocal",
   [AJ_SUB_CATCH] = "legendaVoltarLocal",
   [AJ_SUB_CAPS] = "subCapsLocal",
+  [AJ_SERVERS] = "serverCheckLocal", [AJ_SERVERS_BAD] = "-servers",
   // LOCAL: the 2.0 look and the corner belong to this TV.
   [AJ_STYLE20] = "style20Local", [AJ_COLOR] = "colorLocal", [AJ_COLOR_FROM] = "colorFromLocal",
   [AJ_ONE_ROW] = "oneRowLocal", [AJ_TONIGHT] = "tonightLocal",
@@ -1135,6 +1142,8 @@ static const Item SCREEN[] = {
     OPC(AJ_VERSION_I),
     ROT("Staying installed"),
       OPC(AJ_DEVMODE), OPC(AJ_SETUP_COPY),
+    ROT("Security"),
+      OPC(AJ_SERVERS), OPC(AJ_SERVERS_BAD),
     ROT("Picture"),
       OPC(AJ_RESOLUTION), OPC(AJ_QUALITY_IMG), OPC(AJ_TEX_MB),
     ROT("Help"),
@@ -1352,6 +1361,7 @@ int settings_ep_thin(void)          { return value[AJ_EP_THIN] == 0 || settings_
 int settings_page_tabs(void)       { return value[AJ_PAGE_TABS] == 0 || settings_one_row(); }
 int settings_subtitle_hdr_smooth(void) { return value[AJ_SUB_HDR] == 0; }
 int settings_subtitle_catch_up(void) { return value[AJ_SUB_CATCH] == 0; }
+int settings_server_check(void)     { return is_on(AJ_SERVERS); }
 int settings_subtitle_normal_case(void) { return value[AJ_SUB_CAPS] == 0; }
 int settings_controls_hdr(void)     { return value[AJ_CTRL_HDR] == 0; }
 int settings_art_slides(void)       { return value[AJ_ART_SLIDE] == 0 && !settings_animations_reduced(); }
@@ -2075,6 +2085,7 @@ static int onlyOfThisDevice(int op) {
     case AJ_STYLE16: case AJ_SOURCE_TITLES: case AJ_FOCUS_GLOW:
     case AJ_FOCUS_DARKENS: case AJ_BG_OLED:
     case AJ_BAR_RIGHT: case AJ_EP_THIN: case AJ_PAGE_TABS:
+    case AJ_SERVERS:
     case AJ_SUB_HDR: case AJ_SUB_CATCH: case AJ_SUB_CAPS: case AJ_CTRL_HDR:
     case AJ_ART_DRIFT: case AJ_ART_SLIDE: case AJ_READY_LINE: case AJ_WATCHED_DIM: case AJ_QUIET_BADGES:
     case AJ_EP_SPOTLIGHT:
@@ -2504,6 +2515,13 @@ static const char *textRead(int op) {
     return buf;
   }
   if (op == AJ_LIVE_GUIDE) return i18n(settings_live_guide()[0] ? "Own link" : "Automatic");
+  if (op == AJ_SERVERS_BAD) {
+    int yes, no = trusted_count(&yes);
+    if (!yes) snprintf(buf, sizeof buf, i18n("%d blocked"), no);
+    else if (!no) snprintf(buf, sizeof buf, i18n("%d allowed"), yes);
+    else snprintf(buf, sizeof buf, i18n("%d blocked, %d allowed"), no, yes);
+    return buf;
+  }
   if (op == AJ_LIVE_NORD) return i18n(nord_ready() ? "Login saved" : "Off");
   if (op == AJ_SUB_FAVORITES) {
     int mask = lang_favorites_mask(), n = 0;
@@ -2654,6 +2672,7 @@ static int hiddenNow(int op) {
     case AJ_TMDB_LANG: case AJ_TMDB_ART: case AJ_TMDB_BASIC: return !settings_tmdb_on();
     case AJ_TK_LAST:      return !traktLinked();
     case AJ_DEVMODE:      return devmode_state() == DEVMODE_ABSENT;
+    case AJ_SERVERS_BAD:  { int yes; return !trusted_count(&yes) && !yes; }
     case AJ_SETUP_COPY:   return backup_state() == BACKUP_ABSENT;
     // Without either there is only this TV's list to save to.
     case AJ_SAVED_DEST:   return !traktLinked() && !simkl_auth_token()[0];
@@ -2906,6 +2925,8 @@ static const char *helpOption(int op) {
              : "A soft glow in the accent color around the focused card.";
     case AJ_FOCUS_DARKENS: return "Cards that are not in focus get a little darker, so the focus stands out from across the room.";
     case AJ_BAR_RIGHT: return "Removes the profile picture from the top bar. To switch profiles, use Accounts > Manage profiles. Off puts it back in the left corner.";
+    case AJ_SERVERS: return "Before Roroflix sends anything, the server has to prove that it is the one it says it is. That keeps your logins from somebody in between. One that can't is blocked, and the bell tells you.";
+    case AJ_SERVERS_BAD: return "Servers that couldn't prove who they are. If an add-on is among them, it gives you nothing until its maker puts that right, or until you allow it here.";
     case AJ_SUB_CAPS: return "Some English subtitles come in capital letters only. This shows them in normal letters, with capitals for names. It can't change the few that the TV draws itself or that are pictures.";
     case AJ_SUB_CATCH: return "With subtitles off, going back a few seconds turns them on until you reach the point you left, then they turn off again.";
     case AJ_ART_SLIDE: return "On Home, Find and Yours the big picture comes in from the side you press: from the right with Right, from below with Down. Off, it fades in place. Off when Animations is set to Reduced.";
@@ -3049,6 +3070,14 @@ static const char *effectOption(int op) {
       if (value[op] == AJ_CWF_BOTH && !trakt_active())
         return "Trakt is not linked on this TV. If you use Trakt on your other devices, link it in Accounts to see what you are watching.";
       return "Applies to this TV only. On change, the row is rebuilt right away.";
+    case AJ_SERVERS:
+      switch (net_check_state()) {
+        case NET_CHECK_OFF:     return "Roroflix talks to any server that answers, and can't tell if somebody in between reads along.";
+        case NET_CHECK_CLOCK:   return "The TV's clock is wrong, so nothing can be checked right now. Set the date and time in the TV's own settings.";
+        case NET_CHECK_NO_LIST: return "The list to check with is missing, so nothing is checked. Installing Roroflix again brings it back.";
+        case NET_CHECK_CANT:    return "This TV couldn't check a single server, so nothing is checked until the next start. Settings > This TV > Send log says why.";
+        default:                return NULL;
+      }
     case AJ_LIVE:
       return settings_live_tv() && !live_sources() ? "There are no channels yet. Add the ones you have a link or a login for." : NULL;
     case AJ_LANG:
@@ -3432,6 +3461,7 @@ static void applyChoice(int op, int new_one) {
   if (op == AJ_SUB_LANGUAGE || op == AJ_AUD_LANGUAGE) applyLang(op);
   if (op == AJ_LANG) desc_repeat();
   if (op == AJ_OWN_PLAYER && is_on(op)) { film_again(); film_prepare(); }
+  if (op == AJ_SERVERS) net_check(is_on(op));
   if (op == AJ_LIVE && !is_on(op)) live_store_stop();   // off means off: nothing stays in memory
   if (op == AJ_SOURCE_APP && !txt_set_source_app(value[op]))
     value[op] = prev;
@@ -3728,6 +3758,7 @@ void settings_event(const SDL_Event *e) {
   if (truehd_card_is_open()) { truehd_card_event(e); return; }
   if (dolby_card_is_open()) { dolby_card_event(e); return; }
   if (nord_card_is_open()) { nord_card_event(e); return; }
+  if (trusted_card_is_open()) { trusted_card_event(e); return; }
   if (field_is_open()) { field_event(e); return; }
   if (keyboard_is_open()) { keyboard_event(e); return; }
   if (e->type != SDL_KEYDOWN) return;
@@ -3843,6 +3874,7 @@ void settings_event(const SDL_Event *e) {
       if (!liveGuidePhone()) liveGuideType();
       return;
     }
+    if (focusOp == AJ_SERVERS_BAD) { trusted_card_open(); return; }
     if (focusOp == AJ_LIVE_NORD) { if (nord_ready()) nord_card_open(); else nordAsk(); return; }
     if (focusOp == AJ_SEEKR_KEY) {
       askingGuide = 0;
@@ -3979,6 +4011,7 @@ void settings_update(float dt, Uint32 now) {
   if (nord_card_change()) nordAsk();
   if (nordSaved && !phone_card_is_open() && !field_is_open()) { nordSaved = 0; nord_card_open(); }
   nord_card_update(dt);
+  trusted_card_update(dt);
   // The result is CONSUMED ON READING (see keyboard.h): reading twice would give
   // KEYBOARD_NOTHING the second time, and that is why the saving happens here, once.
   { int r = keyboard_result();
@@ -5627,7 +5660,7 @@ void settings_draw(Uint32 now) {
 int settings_modal_is_open(void) {
   TraState ta = trakt_auth_state();
   SmkState sa = simkl_auth_state();
-  return rowIsOpen || choiceIsOpen || favoritesIsOpen || styleIsOpen || searchIsOpen || keyboard_is_open() || field_is_open() || phone_card_is_open() || live_add_is_open() || truehd_card_is_open() || dolby_card_is_open() || nord_card_is_open() ||
+  return rowIsOpen || choiceIsOpen || favoritesIsOpen || styleIsOpen || searchIsOpen || keyboard_is_open() || field_is_open() || phone_card_is_open() || live_add_is_open() || truehd_card_is_open() || dolby_card_is_open() || nord_card_is_open() || trusted_card_is_open() ||
          ta == TRA_REQUESTING || ta == TRA_WAITING || ta == TRA_ERROR ||
          sa == SMK_REQUESTING || sa == SMK_WAITING || sa == SMK_ERROR;
 }
@@ -5656,6 +5689,7 @@ void settings_sheet_leaves(Uint32 now) {
   truehd_card_draw();
   dolby_card_draw();
   nord_card_draw();
+  trusted_card_draw();
   live_add_draw(now);
 }
 
@@ -5684,6 +5718,7 @@ void settings_modal_draw(Uint32 now) {
   truehd_card_draw();
   dolby_card_draw();
   nord_card_draw();
+  trusted_card_draw();
   live_add_draw(now);
   if (!live_add_is_open()) field_draw(now);
 }
