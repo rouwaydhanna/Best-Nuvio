@@ -38,7 +38,7 @@ static const char *asks(const char *method, const char *at) {
   return hears(fd);
 }
 static int sends(const char *body) {
-  char r[3000]; int fd = dial(); CHECK(fd >= 0);
+  char r[8000]; int fd = dial(); CHECK(fd >= 0);
   snprintf(r, sizeof r, "POST /%s HTTP/1.1\r\nHost: tv\r\ncontent-length: %zu\r\n\r\n%s", path, strlen(body), body);
   says(fd, r);
   return fd;
@@ -58,7 +58,7 @@ static void opens(void) {
 }
 
 int main(void) {
-  char at[64], was[32], big[2600]; int a, b, quietOnes[12];
+  char at[64], was[32], big[6600]; int a, b, quietOnes[12];
   CHECK(!strcmp(phone_link_address(), ""));
   opens(); snprintf(at, sizeof at, "/%s", path);
   // The page, with the words as words and not as markup.
@@ -76,7 +76,7 @@ int main(void) {
   a = sends("k=first+try%21"); takes("first try!", 0);
   CHECK(strstr(hears(a), "422") && strstr(got, "Refused") && strstr(got, "<form") && !strstr(got, "first"));
   a = sends("x=1&k=caf%C3%A9%0D%0A%3Cb%3E&y=2"); takes("caf\xc3\xa9  <b>", 1);
-  CHECK(strstr(hears(a), "200 OK") && strstr(got, "Saved") && !strstr(got, "<form"));
+  CHECK(strstr(hears(a), "200 OK") && strstr(got, "Saved") && !strstr(got, "<form") && !strstr(got, "One more"));
   a = sends("nothing=here"); takes("", 0); hears(a);
   a = sends("k=100%"); takes("100%", 1); hears(a);
   // In pieces, as a slow network brings it.
@@ -90,7 +90,7 @@ int main(void) {
   a = sends("k=next"); { char t[64]; int i; for (i = 0; i < 300 && !(phone_link_take(t, sizeof t) && !strcmp(t, "next")); i++) { phone_link_answer(0); nap(10); } CHECK(i < 300); }
   phone_link_answer(1); CHECK(strstr(hears(a), "Saved"));
   // Longer than a text may be: cut, not written past the end. Longer than a request may be: hung up on.
-  memset(big, 'z', sizeof big); memcpy(big, "k=", 2); big[2000] = 0;
+  memset(big, 'z', sizeof big); memcpy(big, "k=", 2); big[6000] = 0;
   a = sends(big);
   { char t[PHONE_TEXT_MAX]; int i; for (i = 0; i < 300 && !phone_link_take(t, sizeof t); i++) nap(10);
     CHECK(strlen(t) == PHONE_TEXT_MAX - 1); phone_link_answer(0); hears(a); }
@@ -109,6 +109,14 @@ int main(void) {
   CHECK(!strncmp(asks("GET", at), "HTTP/1.1 404", 12));
   a = sends("k=bye"); nap(60);                   // closed with a text nobody took
   phone_link_stop(); hears(a);
+  // Where several texts are welcome, the page after one that was taken leads back to the box.
+  { PhoneWords more = WORDS; more.again = "One more"; CHECK(phone_link_start(&more)); }
+  CHECK(sscanf(phone_link_address(), "http://%63[0-9.]:%d/%31s", host, &port, path) == 3);
+  a = sends("k=first"); takes("first", 1); hears(a);
+  CHECK(strstr(got, "Saved") && strstr(got, "One more") && strstr(got, "href=\"?\""));
+  snprintf(at, sizeof at, "/%s?", path);
+  CHECK(!strncmp(asks("GET", at), "HTTP/1.1 200", 12) && strstr(got, "<form"));
+  phone_link_stop();
   puts("phone link: ok");
   return 0;
 }

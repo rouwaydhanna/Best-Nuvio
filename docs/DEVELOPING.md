@@ -76,6 +76,21 @@ example, and falls back to typing (`field.c`) when `phone_card_open()` says 0.
 The page never shows a text back, and neither the text nor the page's address
 goes into the log. In a journey, `phone:whole` is the phone.
 
+## Adding Live TV channels
+
+Settings > Live TV has the switch for the whole feature (`liveTvLocal`, off at first) and,
+once it is on, its other rows. Off, the channel store is not even opened:
+`settings_live_wants()` says when it may run. `src/live_add.c` is the two full pages behind
+"Add channels" and "My channels": the code for the phone, reading, what went wrong, the
+countries, and the sources. `live_paste.c` works out what was pasted and `live_store.c`
+reads it. Closing the phone's page early loses nothing, as the source is then already on the TV.
+
+- A login is never drawn or logged: a source shows as its host (`live_add_name()`).
+- The app suggests no lists.
+- In a journey, `phone:se`, `world` and `slow` are lists of the pretend server, `page`, `gone`
+  and `words` are what goes wrong, `login` and `wrong-login` are a service with a password.
+  Walks: `livesettings`, `liveadd`. Tests: `live_add`, `live_store`, `phone_link`.
+
 ## Before a release: everything in one go
 
 ```
@@ -187,7 +202,7 @@ commas, numbers are ms waits) and saves `00.png` (start) then one shot per step.
 `settings.c` holds the options and the screen. Three tables are indexed by the same
 enum, each entry by name: `OPTIONS` (label and values), `KEY` (the name in
 `ajustes.txt`; "-" in front means never saved) and `value` (the default). `SCREEN` says
-where each one appears: eight pages, one list each, under small headings.
+where each one appears: nine pages, one list each, under small headings.
 
 - **A row that cannot do anything right now is not there**: say so in `hiddenNow()`.
   What only the older layouts have goes under Look > Older layout.

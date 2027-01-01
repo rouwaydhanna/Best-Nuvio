@@ -509,14 +509,14 @@ static void drawFailed(float a) {
   if (why != WHY_TOO_MANY) code(a);
 }
 
-static void crop(const Grid *g) { gfx_crop(0.0f, g->y - 12.0f, NV_SCREEN_W, (float)g->rows * g->dy + 4.0f); }
+static void crop(const Grid *g) { gfx_crop(0.0f, g->y - 18.0f, NV_SCREEN_W, (float)g->rows * g->dy + 16.0f); }
 static void bar(const Grid *g, int n, float a) {
   float window = (float)g->rows * g->dy - (g->dy - g->h), all = (float)((n - 1) / g->cols + 1) * g->dy, h, y;
   if (n <= g->cols * g->rows) return;
   h = window * window / all;
   y = g->y + (window - h) * anim_clamp(scroll / (all - (float)g->rows * g->dy), 0.0f, 1.0f);
-  gfx_color((GfxRect){ LA_X + LA_W + 32.0f, g->y, 4, window }, 0.5f, 1, 1, 1, 0.12f * a);
-  gfx_color((GfxRect){ LA_X + LA_W + 32.0f, y, 4, h }, 0.5f, 1, 1, 1, 0.7f * a);
+  gfx_color((GfxRect){ LA_X + LA_W + 32.0f, g->y, 4, window }, 2.0f / window, 1, 1, 1, 0.12f * a);
+  gfx_color((GfxRect){ LA_X + LA_W + 32.0f, y, 4, h }, 2.0f / h, 1, 1, 1, 0.7f * a);
 }
 
 static void drawChoose(float a) {
