@@ -95,4 +95,10 @@ int stalker_e_id(const char *id);
 // stall. Storing the result is the one mistake this module does not forgive.
 int stalker_resolve(const char *id, char *url, unsigned n);
 
+// For Live TV (live_store.c), which keeps the list itself: every channel the portal has, one
+// call each, and the link for the `cmd` that came with it. Both BLOCK.
+int stalker_all(void (*take)(void *u, const char *name, const char *logo, const char *genre, const char *cmd,
+                             const char *guideId), void *u);
+int stalker_resolve_cmd(const char *cmd, char *url, unsigned n);
+
 #endif

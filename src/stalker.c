@@ -487,13 +487,18 @@ static int cmdOf(const char *id, char *dst, unsigned size) {
 }
 
 int stalker_resolve(const char *id, char *url, unsigned n) {
-  char cmd[192], enc[640], query[768];
+  char cmd[192];
+  if (!stalker_e_id(id) || !cmdOf(id, cmd, sizeof cmd)) return 0;
+  return stalker_resolve_cmd(cmd, url, n);
+}
+
+int stalker_resolve_cmd(const char *cmd, char *url, unsigned n) {
+  char enc[640], query[768];
   char *body_text;
   char raw[1024];
   const char *p;
-  if (!stalker_e_id(id) || !url || n < 2) return 0;
+  if (!cmd || !cmd[0] || !url || n < 2) return 0;
   if (!stalker_configured()) return 0;
-  if (!cmdOf(id, cmd, sizeof cmd)) return 0;
   urlenc(cmd, enc, sizeof enc);
   snprintf(query, sizeof query,
            "type=itv&action=create_link&cmd=%s&series=0&forced_storage=0"
@@ -519,4 +524,34 @@ int stalker_resolve(const char *id, char *url, unsigned n) {
   // the address: the pipeline does not understand them and they are not missed.
   { char *esp = strchr(url, ' '); if (esp) *esp = 0; }
   return url[0] != 0;
+}
+
+int stalker_all(void (*take)(void *u, const char *name, const char *logo, const char *genre, const char *cmd,
+                             const char *guideId), void *u) {
+  StGen gen[ST_MAX_GEN];
+  char *b;
+  const char *p;
+  int nGen, n = 0;
+  if (!stalker_configured()) return 0;
+  nGen = readGenres(gen, ST_MAX_GEN);
+  // All of them in one answer, which portals give to the box when it starts.
+  b = call("type=itv&action=get_all_channels", 1);
+  p = b ? strstr(b, "\"data\"") : NULL;
+  p = p ? strchr(p, '[') : NULL;
+  for (p = p ? strchr(p, '{') : NULL; p && *p == '{'; ) {
+    const char *e = js_end(p);
+    char name[160], cmd[192], genre[24], logo[400], guide[120];
+    if (!e) break;
+    if (js_text(p, e, "name", name, sizeof name) && js_text(p, e, "cmd", cmd, sizeof cmd)) {
+      if (!js_text(p, e, "tv_genre_id", genre, sizeof genre)) genre[0] = 0;
+      if (!js_text(p, e, "logo", logo, sizeof logo) || strncmp(logo, "http", 4)) logo[0] = 0;
+      if (!js_text(p, e, "xmltv_id", guide, sizeof guide)) guide[0] = 0;
+      take(u, name, logo, titleOfGenre(gen, nGen, genre), cmd, guide);
+      n++;
+    }
+    p = js_next(e);
+    while (p && *p && (unsigned char)*p <= ' ') p++;
+  }
+  free(b);
+  return n;
 }
