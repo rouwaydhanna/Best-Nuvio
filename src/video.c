@@ -348,6 +348,8 @@ double video_duration(void) {
 double video_credits(void) { return 0.0; }
 double video_credits_named(void) { return 0.0; }
 double video_buffer_end(void) { return 0; }
+int    video_moves(void) { return video_pos() > .05; }
+void   video_set_private(int yes) { (void)yes; }
 void video_set_dv(int dv) { (void)dv; }
 void video_set_film(int may) { (void)may; }
 int  video_can_land(void) { return 0; }
@@ -707,6 +709,9 @@ static int       fonX = -1, fonY, fonW, fonH, dstX = -1, dstY, dstW, dstH;
 // Stream characteristics, taken from the uMS subscription's videoInfo event.
 // The ACB needs them to describe the video to the display pipeline.
 static int       vidW = 1920, vidH = 1080, vidRate = 30;
+static double    heardAt;                     // the last position the TV told, -1 = none yet
+static int       moves;                       // and it was another one than before
+static int       privateAsk, isPrivate;       // see video_set_private
 static int       vidRateReceived;
 static long      vidBits;
 static char      vidScan[24] = "progressive";
@@ -1462,6 +1467,8 @@ static int heard(const char *p, unsigned mySession) {
     if (v >= 0) {
       double at = v / 1000.0;
       if (at > 0.0) recoverNoAdvance = 0;
+      if (heardAt >= 0 && at != heardAt) moves = 1;
+      heardAt = at;
       // Not while a seek is on its way: the TV still reports the place the film
       // left, and the bar would jump back there. See media_clock.h.
       if (media_clock_report(at,mediaNow(),is_playing&&!bufferingSince)) posSec = at;
@@ -2173,6 +2180,7 @@ static int playInner(const char *url, int withDV);
 
 int video_play(const char *url) {
   keepPaused = 0;
+  isPrivate = privateAsk; privateAsk = 0;
   filmMay = filmAsk; filmAsk = 0;   // a trailer after a film is none
   tvMuteWants = 0;   // a new source plays with sound unless the trailer asks again
   startLoad = startRequest; startRequest = 0.0; startRetainedEm = 0;
@@ -2386,7 +2394,7 @@ static void buildHttpHeader(char *dst, unsigned size) {
     if (ck[0])  { u += snprintf(dst + u, size - u, "%s\"cookies\":\"%s\"", some++ ? "," : "", ck); }
     snprintf(dst + u, size - u, "}},");
   }
-  printf("[video] httpHeader no load: %s\n", dst); fflush(stdout);
+  if (!isPrivate) { printf("[video] httpHeader no load: %s\n", dst); fflush(stdout); }
 }
 
 static int playInner(const char *url, int withDV) {
@@ -2401,7 +2409,7 @@ static int playInner(const char *url, int withDV) {
   if (!on && !video_start()) return 0;
   video_stop();
   mySession = ++session;
-  sawVideo = 0;
+  sawVideo = 0; heardAt = -1; moves = 0;
   // The applied rectangle belongs to the SESSION: without resetting, a new
   // session computing the same rect would fall into "it's already that" and
   // never send anything to the plane. (noUms is NOT reset: if this TV doesn't
@@ -2518,7 +2526,10 @@ static int playInner(const char *url, int withDV) {
       failed = 1;
       return 0;
     } }
-  printf("[video] URL: %s\n", url); fflush(stdout);
+  { const char *host = strstr(url, "://");
+    if (isPrivate) printf("[video] URL: a channel at %.*s\n", host ? (int)strcspn(host + 3, "/?#") : 0, host ? host + 3 : "");
+    else printf("[video] URL: %s\n", url);
+    fflush(stdout); }
   msOfLoad = nowMs();
   if (video_before_load) video_before_load();
   if (filmTakes(url, load, mySession)) return 1;
@@ -3025,6 +3036,8 @@ double video_pos(void)      { return media_clock_read(mediaNow()); }
 int    video_seeking(void)  { return media_clock_seeking(); }
 double video_duration(void)  { return durSec; }
 double video_buffer_end(void) { return bufferSec; }
+int    video_moves(void) { return moves; }
+void   video_set_private(int yes) { privateAsk = yes; }
 int    video_playing(void)  { return is_playing; }
 int    video_ready(void)   { return ready; }
 int    video_can_land(void) { return filmOn && !ready && media[0] && film_state() == FILM_READY; }

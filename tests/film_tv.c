@@ -48,6 +48,7 @@ static int busCall(LSHandle *h, const char *uri, const char *load, Filter cb, vo
   if (!strcmp(method, "unload")) { ums.cb = NULL; ums.id[0] = 0; ums.playing = 0; }
   return 1;
 }
+static int stuck;                              // it says "playing" and its clock stands still
 static void *busLoop(void *u) {
   (void)u;
   for (;;) {
@@ -62,7 +63,7 @@ static void *busLoop(void *u) {
     if (ums.cb && ums.playing && now - ums.told > 200000) {
       char s[80];
       ums.told = now;
-      snprintf(s, sizeof s, "{\"currentTime\":%d}", (int)((ums.at + (double)(now - ums.since) / 1e6) * 1000));
+      snprintf(s, sizeof s, "{\"currentTime\":%d}", stuck ? 64000 : (int)((ums.at + (double)(now - ums.since) / 1e6) * 1000));
       ums.cb(NULL, (LSMessage *)s, ums.ctx);
     }
     usleep(3000);
@@ -213,6 +214,17 @@ int main(int argc, char **argv) {
     again();
     video_set_film(1); video_set_mp4(1); video_play(address("whole.mkv"));
     OK(asked("\nload ") && film_state() == FILM_OFF, "an MP4: LG's shows Dolby Vision in it");
+
+    puts("a channel: loaded is not a picture yet");
+    again(); play("plain.mkv", 1); UNTIL(video_ready(), 4000);
+    video_stop(); stuck = 1;
+    play("plain.mkv", 0);
+    UNTIL(video_ready() && video_playing(), 4000);
+    OK(!UNTIL(video_moves(), 900) && video_ready(), "the clock stands still: no picture");
+    stuck = 0;
+    OK(UNTIL(video_moves(), 2000), "it moves: there it is");
+    play("plain.mkv", 0);
+    OK(!video_moves(), "the next one starts over");
 
     puts("a trailer right after a film");
     again();

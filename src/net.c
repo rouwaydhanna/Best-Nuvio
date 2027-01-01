@@ -201,6 +201,18 @@ static char *ask_for(const char *method, const char *url, const char *const *cab
   return request2(method, url, cab, extraCab, body_text, size, status, NULL, 0);
 }
 
+char *net_download_page(const char *url, int seconds, const char *const *cab, long max,
+                        int *status, char *final, unsigned sizeFinal) {
+  char *r;
+  if (final && sizeFinal) final[0] = 0;
+  net_ceiling = max;
+  netFinalDst = final; netFinalSize = final ? sizeFinal : 0;
+  r = net_download_st(url, seconds, cab, status);
+  netFinalDst = NULL; netFinalSize = 0;
+  net_ceiling = 0;
+  return r;
+}
+
 char *net_download_etag(const char *url, int seconds, const char *const *cab,
                        int *status, char *etag, unsigned sizeEtag) {
   (void)seconds;
@@ -1029,6 +1041,18 @@ char *net_download_with(const char *url, int seconds, const char *const *cab) {
 char *net_download_st(const char *url, int seconds, const char *const *cab,
                      int *status) {
   return net_download_inner2(url, seconds, NULL, cab, status, NULL, 0);
+}
+
+char *net_download_page(const char *url, int seconds, const char *const *cab, long max,
+                        int *status, char *final, unsigned sizeFinal) {
+  char *r;
+  if (final && sizeFinal) final[0] = 0;
+  net_ceiling = max;
+  netFinalDst = final; netFinalSize = final ? sizeFinal : 0;
+  r = net_download_st(url, seconds, cab, status);
+  netFinalDst = NULL; netFinalSize = 0;
+  net_ceiling = 0;
+  return r;
 }
 
 char *net_download_etag(const char *url, int seconds, const char *const *cab,

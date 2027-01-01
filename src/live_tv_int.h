@@ -64,6 +64,7 @@ int   lv_color_now(void);                        // whose color the page takes
 void  lv_clock(time_t t, char d[8]);
 const char *lv_menu_word(int row, char *value, unsigned size);
 int   lv_numbers(void);
+float lv_slow(void);                        // 0..1: the channel takes its time
 extern const char *const LV_KEYS[38];
 
 // Sizes both need: the keys say which cell a card grows out of.

@@ -117,6 +117,9 @@ static void card(int c, GfxRect r, float round_, float a) {
     const char *say = i18n(L.tune.state == TN_WAITS ? "OK starts it" : "This channel isn't answering. Up and Down go on, OK tries again.");
     l = film_line(TXT_DK_LABEL, say, 0);
     put(l, cx - (float)l.w * s * .5f, r.y + (top + anim_mix(132, 92, up) - (float)l.h * .5f) * s, s, FILM_WHITE, .9f * a);
+  } else if (c == L.tune.chan && lv_slow() > 0) {
+    l = film_line(TXT_DK_LABEL, i18n("Still opening. Some channels need a moment."), 0);
+    put(l, cx - (float)l.w * s * .5f, r.y + (top + anim_mix(132, 92, up) - (float)l.h * .5f) * s, s, FILM_WHITE, .8f * a * lv_slow());
   }
 }
 static void cards(void) {

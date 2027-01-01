@@ -93,6 +93,12 @@ Off until Settings > Live TV turns it on, and then a place of its own in the top
   page opens; coming back from a title page the channel is opened again.
 - "From the start": `live_title.c` finds the program on TMDB (or Cinemeta) by its title and
   year, `liveFilmStep` in `app.c` opens its page and plays it with the usual sources.
+- "Loaded" is not a picture: on the TV it can be many seconds ahead of the first frame, and a
+  black screen until then. The card stays until the clock moves (`video_moves`). A channel that
+  sends nothing gets 12 s, one that is filling 45 s.
+- `live_relay.c` reads a channel's playlist before the TV does. One that came through a redirect
+  or has addresses of 1,000 characters (all of Pluto TV) is given to the TV as a short one from
+  127.0.0.1, without its subtitles. Picture and sound still go straight from the server to the TV.
 - Addresses carry logins: neither they nor the channels' names go to the log.
 - Addresses that end like a film file (.mkv, .mp4) are films of the provider, and left out.
 - Walks: option `live:N` is a pretend list of N channels with a guide (`tools/walk/live.py`),

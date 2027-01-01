@@ -6,6 +6,7 @@
 #include "lang.h"
 #include "layout.h"
 #include "live_add.h"
+#include "live_relay.h"
 #include "okkey.h"
 #include "player.h"
 #include "profiles.h"
@@ -333,7 +334,8 @@ static void searchStep(void) {
 // A channel is asked for when the pressing stops. What doesn't come gets its next copy, and
 // after the last one the card says so.
 #define REST_MS      340u
-#define OPEN_MS    12000u
+#define OPEN_MS    12000u    // nothing has come at all
+#define LOAD_MS    45000u    // it is filling: LG needed 20 s for one live channel (app.c, CHANNEL_OPENS_CEILING_MS)
 #define STARVE_MS   9000u
 #define STEADY_MS  60000u
 static struct {
@@ -343,9 +345,10 @@ static struct {
   Uint32 openAt, since, onSince;
   int shown, width, height, settled;
 } T;
-typedef struct { _Atomic int done; unsigned gen; int source, ok; char kept[1200], url[2048]; } Ask;
+typedef struct { _Atomic int done; unsigned gen; int source, ok; char kept[1200], head[1200], url[2048]; } Ask;
 static Ask *ask;                            // one at a time; the thread frees what nobody waits for
 static int away;                            // another app is in front
+static int clockTold;                       // the TV has told the time for a channel
 
 enum { CN_NONE, CN_CLOSING, CN_GOES, CN_MOVING, CN_IN, CN_COMES, CN_BACK, CN_ENDS };   // the corner, see live_tv_over
 static int cn; static float cnK; static Uint32 cnAt;
@@ -368,29 +371,38 @@ static void place(void) {                   // the TV's picture goes where it be
     video_window_source(0, 0, T.width & ~1, T.height & ~1, (int)(r.x + .5f), (int)(r.y + .5f), (int)(r.w + .5f), (int)(r.h + .5f));
   else video_window((int)(r.x + .5f), (int)(r.y + .5f), (int)(r.w + .5f), (int)(r.h + .5f));
 }
+float lv_slow(void) {                       // 0..1: the channel takes its time, and the card says so
+  Sint32 k = (Sint32)(L.now_ - T.openAt) - 5000;
+  return (L.tune.state != TN_ASK && L.tune.state != TN_OPENS) || k <= 0 ? 0 : k >= 400 ? 1 : (float)k / 400.0f;
+}
 static void hush(void) {                    // lets go of the video, if it is still the channel's
   if (T.mine && !strcmp(video_url_current(), T.url)) video_stop();
   T.mine = 0; T.shown = 0;
 }
 static void *askThread(void *u) {
   Ask *a = u;
-  a->ok = live_address(a->source, a->kept, a->url, sizeof a->url);
+  char at[2048];
+  a->ok = live_address(a->source, a->kept, at, sizeof at) && live_relay_address(at, a->head, a->url, sizeof a->url);
   if (atomic_exchange(&a->done, 1) == 2) free(a);      // nobody waits any more
   return NULL;
 }
 static void askDrop(void) { if (ask && atomic_exchange(&ask->done, 2) == 1) free(ask); ask = NULL; }
-static void playUrl(const char *url, const LiveStream *s) {
-  char head[1200] = "";
+static void headersOf(const LiveStream *s, char *head, size_t size) {
   const char *agent = LIVE_TEXT(L.l, s->agent), *referer = LIVE_TEXT(L.l, s->referer);
   size_t n = 0;
-  if (agent[0]) n = (size_t)snprintf(head, sizeof head, "User-Agent: %s\n", agent);
-  if (referer[0] && n < sizeof head) snprintf(head + n, sizeof head - n, "Referer: %s\n", referer);
+  head[0] = 0;
+  if (agent[0]) n = (size_t)snprintf(head, size, "User-Agent: %s\n", agent);
+  if (referer[0] && n < size) snprintf(head + n, size - n, "Referer: %s\n", referer);
+}
+static void playUrl(const char *url, const LiveStream *s) {
+  char head[1200];
+  headersOf(s, head, sizeof head);
   snprintf(T.url, sizeof T.url, "%s", url);
   video_start();
   video_recover_by_app(0);
   video_hold(0);
   video_set_headers(head);
-  video_set_dv(0); video_set_film(0); video_set_mp4(0);
+  video_set_dv(0); video_set_film(0); video_set_mp4(0); video_set_private(1);
   T.width = T.height = T.shown = 0;
   L.tune.state = TN_OPENS; T.since = L.now_;
   T.mine = video_play(url) != 0;
@@ -404,12 +416,14 @@ static void openIt(void) {
   if (s < 0) { failed(); return; }
   st = &L.l->stream[s]; kept = LIVE_TEXT(L.l, st->url);
   hush();
-  if (!strncmp(kept, "portal:", 7)) {       // a portal is asked for the address first
+  // A portal is asked for the address first, and a playlist is looked at (live_relay.h).
+  if (!strncmp(kept, "portal:", 7) || !strncmp(kept, "login:", 6) || strstr(kept, ".m3u8")) {
     pthread_t t;
     askDrop();
     ask = calloc(1, sizeof *ask);
     if (!ask) { failed(); return; }
     ask->source = st->source; snprintf(ask->kept, sizeof ask->kept, "%s", kept);
+    headersOf(st, ask->head, sizeof ask->head);
     L.tune.state = TN_ASK; T.since = L.now_;
     if (pthread_create(&t, NULL, askThread, ask)) { free(ask); ask = NULL; failed(); return; }
     pthread_detach(t);
@@ -445,10 +459,14 @@ static void tunerStep(void) {
       break;
     case TN_OPENS:
       // ready = it was loaded; the picture is there once its clock runs.
-      if (!T.mine || video_failed() || now - T.since > OPEN_MS) { failed(); break; }
-      if (!video_ready()) break;
-      if (!T.shown) T.shown = (int)now ? (int)now : 1;
-      if (video_pos() > .05 || now - (Uint32)T.shown > 900u) {
+      // "Ready" alone is a black screen: it can be many seconds ahead of the first frame.
+      if (!T.mine || video_failed() || now - T.since > (video_buffer_end() > .5 ? LOAD_MS : OPEN_MS)) {
+        if (!T.mine || video_failed() || clockTold || !video_ready()) { failed(); break; }
+      } else if (!video_ready() || !video_moves()) break;
+      // (A TV that never tells the time for channels: shown after the wait, as it may well play.)
+      if (video_moves()) clockTold = 1;
+      T.shown = 1;
+      {
         L.tune.state = TN_ON; T.onSince = now; T.settled = 0;
         printf("[live] on after %u ms\n", now - T.since);
       }

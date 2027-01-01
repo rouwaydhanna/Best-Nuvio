@@ -1348,6 +1348,8 @@ double video_duration(void)    { return durSec; }
 // AVPlay only reports a buffering PERCENTAGE (onbufferingprogress), never an
 // instant. 0 is what video.h defines as "unknown"; the caller already handles it.
 double video_buffer_end(void) { return 0; }
+int    video_moves(void) { return video_pos() > .05; }
+void   video_set_private(int yes) { (void)yes; }
 // AVPlay does not expose the bufferingStart/End pair; with no signal, it never claims a stall.
 unsigned video_buffering_ms(void) { return 0; }
 int    video_playing(void)    { return is_playing; }

@@ -146,6 +146,10 @@ char *net_post_st(const char *url, int seconds, const char *const *headers,
 char *net_download_st(const char *url, int seconds, const char *const *headers,
                      int *status);
 
+// The same, of at most `max` bytes, and `final` gets the address after the redirects.
+char *net_download_page(const char *url, int seconds, const char *const *headers, long max,
+                        int *status, char *final, unsigned sizeFinal);
+
 // GET with per-request measurement. It shares no ceiling, state or accumulators
 // with other requests; the diagnostic probe can call this in series or on
 // different threads without mixing the numbers.
