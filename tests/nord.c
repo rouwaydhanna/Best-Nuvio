@@ -1,13 +1,10 @@
 // The way through NordVPN (src/nord.c) against a pretend Nord (nord.py), with the real libcurl.
 #include "nord.h"
 #include "net.h"
-<<<<<<< HEAD
 #include "live_relay.h"
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
-=======
->>>>>>> origin/main
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,7 +17,6 @@ char *data_read(const char *n) { (void)n; return has ? strdup(kept) : NULL; }
 int data_erase(const char *n) { (void)n; has = 0; return 1; }
 #define U "abcdefghijklmnopqrstuvwx"
 #define W "zyxwvutsrqponmlkjihgfedc"
-<<<<<<< HEAD
 // What the TV hears: the headers into `head`, the size of the body back.
 static char body[4000000], head[2000];
 static int get(const char *relay, const char *name, const char *more) {
@@ -59,8 +55,6 @@ static void channel(void) {
   check("a piece that is gone says so", get(l.relay, "p1.ts", "") == 0 && strstr(head, "404"));
   check("and one nobody named", get(l.relay, "p9.ts", "") == 0 && strstr(head, "404"));
 }
-=======
->>>>>>> origin/main
 static NordTest run(void) {
   NordTest t;
   nord_test_start();
@@ -100,12 +94,9 @@ int main(int argc, char **argv) {
     check("and after it nothing does any more", !t || st != 200);
     free(t);
   }
-<<<<<<< HEAD
   if (!mode[0]) channel();
   if (!strcmp(mode, "blocked")) { LiveLook l; check("a channel that knows Nord stays shut", !live_relay_abroad(BBC1, "", "UK", &l) && l.shut && !l.relay[0]); }
   if (!strcmp(mode, "refuses")) { LiveLook l; check("no login, no channel", !live_relay_abroad(BBC1, "", "UK", &l) && !l.relay[0]); }
-=======
->>>>>>> origin/main
   n = run();
   if (!mode[0]) check("the test: all of it works", n.able == 1 && n.reached == 1 && n.login == 1 && n.country == 1 && n.bbc == 1 && n.mbit > 0 && n.fast);
   if (!strcmp(mode, "refuses")) check("the test: the login is refused", n.reached == 1 && n.login == 0 && n.country < 0 && n.bbc < 0);

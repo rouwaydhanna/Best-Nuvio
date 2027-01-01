@@ -237,11 +237,7 @@ livesettings | | Up Right*8 OK expect:screen=settings Down*4 shot:off Right OK s
 # What can go wrong with a link, each with its own words; typed instead; and another profile of
 # trouble: Back in the middle of reading leaves nothing behind.
 # The login of NordVPN by phone, and the test that follows; then with one Nord refuses, and a BBC that stays shut.
-<<<<<<< HEAD
 nord     | set:liveTvLocal=0 live:60 nord | Up Right*8 OK expect:screen=settings Down*4 Right Down*5 shot:row OK expect:open=phone_card wait:600 shot:card phone:words wait:600 shot:refused phone:nord expect:open=nord_card expect:log=a.piece..HTTP.20 wait:900 shot:works Left*2 OK wait:1500 shot:again Right OK expect:open=phone_card shot:change Back wait:600 shot:saved Back*2 home
-=======
-nord     | set:liveTvLocal=0 live:60 nord | Up Right*8 OK expect:screen=settings Down*4 Right Down*5 shot:row OK expect:open=phone_card wait:600 shot:card phone:words wait:600 shot:refused phone:nord expect:open=nord_card expect:log=a.piece..HTTP.200 wait:900 shot:works Left*2 OK wait:1500 shot:again Right OK expect:open=phone_card shot:change Back wait:600 shot:saved Back*2 home
->>>>>>> origin/main
 nordno   | set:liveTvLocal=0 live:60 nord:refuses | Up Right*8 OK expect:screen=settings Down*4 Right Down*5 OK expect:open=phone_card wait:600 phone:nord expect:open=nord_card expect:log=proxy.says.407 wait:900 shot:refused OK expect:!open=nord_card Back*2 home
 nordshut | set:liveTvLocal=0 live:60 nord:blocked | Up Right*8 OK expect:screen=settings Down*4 Right Down*5 OK expect:open=phone_card wait:600 phone:nord expect:open=nord_card expect:log=server.3 wait:1500 shot:shut Back expect:!open=nord_card Back*2 home
 liveadd  | set:liveTvLocal=0 | Up Right*8 OK expect:screen=settings Down*4 Right Down OK expect:open=live_add wait:600 phone:gone wait:1500 shot:silent phone:page wait:1500 shot:nolist phone:wrong-login wait:1500 shot:login Right OK expect:open=field type:hello shot:typing OK wait:600 shot:typed phone:slow wait:900 Back expect:!open=live_add wait:900 shot:left OK expect:open=live_add wait:600 phone:se wait:1500 shot:one OK expect:!open=live_add wait:900 shot:kept Down*2 OK expect:open=phone_card wait:600 shot:guide Back Up*4 OK shot:off Back*2 home

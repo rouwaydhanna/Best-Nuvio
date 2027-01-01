@@ -524,10 +524,7 @@ static _Thread_local int netPartialOk;
 // An HTTPS proxy (7.52+), see net_via. INFO_HTTP_CONNECTCODE = CURLINFO_LONG + 22: what the
 // proxy answered to being asked for the host.
 #define OPT_PROXY           10004
-<<<<<<< HEAD
 #define OPT_NOPROXY         10177
-=======
->>>>>>> origin/main
 #define OPT_HTTPPROXYTUNNEL    61
 #define OPT_HTTPPROXYPORT      59
 #define OPT_PROXYTYPE         101
@@ -719,10 +716,7 @@ static void viaOptions(void *c) {
   const NetVia *v = &netViaLocal;
   if (!v->host[0]) return;
   curl_setopt(c, OPT_PROXY, v->host);
-<<<<<<< HEAD
   curl_setopt(c, OPT_NOPROXY, "");                  // for every host, whatever the environment says
-=======
->>>>>>> origin/main
   curl_setopt(c, OPT_PROXYTYPE, (long)2);          // CURLPROXY_HTTPS
   curl_setopt(c, OPT_HTTPPROXYPORT, (long)v->port);
   curl_setopt(c, OPT_HTTPPROXYTUNNEL, (long)1);    // also for plain http: the proxy only passes bytes on
