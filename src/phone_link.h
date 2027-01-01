@@ -15,7 +15,7 @@
 #define NV_PHONE_LINK_H
 #include <stddef.h>
 
-#define PHONE_TEXT_MAX 1024
+#define PHONE_TEXT_MAX 4096    // a whole message with a link and a login somewhere in it
 
 // What the page says, already in the language of the app.
 typedef struct {
@@ -23,6 +23,7 @@ typedef struct {
   const char *wrong;                        // the form again, after a text that was refused
   const char *saved, *savedMore;            // the end
   const char *gone;                         // an address that is not this page's
+  const char *again;                        // under "saved": back to the form. NULL = it ends there
 } PhoneWords;
 
 int  phone_link_start(const PhoneWords *w);   // 1 = the page is up; 0 = no network, or no permission

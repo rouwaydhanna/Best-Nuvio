@@ -58,6 +58,7 @@
 #include "find.h"
 #include "field.h"
 #include "phone_card.h"
+#include "live_add.h"
 #include "truehd_card.h"
 #include "dolby_card.h"
 #include "yours.h"
@@ -582,6 +583,7 @@ static void swapScreen(Screen_ new2) {
   if (new2 == screen) return;
   field_dismiss();   // the TV's keyboard does not outlive the page that called it
   phone_card_dismiss();
+  live_add_dismiss();
   truehd_card_dismiss();
   dolby_card_dismiss();
   // Only between screens that actually draw something under the bar: login

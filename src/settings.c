@@ -32,6 +32,8 @@
 #include "plugins.h"
 #include "seekr.h"
 #include "phone_card.h"
+#include "live_add.h"
+#include "live_guide.h"
 #include "truehd_card.h"
 #include "dolby_card.h"
 #include "qr_tex.h"
@@ -262,6 +264,10 @@ typedef enum {
   AJ_M_TRAILERS,   // AJ_HERO_TRAILER + AJ_DET_TRAILER_AUTO
   // The subtitle style of the player (player.txt), without a film playing.
   AJ_SUB_STYLE,
+  // 3.0: Live TV, a page of its own. The switch is off until somebody turns it on, and
+  // while it is off nothing of Live TV runs. The sources are live_store.h's, the card that
+  // adds them is live_add.h's; only the three choices live in ajustes.txt.
+  AJ_LIVE, AJ_LIVE_SOURCES, AJ_LIVE_ADD, AJ_LIVE_SORT, AJ_LIVE_GUIDE, AJ_LIVE_START, AJ_LIVE_NUMBERS,
   AJ_N
 } OptionId;
 
@@ -333,6 +339,7 @@ static const char *V_RECAP[]      = { "Off", "After a week", "After two weeks", 
 // When the next episode card comes up; the second list is what the player gets.
 static const char *V_NEXT_CARD[]  = { "At the credits", "1 min before the end", "30 s before the end", "10 s before the end" };
 static const int   NEXT_CARD_OF[] = { 0, 60, 30, 10 };
+static const char *V_LIVE_START[] = { "Play the last channel", "Wait for OK" };
 static const char *V_EYES[]       = { "Everything", "With the menu", "Quiet moments", "Off" };   // EYES_*
 static const char *V_PROT_CLOCK[] = { "Time and date", "Time only", "Off" };
 // THE ORDER MATTERS: index 0 is the default (see the defaults list, which is
@@ -545,6 +552,55 @@ static int seekrPhone(const char *notice) {
               i18n("This page is closed. Open the card on the TV again and scan its new code.") } };
   return phone_card_open(&c);
 }
+
+// A PROGRAM GUIDE OF ONE'S OWN for Live TV. Found by itself it needs nothing; this is for a
+// service that gives its own link. It can carry a login: never into the log, and only its
+// host on the screen. In a file per profile, next to the sources (live_store.c).
+static char liveGuide[768];
+static int liveGuideOf = -1;
+static const char *liveGuideFile(void) {
+  static char f[48];
+  snprintf(f, sizeof f, "live-guide-p%d.txt", profiles_active());
+  return f;
+}
+const char *settings_live_guide(void) {
+  if (liveGuideOf != profiles_active()) {
+    char *t = data_read(liveGuideFile());
+    liveGuideOf = profiles_active();
+    snprintf(liveGuide, sizeof liveGuide, "%.*s", t ? (int)strcspn(t, "\r\n") : 0, t ? t : "");
+    free(t);
+  }
+  return liveGuide;
+}
+static int liveGuideSave(const char *text) {
+  LivePaste p;
+  if (text[0] && live_paste_read(text, &p) != LS_LINK) return 0;
+  settings_live_guide();
+  snprintf(liveGuide, sizeof liveGuide, "%s", text[0] ? p.url : "");
+  if (liveGuide[0]) data_write(liveGuideFile(), liveGuide); else data_erase(liveGuideFile());
+  live_guide_own(liveGuide);
+  return 1;
+}
+static void liveGuideType(void) {
+  field_open("Program guide", "The link to a guide. Saving it empty goes back to the one found by itself.", FIELD_MAX, 0);
+}
+static int liveGuidePhone(void) {
+  PhoneCard c = {
+    .title = "Program guide", .step2 = "Paste the link to the guide on the page that opens. It often ends in .xml or .gz.",
+    .saved = "Guide saved", .savedMore = "Its programs show up in Live TV in a moment.",
+    .remove = settings_live_guide()[0] ? "Use the automatic one" : NULL, .save = liveGuideSave,
+    .page = { i18n("A program guide for your TV"), i18n("Paste the link to the guide. It goes straight to your TV and stays there."),
+              "https://\xE2\x80\xA6", i18n("Send to TV"),
+              i18n("That isn't a link. Copy all of it again and paste it here."),
+              i18n("Guide saved"), i18n("It is on your TV. You can close this page."),
+              i18n("This page is closed. Open the card on the TV again and scan its new code."), NULL } };
+  return phone_card_open(&c);
+}
+// Whose text the phone card or the TV's keyboard is asking for.
+static int askingGuide;
+// The page of Live TV in front: it shows what the store has.
+static int livePage(void);
+int settings_live_wants(void) { return settings_live_tv() && (live_add_is_open() || livePage()); }
 
 // Modal alphabets. They differ because the fields differ: an address
 // needs a dot, a colon and a hyphen; a MAC only hexadecimal and colon, and
@@ -767,6 +823,13 @@ static const Option OPTIONS[AJ_N] = {
   [AJ_SCENE_CAST] = ESC("Who is in the scene", V_ON, 2),
   [AJ_RECAP] = ESC("Where were we?", V_RECAP, 4),
   [AJ_KNOWN_FROM] = ESC("Where you know actors from", V_ON, 2),
+  [AJ_LIVE] = ESC("Live TV", V_ON, 2),
+  [AJ_LIVE_SOURCES] = ACTION("My channels"),
+  [AJ_LIVE_ADD] = ACTION("Add channels"),
+  [AJ_LIVE_SORT] = ACTION("Favorite channels"),
+  [AJ_LIVE_GUIDE] = ACTION("Program guide"),
+  [AJ_LIVE_START] = ESC("When you open Live TV", V_LIVE_START, 2),
+  [AJ_LIVE_NUMBERS] = ESC("Channel numbers", V_ON, 2),
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -917,6 +980,10 @@ static const char *KEY[AJ_N] = {
   [AJ_M_SIZE] = "-size", [AJ_M_CW_SHAPE] = "-cwShape", [AJ_M_BADGES] = "-badges",
   [AJ_M_ON_PLAY] = "-onPlay", [AJ_M_HDR] = "-hdr", [AJ_M_TRAILERS] = "-trailers",
   [AJ_SUB_STYLE] = "-subStyle",
+  // LOCAL: the channels are on this TV (live_store.h), and so is what to do with them.
+  [AJ_LIVE] = "liveTvLocal", [AJ_LIVE_START] = "liveTvWaitLocal", [AJ_LIVE_NUMBERS] = "liveTvNumbersLocal",
+  [AJ_LIVE_SOURCES] = "-liveSources", [AJ_LIVE_ADD] = "-liveAdd", [AJ_LIVE_SORT] = "-liveSort",
+  [AJ_LIVE_GUIDE] = "-liveGuide",
 };
 // OPTIONS, KEY and value are three arrays over the same enum, each entry written
 // with its name ([AJ_X] = ...). They used to be positional, and an option added in
@@ -927,8 +994,8 @@ static const char *KEY[AJ_N] = {
 // THE SCREEN, IN READING ORDER — separate from the enum on purpose: the enum says
 // which options exist, and this table WHERE each one appears.
 //
-// EIGHT PAGES, EACH ONE LIST UNDER SMALL HEADINGS (Roro's settings review,
-// 2026-12-23; 153 rows before it). Four rules keep it clear as the app grows:
+// NINE PAGES, EACH ONE LIST UNDER SMALL HEADINGS (Roro's settings review,
+// 2026-12-23; 153 rows before it; Live TV came with 3.0). Four rules keep it clear as the app grows:
 //   1. A row that cannot do anything right now is not there (hiddenNow), instead
 //      of dimmed. What only the older layouts have sits under "Older layout".
 //   2. One name per thing: the big picture and its title are the "spotlight".
@@ -1008,6 +1075,14 @@ static const Item SCREEN[] = {
       OPC(AJ_TRAILER_SOURCE),
     ROT("Watch queue"),
       OPC(AJ_BINGE), OPC(AJ_CLEAR_QUEUE),
+
+  // Off, this page is one switch.
+  SEC("Live TV", "Channels, guide and how it starts", "aj_tv"),
+    OPC(AJ_LIVE),
+    ROT("Channels"),
+      OPC(AJ_LIVE_SOURCES), OPC(AJ_LIVE_ADD), OPC(AJ_LIVE_SORT), OPC(AJ_LIVE_GUIDE),
+    ROT("Watching"),
+      OPC(AJ_LIVE_START), OPC(AJ_LIVE_NUMBERS),
 
   // The mdblist_show_* toggles rule every rating badge in the app (badges.c,
   // detail.c, home.c, pause_screen.c).
@@ -1119,6 +1194,7 @@ static int value[AJ_N] = {
   [AJ_CARD_SIZE] = 1,           /* medium */
   [AJ_RECAP] = 2,               /* after two weeks */
   [AJ_SUB_HDR] = 1,             /* dimmer subtitles on HDR: off */
+  [AJ_LIVE] = 1,                /* Live TV: off (Roro, 2027-01-01) */
 };
 
 // Request to open the addon list, read and zeroed by app.c. The screen is not
@@ -1147,6 +1223,8 @@ static int focusOp = -1;
 static int openInColor;
 void settings_open_in_color(void) { openInColor = 1; }
 int  settings_option_em_focus(void) { return focusOp; }
+static int secCurrent;
+static int livePage(void) { return SCREEN[secIni[secCurrent]].icon && !strcmp(SCREEN[secIni[secCurrent]].icon, "aj_tv"); }
 // Category shown in the list. With focus on the index it is the category focused
 // there; with focus on the list, the item's.
 static int secCurrent = 0;
@@ -1278,6 +1356,9 @@ int settings_player_color(void)     { return value[AJ_PLAYER_COLOR]; }
 int settings_scene_cast(void)       { return is_on(AJ_SCENE_CAST); }
 int settings_recap(void)            { return value[AJ_RECAP]; }
 int settings_known_from(void)       { return is_on(AJ_KNOWN_FROM); }
+int settings_live_tv(void)          { return is_on(AJ_LIVE); }
+int settings_live_wait(void)        { return value[AJ_LIVE_START] == 1; }
+int settings_live_numbers(void)     { return is_on(AJ_LIVE_NUMBERS); }
 
 // THE PRESET behind "Estilo da interface". It writes the rows that make the
 // 1.6 look (or bring back the old one) in one go; every row stays editable
@@ -1979,6 +2060,7 @@ static int onlyOfThisDevice(int op) {
     case AJ_TONIGHT: case AJ_THREE_PLACES: case AJ_CORNER: case AJ_OPENING: case AJ_EYES:
     case AJ_PLAYER_LOOK: case AJ_PLAYER_COLOR: case AJ_SCENE_CAST: case AJ_RECAP: case AJ_KNOWN_FROM:
     case AJ_CARD_SIZE:
+    case AJ_LIVE: case AJ_LIVE_START: case AJ_LIVE_NUMBERS:
     case AJ_HIDE_BAD:
     case AJ_SOURCE_MANUAL:
     case AJ_SOURCE_AUTO:
@@ -2392,6 +2474,14 @@ static const char *textRead(int op) {
     snprintf(buf, sizeof buf, i18n("App key · %d/40 today"), seekr_used_today());
     return buf;
   }
+  if (op == AJ_LIVE_SOURCES) {
+    char n[20];
+    if (!live_list() || live_store_busy()) return i18n("Reading\xE2\x80\xA6");
+    snprintf(buf, sizeof buf, i18n(live_list()->n == 1 ? "%s channel" : "%s channels"),
+             live_add_number(live_list()->n, settings_lang_english(), n, sizeof n));
+    return buf;
+  }
+  if (op == AJ_LIVE_GUIDE) return i18n(settings_live_guide()[0] ? "Own link" : "Automatic");
   if (op == AJ_SUB_FAVORITES) {
     int mask = lang_favorites_mask(), n = 0;
     if (mask < 0) return i18n("All");
@@ -2510,6 +2600,8 @@ static const char *textRead(int op) {
 // of them for the older layouts and most of the rest, the page was mostly rows that
 // did nothing. What decides a row always sits above it, so what comes and goes is
 // below the focus.
+// Putting the favorites in order is a screen of Live TV itself (live_tv.h).
+extern void live_tv_sort(void) __attribute__((weak));
 static int hiddenNow(int op) {
   int older = !settings_one_row();   // more than one row on screen: 1.6, Classic, or by choice
   switch (op) {
@@ -2549,6 +2641,11 @@ static int hiddenNow(int op) {
 #else
       return 0;
 #endif
+    // Live TV: off, only its switch; without channels, only the way to add them.
+    case AJ_LIVE_ADD:     return !settings_live_tv();
+    case AJ_LIVE_SORT:    if (!live_tv_sort) return 1; /* fall through */
+    case AJ_LIVE_SOURCES: case AJ_LIVE_GUIDE: case AJ_LIVE_START: case AJ_LIVE_NUMBERS:
+      return !settings_live_tv() || !live_sources();
     // Builds without the key or the server: the row would lead to an error.
     case AJ_SIMKL:        return !cloud_simkl_client()[0];
     case AJ_SEND_AUTO:    return !recommend_active();
@@ -2843,6 +2940,13 @@ static const char *helpOption(int op) {
     case AJ_M_ON_PLAY: return "Best source: works on this TV, in your audio language, with the best picture and then the best sound, checking one at a time. First in list: plays the first one your add-ons send, for people who already sort them there. Ask me: opens the list every time. Live channels never ask.";
     case AJ_M_HDR: return "On HDR or Dolby Vision video, pure white glares on an OLED TV. This makes the subtitles, the player controls or both a little darker, on those videos only.";
     case AJ_M_TRAILERS: return "Where a title's trailer starts by itself, muted, a few seconds after you stop on it. Browsing is Home, Find and Yours. Moving on brings the picture back.";
+    case AJ_LIVE: return "Watch channels like on a TV, with a guide and your favorites. It gets its own place in the top bar, between Find and Yours. Off, nothing of it runs and nothing of it shows.";
+    case AJ_LIVE_SOURCES: return "The links and logins you added. Choose again which countries you want from each, read them again, or remove one.";
+    case AJ_LIVE_ADD: return "Scan a code and paste on your phone what you were given: a link, or an address with a username and password. Roroflix works out which it is, and you choose the countries you want here.";
+    case AJ_LIVE_SORT: return "Put your favorite channels in the order you want to zap through them.";
+    case AJ_LIVE_GUIDE: return "What is on now and later. The guide for the countries you chose is found by itself. If your service gave you a guide link of its own, you can add it here.";
+    case AJ_LIVE_START: return "The last channel you watched can start as soon as you open Live TV, or wait until you press OK on a channel.";
+    case AJ_LIVE_NUMBERS: return "Shows each channel's number, for a remote with number keys. Your favorites come first.";
     case AJ_SUB_STYLE: return "Size, color, font and background of the subtitles, with a preview. The same choices are in the player.";
     case AJ_SAVED_DEST: return "Where the + on a title saves it, besides the list on this TV.";
     default: return "Use left and right to choose. The preference applies as you change the value.";
@@ -2921,6 +3025,8 @@ static const char *effectOption(int op) {
       if (value[op] == AJ_CWF_BOTH && !trakt_active())
         return "Trakt is not linked on this TV. If you use Trakt on your other devices, link it in Accounts to see what you are watching.";
       return "Applies to this TV only. On change, the row is rebuilt right away.";
+    case AJ_LIVE:
+      return settings_live_tv() && !live_sources() ? "There are no channels yet. Add the ones you have a link or a login for." : NULL;
     case AJ_LANG:
       return "On change, the rows are rebuilt so titles come back in the new language.";
     case AJ_SUB_LANGUAGE:
@@ -3302,6 +3408,7 @@ static void applyChoice(int op, int new_one) {
   if (op == AJ_SUB_LANGUAGE || op == AJ_AUD_LANGUAGE) applyLang(op);
   if (op == AJ_LANG) desc_repeat();
   if (op == AJ_OWN_PLAYER && is_on(op)) { film_again(); film_prepare(); }
+  if (op == AJ_LIVE && !is_on(op)) live_store_stop();   // off means off: nothing stays in memory
   if (op == AJ_SOURCE_APP && !txt_set_source_app(value[op]))
     value[op] = prev;
   if (op == AJ_STYLE20) applyPreset20(new_one);
@@ -3589,6 +3696,7 @@ static void drawSearch(void) {
 }
 
 void settings_event(const SDL_Event *e) {
+  if (live_add_is_open()) { live_add_event(e); return; }
   // THE TYPING MODAL COMES BEFORE EVERYTHING, as in library.c and rec_send.c:
   // while it is up, no key belongs to the options list behind it.
   // Without this line, the D-pad would move the list's focus underneath the modal.
@@ -3702,7 +3810,16 @@ void settings_event(const SDL_Event *e) {
       favoritesTemp = lang_favorites_mask();
       return;
     }
+    if (focusOp == AJ_LIVE_ADD) { live_add_open(); return; }
+    if (focusOp == AJ_LIVE_SOURCES) { live_add_sources_open(); return; }
+    if (focusOp == AJ_LIVE_SORT) { if (live_tv_sort) live_tv_sort(); return; }
+    if (focusOp == AJ_LIVE_GUIDE) {
+      askingGuide = 1;
+      if (!liveGuidePhone()) liveGuideType();
+      return;
+    }
     if (focusOp == AJ_SEEKR_KEY) {
+      askingGuide = 0;
       if (!seekrPhone(NULL)) seekrType();
       return;
     }
@@ -3793,16 +3910,12 @@ void settings_event(const SDL_Event *e) {
   }
 }
 
-void settings_update(float dt, Uint32 now) {
-  (void)now;
-  screenRefresh();
-  if (keyboard_is_open()) keyboard_update(dt, now);
-  phone_card_update(dt);
-  truehd_card_update(dt);
-  dolby_card_update(dt);
+// What the phone card and the TV's keyboard brought back. The page that adds channels has a
+// field of its own (live_add.c), and asks for that result itself.
+static void askedField(float dt) {
   switch (phone_card_result()) {
-    case PHONE_TYPE:   seekrType(); break;
-    case PHONE_REMOVE: seekr_set_key(""); break;
+    case PHONE_TYPE:   if (askingGuide) liveGuideType(); else seekrType(); break;
+    case PHONE_REMOVE: if (askingGuide) liveGuideSave(""); else seekr_set_key(""); break;
     default: break;
   }
   field_update(dt);
@@ -3814,12 +3927,27 @@ void settings_update(float dt, Uint32 now) {
         fetch();
         searchIsOpen = 1; searchFocus = searchTop = 0;
       }
+    } else if (r == FIELD_READY && askingGuide) {
+      if (!liveGuideSave(field_text())) liveGuidePhone();
     } else if (r == FIELD_READY) {
       // Refused: most likely a paste that the TV's keyboard cut. The phone can do it.
       seekrKeyInvalidUntil = seekr_set_key(field_text()) ? 0 : SDL_GetTicks() + 5000;
       if (seekrKeyInvalidUntil && seekrPhone("The TV's keyboard didn't pass on the whole key. Send it from your phone instead."))
         seekrKeyInvalidUntil = 0;
     } }
+}
+
+void settings_update(float dt, Uint32 now) {
+  (void)now;
+  // The rows of Live TV say what the store has. While it is off, not even that is asked.
+  if (settings_live_wants()) { live_store_start(); live_store_pump(); }
+  screenRefresh();
+  live_add_update(dt);
+  if (!live_add_is_open()) askedField(dt);
+  if (keyboard_is_open()) keyboard_update(dt, now);
+  phone_card_update(dt);
+  truehd_card_update(dt);
+  dolby_card_update(dt);
   // The result is CONSUMED ON READING (see keyboard.h): reading twice would give
   // KEYBOARD_NOTHING the second time, and that is why the saving happens here, once.
   { int r = keyboard_result();
@@ -5468,7 +5596,7 @@ void settings_draw(Uint32 now) {
 int settings_modal_is_open(void) {
   TraState ta = trakt_auth_state();
   SmkState sa = simkl_auth_state();
-  return rowIsOpen || choiceIsOpen || favoritesIsOpen || styleIsOpen || searchIsOpen || keyboard_is_open() || field_is_open() || phone_card_is_open() || truehd_card_is_open() || dolby_card_is_open() ||
+  return rowIsOpen || choiceIsOpen || favoritesIsOpen || styleIsOpen || searchIsOpen || keyboard_is_open() || field_is_open() || phone_card_is_open() || live_add_is_open() || truehd_card_is_open() || dolby_card_is_open() ||
          ta == TRA_REQUESTING || ta == TRA_WAITING || ta == TRA_ERROR ||
          sa == SMK_REQUESTING || sa == SMK_WAITING || sa == SMK_ERROR;
 }
@@ -5496,6 +5624,7 @@ void settings_sheet_leaves(Uint32 now) {
   phone_card_draw(now);
   truehd_card_draw();
   dolby_card_draw();
+  live_add_draw(now);
 }
 
 // Drawn after the top bar: it belongs to the screen's background and has to
@@ -5522,5 +5651,6 @@ void settings_modal_draw(Uint32 now) {
   phone_card_draw(now);
   truehd_card_draw();
   dolby_card_draw();
-  field_draw(now);
+  live_add_draw(now);
+  if (!live_add_is_open()) field_draw(now);
 }

@@ -133,6 +133,13 @@ int settings_ep_spotlight(void);     // 1 = focused episode big above the row (t
 // 2.0
 int settings_one_row(void);          // 1 = Home and title pages: full picture, one row at a time
 int settings_tonight(void);          // 1 = the mixed "Tonight" row first on Home
+// LIVE TV (3.0). Off until it is turned on in Settings > Live TV: nothing of it may run,
+// or be in memory, while the first one says 0.
+int settings_live_tv(void);
+int settings_live_wait(void);        // 1 = the last channel waits for OK instead of starting
+int settings_live_numbers(void);     // 1 = the channels show their numbers
+const char *settings_live_guide(void);   // a guide link of one's own, "" = found by itself: for live_guide_own()
+int settings_live_wants(void);       // 1 = Settings shows or adds channels: the store has to stay (live_store.h)
 int settings_three_places(void);     // 1 = top bar with Home, Find and Yours
 int settings_corner(void);           // 1 = Back shrinks a movie or episode into a corner
 int settings_quiet_badges(void);     // 1 = poster badges coloured only on focus
