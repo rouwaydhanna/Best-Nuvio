@@ -12,7 +12,8 @@
 #   phone:whole   the phone opens the page behind the QR code and sends a pretend key
 #                 (phone:cut: only its beginning, which must be refused); for Live TV phone:se,
 #                 phone:world, phone:slow (a link to such a list), phone:page (a link to no list),
-#                 phone:gone (nothing there), phone:login, phone:wrong-login, phone:words (neither)
+#                 phone:gone (nothing there), phone:login, phone:wrong-login, phone:words (neither);
+#                 phone:nord (the service login of the pretend NordVPN)
 #   keyboard-cut  that key pasted into the TV's keyboard, which delivers 31 characters
 #   wait:MS       wait (app time)
 #   pause:SEC     wait, by the clock on the wall
@@ -235,6 +236,10 @@ owninfo  | only:2.0 torrents env:NV_OWN_PLAYER=1 | Down*2 Right*2 OK expect:open
 livesettings | | Up Right*8 OK expect:screen=settings Down*4 shot:off Right OK shot:on expect:file=ajustes.txt:liveTvLocal.0 Down OK expect:open=live_add wait:600 shot:code phone:words wait:600 shot:refused phone:slow wait:900 shot:reading expect:log=source.was.read wait:900 shot:countries Right OK shot:two Down*2 Right Down*2 shot:far Back shot:back OK expect:!open=live_add expect:log=live..1279.channel wait:900 shot:rows Up OK wait:600 shot:mine OK wait:900 shot:again OK Down*6 OK wait:900 shot:fewer Down OK expect:open=live_add wait:600 phone:login wait:1500 shot:groups Right OK Down*2 OK expect:!open=live_add wait:900 OK expect:open=live_add wait:600 shot:both Down Right OK shot:sure OK wait:900 expect:log=live..1183.channel shot:removed Back shot:end Back*2 home
 # What can go wrong with a link, each with its own words; typed instead; and another profile of
 # trouble: Back in the middle of reading leaves nothing behind.
+# The login of NordVPN by phone, and the test that follows; then with one Nord refuses, and a BBC that stays shut.
+nord     | set:liveTvLocal=0 live:60 nord | Up Right*8 OK expect:screen=settings Down*4 Right Down*5 shot:row OK expect:open=phone_card wait:600 shot:card phone:words wait:600 shot:refused phone:nord expect:open=nord_card expect:log=a.piece..HTTP.200 wait:900 shot:works Left*2 OK wait:1500 shot:again Right OK expect:open=phone_card shot:change Back wait:600 shot:saved Back*2 home
+nordno   | set:liveTvLocal=0 live:60 nord:refuses | Up Right*8 OK expect:screen=settings Down*4 Right Down*5 OK expect:open=phone_card wait:600 phone:nord expect:open=nord_card expect:log=proxy.says.407 wait:900 shot:refused OK expect:!open=nord_card Back*2 home
+nordshut | set:liveTvLocal=0 live:60 nord:blocked | Up Right*8 OK expect:screen=settings Down*4 Right Down*5 OK expect:open=phone_card wait:600 phone:nord expect:open=nord_card expect:log=server.3 wait:1500 shot:shut Back expect:!open=nord_card Back*2 home
 liveadd  | set:liveTvLocal=0 | Up Right*8 OK expect:screen=settings Down*4 Right Down OK expect:open=live_add wait:600 phone:gone wait:1500 shot:silent phone:page wait:1500 shot:nolist phone:wrong-login wait:1500 shot:login Right OK expect:open=field type:hello shot:typing OK wait:600 shot:typed phone:slow wait:900 Back expect:!open=live_add wait:900 shot:left OK expect:open=live_add wait:600 phone:se wait:1500 shot:one OK expect:!open=live_add wait:900 shot:kept Down*2 OK expect:open=phone_card wait:600 shot:guide Back Up*4 OK shot:off Back*2 home
 # The settings search, typed with the TV's keyboard.
 setfind  | | Up Right*8 OK expect:screen=settings wait:600 Up OK expect:open=field type:trailer wait:600 OK expect:!open=field shot:results Back*2 home

@@ -241,6 +241,16 @@ int net_stream(const char *url, const char *const *headers, long long from, long
                unsigned long stallMs, int (*take)(void *u, const char *data, size_t n),
                int (*stop)(void *u), void *u, NetStream *res, char *final, unsigned sizeFinal);
 
+// THROUGH ANOTHER COUNTRY: from here on the requests OF THIS THREAD go through the HTTPS proxy
+// `v`, until net_via(NULL). Everybody else's keep the normal connection. Only the address's
+// host is told to the proxy; what is asked there stays between us and that host (on https).
+// The proxy gets a login, so unlike everything else here its certificate IS checked, against
+// `roots` (a file of the app's own: the TV's list is from the factory). See nord.h.
+typedef struct { char host[96], user[96], word[96], roots[512]; int port; } NetVia;
+void net_via(const NetVia *v);
+int  net_via_status(void);            // what the proxy answered last on this thread: 200, 407; 0 = nothing
+int  net_via_able(char *what, unsigned size);   // 1 = this TV's libcurl can do it; `what`: its version, for the log
+
 // Registers who LISTENS for 401s. Without this an expired session token was
 // just a line in the log — Trakt stayed "connected" on screen while every
 // response came back 401. The callback receives the URL and decides whether
