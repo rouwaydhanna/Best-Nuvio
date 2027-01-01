@@ -38,6 +38,7 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static Place place[PLACES];
 static char user[64], word[64], roots[512];
 static int loaded;
+static _Thread_local int usedAt;          // which one of the country this thread went through
 
 void nord_dir(const char *dirArt) { snprintf(roots, sizeof roots, "%s/net/roots.pem", dirArt); }
 
@@ -167,7 +168,7 @@ int nord_through(const char *country) {
   p = placeOf(country);
   ready = p && p->n && user[0];
   if (ready) {
-    snprintf(v.host, sizeof v.host, "%s", p->host[p->at % p->n]);
+    snprintf(v.host, sizeof v.host, "%s", p->host[(usedAt = p->at) % p->n]);
     snprintf(v.user, sizeof v.user, "%s", user); snprintf(v.word, sizeof v.word, "%s", word);
   }
   pthread_mutex_unlock(&lock);
@@ -182,15 +183,17 @@ int nord_through(const char *country) {
 void nord_next(const char *country) {
   Place *p;
   pthread_mutex_lock(&lock);
-  if ((p = placeOf(country)) && ++p->at >= p->n) p->since = 0;     // all of them were tried: ask for others
+  // Several threads can find the same one bad: only the first moves on.
+  if ((p = placeOf(country)) && p->at == usedAt && ++p->at >= p->n) p->since = 0;     // all of them were tried: ask for others
   pthread_mutex_unlock(&lock);
 }
 void nord_direct(void) { net_via(NULL); }
 
 // --------------------------------------------------------------- the test
-// BBC channels as the public lists have them. Several, since which of them still answer can only
-// be seen from the UK: the log says it of each.
+// BBC channels as the public lists have them. The same one under two names, and two others,
+// since which of them still answer can only be seen from the UK: the log says it of each.
 static const char *const BBC[] = {
+  "https://vs-hls-pushb-uk-live.akamaized.net/x=4/i=urn:bbc:pips:service:bbc_one_scotland_hd/iptv_hd_abr_v1.m3u8",
   "https://vs-hls-pushb-uk-live.akamaized.net/x=4/i=urn:bbc:pips:service:bbc_one_scotland_hd/pc_hd_abr_v2.m3u8",
   "https://vs-hls-push-uk-live.akamaized.net/x=4/i=urn:bbc:pips:service:bbc_two_hd/iptv_hd_abr_v1.m3u8",
   "https://vs-hls-pushb-uk-live.akamaized.net/x=4/i=urn:bbc:pips:service:bbc_four_hd/iptv_hd_abr_v1.m3u8",
