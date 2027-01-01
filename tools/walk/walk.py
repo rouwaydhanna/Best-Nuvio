@@ -529,7 +529,8 @@ MASH = ["Up"] * 9 + ["Down"] * 14 + ["Left"] * 9 + ["Right"] * 14 + ["OK"] * 13 
 # The rounds take turns: the default app, then each way it can be set up or let down.
 MASH_KINDS = [[], ["net:strange"], ["look:1.6"], ["net:flaky"], ["set:cornerLocal=1", "no-film"], ["look:classic"],
               ["net:slow"], ["set:colorLocal=2"], ["fresh"], ["net:strange", "set:threePlacesLocal=1"],
-              ["set:oneRowLocal=1"], ["look:1.6", "net:slow"], ["set:animacoes=1"], ["tmdb"], ["tmdb", "net:strange"]]
+              ["set:oneRowLocal=1"], ["look:1.6", "net:slow"], ["set:animacoes=1"], ["tmdb"], ["tmdb", "net:strange"],
+              ["live:60"], ["live:520", "tmdb"]]
 
 
 # Where a round starts, and where it is put back when it gets stuck in one place.

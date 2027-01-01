@@ -357,9 +357,16 @@ static GfxRect corner(void) { return (GfxRect){ 1360, cnTop ? 128.0f : 749.0f, 4
 static void place(void) {                   // the TV's picture goes where it belongs
   GfxRect r = cn == CN_MOVING || cn == CN_IN || cn == CN_COMES || cn == CN_ENDS ? corner() : (GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H };
   float a = T.width > 0 && T.height > 0 ? (float)T.width / (float)T.height : r.w / r.h;
+  // Broadcasts squeeze 16:9 into narrower frames: 720 x 576, 544 x 576, 1440 x 1080.
+  if ((T.height == 576 && T.width <= 720) || (T.height == 480 && T.width <= 720 && T.width != 640) ||
+      (T.height == 1080 && T.width >= 1280 && T.width < 1920)) a = 16.0f / 9.0f;
   if (a > r.w / r.h + .01f) { float h = r.w / a; r.y += (r.h - h) * .5f; r.h = h; }
   else if (a < r.w / r.h - .01f) { float w = r.h * a; r.x += (r.w - w) * .5f; r.w = w; }
-  video_window((int)(r.x + .5f), (int)(r.y + .5f), (int)(r.w + .5f), (int)(r.h + .5f));
+  // The TV has to hear the size of the frame too: channels come in 576, 720 and 1080 lines,
+  // and video_window alone keeps the source it was first told.
+  if (T.width > 0 && T.height > 0 && T.shown)
+    video_window_source(0, 0, T.width & ~1, T.height & ~1, (int)(r.x + .5f), (int)(r.y + .5f), (int)(r.w + .5f), (int)(r.h + .5f));
+  else video_window((int)(r.x + .5f), (int)(r.y + .5f), (int)(r.w + .5f), (int)(r.h + .5f));
 }
 static void hush(void) {                    // lets go of the video, if it is still the channel's
   if (T.mine && !strcmp(video_url_current(), T.url)) video_stop();
