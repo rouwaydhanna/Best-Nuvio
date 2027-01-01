@@ -25,6 +25,7 @@
 #define ART_SLIDE_FROM  0.75f   // of the screen: where the new picture starts
 #define ART_SLIDE_EDGE  0.25f   // and how soft its edge is there
 #define ART_SLIDE_GIVE  0.40f   // how far the one before gives way
+#define ART_SLIDE_PLACE_MS 1500u
 #define ART_SLIDE_IN_MS 110.0f  // the new edge does not pop in
 
 typedef struct {
@@ -39,7 +40,7 @@ typedef struct {
   ArtLayer l[3];                // 0 = the newest
   int n;
   char wanted[512];
-  Uint32 wantedEm, last;
+  Uint32 movedEm, wantedEm, last;
 } ArtStack;
 typedef void (*ArtLayerDraw)(const ArtLayer *l, float alpha, void *ctx);
 
@@ -72,7 +73,14 @@ static inline void art_stack_draw(ArtStack *s, const ArtLayer *want, float a, in
   }
   // Same picture, or the same title still without one: nothing changes.
   if (s->n && !strcmp(s->l[0].path, want->path) && (!s->l[0].glow || !ready)) {
-    s->l[0].placed = want->placed; s->l[0].col = want->col; s->l[0].row = want->row;
+    // The focus moves before its picture comes: until then the place is still the old
+    // title's, or nobody could tell which way it went. One that stays is its own.
+    if (s->l[0].placed == want->placed && s->l[0].col == want->col && s->l[0].row == want->row) s->movedEm = 0;
+    else if (!s->movedEm) s->movedEm = now ? now : 1u;
+    else if (now - s->movedEm > ART_SLIDE_PLACE_MS) {
+      s->l[0].placed = want->placed; s->l[0].col = want->col; s->l[0].row = want->row;
+      s->movedEm = 0;
+    }
   } else if (ready || !s->n || !want->path[0] || now - s->wantedEm >= NV_HERO_WAIT_MS) {
     int dx = 0, dy = 0;
     if (s->n && ready && !noMotion && want->placed && s->l[0].placed && !s->l[0].glow &&
@@ -94,6 +102,7 @@ static inline void art_stack_draw(ArtStack *s, const ArtLayer *want, float a, in
     s->l[0].dx = dx; s->l[0].dy = dy;
     s->l[0].away = dx || dy ? 1.0f : 0.0f;
     s->l[0].vel = 0.0f;
+    s->movedEm = 0;
   }
   { int slides = s->l[0].dx || s->l[0].dy, fades = 0;
     if (s->l[0].a < 1.0f) s->l[0].a = anim_clamp(s->l[0].a + dt / (slides ? ART_SLIDE_IN_MS : NV_ART_FADE_MS), 0.0f, 1.0f);
