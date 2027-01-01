@@ -180,8 +180,9 @@ class App:
         dev = [x[8:] for x in o if x.startswith("devmode:")]
         if "tmdb" in o or "seekr" in o or dev: env["NV_FAKE_NET"] = "http://127.0.0.1:%d" % port
         nord = [x[4:].lstrip(":") for x in o if x.split(":")[0] == "nord"]
-        if nord:            # a pretend NordVPN (tests/nord.py); nord:refuses, nord:blocked
+        if nord:            # a pretend NordVPN (tests/nord.py); nord:refuses, nord:blocked; nord:in = logged in already
             way, api = free_port(), free_port()
+            if nord[0] == "in": open(self.data + "/nord.txt", "w").write("abcdefghijklmnopqrstuvwx\nzyxwvutsrqponmlkjihgfedc\n")
             os.makedirs(self.tmp + "/nord")
             self.procs.append(subprocess.Popen([sys.executable, a.src + "/tests/nord.py", self.tmp + "/nord", str(way), str(api)] + nord[:1], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=with_me))
             wait_port(way)

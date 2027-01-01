@@ -231,6 +231,7 @@ int net_measure_throughput(const char *url, const char *const *headers, int seco
 //
 // Returns 1 when everything asked for has come. A server that does not know byte ranges
 // (it answers 200 to a `from` above 0) counts as a failure, with status 200.
+// `res` is filled in before the first bytes reach `take`, so that it knows the size.
 typedef struct {
   int status;               // HTTP of the final response; 0 = no response
   int error;                // libcurl (0 = ok)

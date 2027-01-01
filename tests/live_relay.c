@@ -2,6 +2,7 @@
 // and what stays, and the door on this machine the TV comes to. Pretend network.
 #include "live_relay.h"
 #include "net.h"
+#include "nord.h"
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <stdio.h>
@@ -46,6 +47,15 @@ char *net_download_page(const char *url, int seconds, const char *const *headers
   else r = strdup(PIECES);
   return r;
 }
+// Nobody goes abroad here: that is tests/nord.c, with the real requests.
+int nord_has(const char *c) { (void)c; return 0; }
+int nord_through(const char *c) { (void)c; return 0; }
+void nord_next(const char *c) { (void)c; }
+void nord_direct(void) {}
+int net_via_status(void) { return 0; }
+int net_stream(const char *url, const char *const *h, long long a, long long b, unsigned long ms, int (*take)(void *, const char *, size_t), int (*stop)(void *), void *u, NetStream *r, char *f, unsigned n) {
+  (void)url; (void)h; (void)a; (void)b; (void)ms; (void)take; (void)stop; (void)u; (void)r; (void)f; (void)n; return 0; }
+
 static char *get(const char *url) {         // what the TV would hear, body only
   static char b[20000];
   struct sockaddr_in a; int p = atoi(strrchr(url, ':') + 1), fd = socket(AF_INET, SOCK_STREAM, 0), n = 0; ssize_t k; char *body;
@@ -67,8 +77,9 @@ int main(void) {
   snprintf(url, sizeof url, "file://%s", disk);
   memset(jwt, 'x', sizeof jwt - 1);
   printf("which ones are taken:\n");
-  check("one that is gone says so", !live_relay_look("https://gone.example/a.m3u8", "", NULL, &l));
-  check("so does one that refuses us", !live_relay_look("https://shut.example/a.m3u8", "", NULL, &l));
+  check("one that is gone says so", !live_relay_look("https://gone.example/a.m3u8", "", NULL, &l) && !l.shut);
+  check("so does one that refuses us", !live_relay_look("https://shut.example/a.m3u8", "", NULL, &l) && l.shut);
+  check("which without NordVPN is the end of it", !live_relay_abroad("https://shut.example/a.m3u8", "", "UK", &l) && l.shut && !l.relay[0]);
   check("no answer in time is not a no", live_relay_look("https://down.example/a.m3u8", "", NULL, &l) && !l.relay[0] && !l.final[0]);
   check("one that leads to a web page has no other way", live_relay_look("https://page.example/a.m3u8", "", NULL, &l) && !l.relay[0] && !l.final[0]);
   check("a plain one can come from here too", live_relay_look("https://plain.example/a.m3u8", "", NULL, &l) && l.relay[0] && !l.file[0] && !strcmp(l.final, "https://plain.example/a.m3u8"));

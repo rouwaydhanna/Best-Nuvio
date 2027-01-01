@@ -524,6 +524,7 @@ static _Thread_local int netPartialOk;
 // An HTTPS proxy (7.52+), see net_via. INFO_HTTP_CONNECTCODE = CURLINFO_LONG + 22: what the
 // proxy answered to being asked for the host.
 #define OPT_PROXY           10004
+#define OPT_NOPROXY         10177
 #define OPT_HTTPPROXYTUNNEL    61
 #define OPT_HTTPPROXYPORT      59
 #define OPT_PROXYTYPE         101
@@ -715,6 +716,7 @@ static void viaOptions(void *c) {
   const NetVia *v = &netViaLocal;
   if (!v->host[0]) return;
   curl_setopt(c, OPT_PROXY, v->host);
+  curl_setopt(c, OPT_NOPROXY, "");                  // for every host, whatever the environment says
   curl_setopt(c, OPT_PROXYTYPE, (long)2);          // CURLPROXY_HTTPS
   curl_setopt(c, OPT_HTTPPROXYPORT, (long)v->port);
   curl_setopt(c, OPT_HTTPPROXYTUNNEL, (long)1);    // also for plain http: the proxy only passes bytes on
@@ -1611,6 +1613,7 @@ typedef struct {
   int (*stop)(void *);
   void *u;
   int stopped, stalled, noRange;
+  NetStream *out;                   // the caller's: told before the first bytes, so `take` knows the size
 } Stream;
 
 // The lines of every answer on the way (a 302, then the 206): the last ones count.
@@ -1633,6 +1636,7 @@ static size_t streamBody(void *data, size_t size, size_t count, void *u) {
   const size_t n = size * count;
   if (s->r.status < 200 || s->r.status >= 300) return 0;
   if (s->from > 0 && s->r.status != 206) { s->noRange = 1; return 0; }
+  if (s->out && !s->r.bytes) *s->out = s->r;
   if (!s->take(s->u, data, n)) { s->stopped = 1; return 0; }
   s->r.bytes += (long long)n;
   s->last = netNowMs();
@@ -1650,7 +1654,7 @@ int net_stream(const char *url, const char *const *cab, long long from, long lon
                unsigned long stallMs, int (*take)(void *, const char *, size_t),
                int (*stop)(void *), void *u, NetStream *res, char *final, unsigned sizeFinal) {
   Stream s = { .r = { .total = -1 }, .from = from, .stallMs = stallMs, .last = netNowMs(),
-               .take = take, .stop = stop, .u = u };
+               .take = take, .stop = stop, .u = u, .out = res };
   char range[64];
   void *c, *list = NULL;
   int r;

@@ -114,7 +114,8 @@ static void card(int c, GfxRect r, float round_, float a) {
     put(l, cx - (float)l.w * s * .5f, r.y + (top - anim_mix(124, 86, up) - (float)l.h * .5f) * s, s, FILM_WHITE, .8f * a);
   }
   if (c == L.tune.chan && (L.tune.state == TN_DEAD || L.tune.state == TN_WAITS)) {
-    const char *say = i18n(L.tune.state == TN_WAITS ? "OK starts it" : "This channel isn't answering. Up and Down go on, OK tries again.");
+    const char *say = i18n(L.tune.state == TN_WAITS ? "OK starts it" : L.tune.shut == 1 ? "This channel turned us away. If it is closed to other countries, NordVPN in Settings can help." :
+                           L.tune.shut ? "This channel turned us away, also through NordVPN. OK tries again." : "This channel isn't answering. Up and Down go on, OK tries again.");
     l = film_line(TXT_DK_LABEL, say, 0);
     put(l, cx - (float)l.w * s * .5f, r.y + (top + anim_mix(132, 92, up) - (float)l.h * .5f) * s, s, FILM_WHITE, .9f * a);
   } else if (c == L.tune.chan && lv_slow() > 0) {

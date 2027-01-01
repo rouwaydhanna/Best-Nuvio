@@ -29,7 +29,7 @@ typedef struct {
   struct { int on, chan, from, i, n, row[LM_N]; GfxRect box; } menu;
   struct { int on, chan; LiveKey was[64]; int nWas; } mv;
   char digits[5];
-  struct { int state, chan; } tune;
+  struct { int state, chan, shut; } tune;    // shut: it turned us away (1), and through NordVPN too (2)
   Uint32 banAt;
   // Movement: everything on screen comes out of these.
   float kPage, kRow, kList, kGuide, kBan, kMenu, kNum, kWords;

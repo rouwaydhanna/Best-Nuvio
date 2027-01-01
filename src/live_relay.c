@@ -4,6 +4,7 @@
 #endif
 #include "live_relay.h"
 #include "net.h"
+#include "nord.h"
 
 #include <pthread.h>
 #include <stdio.h>
@@ -14,6 +15,7 @@
 #define LISTS      24          // playlists of one channel: its qualities and its sounds
 #define CHANNELS   4           // the one that plays and the last ones asked for
 #define LIST_MAX   1500000L    // characters in a playlist
+#define PIECES     4096u       // of a channel from abroad: what its lists named last
 
 // ---------------------------------------------------------------- the text
 typedef struct { char *p; size_t n, max; int bad; } Out;
@@ -138,6 +140,7 @@ char *live_relay_plain(const char *text, const char *base, int (*add)(void *, co
 
 #ifdef __EMSCRIPTEN__     // a page in a browser cannot listen for anybody
 int live_relay_look(const char *url, const char *headers, const char *file, LiveLook *l) { (void)url; (void)headers; (void)file; memset(l, 0, sizeof *l); return 1; }
+int live_relay_abroad(const char *url, const char *headers, const char *country, LiveLook *l) { (void)url; (void)headers; (void)country; memset(l, 0, sizeof *l); return 0; }
 int live_relay_asked(void) { return 0; }
 #else
 #include <arpa/inet.h>
@@ -146,13 +149,17 @@ int live_relay_asked(void) { return 0; }
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <sys/time.h>
+#include <time.h>
 #include <unistd.h>
 #ifndef MSG_NOSIGNAL
 #define MSG_NOSIGNAL 0
 #endif
 
+typedef struct { unsigned hash; char *url; } Piece;
 typedef struct {
   char word[20], headers[1200];
+  char land[3];                             // the country it is fetched through, "" = ours
+  Piece *piece; unsigned nPiece;            // from abroad: PIECES of them in a ring, and how many there were ever
   char *at[LISTS];                          // where each playlist really is
   char *last[LISTS];                        // and how it read, for a server that misses a beat
   char *first;                              // the one that was read on the way, until the TV asks
@@ -163,15 +170,20 @@ static Channel channel[CHANNELS];
 static unsigned turn;
 static int port, guests;                    // 0 = nobody listens yet
 static int came;                            // playlists the TV asked for since the last look
+static int passed;                          // and pieces from abroad
 int live_relay_asked(void) { int n; pthread_mutex_lock(&lock); n = came; pthread_mutex_unlock(&lock); return n; }
 
+static void linesOf(char *headers, const char *list[12]) {     // cuts `headers` up
+  char *ctx = NULL;
+  int n = 0;
+  for (char *l = strtok_r(headers, "\n", &ctx); l && n < 11; l = strtok_r(NULL, "\n", &ctx)) list[n++] = l;
+  list[n] = NULL;
+}
 static char *fetch(const char *url, const char *headers, int seconds, int *status, char *final, unsigned size) {
   const char *list[12];
-  char copy[1200], *ctx = NULL;
-  int n = 0;
+  char copy[1200];
   snprintf(copy, sizeof copy, "%s", headers);
-  for (char *l = strtok_r(copy, "\n", &ctx); l && n < 11; l = strtok_r(NULL, "\n", &ctx)) list[n++] = l;
-  list[n] = NULL;
+  linesOf(copy, list);
   return net_download_page(url, seconds, list, LIST_MAX, status, final, size);
 }
 static int isList(const char *t) { return t && !strncmp(t + (strncmp(t, "\xEF\xBB\xBF", 3) ? 0 : 3), "#EXTM3U", 7); }
@@ -185,6 +197,8 @@ static int addList(void *who, const char *url) {
 static void forget(Channel *c) {
   for (int i = 0; i < LISTS; i++) { free(c->at[i]); free(c->last[i]); }
   free(c->first);
+  for (unsigned i = 0; c->piece && i < PIECES; i++) free(c->piece[i].url);
+  free(c->piece);
   memset(c, 0, sizeof *c);
 }
 static int refuse(void *who, const char *url) { (void)who; (void)url; return -1; }
@@ -200,31 +214,143 @@ static void say(int fd, const char *status, const char *type, const char *body, 
     done += (size_t)k;
   }
 }
+// --- pieces from abroad: numbers of ours instead of their addresses
+static unsigned pieceNo(Channel *c, const char *url, size_t n) {       // with the lock
+  unsigned h = 2166136261u, lo = c->nPiece > PIECES ? c->nPiece - PIECES : 0;
+  Piece *p;
+  for (size_t i = 0; i < n; i++) h = (h ^ (unsigned char)url[i]) * 16777619u;
+  // The same address keeps its number: the TV has to know the pieces of the last list again.
+  for (unsigned i = c->nPiece; i-- > lo;) {
+    p = &c->piece[i % PIECES];
+    if (p->hash == h && p->url && !strncmp(p->url, url, n) && !p->url[n]) return i;
+  }
+  p = &c->piece[c->nPiece % PIECES];
+  free(p->url);
+  p->url = strndup(url, n); p->hash = h;
+  return c->nPiece++;
+}
+static void ending(const char *url, size_t n, char *dst, size_t size) {   // "ts"; the TV may go by it
+  size_t e = 0, k;
+  while (e < n && url[e] != '?' && url[e] != '#') e++;
+  for (k = e; k && url[k - 1] != '.' && url[k - 1] != '/'; k--) {}
+  snprintf(dst, size, "bin");
+  if (!k || url[k - 1] != '.' || e - k < 1 || e - k >= size) return;
+  for (size_t i = k; i < e; i++) if (!((url[i] | 32) >= 'a' && (url[i] | 32) <= 'z') && !(url[i] >= '0' && url[i] <= '9')) return;
+  snprintf(dst, size, "%.*s", (int)(e - k), url + k);
+}
+// A list of pieces with whole addresses (live_relay_plain), as the TV gets it. Frees `text`.
+static char *piecesHere(Channel *c, char *text) {                      // with the lock
+  Out o = { 0 };
+  if (!c->piece && !(c->piece = calloc(PIECES, sizeof *c->piece))) { free(text); return NULL; }
+  for (const char *s = text; *s && !o.bad;) {
+    size_t n = strcspn(s, "\n"), from = 0, len = n;
+    char t[40], e[8];
+    if (s[0] == '#') {
+      const char *u = find(s, n, "URI");
+      size_t k = u ? attrLen(u, s + n) : 0;
+      if (k > 6 && u[4] == '"') { from = (size_t)(u - s) + 5; len = k - 6; } else len = 0;
+    }
+    if (len && !strncmp(s + from, "http", 4)) {
+      put(&o, s, from);
+      ending(s + from, len, e, sizeof e);
+      put(&o, t, (size_t)snprintf(t, sizeof t, "p%u.%s", pieceNo(c, s + from, len), e));
+      put(&o, s + from + len, n - from - len);
+    } else put(&o, s, n);
+    put(&o, "\n", 1);
+    s += n + (s[n] == '\n');
+  }
+  free(text);
+  if (o.bad) { free(o.p); return NULL; }
+  return o.p;
+}
+typedef struct { int fd, head, told, ranged; long long from, to, sent; const char *type; NetStream r; } Pass;
+static int sendAll(int fd, const char *d, size_t n) {
+  while (n) { ssize_t k = send(fd, d, n, MSG_NOSIGNAL); if (k <= 0) return 0; d += k; n -= (size_t)k; }
+  return 1;
+}
+static int passOn(void *u, const char *d, size_t n) {
+  Pass *p = u;
+  if (!p->told) {
+    char h[320], len[60] = "", part[100] = "";
+    const long long end = p->to > 0 && p->to < p->r.total ? p->to : p->r.total;
+    // Without the size a piece that breaks off looks whole, so it is told whenever it is known.
+    if (p->ranged && end < 0) return 0;
+    p->told = 1;
+    if (end >= 0) snprintf(len, sizeof len, "Content-Length: %lld\r\n", end - p->from);
+    if (p->ranged) snprintf(part, sizeof part, "Content-Range: bytes %lld-%lld/%lld\r\n", p->from, end - 1, p->r.total);
+    snprintf(h, sizeof h, "HTTP/1.1 %s\r\nContent-Type: %s\r\n%s%sCache-Control: no-store\r\nConnection: close\r\n\r\n",
+             p->ranged ? "206 Partial Content" : "200 OK", p->type, len, part);
+    if (!sendAll(p->fd, h, strlen(h)) || p->head) return 0;
+  }
+  if (!sendAll(p->fd, d, n)) return 0;
+  p->sent += (long long)n;
+  return 1;
+}
+static long long nowMs(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
+static void piece(int fd, const char *word, unsigned no, const char *ask, int head) {
+  const char *list[12], *range = strcasestr(ask, "\r\nRange:");
+  char *url = NULL, headers[1200], land[3] = "", e[8];
+  long long from = 0, to = -1, t0 = nowMs();
+  struct timeval minute = { 60, 0 };        // a TV that has enough for now stops taking
+  Pass p = { .fd = fd, .head = head };
+  int k, via = 0;
+  pthread_mutex_lock(&lock);
+  for (int i = 0; i < CHANNELS; i++) {
+    Channel *c = &channel[i];
+    if (!c->word[0] || strcmp(c->word, word) || !c->piece || no >= c->nPiece || c->nPiece - no > PIECES) continue;
+    if (c->piece[no % PIECES].url) url = strdup(c->piece[no % PIECES].url);
+    snprintf(headers, sizeof headers, "%s", c->headers); snprintf(land, sizeof land, "%s", c->land);
+  }
+  k = url ? ++passed : 0;
+  pthread_mutex_unlock(&lock);
+  if (!url) { say(fd, "404 Not Found", "text/plain", "", head); return; }
+  linesOf(headers, list);
+  if (range && sscanf(range + 8, " bytes=%lld-%lld", &from, &to) >= 1 && from >= 0) p.ranged = 1;
+  else from = 0;
+  ending(url, strlen(url), e, sizeof e);
+  p.type = !strcasecmp(e, "ts") ? "video/mp2t" : !strncasecmp(e, "m4", 2) || !strncasecmp(e, "mp4", 3) ? "video/mp4" : !strcasecmp(e, "aac") ? "audio/aac" : "application/octet-stream";
+  p.from = from; p.to = p.ranged && to >= from ? to + 1 : 0;
+  setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &minute, sizeof minute);
+  for (int turns = 0; turns < 3 && !p.told && nord_through(land); turns++) {
+    net_stream(url, list, from, p.to, 8000, passOn, NULL, &p, &p.r, NULL, 0);
+    via = net_via_status();
+    if (p.told || via == 407 || p.r.status == 404 || p.r.status == 410) break;
+    if (!p.r.status || p.r.status == 403 || p.r.status == 451) nord_next(land);
+  }
+  nord_direct();
+  if (!p.told) say(fd, p.r.status == 404 ? "404 Not Found" : "503 Service Unavailable", "text/plain", "", head);
+  if (k <= 8 || !p.told) { printf("[relay] piece %d from %s: HTTP %d, the proxy %d, %lld KB in %lld ms\n", k, land, p.r.status, via, p.told ? p.sent / 1024 : 0, nowMs() - t0); fflush(stdout); }
+  free(url);
+}
 // What the TV asked for: playlist `i` of the channel called `word`. free() it.
 static char *listFor(const char *word, int i) {
-  char *url = NULL, *text = NULL, *out = NULL, final[4096], headers[1200];
+  char *url = NULL, *text = NULL, *out = NULL, final[4096], headers[1200], land[3] = "";
   int st = 0;
   pthread_mutex_lock(&lock);
   for (int k = 0; k < CHANNELS; k++) {
     Channel *c = &channel[k];
     if (!c->word[0] || strcmp(c->word, word) || i < 0 || i >= c->n) continue;
     if (!i && c->first) { out = strdup(c->first); pthread_mutex_unlock(&lock); return out; }
-    url = strdup(c->at[i]); snprintf(headers, sizeof headers, "%s", c->headers);
+    url = strdup(c->at[i]); snprintf(headers, sizeof headers, "%s", c->headers); snprintf(land, sizeof land, "%s", c->land);
   }
   pthread_mutex_unlock(&lock);
   if (!url) return NULL;
   for (int turns = 0; turns < 2 && !out; turns++) {
-    text = fetch(url, headers, 6, &st, final, sizeof final);
+    if (land[0] && !nord_through(land)) break;       // never the straight way: it is shut
+    text = fetch(url, headers, land[0] ? 8 : 6, &st, final, sizeof final);
     if (isList(text) && st >= 200 && st < 300) out = live_relay_plain(text, final[0] ? final : url, refuse, NULL);
     free(text);
+    if (land[0] && !out && (!st || st == 403 || st == 451)) { nord_next(land); continue; }
     if (st >= 400 && st < 500) break;
   }
+  if (land[0]) nord_direct();
   free(url);
   if (!out) { printf("[relay] playlist %d did not come (HTTP %d)\n", i, st); fflush(stdout); }
   pthread_mutex_lock(&lock);
   for (int k = 0; k < CHANNELS; k++) {
     Channel *c = &channel[k];
     if (strcmp(c->word, word) || i >= c->n) continue;
+    if (out && land[0] && !isMain(out)) out = piecesHere(c, out);
     if (out) { free(c->last[i]); c->last[i] = strdup(out); }
     else if (c->last[i]) { out = c->last[i]; c->last[i] = NULL; }      // once: a dead channel has to look dead
   }
@@ -236,6 +362,7 @@ static void *guest(void *u) {
   struct timeval ten = { 10, 0 };
   char ask[4096], word[20] = "", *body = NULL;
   int n = 0, i = -1, head;
+  unsigned no;
   setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &ten, sizeof ten);
   setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &ten, sizeof ten);
   ask[0] = 0;
@@ -245,6 +372,7 @@ static void *guest(void *u) {
     n += (int)k; ask[n] = 0;
   }
   head = is(ask, "HEAD ");
+  if (strstr(ask, "\r\n\r\n") && (head || is(ask, "GET ")) && sscanf(strchr(ask, ' '), " /%19[a-z0-9]/p%u.", word, &no) == 2) { piece(fd, word, no, ask, head); goto out; }
   { // What the TV's player does with our address is known from here alone: its first visits are logged.
     const char *ua = strcasestr(ask, "\r\nUser-Agent:");
     int k;
@@ -253,6 +381,7 @@ static void *guest(void *u) {
   if (strstr(ask, "\r\n\r\n") && (head || is(ask, "GET ")) && sscanf(strchr(ask, ' '), " /%19[a-z0-9]/%d.m3u8", word, &i) == 2) body = listFor(word, i);
   say(fd, body ? "200 OK" : "404 Not Found", body ? "application/vnd.apple.mpegurl" : "text/plain", body ? body : "", head);
   free(body);
+out:
   shutdown(fd, SHUT_WR);
   close(fd);
   pthread_mutex_lock(&lock); guests--; pthread_mutex_unlock(&lock);
@@ -316,16 +445,28 @@ static void onDisk(const char *file, const char *text, const char *final, LiveLo
   free(t);
 }
 
+static void letIn(Channel *c, int ok, LiveLook *l) {       // gives it an address here, or forgets it
+  pthread_mutex_lock(&lock);
+  if (ok && listening()) {
+    Channel *old = &channel[0];
+    for (int i = 1; i < CHANNELS; i++) if (channel[i].used < old->used) old = &channel[i];
+    forget(old);
+    c->used = ++turn;
+    *old = *c;
+    snprintf(l->relay, sizeof l->relay, "http://127.0.0.1:%d/%s/0.m3u8", port, c->word);
+  } else forget(c);
+  pthread_mutex_unlock(&lock);
+}
 int live_relay_look(const char *url, const char *headers, const char *file, LiveLook *l) {
   char *text, *plain = NULL;
   int st = 0, ok;
   Channel c;
   memset(l, 0, sizeof *l);
-  pthread_mutex_lock(&lock); came = 0; pthread_mutex_unlock(&lock);
+  pthread_mutex_lock(&lock); came = passed = 0; pthread_mutex_unlock(&lock);
   text = fetch(url, headers, 8, &st, l->final, sizeof l->final);
   if (!text || !st || st >= 400) {
     printf("[relay] the channel's server says %d\n", st); fflush(stdout);
-    free(text); l->final[0] = 0;
+    free(text); l->final[0] = 0; l->shut = st == 403 || st == 451;
     return !st;                             // no answer in time is not a no
   }
   if (!l->final[0]) snprintf(l->final, sizeof l->final, "%s", url);
@@ -339,16 +480,55 @@ int live_relay_look(const char *url, const char *headers, const char *file, Live
   fflush(stdout);
   if (file) onDisk(file, text, l->final, l);
   free(text);
-  pthread_mutex_lock(&lock);
-  if (ok && listening()) {
-    Channel *old = &channel[0];
-    for (int i = 1; i < CHANNELS; i++) if (channel[i].used < old->used) old = &channel[i];
-    forget(old);
-    c.used = ++turn;
-    *old = c;
-    snprintf(l->relay, sizeof l->relay, "http://127.0.0.1:%d/%s/0.m3u8", port, c.word);
-  } else forget(&c);
-  pthread_mutex_unlock(&lock);
+  letIn(&c, ok, l);
   return 1;
+}
+
+// The public lists have the BBC as DASH, which the TV doesn't take from here. The same channel
+// is there as HLS too, under one of these names (iptv-org's uk_bbc.m3u, and older lists).
+static int namesOf(const char *url, char name[2][2048]) {
+  static const char *const as[2] = { "pc_hd_abr_v2.m3u8", "iptv_hd_abr_v1.m3u8" };
+  const char *host = strstr(url, "://vs-cmaf-"), *pips = strstr(url, "/i=urn:bbc:pips:service:"), *last = pips ? strchr(pips + 1, '/') : NULL;
+  if (!host || !last || host > pips || !strstr(last, ".mpd")) { snprintf(name[0], sizeof name[0], "%s", url); return 1; }
+  host += 11;
+  for (int i = 0; i < 2; i++) snprintf(name[i], sizeof name[i], "https://vs-hls-%.*s/%s", (int)(last - host), host, as[i]);
+  return 2;
+}
+int live_relay_abroad(const char *url, const char *headers, const char *country, LiveLook *l) {
+  const long long t0 = nowMs();
+  char name[2][2048], *text = NULL;
+  Channel c;
+  int st = 0, via = 0, ok = 0, n = namesOf(url, name);
+  memset(l, 0, sizeof *l);
+  l->shut = 1;
+  if (!nord_has(country)) return 0;
+  // Another server when this one does not do: the channels know some of them for what they are.
+  for (int server = 0; server < 3 && !ok && nowMs() - t0 < 14000 && nord_through(country); server++) {
+    for (int i = 0; i < n && !ok; i++) {
+      free(text);
+      text = fetch(name[i], headers, 8, &st, l->final, sizeof l->final);
+      if (!l->final[0]) snprintf(l->final, sizeof l->final, "%s", name[i]);
+      via = net_via_status();
+      ok = isList(text) && st >= 200 && st < 300;
+      if (!st || via >= 400) break;
+    }
+    printf("[relay] through %s, server %d: the proxy says %d, the channel %d%s\n", country, server + 1, via, st, ok ? "" : st == 200 ? ", no playlist" : "");
+    if (ok || via == 407 || (st >= 400 && st != 403 && st != 451)) break;
+    nord_next(country);
+  }
+  nord_direct();
+  fflush(stdout);
+  if (ok) {
+    memset(&c, 0, sizeof c);
+    snprintf(c.headers, sizeof c.headers, "%s", headers); snprintf(c.land, sizeof c.land, "%s", country);
+    ok = addList(&c, l->final) == 0 && newWord(c.word);
+    if (ok && isMain(text)) ok = (c.first = live_relay_plain(text, l->final, addList, &c)) != NULL;
+    letIn(&c, ok, l);
+  }
+  free(text);
+  l->final[0] = 0;                          // where it is does not help the TV: it is shut from here
+  l->abroad = ok = l->relay[0] != 0;
+  if (ok) l->shut = 0;
+  return ok;
 }
 #endif
