@@ -54,9 +54,9 @@ static void bar(float x, float y, float w, float k, const float *rgb, float a) {
 enum { SH_ROW, SH_LIST, SH_LIST_LOW, SH_GUIDE, SH_BANNER, SH_N };
 static void shade(int which, GfxRect r, const float *rgb, float a) {
   static const struct { int across; float at[4], v[4]; } S[SH_N] = {
-    [SH_ROW]      = { 0, { 0, .03f, .36f, .80f }, { 1, 1, .86f, 0 } },          // from the bottom
-    [SH_LIST]     = { 1, { 0, .40f, .64f, .86f }, { .97f, .96f, .94f, 0 } },     // from the left
-    [SH_LIST_LOW] = { 0, { 0, .10f, .46f, .74f }, { .92f, .88f, .70f, 0 } },
+    [SH_ROW]      = { 0, { 0, .0375f, .45f, 1 }, { 1, 1, .86f, 0 } },          // from the bottom
+    [SH_LIST]     = { 1, { 0, .465f, .744f, 1 }, { .97f, .96f, .94f, 0 } },     // from the left
+    [SH_LIST_LOW] = { 0, { 0, .135f, .62f, 1 }, { .92f, .88f, .70f, 0 } },
     [SH_GUIDE]    = { 0, { 0, .40f, .66f, 1 }, { .95f, .92f, .86f, .62f } },
     [SH_BANNER]   = { 0, { 0, .10f, .50f, 1 }, { .92f, .90f, .58f, 0 } },
   };
@@ -122,9 +122,14 @@ static void card(int c, GfxRect r, float round_, float a) {
 static void cards(void) {
   float at = L.strip;
   int lo = (int)floorf(at), hi = lo + 1;
-  gfx_color(SCREEN, 0, 0, 0, 0, 1);
-  if (L.seen > 0 && fabsf(at - (float)L.vidAt) < 1) picture(SCREEN, 0, 1);
-  else if (L.growing && L.vidAt == L.stripTo - 1 && L.seen > 0) picture(SCREEN, 0, 1);
+  // The picture or black, by clearing: it costs the TV nothing, and a full screen of drawing does.
+  int seen = L.seen > 0 && (fabsf(at - (float)L.vidAt) < 1 || (L.growing && L.vidAt == L.stripTo - 1));
+  gfx_no_crop();
+  glClearColor(0, 0, 0, seen ? 0.0f : 1.0f);
+  glClear(GL_COLOR_BUFFER_BIT);
+#ifdef NV_MAC_VIDEO
+  if (seen) mac_video_draw_alpha(1);
+#endif
   if (L.growing) {                          // over the picture, or over the card before
     float k = 1 - powf(1 - L.grow, 3);
     GfxRect b = L.growBox, r = { b.x * (1 - k), b.y * (1 - k), anim_mix(b.w, NV_SCREEN_W, k), anim_mix(b.h, NV_SCREEN_H, k) };
@@ -280,8 +285,8 @@ static void list(float a) {
   float in = a * anim_smooth(L.lsIn), lz = L.zoneK, fc = clamp01(1 - lz), fg = clamp01(1 - fabsf(lz - 1)), fk = clamp01(lz - 1), dx = -40 * (1 - anim_smooth(L.kList));
   char s[120];
   { float c[3] = { deep[0] * .6f + .008f, deep[1] * .6f + .008f, deep[2] * .6f + .012f };
-    shade(SH_LIST, SCREEN, c, a);
-    shade(SH_LIST_LOW, (GfxRect){ 1200, 0, 720, NV_SCREEN_H }, (float[3]){ 0, 0, 0 }, a * .9f); }
+    shade(SH_LIST, (GfxRect){ 0, 0, 1651, NV_SCREEN_H }, c, a);
+    shade(SH_LIST_LOW, (GfxRect){ 1200, 280, 720, 800 }, (float[3]){ 0, 0, 0 }, a * .9f); }
   // Its name, and how many.
   { const char *name = L.searching ? (L.q[0] ? L.q : i18n("Search")) : i18n(L.g[L.lg].name);
     float w = word(TXT_TITLE3, name, 520 + dx, 73, 560, FILM_WHITE, a);
@@ -504,7 +509,7 @@ static void over(void) {                    // everything that lies over the pic
   static unsigned long wanted;
   if (wanted) txt_boost((int)(wanted > 24 ? 24 : wanted));
   wordsStep();
-  if (kr > 0) { shade(SH_ROW, SCREEN, deep, kr); gfx_rect((GfxRect){ 0, 0, NV_SCREEN_W, 220 }, 0, GFX_VEIL_TOP, 0, 0, 0, 0, 0, 0, 0, .62f * kr); }
+  if (kr > 0) { shade(SH_ROW, (GfxRect){ 0, 216, NV_SCREEN_W, 864 }, deep, kr); gfx_rect((GfxRect){ 0, 0, NV_SCREEN_W, 220 }, 0, GFX_VEIL_TOP, 0, 0, 0, 0, 0, 0, 0, .62f * kr); }
   if (kg > 0) { float c[3] = { deep[0] * .6f, deep[1] * .6f, deep[2] * .6f }; shade(SH_GUIDE, SCREEN, c, kg); }
   if (L.kBan > 0) banner(L.kBan);
   if (kl > 0) { list(kl); if (!L.menu.on || L.menu.from != LV_LIST) {} words(1380, 1030, 480, 1, TXT_TITLE3, 54, 2, 4, kl * dim * (W.mode == LV_LIST)); }

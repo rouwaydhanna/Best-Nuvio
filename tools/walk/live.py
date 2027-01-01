@@ -39,8 +39,10 @@ def guide():
     for i, (name, _, kind) in enumerate(chans):
         if i % 11 == 7: continue              # nobody says what is on
         q = random.Random(i); t = now - q.randrange(2, 9) * 600
+        if name == "Filmklubben": t = now - 1800; TITLES["movies"].insert(0, ("The Martian", 2015))
         while t < now + 30 * 3600:
             m = 90 + q.randrange(5) * 10 if kind == "movies" else q.choice([10, 15, 30, 30, 45, 60]); p = q.choice(TITLES.get(kind) or TITLES[""])
+            if name == "Filmklubben" and t < now: p = TITLES["movies"].pop(0)   # a film the pretend TMDB knows
             year = p[1] if isinstance(p, tuple) else 0; p = p[0] if year else p
             x.append('<programme start="%s" stop="%s" channel="ch%d"><title>%s</title><desc>%s</desc>%s</programme>' % (d(t), d(t + m * 60), i, p,
                      "Two people who once knew each other well meet again in the town where everything began. Neither of them is there by chance, and the winter is only getting started.",

@@ -106,7 +106,6 @@ static int *kindNext[LK_N], nKindNext[LK_N], passAt = -1;
 static time_t passFor;
 static int favs[FAVS], nFavs, recents[RECENTS], nRecents, hids[HIDDEN], nHids;
 static int placeIn(int g, int c);
-#define FROM_START 0                        // "From the start" waits for its search
 static int *found, nFound, foundNames, searchAt = -1;
 static unsigned char *isFound;
 static char searchFor[40];
@@ -572,7 +571,7 @@ static void menuRows(void) {
   int c = L.menu.chan, n = 0, watching = L.menu.from == LV_WATCH;
   const LiveProg *p = lv_prog(c, time(NULL));
   if (hiddenOne(c)) { L.menu.row[0] = LM_HIDE; L.menu.n = 1; L.menu.i = 0; return; }
-  if (FROM_START && p && (p->kind == LK_FILM || (p->kind == LK_SERIES && p->episode))) L.menu.row[n++] = LM_START;
+  if (p && (p->kind == LK_FILM || (p->kind == LK_SERIES && p->episode))) L.menu.row[n++] = LM_START;
   L.menu.row[n++] = LM_FAV;
   if (lv_favorite(c) >= 0 && nFavs > 1) L.menu.row[n++] = LM_MOVE;
   if (watching && video_n_subtitle() > 0) L.menu.row[n++] = LM_SUBS;
@@ -624,11 +623,13 @@ static void say(int kind, const char *title, const char *line, const char *act, 
   snprintf(N.note.act, sizeof N.note.act, "%s", act);
   N.note.icon = icon;
 }
+void live_tv_tell(const char *title, const char *line) { say(NT_PLAIN, title, line, "", "aj_tv", 0, 3600); }
 static void askStart(int c) {
   const LiveProg *p = lv_prog(c, time(NULL));
   if (!p) return;
   snprintf(wanted.title, sizeof wanted.title, "%s", live_prog_title(p));
   wanted.year = p->year; wanted.season = p->season; wanted.episode = p->episode; wanted.film = p->kind == LK_FILM;
+  live_tv_tell(wanted.title, i18n("Looking for it"));
 }
 int live_tv_asked_title(char *title, unsigned size, int *year, int *season, int *episode, int *film) {
   if (!wanted.title[0]) return 0;
@@ -705,7 +706,7 @@ static void noteStep(void) {
   // Well into a film that just came on: it can be had from its beginning. Once a channel.
   { static LiveKey told[16]; static int nTold;
     const LiveProg *p;
-    if (FROM_START && pageUp && L.mode == LV_WATCH && !L.menu.on && !N.kind && L.tune.state == TN_ON && L.now_ - T.onSince > 2600u && L.now_ - T.onSince < 8000u &&
+    if (pageUp && L.mode == LV_WATCH && !L.menu.on && !N.kind && L.tune.state == TN_ON && L.now_ - T.onSince > 2600u && L.now_ - T.onSince < 8000u &&
         (p = lv_prog(L.now, t)) && p->kind == LK_FILM && t - (time_t)p->start > 240) {
       LiveKey k = keyOf(L.now);
       int i = 0;
@@ -1031,7 +1032,7 @@ void live_tv_corner_cover(int yes, int focused, int top) {
 }
 int live_tv_corner_event(const SDL_Event *e) {
   int sc = e->key.keysym.scancode;
-  if (e->type != SDL_KEYDOWN || e->key.repeat || (cn != CN_IN && cn != CN_COMES) || (sc != NV_SCANCODE_CH_UP && sc != NV_SCANCODE_CH_DOWN)) return 0;
+  if (e->type != SDL_KEYDOWN || e->key.repeat || (cn != CN_IN && cn != CN_COMES && cn != CN_MOVING) || (sc != NV_SCANCODE_CH_UP && sc != NV_SCANCODE_CH_DOWN)) return 0;
   L.now_ = SDL_GetTicks();
   zap(sc == NV_SCANCODE_CH_UP ? 1 : -1);
   L.strip = (float)L.stripTo; L.stripV = 0; hush(); L.vidAt = L.stripTo; L.seen = 0;
@@ -1171,6 +1172,11 @@ void live_tv_update(float dt, Uint32 now, int here) {
   stripStep(dt);
   cornerStep(dt);
   if (here > 1) rest();
+  // Back from a film: the channel it took the picture from.
+  if (here && L.l && !first && L.now >= 0 && L.tune.state == TN_OFF && !away) {
+    L.slot[L.stripTo & 7] = L.now; L.strip = (float)L.stripTo; L.vidAt = L.stripTo; L.seen = 0; L.growing = 0;
+    L.tune.chan = L.now; L.tune.state = TN_REST; T.openAt = now + 600; T.tried = T.again = 0;
+  }
   if (here) {
     if (L.mode == LV_ROW && L.l && !L.menu.on && !L.mv.on && L.tune.state == TN_ON && now - idleAt > 14000u) { toWatch(); L.banAt = 0; }
     moveAll(dt);

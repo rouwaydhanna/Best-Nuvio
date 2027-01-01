@@ -59,6 +59,7 @@
 #include "field.h"
 #include "phone_card.h"
 #include "live_add.h"
+#include "live_title.h"
 #include "truehd_card.h"
 #include "dolby_card.h"
 #include "yours.h"
@@ -230,6 +231,7 @@ static Uint32 sourceVODSince;
 static int    sourceNoticeCard;         // the card on screen is about a source that played a notice
 static int    sourceVODHeavy;           // left for stopping to load again and again
 static void clearSourceVOD(void);
+static void liveFilmStep(int opened, int fetching);
 #define CHANNEL_SOURCE_DEADLINE_MS 12000
 // SHORT DEADLINE for a source that ALREADY PROVED bad. The playlist check
 // (stream_channel_first_live) classifies each candidate before playing; when
@@ -803,6 +805,8 @@ static int cornerCovered(void) {
 }
 static void cornerStep(void) {
   int film = player_mini_film();
+  // Live TV takes the picture: a film in the corner ends there, its place is kept.
+  if (film && screen == SCREEN_LIVE && !detail_is_open()) { leaveTitle(); film = 0; }
   if (live_tv_has() || live_tv_corner()) {
     // A film opens, or there is nobody to watch it.
     if (player_is_open() || player_mini_active() || screen == SCREEN_GUIDE || screen == SCREEN_LOGIN || screen == SCREEN_CHOICE_PROFILE) live_tv_let_go();
@@ -1894,7 +1898,8 @@ static void swapOfTitleIfRequested(void) {
     }
     // Request from inside the PLAYER: the detail page opened under the video and
     // nobody saw it — "I click and nothing happens". The player closes first.
-    if (new_one >= 0) { if (player_is_open()) player_end(); openByIndex(new_one); } }
+    if (new_one >= 0) { if (player_is_open()) player_end(); openByIndex(new_one); }
+    liveFilmStep(new_one >= 0, live); }
 }
 
 // WHAT WAS UNSAVED HERE STAYS UNSAVED (see saved_removed_ms), unless some source
@@ -2013,6 +2018,29 @@ static void otherEpisodeStep(float dt) {
   waitingSource = 1;
 }
 
+// "From the start" on live TV: the program is looked up by its title, its page opens, and it
+// plays from the beginning with the usual sources.
+static void liveFilmStep(int opened, int fetching) {
+  static int waits, season, episode, film;      // 1 = its title is being looked up, 2 = its page is on its way
+  static Uint32 since;
+  char title[200], imdb[24];
+  int year, r;
+  long tmdb = 0;
+  if (live_tv_asked_title(title, sizeof title, &year, &season, &episode, &film)) { live_title_look(title, year, film); waits = 1; }
+  if (!waits) return;
+  if (screen != SCREEN_LIVE || player_is_open()) { waits = 0; live_title_forget(); return; }
+  if (waits == 1 && (r = live_title_found(&tmdb, imdb, sizeof imdb))) {
+    waits = r > 0 ? 2 : 0; since = SDL_GetTicks();
+    if (tmdb) desc_request_title_tmdb(tmdb, film ? "movie" : "tv");
+    else if (r > 0) desc_request_title(imdb);
+    else live_tv_tell(i18n("Not found"), i18n("Nobody knows this one by its title"));
+    return;
+  }
+  if (waits == 2 && opened) {
+    waits = 0; cwPlayT = season; cwPlayE = episode;
+    detail_request_of_start();
+  } else if (waits == 2 && !fetching && SDL_GetTicks() - since > 1500u) waits = 0;
+}
 void app_update(float dt, Uint32 now) {
   // Reduced motion applies to EVERY spring and ramp in the app (anim.h), not
   // just the screens that remembered to ask. One read per frame.
@@ -3489,7 +3517,7 @@ void app_update(float dt, Uint32 now) {
   // Off, it returns at once. 2 = the bar over the page has the keys.
   { int n = live_add_kept(); if (n) live_tv_ready(n); }
   if (screen == SCREEN_LIVE) live_add_update(dt);
-  live_tv_update(dt, now, screen != SCREEN_LIVE || player_is_open() ? 0 : menu_is_open() ? 2 : 1);
+  live_tv_update(dt, now, screen != SCREEN_LIVE || player_is_open() || detail_is_open() ? 0 : menu_is_open() ? 2 : 1);
   switch (screen) {
     case SCREEN_EXPLORE:   explore_update(dt, now);   break;
     case SCREEN_SEARCH:      search_update(dt, now);      break;

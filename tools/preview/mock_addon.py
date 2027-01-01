@@ -282,6 +282,9 @@ def tmdb(path, q):
         j = int(at[1][4:]) if re.match(r"tt99\d{5}$", at[1]) else 240
         if j >= 240: return None
         return {"movie_results": [], "tv_results": [], ("tv" if title(j)[1] == "series" else "movie") + "_results": [t_item(j)]}
+    if at in (["search", "movie"], ["search", "tv"]):   # a program on live TV, by its title
+        some = q.get("query", [""])[0].lower(); every = [j for j in range(240) if (title(j)[1] == "series") == (at[1] == "tv") and some in title(j)[0].lower()]
+        return {"page": 1, "results": [t_item(j) for j in every[:20]]}
     if at == ["search", "person"]:   # the last of them directs; two more that nobody knows
         some = q.get("query", [""])[0].lower()
         return {"page": 1, "results": [
