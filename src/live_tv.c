@@ -30,6 +30,7 @@ Lv L;
 #define PINS     24
 #define REMINDS  40
 #define OTHERS   60
+#define WAYHOSTS 40
 typedef struct { LiveKey key; long long start; char title[120]; } Remind;
 static struct {
   int profile;                              // whose it is; 0 = not read
@@ -37,6 +38,7 @@ static struct {
   int otherAt[OTHERS];                      // the copy of a channel that was asked for
   int nFav, nRecent, nHidden, nOther;
   char pin[PINS][80]; int nPin, ownPins;
+  char wayHost[WAYHOSTS][80]; int way[WAYHOSTS], nWay;   // how the TV takes the channels of a server (WY_)
   Remind remind[REMINDS]; int nRemind;
 } K;
 static Uint32 keepAt;                       // when to write it; 0 = nothing changed
@@ -48,7 +50,7 @@ static int byKey(const void *a, const void *b) {
 static void keep(Uint32 wait) { keepAt = L.now_ + wait; if (!keepAt) keepAt = 1; }
 static void keepFile(char d[40]) { snprintf(d, 40, "live-tv-p%d.txt", K.profile); }
 static void keepWrite(void) {
-  size_t size = 4096 + (size_t)(K.nFav + K.nHidden) * 32 + (size_t)K.nRemind * 200, n = 0;
+  size_t size = 4096 + (size_t)K.nWay * 100 + (size_t)(K.nFav + K.nHidden) * 32 + (size_t)K.nRemind * 200, n = 0;
   char *t, name[40];
   keepAt = 0;
   if (!K.profile || !(t = malloc(size))) return;
@@ -59,6 +61,7 @@ static void keepWrite(void) {
   for (int i = 0; i < K.nRecent; i++) ADD("recent\t%016llx\n", K.recent[i]);
   for (int i = 0; i < K.nHidden; i++) ADD("hidden\t%016llx\n", K.hidden[i]);
   for (int i = 0; i < K.nOther; i++) ADD("other\t%016llx\t%d\n", K.other[i], K.otherAt[i]);
+  for (int i = 0; i < K.nWay; i++) ADD("way\t%d\t%s\n", K.way[i], K.wayHost[i]);
   if (K.ownPins) { ADD("pins\n"); for (int i = 0; i < K.nPin; i++) ADD("pin\t%s\n", K.pin[i]); }
   for (int i = 0; i < K.nRemind; i++) ADD("remind\t%016llx\t%lld\t%s\n", K.remind[i].key, K.remind[i].start, K.remind[i].title);
 #undef ADD
@@ -84,6 +87,11 @@ static void keepRead(void) {
     if (!v) continue;
     v++;
     if (!strcmp(what, "pin")) { if (K.nPin < PINS) snprintf(K.pin[K.nPin++], sizeof K.pin[0], "%s", v); continue; }
+    if (!strcmp(what, "way")) {
+      const char *h = strchr(v, '\t');
+      if (h && K.nWay < WAYHOSTS && atoi(v) >= 0 && atoi(v) < 5) { K.way[K.nWay] = atoi(v); snprintf(K.wayHost[K.nWay++], sizeof K.wayHost[0], "%s", h + 1); }
+      continue;
+    }
     k = strtoull(v, &v, 16);
     if (!k) continue;
     if (!strcmp(what, "last")) K.last = k;
@@ -335,17 +343,27 @@ static void searchStep(void) {
 // after the last one the card says so.
 #define REST_MS      340u
 #define OPEN_MS    12000u    // nothing has come at all
+#define FILL_MS    25000u    // it is filling, and there is another way to try
 #define LOAD_MS    45000u    // it is filling: LG needed 20 s for one live channel (app.c, CHANNEL_OPENS_CEILING_MS)
 #define STARVE_MS   9000u
 #define STEADY_MS  60000u
 static struct {
   int mine;                                 // the TV's video is ours
-  char url[2048];
+  char url[4096];
   int copy, tried, again;                   // which copy, how many were, and the same one once more
+  char from[2048];                          // the copy's own address
+  int way, ways, known, looked;             // how it is handed over now (WY_), which ones were (bits), the server's own, and is `look` read
   Uint32 openAt, since, onSince;
   int shown, width, height, settled;
 } T;
-typedef struct { _Atomic int done; unsigned gen; int source, ok; char kept[1200], head[1200], url[2048]; } Ask;
+// HOW A CHANNEL IS HANDED TO THE TV. SVT played the plain way and nothing else did (C4, 2.27.0),
+// and only the TV can tell what it takes. So they are tried in turn, and the one that gave a
+// picture is kept for the channels of the same server.
+enum { WY_HLS, WY_RELAY, WY_PLAIN, WY_FILE, WY_FINAL, WY_N };
+static const char *const WAY[WY_N] = { "as HLS", "through the app", "the plain way", "from a file", "where it leads" };
+static const Uint32 WAY_MS[WY_N] = { 12000u, 10000u, 9000u, 8000u, 8000u };   // with nothing coming at all
+typedef struct { _Atomic int done; int source, ok, look; char kept[2048], head[1200], from[2048], file[500]; LiveLook at; } Ask;
+static LiveLook look;
 static Ask *ask;                            // one at a time; the thread frees what nobody waits for
 static int away;                            // another app is in front
 static int clockTold;                       // the TV has told the time for a channel
@@ -381,8 +399,7 @@ static void hush(void) {                    // lets go of the video, if it is st
 }
 static void *askThread(void *u) {
   Ask *a = u;
-  char at[2048];
-  a->ok = live_address(a->source, a->kept, at, sizeof at) && live_relay_address(at, a->head, a->url, sizeof a->url);
+  a->ok = a->look ? live_relay_look(a->from, a->head, a->file[0] ? a->file : NULL, &a->at) : live_address(a->source, a->kept, a->from, sizeof a->from);
   if (atomic_exchange(&a->done, 1) == 2) free(a);      // nobody waits any more
   return NULL;
 }
@@ -394,21 +411,103 @@ static void headersOf(const LiveStream *s, char *head, size_t size) {
   if (agent[0]) n = (size_t)snprintf(head, size, "User-Agent: %s\n", agent);
   if (referer[0] && n < size) snprintf(head + n, size - n, "Referer: %s\n", referer);
 }
-static void playUrl(const char *url, const LiveStream *s) {
+static void hostOf(const char *u, char *dst, size_t size) {
+  const char *h = strstr(u, "://");
+  h = h ? h + 3 : u;
+  snprintf(dst, size, "%.*s", (int)strcspn(h, "/?#"), h);
+}
+static int wayOf(const char *url) {
+  char h[80];
+  hostOf(url, h, sizeof h);
+  for (int i = 0; i < K.nWay; i++) if (!strcmp(K.wayHost[i], h)) return K.way[i];
+  return -1;
+}
+static int bare(const char *u) {             // a stream and no playlist: .ts, or a login's address that ends in a number
+  const char *e = u + strcspn(u, "?#"), *n = e;
+  while (n > u && n[-1] >= '0' && n[-1] <= '9') n--;
+  return (e - u > 3 && !strncmp(e - 3, ".ts", 3)) || (n < e && n > u && n[-1] == '/');
+}
+static void wayKeep(void) {                 // this one gave a picture
+  char h[80];
+  int i = 0;
+  if (T.known == T.way) return;
+  hostOf(T.from, h, sizeof h);
+  while (i < K.nWay && strcmp(K.wayHost[i], h)) i++;
+  if (i == WAYHOSTS) { memmove(K.wayHost, K.wayHost + 1, sizeof K.wayHost - sizeof K.wayHost[0]); memmove(K.way, K.way + 1, sizeof K.way - sizeof K.way[0]); i--; }
+  else if (i == K.nWay) K.nWay++;
+  snprintf(K.wayHost[i], sizeof K.wayHost[0], "%s", h); K.way[i] = T.known = T.way;
+  keep(300);
+}
+static void failed(void);
+static int askFor(const LiveStream *st, int lookToo) {
+  pthread_t t;
+  askDrop();
+  ask = calloc(1, sizeof *ask);
+  if (!ask) return 0;
+  ask->source = st->source; ask->look = lookToo;
+  if (lookToo) { snprintf(ask->from, sizeof ask->from, "%s", T.from); if (!data_path(ask->file, sizeof ask->file, "live-way.m3u8")) ask->file[0] = 0; }
+  else snprintf(ask->kept, sizeof ask->kept, "%s", LIVE_TEXT(L.l, st->url));
+  headersOf(st, ask->head, sizeof ask->head);
+  L.tune.state = TN_ASK; T.since = L.now_;
+  if (pthread_create(&t, NULL, askThread, ask)) { free(ask); ask = NULL; return 0; }
+  pthread_detach(t);
+  return 1;
+}
+static void playWay(int w, const char *url, const LiveStream *s) {
   char head[1200];
   headersOf(s, head, sizeof head);
   snprintf(T.url, sizeof T.url, "%s", url);
+  T.way = w; T.ways |= 1 << w;
   video_start();
   video_recover_by_app(0);
   video_hold(0);
-  video_set_headers(head);
+  video_set_headers(head);                            // through the app too: the pieces come straight from the server
   video_set_dv(0); video_set_film(0); video_set_mp4(0); video_set_private(1);
+  video_set_hls(w != WY_PLAIN && w != WY_FILE);        // a file goes as the trailers do (trailer_apple.c)
   T.width = T.height = T.shown = 0;
   L.tune.state = TN_OPENS; T.since = L.now_;
+  printf("[live] tried %s\n", WAY[w]);
   T.mine = video_play(url) != 0;
   place();
 }
-static void failed(void);
+static const char *urlOf(int w) {           // "" = not to be had; a way before the look is never one
+  switch (w) {
+    case WY_RELAY: return look.relay;
+    case WY_FILE:  return look.file;
+    case WY_FINAL: return strcmp(look.final, T.from) ? look.final : "";
+    default:       return T.from;
+  }
+}
+static int wayNext(void) {                  // the one to try now, or -1
+  static const int list[] = { WY_HLS, WY_RELAY, WY_PLAIN, WY_FILE, WY_FINAL }, other[] = { WY_PLAIN, WY_HLS, WY_RELAY, WY_FILE, WY_FINAL };
+  const int *o = strstr(T.from, ".m3u8") ? list : other;
+  if (T.known >= 0 && !(T.ways & 1 << T.known)) return T.known;
+  for (int i = 0; i < WY_N; i++) {
+    int w = o[i];
+    if (T.ways & 1 << w) continue;
+    if (T.looked && !urlOf(w)[0]) continue;
+    if (T.looked && !look.final[0] && w != WY_PLAIN) continue;       // it is no playlist
+    return w;
+  }
+  return -1;
+}
+static void tryWay(void) {
+  int s = L.l ? live_stream(L.l, L.tune.chan, T.copy) : -1, w;
+  const LiveStream *st;
+  if (s < 0) { failed(); return; }
+  st = &L.l->stream[s];
+  w = wayNext();
+  // A bare stream has one way, and a second visit could use up the one place a login has.
+  if (w < 0 || (T.ways && bare(T.from))) { failed(); return; }
+  if (!T.looked && (T.ways || w == WY_RELAY || w == WY_FILE || w == WY_FINAL)) {
+    if (ask && ask->look) { L.tune.state = TN_ASK; T.since = L.now_; }     // it is on its way already
+    else if (!askFor(st, 1)) failed();
+    return;
+  }
+  if (!urlOf(w)[0]) { T.ways |= 1 << w; tryWay(); return; }
+  playWay(w, urlOf(w), st);
+}
+static void waysFresh(void) { T.ways = T.looked = 0; T.known = bare(T.from) ? -1 : wayOf(T.from); memset(&look, 0, sizeof look); }
 static void openIt(void) {
   int s = L.l ? live_stream(L.l, L.tune.chan, T.copy) : -1;
   const LiveStream *st;
@@ -416,29 +515,38 @@ static void openIt(void) {
   if (s < 0) { failed(); return; }
   st = &L.l->stream[s]; kept = LIVE_TEXT(L.l, st->url);
   hush();
-  // A portal is asked for the address first, and a playlist is looked at (live_relay.h).
-  if (!strncmp(kept, "portal:", 7) || !strncmp(kept, "login:", 6) || strstr(kept, ".m3u8")) {
-    pthread_t t;
-    askDrop();
-    ask = calloc(1, sizeof *ask);
-    if (!ask) { failed(); return; }
-    ask->source = st->source; snprintf(ask->kept, sizeof ask->kept, "%s", kept);
-    headersOf(st, ask->head, sizeof ask->head);
-    L.tune.state = TN_ASK; T.since = L.now_;
-    if (pthread_create(&t, NULL, askThread, ask)) { free(ask); ask = NULL; failed(); return; }
-    pthread_detach(t);
-    return;
-  }
-  { char url[2048];
-    if (!live_address(st->source, kept, url, sizeof url)) { failed(); return; }
-    playUrl(url, st); }
+  askDrop();
+  T.ways = T.looked = 0;
+  // A portal is asked for the address first.
+  if (!strncmp(kept, "portal:", 7) || !strncmp(kept, "login:", 6)) { if (!askFor(st, 0)) failed(); return; }
+  if (!live_address(st->source, kept, T.from, sizeof T.from)) { failed(); return; }
+  waysFresh();
+  tryWay();
 }
 static void failed(void) {
   int n = L.l && L.tune.chan >= 0 ? L.l->chan[L.tune.chan].nStreams : 0;
   printf("[live] a copy did not play (%d of %d)%s\n", T.tried + 1, n, video_failed() ? ", refused" : "");
+  fflush(stdout);
   hush();
   if (++T.tried < n) { T.copy = (T.copy + 1) % n; openIt(); }
   else L.tune.state = TN_DEAD;
+}
+static int another(void) {                  // is there a way left, as far as is known
+  return !bare(T.from) && wayNext() >= 0;
+}
+static void wayFailed(void) {
+  printf("[live] no picture %s after %u ms: loaded %d, filled %.1f s, size %dx%d, clock %d, visits %d, error %d%s\n", WAY[T.way], L.now_ - T.since, video_ready(),
+         video_buffer_end(), video_sized() ? video_width() : 0, video_sized() ? video_height() : 0, video_moves(), T.looked ? live_relay_asked() : 0, video_error_code(), video_failed() ? ", refused" : "");
+  fflush(stdout);
+  hush();
+  tryWay();
+}
+static int answered(void) {                 // the thread is back: 0 = there is no such channel
+  int ok = ask->ok;
+  if (ask->look) { look = ask->at; T.looked = 1; }
+  else { snprintf(T.from, sizeof T.from, "%s", ask->from); if (ok) waysFresh(); }
+  free(ask); ask = NULL;
+  return ok;
 }
 static void tunerStep(void) {
   Uint32 now = L.now_;
@@ -450,29 +558,38 @@ static void tunerStep(void) {
       break;
     case TN_ASK:
       if (ask && atomic_load(&ask->done) == 1) {
-        int s = live_stream(L.l, L.tune.chan, T.copy), ok = ask->ok;
-        char url[2048];
-        snprintf(url, sizeof url, "%s", ask->url);
-        free(ask); ask = NULL;
-        if (ok && s >= 0) playUrl(url, &L.l->stream[s]); else failed();
+        if (answered()) tryWay(); else failed();
       } else if (now - T.since > OPEN_MS) { askDrop(); failed(); }
       break;
     case TN_OPENS:
       // ready = it was loaded; the picture is there once its clock runs.
       // "Ready" alone is a black screen: it can be many seconds ahead of the first frame.
-      if (!T.mine || video_failed() || now - T.since > (video_buffer_end() > .5 ? LOAD_MS : OPEN_MS)) {
-        if (!T.mine || video_failed() || clockTold || !video_ready()) { failed(); break; }
-      } else if (!video_ready() || !video_moves()) break;
+      { int fills = video_buffer_end() > .5 || video_sized(), more = another();
+        Uint32 most = fills ? more ? FILL_MS : LOAD_MS : more ? WAY_MS[T.way] : OPEN_MS;
+        // While nothing comes, the app looks at the channel itself: one that is gone says so here.
+        if (!fills && !T.looked && !ask && more && now - T.since > 3000u) {
+          int s = live_stream(L.l, L.tune.chan, T.copy);
+          Uint32 since = T.since;
+          if (s >= 0) askFor(&L.l->stream[s], 1);
+          L.tune.state = TN_OPENS; T.since = since;
+        }
+        if (ask && atomic_load(&ask->done) == 1 && !answered() && !fills) { failed(); break; }
+        // It never came for our address: no use in waiting for the rest.
+        if (T.way == WY_RELAY && !fills && !live_relay_asked() && most > 5000u) most = 5000u;
+        if (!T.mine || video_failed() || now - T.since > most) {
+          if (!T.mine || video_failed() || clockTold || !video_ready() || more) { wayFailed(); break; }
+        } else if (!video_ready() || !video_moves()) break; }
       // (A TV that never tells the time for channels: shown after the wait, as it may well play.)
-      if (video_moves()) clockTold = 1;
+      if (video_moves()) { clockTold = 1; wayKeep(); }
       T.shown = 1;
       {
         L.tune.state = TN_ON; T.onSince = now; T.settled = 0;
-        printf("[live] on after %u ms\n", now - T.since);
+        printf("[live] on %s after %u ms, %u since it was chosen\n", WAY[T.way], now - T.since, now - T.openAt);
+        fflush(stdout);
       }
       break;
     case TN_ON:
-      if (video_width() != T.width || video_height() != T.height) { T.width = video_width(); T.height = video_height(); place(); }
+      if (video_sized() && (video_width() != T.width || video_height() != T.height)) { T.width = video_width(); T.height = video_height(); place(); }
       if (!T.settled && now - T.onSince > 5000u) {       // not every one that was passed by is a recent one
         LiveKey k = keyOf(L.tune.chan);
         int i = 0;

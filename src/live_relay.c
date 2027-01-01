@@ -14,7 +14,6 @@
 #define LISTS      24          // playlists of one channel: its qualities and its sounds
 #define CHANNELS   4           // the one that plays and the last ones asked for
 #define LIST_MAX   1500000L    // characters in a playlist
-#define LONG_ONE   1000        // characters in an address the TV may trip over
 
 // ---------------------------------------------------------------- the text
 typedef struct { char *p; size_t n, max; int bad; } Out;
@@ -102,7 +101,7 @@ char *live_relay_plain(const char *text, const char *base, int (*add)(void *, co
     if (!l) { o.bad = 1; break; }
     if (!k || goes(l, m)) { free(l); continue; }
     if (l[0] != '#') {
-      if (!m) { whole(base, l, k, &o); put(&o, "\n", 1); }
+      if (!m || !add) { whole(base, l, k, &o); put(&o, "\n", 1); }
       else {
         Out a = { 0 }; int i;
         whole(base, l, k, &a);
@@ -121,7 +120,7 @@ char *live_relay_plain(const char *text, const char *base, int (*add)(void *, co
         Out a = { 0 };
         put(&o, l, (size_t)(u - l) + 5);
         whole(base, u + 5, uri - 6, &a);
-        if (m && is(l, "#EXT-X-MEDIA:")) {
+        if (m && add && is(l, "#EXT-X-MEDIA:")) {
           int i = a.p && !a.bad ? add(who, a.p) : -1;
           char t[32];
           if (i < 0) o.bad = 1; else put(&o, t, (size_t)snprintf(t, sizeof t, "%d.m3u8", i));
@@ -138,7 +137,8 @@ char *live_relay_plain(const char *text, const char *base, int (*add)(void *, co
 }
 
 #ifdef __EMSCRIPTEN__     // a page in a browser cannot listen for anybody
-int live_relay_address(const char *url, const char *headers, char *dst, size_t size) { (void)headers; snprintf(dst, size, "%s", url); return 1; }
+int live_relay_look(const char *url, const char *headers, const char *file, LiveLook *l) { (void)url; (void)headers; (void)file; memset(l, 0, sizeof *l); return 1; }
+int live_relay_asked(void) { return 0; }
 #else
 #include <arpa/inet.h>
 #include <errno.h>
@@ -162,14 +162,9 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static Channel channel[CHANNELS];
 static unsigned turn;
 static int port, guests;                    // 0 = nobody listens yet
-static char plainHost[24][80];              // servers whose channels the TV takes as they are
-static unsigned nPlain;
+static int came;                            // playlists the TV asked for since the last look
+int live_relay_asked(void) { int n; pthread_mutex_lock(&lock); n = came; pthread_mutex_unlock(&lock); return n; }
 
-static void hostOf(const char *u, char *dst, size_t size) {
-  const char *h = strstr(u, "://");
-  h = h ? h + 3 : u;
-  snprintf(dst, size, "%.*s", (int)strcspn(h, "/?#"), h);
-}
 static char *fetch(const char *url, const char *headers, int seconds, int *status, char *final, unsigned size) {
   const char *list[12];
   char copy[1200], *ctx = NULL;
@@ -250,6 +245,11 @@ static void *guest(void *u) {
     n += (int)k; ask[n] = 0;
   }
   head = is(ask, "HEAD ");
+  { // What the TV's player does with our address is known from here alone: its first visits are logged.
+    const char *ua = strcasestr(ask, "\r\nUser-Agent:");
+    int k;
+    pthread_mutex_lock(&lock); k = ++came; pthread_mutex_unlock(&lock);
+    if (k <= 12) { printf("[relay] visit %d: %.4s%s, %.60s\n", k, n ? ask : "none", strcasestr(ask, "\r\nRange:") ? " a range" : "", ua ? strndupa(ua + 13, strcspn(ua + 13, "\r")) : "no name"); fflush(stdout); } }
   if (strstr(ask, "\r\n\r\n") && (head || is(ask, "GET ")) && sscanf(strchr(ask, ' '), " /%19[a-z0-9]/%d.m3u8", word, &i) == 2) body = listFor(word, i);
   say(fd, body ? "200 OK" : "404 Not Found", body ? "application/vnd.apple.mpegurl" : "text/plain", body ? body : "", head);
   free(body);
@@ -304,44 +304,40 @@ static int newWord(char *dst) {             // nobody else on the TV can guess a
   dst[sizeof r] = 0;
   return ok;
 }
-static int longest(const char *t) {
-  int most = 0;
-  while (*t) { int n = (int)strcspn(t, "\n"); if (n > most) most = n; t += n + (t[n] == '\n'); }
-  return most;
+static void onDisk(const char *file, const char *text, const char *final, LiveLook *l) {
+  char *t = isMain(text) ? live_relay_plain(text, final, NULL, NULL) : NULL;
+  FILE *f;
+  int ok;
+  if (isMain(text) && !t) return;
+  if (!(f = fopen(file, "w"))) { free(t); return; }
+  // A list of pieces has to be read again and again, which a file is not: one that leads to it.
+  ok = t ? fputs(t, f) >= 0 : fprintf(f, "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=4000000\n%s\n", final) > 0;
+  if (!fclose(f) && ok) snprintf(l->file, sizeof l->file, "file://%s", file);
+  free(t);
 }
 
-int live_relay_address(const char *url, const char *headers, char *dst, size_t size) {
-  char host[80], final[4096], *text, *plain = NULL;
-  int st = 0, ok = 0;
+int live_relay_look(const char *url, const char *headers, const char *file, LiveLook *l) {
+  char *text, *plain = NULL;
+  int st = 0, ok;
   Channel c;
-  snprintf(dst, size, "%s", url);
-  if (strncmp(url, "http", 4) || !strstr(url, ".m3u8")) return 1;    // not a playlist: nothing to read
-  hostOf(url, host, sizeof host);
-  pthread_mutex_lock(&lock);
-  for (unsigned i = 0; i < 24; i++) if (!strcmp(plainHost[i], host)) ok = 1;
-  pthread_mutex_unlock(&lock);
-  if (ok) return 1;
-  text = fetch(url, headers, 8, &st, final, sizeof final);
-  if (!text || !st) { free(text); return 1; }                        // not for us to judge: the TV may get through
-  if (st >= 400) {
+  memset(l, 0, sizeof *l);
+  pthread_mutex_lock(&lock); came = 0; pthread_mutex_unlock(&lock);
+  text = fetch(url, headers, 8, &st, l->final, sizeof l->final);
+  if (!text || !st || st >= 400) {
     printf("[relay] the channel's server says %d\n", st); fflush(stdout);
-    free(text);
-    return st != 404 && st != 410;          // a server may refuse us and still take the TV
+    free(text); l->final[0] = 0;
+    return !st;                             // no answer in time is not a no
   }
-  if (!final[0]) snprintf(final, sizeof final, "%s", url);
-  if (!isList(text) || (!strcmp(final, url) && longest(text) < LONG_ONE && strlen(url) < LONG_ONE)) {
-    if (isList(text)) {
-      pthread_mutex_lock(&lock); snprintf(plainHost[nPlain++ % 24], sizeof plainHost[0], "%s", host); pthread_mutex_unlock(&lock);
-    }
-    free(text);
-    return 1;
-  }
+  if (!l->final[0]) snprintf(l->final, sizeof l->final, "%s", url);
+  if (!isList(text)) { free(text); l->final[0] = 0; return 1; }
   memset(&c, 0, sizeof c);
   snprintf(c.headers, sizeof c.headers, "%s", headers);
-  ok = addList(&c, final) == 0 && newWord(c.word);
-  if (ok && isMain(text)) { plain = live_relay_plain(text, final, addList, &c); c.first = plain; ok = plain != NULL; }
-  printf("[relay] %s playlist, %d characters in its address, %d lists%s\n", isMain(text) ? "main" : "single", (int)strlen(final), c.n, ok ? "" : ": left as it is");
+  ok = addList(&c, l->final) == 0 && newWord(c.word);
+  if (ok && isMain(text)) { plain = live_relay_plain(text, l->final, addList, &c); c.first = plain; ok = plain != NULL; }
+  printf("[relay] %s playlist, %d characters in its address%s, %d lists%s\n", isMain(text) ? "main" : "single", (int)strlen(l->final),
+         strcmp(l->final, url) ? " after a redirect" : "", c.n, ok ? "" : ": not for us");
   fflush(stdout);
+  if (file) onDisk(file, text, l->final, l);
   free(text);
   pthread_mutex_lock(&lock);
   if (ok && listening()) {
@@ -350,7 +346,7 @@ int live_relay_address(const char *url, const char *headers, char *dst, size_t s
     forget(old);
     c.used = ++turn;
     *old = c;
-    snprintf(dst, size, "http://127.0.0.1:%d/%s/0.m3u8", port, c.word);
+    snprintf(l->relay, sizeof l->relay, "http://127.0.0.1:%d/%s/0.m3u8", port, c.word);
   } else forget(&c);
   pthread_mutex_unlock(&lock);
   return 1;

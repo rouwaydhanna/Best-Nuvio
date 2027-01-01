@@ -94,15 +94,25 @@ Off until Settings > Live TV turns it on, and then a place of its own in the top
 - "From the start": `live_title.c` finds the program on TMDB (or Cinemeta) by its title and
   year, `liveFilmStep` in `app.c` opens its page and plays it with the usual sources.
 - "Loaded" is not a picture: on the TV it can be many seconds ahead of the first frame, and a
-  black screen until then. The card stays until the clock moves (`video_moves`). A channel that
-  sends nothing gets 12 s, one that is filling 45 s.
-- `live_relay.c` reads a channel's playlist before the TV does. One that came through a redirect
-  or has addresses of 1,000 characters (all of Pluto TV) is given to the TV as a short one from
-  127.0.0.1, without its subtitles. Picture and sound still go straight from the server to the TV.
+  black screen until then. The card stays until the clock moves (`video_moves`).
+- HOW A CHANNEL IS HANDED TO THE TV (`WY_*`): as HLS, through the app, the plain way, from a
+  file, where its redirects lead. They are tried in turn, 8 to 12 s each with nothing coming and
+  25 s while it fills, and the one that gave a picture is kept for that server (`way` lines in
+  `live-tv-p1.txt`). On the C4 only SVT played the plain way (2.27.0), and nothing else did from
+  127.0.0.1 without `mediaTransportType` (2.27.1). Playing with ffmpeg here proves nothing about LG's.
+- "As HLS" = `video_set_hls`: `"mediaTransportType":"HLS"` in the load's `payload`, BESIDE `option`.
+  LG's browser sends it for every .m3u8. Without it uMS can take an address and load nothing,
+  with no error.
+- `live_relay.c` reads a channel's playlist 3 s into a first way that brings nothing. It ends the
+  wait for a channel that is gone, and has the other addresses: a short one from 127.0.0.1 without
+  subtitles, and a main list on the disk. Picture and sound go straight from the server to the TV.
+- In the TV's log: `[live] tried ...`, `no picture ... visits N` (how often the TV came to our
+  address), `on ... after N ms`, and `[relay] visit N`.
 - Addresses carry logins: neither they nor the channels' names go to the log.
 - Addresses that end like a film file (.mkv, .mp4) are films of the provider, and left out.
 - Walks: option `live:N` is a pretend list of N channels with a guide (`tools/walk/live.py`),
-  the condition `live~REGEX` reads `live_tv_says()`. Journeys `livetv` to `livefrom`.
+  the condition `live~REGEX` reads `live_tv_says()`. Journeys `livetv` to `livefrom`, and
+  `livestubborn` with a pretend TV that refuses the first way (`NV_TV_TAKES`).
 - Only the TV can tell how fast a channel opens, whether one that is open in Sweden alone
   plays, and how the guide reads over a moving picture.
 
