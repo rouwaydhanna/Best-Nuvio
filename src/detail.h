@@ -16,6 +16,7 @@ int  detail_is_open(void);
 int  detail_return_from_see_all(void);   // 1 when a title page came back
 void detail_replace_next(void);          // the next open is the same title
 void detail_forget_trail(void);
+void detail_close_now(void);              // no fade, no page before it
 const char *detail_imdb(void);           // "" when closed or closing
 // 0..1 of how much the detail has taken the screen; the home uses it to lower the rows.
 float detail_progress(void);        // 1 while the screen exists, including while leaving

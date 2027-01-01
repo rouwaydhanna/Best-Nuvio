@@ -51,6 +51,7 @@
 #include "trakt_auth.h"
 #include "simkl_auth.h"
 #include "app.h"
+#include "live_tv.h"
 #include "log.h"
 #include "notices.h"
 #include "devmode.h"
@@ -936,9 +937,9 @@ int main(int argc, char **argv) {
           trailer_close();
         // A film: what Back would have saved is saved now (player_away).
         switch (e.window.event) {
-          case SDL_WINDOWEVENT_HIDDEN: case SDL_WINDOWEVENT_MINIMIZED: player_away(); truehd_card_dismiss(); dolby_card_dismiss(); break;
+          case SDL_WINDOWEVENT_HIDDEN: case SDL_WINDOWEVENT_MINIMIZED: player_away(); live_tv_hidden(1); truehd_card_dismiss(); dolby_card_dismiss(); break;
           case SDL_WINDOWEVENT_SHOWN: case SDL_WINDOWEVENT_RESTORED:
-          case SDL_WINDOWEVENT_FOCUS_GAINED: player_back(); break;
+          case SDL_WINDOWEVENT_FOCUS_GAINED: player_back(); live_tv_hidden(0); break;
           case SDL_WINDOWEVENT_FOCUS_LOST: player_glance(); break;
           default: break;
         }

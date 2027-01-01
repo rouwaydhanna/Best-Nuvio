@@ -17,6 +17,7 @@
 #include "anim.h"
 #include "layout.h"
 #include "settings.h"
+#include "live_tv.h"
 #include "buttons.h"
 #include "pointer.h"
 #include "notices.h"
@@ -47,13 +48,13 @@
 
 // Legacy IDs stay in the enum. Settings stays out of the central group.
 static const MenuDest VISIBLE[] = {
-  MENU_START, MENU_FETCH, MENU_DISCOVER, MENU_LIBRARY, MENU_SCHEDULE
+  MENU_START, MENU_FETCH, MENU_DISCOVER, MENU_LIVE, MENU_LIBRARY, MENU_SCHEDULE
 };
 static const char *LABELS[] = {
-  "Home", "Search", "Discover", "Library", "Schedule"
+  "Home", "Search", "Discover", "Live TV", "Library", "Schedule"
 };
 static const char *ICONS[] = {
-  "nav_house", "nav_search", "nav_compass", "nav_library-big", "nav_calendar-days"
+  "nav_house", "nav_search", "nav_compass", "menu_guide", "nav_library-big", "nav_calendar-days"
 };
 #define NAV_MAX_DESTS ((int)(sizeof VISIBLE / sizeof VISIBLE[0]))
 enum { FOCUS_PROFILE, FOCUS_START, NAV_ITEMS = NAV_MAX_DESTS + 4 };
@@ -61,19 +62,23 @@ enum { FOCUS_PROFILE, FOCUS_START, NAV_ITEMS = NAV_MAX_DESTS + 4 };
 // Discover in one page, Yours is Library, Schedule and history. They are written
 // out as words on the left, where the content starts, with no capsule around them.
 static int three(void) { return settings_three_places(); }
-static const MenuDest VISIBLE3[] = { MENU_START, MENU_FETCH, MENU_LIBRARY };
-static const char *LABELS3[] = { "Home", "Find", "Yours" };
+static const MenuDest VISIBLE3[] = { MENU_START, MENU_FETCH, MENU_LIVE, MENU_LIBRARY };
+static const char *LABELS3[] = { "Home", "Find", "Live TV", "Yours" };
 #define NAV_WORD_PAD 22.0f
-static int nDests(void) { return three() ? 3 : settings_menu_discover() ? 5 : 4; }
+static int nDests(void) { return (three() ? 3 : settings_menu_discover() ? 5 : 4) + settings_live_tv(); }
 static int corner, askedCorner;   // a film in the corner: one more button, before the bell
 // Focus order, left to right: avatar, tabs, the film in the corner, bell, Settings.
 static int focusCorner(void) { return corner ? nDests() + FOCUS_START : -1; }
 static int focusNotices(void) { return nDests() + FOCUS_START + corner; }
 static int focusSettings(void) { return focusNotices() + 1; }
 static int ehTab(int l) { return l >= FOCUS_START && l < nDests() + FOCUS_START; }
-static int indexReal(int i) { return !settings_menu_discover() && i >= 2 ? i + 1 : i; }
-static MenuDest destOf(int i) { return three() ? VISIBLE3[i] : VISIBLE[indexReal(i)]; }
-static const char *labelOf(int i) { return three() ? LABELS3[i] : LABELS[indexReal(i)]; }
+static int indexReal(int i) {
+  if (three()) return i + (i >= 2 && !settings_live_tv());
+  if (i >= 2 && !settings_menu_discover()) i++;
+  return i + (i >= 3 && !settings_live_tv());
+}
+static MenuDest destOf(int i) { return three() ? VISIBLE3[indexReal(i)] : VISIBLE[indexReal(i)]; }
+static const char *labelOf(int i) { return three() ? LABELS3[indexReal(i)] : LABELS[indexReal(i)]; }
 
 // NO PROFILE IN THE BAR (Settings > Look > Older layout, "Perfil na barra superior"
 // off; Roro 2026-12-09: "drop the profile icon, I will not use it"). The tabs
@@ -283,7 +288,7 @@ void menu_update(float dt, Uint32 now) {
   if (line > focusSettings()) line = focusSettings();
   if (three() && (dest == MENU_DISCOVER || dest == MENU_SCHEDULE))
     dest = dest == MENU_DISCOVER ? MENU_FETCH : MENU_LIBRARY;
-  if (dest == MENU_DISCOVER && !settings_menu_discover()) {
+  if ((dest == MENU_DISCOVER && !settings_menu_discover()) || (dest == MENU_LIVE && !settings_live_tv())) {
     dest = MENU_START;
     if (!is_open) line = FOCUS_START;
   }
