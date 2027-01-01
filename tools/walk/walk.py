@@ -110,7 +110,7 @@ class App:
         if sets:
             with open(self.data + "/ajustes.txt", "a") as f:
                 for k, v in sets.items(): f.write("%s %s\n" % (k, v))
-        port = free_port()
+        port = self.port = free_port()
         art = os.path.join(self.tmp, "app", "art"); os.makedirs(art)
         real = os.path.join(a.src, "deploy", "app")
         for f in os.listdir(real + "/art"): os.symlink(real + "/art/" + f, art + "/" + f)
@@ -499,7 +499,9 @@ def steps(app, todo):
         elif k == "phone":   # what the phone sends to the page behind the QR code, and what it hears back
             # A pretend Seekr key, put together here: a whole one in the file looks like a leak.
             key = "sk_live_" + "0123456789abcdef" * 4
-            text, status = {"whole": ('Key: "%s".' % key, 200), "cut": (key[:31], 422)}[v]
+            at = "http://127.0.0.1:%d" % app.port
+            text, status = {"whole": ('Key: "%s".' % key, 200), "cut": (key[:31], 422), "words": ("see you at eight", 422),
+                            "login": ("Host: %s\nUsername: anna\nPassword: secret1" % at, 200), "wrong-login": (at + " anna secret2", 200)}.get(v) or (at + "/live/%s.m3u" % v, 200)
             url = app.ask("phone").strip()
             if not url: raise Broken("no page for the phone")
             net = urllib.request.build_opener(urllib.request.ProxyHandler({}))

@@ -45,7 +45,7 @@ SVG="$DIR/lucide"
 NAMES="
 chevron-down chevron-right circle-play database file-text folders gallery-vertical-end house
 images info layout-dashboard list-checks mic monitor-cog palette panel-top plug puzzle
-rotate-ccw-clock rows-3 scan star user-round
+rotate-ccw-clock rows-3 scan star tv user-round
 "
 # Check: every aj_* cited in src/ has to be in NOMES, and every NOMES
 # has to be cited — otherwise a dead PNG is left in the package or an icon is missing from the screen

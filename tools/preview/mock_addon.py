@@ -470,6 +470,11 @@ def graph(show):
             for s, n in enumerate(sizes, 1)]
 
 
+LIVE = [("us", "United States", 1184), ("se", "Sweden", 96), ("no", "Norway", 73), ("dk", "Denmark", 98), ("fi", "Finland", 21), ("uk", "United Kingdom", 231),
+        ("de", "Germany", 262), ("es", "Spain", 301), ("it", "Italy", 338), ("fr", "France", 204), ("pl", "Poland", 109), ("nl", "Netherlands", 88),
+        ("pt", "Portugal", 64), ("br", "Brazil", 210), ("jp", "Japan", 77), ("in", "India", 412), ("is", "Iceland", 9), ("at", "Austria", 55)]
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
@@ -484,6 +489,26 @@ class H(BaseHTTPRequestHandler):
             return self.out(json.dumps(r).encode(), "application/json") if r else self.send_error(503)
         self.out(b"{}", "application/json") if self.path.startswith("/trakt/scrobble/") else self.send_error(404)
 
+    def channels(self, p, q):
+        """Live TV: lists to add (one country, the world, one that takes its time, a page that is no list) and a login, anna / secret1."""
+        what, me = p.rsplit("/", 1)[1].split(".")[0], "http://%s/live/channel.m3u8" % self.headers.get("Host", "")
+        if p == "/player_api.php":
+            if q.get("username") != ["anna"] or q.get("password") != ["secret1"]: return self.out(b'{"user_info":{"auth":0}}', "application/json")
+            if q.get("action") == ["get_live_categories"]: r = [{"category_id": "1", "category_name": "SE| SPORT"}, {"category_id": "2", "category_name": "Music"}]
+            else: r = [{"num": i, "name": "Channel %d" % i, "stream_id": i, "category_id": str(1 + i % 2)} for i in range(1, 41)]
+            return self.out(json.dumps(r).encode(), "application/json")
+        if what == "page": return self.out(b"<html><body>Nothing to watch here</body></html>", "text/html")
+        if what not in ("se", "world", "slow"): return self.send_error(404)
+        lines = ["#EXTM3U"]
+        for code, country, n in LIVE[1:2] if what == "se" else LIVE:
+            for i in range(n):
+                for quality in ("HD", "SD") if i % 4 == 0 else ("HD",):
+                    lines += ['#EXTINF:-1 tvg-id="Ch%d.%s" group-title="%s",%s %d %s' % (i, code, country, country, i + 1, quality), me + "?%s%d%s" % (code, i, quality)]
+        data = "\n".join(lines).encode()
+        if what != "slow": return self.out(data, "audio/x-mpegurl")
+        self.send_response(200); self.send_header("Content-Length", str(len(data))); self.end_headers()
+        for i in range(0, len(data), len(data) // 40 + 1): self.wfile.write(data[i:i + len(data) // 40 + 1]); self.wfile.flush(); time.sleep(0.1)
+
     def do_GET(self):
         p = self.path.split("?")[0]
         if p.startswith("/art/") and ".." not in p:
@@ -494,6 +519,7 @@ class H(BaseHTTPRequestHandler):
         if p.startswith("/3/"):
             r = tmdb(p[3:], parse_qs(urlsplit(self.path).query))
             return self.out(json.dumps(r).encode(), "application/json") if r else self.send_error(404)
+        if p.startswith("/live/") or p == "/player_api.php": return self.channels(p, parse_qs(urlsplit(self.path).query))
         if p.startswith("/devmode/"): return self.out(json.dumps(devmode(p)).encode(), "application/json")
         if p == "/trakt/users/hidden/dropped" and os.environ.get("MOCK_DROPPED"): return self.out(json.dumps(dropped(p)).encode(), "application/json")
         if p.startswith("/trakt/sync/") and os.environ.get("MOCK_RATED") and ratings(p[12:]) is not None:

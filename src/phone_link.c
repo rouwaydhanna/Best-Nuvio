@@ -32,7 +32,7 @@ void phone_link_stop(void) {}
 #endif
 
 #define GUESTS       8        // connections at once: a browser opens spare ones and says nothing on them
-#define REQUEST_MAX  8192     // the headers of a phone's browser plus the text
+#define REQUEST_MAX  16384    // the headers of a phone's browser plus the text, with its % codes
 #define SILENT_MS    15000    // a connection that never finished its request
 #define VERDICT_MS   10000    // the app did not answer: the phone is told to try again
 
@@ -41,10 +41,10 @@ enum { V_NONE, V_SENT, V_TAKEN, V_YES, V_NO };
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_t thread;
+enum { W_TITLE, W_HOW, W_PLACE, W_SEND, W_WRONG, W_SAVED, W_MORE, W_GONE, W_AGAIN, WORDS };
 static int   is_up, fdListen = -1, fdWake[2] = { -1, -1 };
 static char  address[96], path[16];
-static char *words[8];                      // copies, in the order of PhoneWords
-enum { W_TITLE, W_HOW, W_PLACE, W_SEND, W_WRONG, W_SAVED, W_MORE, W_GONE };
+static char *words[WORDS];                      // copies, in the order of PhoneWords
 static int   leaving, visited, verdict;     // under the lock, like `sent`
 static char  sent[PHONE_TEXT_MAX];
 
@@ -84,12 +84,13 @@ static void page(Out *o, int kind) {
          "textarea:focus{outline:2px solid #ffc46b;border-color:transparent}"
          "button{width:100%;margin-top:16px;padding:16px;border:0;border-radius:12px;"
          "background:#f4f2ee;color:#0d0d12;font-family:inherit;font-size:18px;font-weight:600}"
-         ".no{color:#ffb3a1}</style></head><body><main><h1>");
+         ".no{color:#ffb3a1}a{color:#ffc46b}</style></head><body><main><h1>");
   if (kind == P_SAVED || kind == P_GONE) {
     putText(o, words[kind == P_SAVED ? W_SAVED : W_TITLE]);
     put(o, "</h1><p>");
     putText(o, words[kind == P_SAVED ? W_MORE : W_GONE]);
     put(o, "</p>");
+    if (kind == P_SAVED && words[W_AGAIN][0]) { put(o, "<p><a href=\"?\">"); putText(o, words[W_AGAIN]); put(o, "</a></p>"); }
   } else {
     putText(o, words[W_TITLE]);
     put(o, kind == P_WRONG ? "</h1><p class=\"no\" role=\"alert\">" : "</h1><p>");
@@ -282,12 +283,12 @@ static int randomPath(void) {
 static void letGo(void) {
   if (fdListen >= 0) close(fdListen);
   for (int i = 0; i < 2; i++) { if (fdWake[i] >= 0) close(fdWake[i]); fdWake[i] = -1; }
-  for (int i = 0; i < 8; i++) { free(words[i]); words[i] = NULL; }
+  for (int i = 0; i < WORDS; i++) { free(words[i]); words[i] = NULL; }
   fdListen = -1; address[0] = 0;
 }
 int phone_link_start(const PhoneWords *w) {
   static const int PORTS[] = { 8410, 18410, 0 };   // 0: whichever is free
-  const char *const all[8] = { w->title, w->how, w->place, w->send, w->wrong, w->saved, w->savedMore, w->gone };
+  const char *const all[WORDS] = { w->title, w->how, w->place, w->send, w->wrong, w->saved, w->savedMore, w->gone, w->again };
   struct sockaddr_in a; socklen_t len = sizeof a; char ip[INET_ADDRSTRLEN];
   if (is_up) return 1;
   if (!ownAddress(ip, sizeof ip) || !randomPath()) { printf("[phone] no network address\n"); fflush(stdout); return 0; }
@@ -297,7 +298,7 @@ int phone_link_start(const PhoneWords *w) {
     letGo(); return 0;
   }
   quiet(fdWake[0]); quiet(fdWake[1]);
-  for (int i = 0; i < 8; i++) words[i] = strdup(all[i] ? all[i] : "");
+  for (int i = 0; i < WORDS; i++) words[i] = strdup(all[i] ? all[i] : "");
   leaving = visited = 0; verdict = V_NONE; memset(sent, 0, sizeof sent);
   if (pthread_create(&thread, NULL, work, NULL)) { letGo(); return 0; }
   is_up = 1;
