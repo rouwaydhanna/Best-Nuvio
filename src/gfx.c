@@ -13,7 +13,7 @@
 // shader that used the same variable.
 typedef struct {
   GLuint prog;
-  GLint rect, screen, tex, focus, pair, radius, color, asp, texAsp, forceCover, border, sweep, drift, bg,
+  GLint rect, screen, tex, focus, pair, radius, color, asp, texAsp, forceCover, border, sweep, drift, slide, over, bg,
         grad0, grad1, grad2, time_, reg0, reg1, reg2, reg3, leaks, lit, acc, deep;
   GLint alt;     // uAlt: height of the rect in target pixels (the 1 px ramp of the SDF)
   GLint margin;  // VS's uMargem: 1 px of slack on the quad of the SDF modes
@@ -34,6 +34,8 @@ float gfx_border_focus_current = 1.0f;
 // resting place. Same regime as the rim: global, and whoever touches it returns it to 0.
 float gfx_sweep_current = 0.0f;
 float gfx_drift_current[3] = { 0.0f, 0.0f, 0.0f };
+float gfx_slide_current[3] = { 0.0f, 0.0f, 0.0f };
+float gfx_over_current[2][4];
 float gfx_opacity_group = 1.0f;
 float gfx_light_current[3][3] = { { 1, 1, 1 }, { 0.6f, 0.6f, 0.6f }, { 0, 0, 0 } };
 // Real size of the screen target (on retina, larger than 1920x1080). Stored here
@@ -470,8 +472,22 @@ static const char *FS_BODY[GFX_NMODES] = {
   // The percentage stops are the SAME as the strip hero's; what changes is the
   // coverage (65% of the width instead of 45%) and the depth. It makes sense: with
   // the art filling the whole screen, the text needs more dark background under it.
+  // uSlide (gfx.h): the picture comes in over the one before, or gives way to the next.
+  // Only the picture moves: the shade belongs to the page.
+  // uOver = the ones sliding in over this one, {x, y, edge, strength}: what they cover is
+  // not drawn, because their shade lets through what is under them (uVaza).
+  "uniform vec3 uSlide;\n"
+  "uniform vec4 uOver[2];\n"
+  "float came(vec3 s){\n"
+  "  vec2 e = vec2(s.x < 0.0 ? 1.0 + s.x - vUv.x : vUv.x - s.x, s.y < 0.0 ? 1.0 + s.y - vUv.y : vUv.y - s.y);\n"
+  "  return smoothstep(0.0, s.z, abs(s.x) > abs(s.y) ? e.x : e.y);\n"
+  "}\n"
   "void main(){\n"
-  "  vec3 c = texture2D(uTex, clamp(cover(vUv), 0.0, 1.0)).rgb;\n"
+  "  vec3 c = texture2D(uTex, clamp(cover(vUv - uSlide.xy), 0.0, 1.0)).rgb;\n"
+  "  float in_ = 1.0;\n"
+  "  if (uSlide.z > 0.0) in_ = came(uSlide);\n"
+  "  if (uOver[0].w > 0.0) in_ *= 1.0 - uOver[0].w * came(uOver[0].xyz);\n"
+  "  if (uOver[1].w > 0.0) in_ *= 1.0 - uOver[1].w * came(uOver[1].xyz);\n"
   "  vec3 bg = uFundo;\n"
   "  float y = vUv.y;\n"
   "  float av = clamp((y-0.640)/0.108,0.0,1.0)*0.35\n"
@@ -490,12 +506,24 @@ static const char *FS_BODY[GFX_NMODES] = {
   "    av = clamp((y-0.32)/0.64,0.0,1.0); av *= 1.35 - 0.35*av;\n"
   "    ah = 0.94 * clamp(1.0 - vUv.x/0.70,0.0,1.0);\n"
   "    ah = max(ah, 0.45 * clamp(1.0 - y/0.15,0.0,1.0));\n"
+  // 2 and 3 = BESIDE A WALL OF POSTERS (title_stage.h). The picture is on one side and
+  // dissolves into the page on the other, before the posters (2: at its right) or the
+  // keyboard (3: at its left). The words stand on its lower half, the page's own at its top.
+  "    if (uPar.y > 2.5) {\n"
+  "      ah = max(1.0 - smoothstep(0.02, 0.42, vUv.x), 0.72 * clamp(1.0 - vUv.x/0.80,0.0,1.0));\n"
+  "      ah = max(ah, 0.68 * clamp(1.0 - (y-0.12)/0.30,0.0,1.0));\n"
+  "      av = clamp((y-0.26)/0.50,0.0,1.0); av *= 1.35 - 0.35*av;\n"
+  "    } else if (uPar.y > 1.5) {\n"
+  "      ah = max(smoothstep(0.46, 0.98, vUv.x), 0.50 * clamp(1.0 - vUv.x/0.85,0.0,1.0));\n"
+  "      ah = max(ah, 0.84 * clamp(1.0 - (y-0.10)/0.34,0.0,1.0));\n"
+  "      av = 0.94 * clamp((y-0.40)/0.50,0.0,1.0);\n"
+  "    }\n"
   "    ah *= 1.0 - uFoco; av *= 1.0 - uFoco;\n"
   "  }\n"
   "  if (uPar.x > 0.5) { gl_FragColor = nv_dither(bg, clamp(ah + av - ah*av, 0.0, 1.0) * uCor.a); return; }\n"
-  "  if (uVaza > 0.5) { gl_FragColor = nv_dither(c, uCor.a * (1.0 - clamp(ah + av - ah*av, 0.0, 1.0))); return; }\n"
+  "  if (uVaza > 0.5) { gl_FragColor = nv_dither(c, uCor.a * in_ * (1.0 - clamp(ah + av - ah*av, 0.0, 1.0))); return; }\n"
   "  c = mix(c, bg, clamp(ah + av - ah*av, 0.0, 1.0));\n"
-  "  gl_FragColor = nv_dither(c, uCor.a);\n"
+  "  gl_FragColor = nv_dither(c, uCor.a * in_);\n"
   "}\n",
 
   // GFX_RING — outline, solid or dashed, with no inside.
@@ -1187,6 +1215,8 @@ int gfx_start(void) {
     progs[m].border  = glGetUniformLocation(p, "uBorda");
     progs[m].sweep  = glGetUniformLocation(p, "uVarre");
     progs[m].drift  = glGetUniformLocation(p, "uDrift");
+    progs[m].slide  = glGetUniformLocation(p, "uSlide");
+    progs[m].over   = glGetUniformLocation(p, "uOver");
     progs[m].bg  = glGetUniformLocation(p, "uFundo");
     progs[m].grad0  = glGetUniformLocation(p, "uGrad0");
     progs[m].grad1  = glGetUniformLocation(p, "uGrad1");
@@ -1344,6 +1374,8 @@ void gfx_rect(GfxRect r, GLuint tex, GfxMode mode, float focus,
   if (P->border >= 0)  glUniform1f(P->border, gfx_border_focus_current);
   if (P->sweep >= 0)  glUniform1f(P->sweep, gfx_sweep_current);
   if (P->drift >= 0)  glUniform3fv(P->drift, 1, gfx_drift_current);
+  if (P->slide >= 0)  glUniform3fv(P->slide, 1, gfx_slide_current);
+  if (P->over >= 0)   glUniform4fv(P->over, 2, gfx_over_current[0]);
   // Only the three ramp modes declare uFundo: it is one call per highlight or
   // detail background drawn, not per rectangle.
   if (P->bg >= 0)  glUniform3f(P->bg, NV_COLOR_BG_R, NV_COLOR_BG_G, NV_COLOR_BG_B);

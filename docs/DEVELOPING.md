@@ -216,6 +216,9 @@ Classic still work: check them when you touch Home, the title page or the player
 | Tonight row | `tonight.c` picks and explains, `home.c` draws; a saved title gets in only once `avail_watchable()` (`available.c`) says it has sources | Home > Rows |
 | Home, Find, Yours | `menu.c`, `find.c` (Search) and `browse.c` (Discover), `yours.c` (Library + Watch history) | Look > Three places in the top bar |
 | Find's rows | `browse.c` draws and decides the order (`build()`), `showcase_feed()` in `showcase.c` fetches; themes are the `THEMES` table there | none |
+| The title in focus, large, beside or over the posters, in the Library and in Find's search | `title_stage.c` (the picture, logo and words, and when they change); each page says where with a `StageAt`: `drawStage()` in `library.c`, `find_draw()` in `find.c`. Walks: `bigshelf`, `bigresult` | Library > Display: Big picture, List, Posters; the older looks have no big picture |
+| The large picture comes in from the side that was pressed | `art_stack.h`, for Home, Yours and Find: a page gives the title's row and column; without them, or in a grid, it fades | Look > Artwork follows your press |
+| Genres, services and countries in a panel under their word | `drawPick()` in `browse.c`; each genre's picture comes from the titles on Find's rows (`genrePictures()`), and is asked for when none fits. Walk: `genres` | none |
 | Two keyboards in Find | `find.c` (letters on the page), `field.c` (`field_open_on_page`: LG's own, with the microphone) | none |
 | People in Find's search | `people.c` asks TMDB, `find.c` decides when a name takes the wall (`peopleDecide()`) | none |
 | Trailers behind Find and Yours | `page_trailer.c`: the page says which title it shows (`page_trailer_want`) | Playback > Autoplay trailers, with Home's |

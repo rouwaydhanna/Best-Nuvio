@@ -69,6 +69,7 @@
 #include "available.h"
 #include "ctxmenu.h"
 #include "card_open.h"
+#include "title_stage.h"
 #include "missing_art.h"
 #include "settings.h"
 #include "account_lib.h"
@@ -245,8 +246,11 @@ static const char *ROT_ORD[BIB_N_ORD] = { "List order", "Recently released",
 // wherever it was saved (Roro, 2026-12-22).
 #define ROT_ORD_SAVED "Recently saved"
 // "Exibição" selector.
-enum { VIS_POSTER, VIS_LIST, BIB_N_VIS };
-static const char *ROT_VIS[BIB_N_VIS] = { "Artwork", "List" };
+// VIS_STAGE (2.26, the 2.0 look only): the title in focus large on the left, four posters
+// across on the right. On the file it takes the 0 the wall had, so it is what everybody gets.
+enum { VIS_STAGE, VIS_LIST, VIS_POSTER, BIB_N_VIS };
+static const char *ROT_VIS[BIB_N_VIS] = { "Big picture", "List", "Posters" };
+static int visNow(void);        // the one on the screen: the older looks have no big picture
 // "Fonte" selector, in Listas mode. "Públicas" is the search — it lives on the same
 // wheel because it is one more origin of lists, not a separate place.
 enum { SOURCE_TRAKT, SOURCE_SIMKL, SOURCE_NUVIO, SOURCE_PINNED, SOURCE_PUB, BIB_N_SOURCES };
@@ -260,7 +264,7 @@ enum { EST_TITLES, EST_LISTS, EST_ITEMS };
 static int mode = MODE_SAVED;
 static int kind = KIND_ALL;
 static int order = ORD_ADDED;
-static int display = VIS_POSTER;
+static int display = VIS_STAGE;
 static int source2 = SOURCE_TRAKT;
 static int pickSel = 0;          // which of the selectors is in focus (nPick)
 // The selectors of Saved and Collection, in the order they are in: what narrows the list
@@ -339,13 +343,13 @@ static void readPref(void) {
   int p = profiles_active();
   if (p == prefProfile) return;
   prefProfile = p;
-  display = VIS_POSTER;
+  display = VIS_STAGE;
   colEmpty = 0;
   hideComing = hideSeen = 0;
   b = data_read(filePref());
   if (!b) return;
   { const char *s = strstr(b, "exibicao\t");
-    if (s) display = atoi(s + 9) ? VIS_LIST : VIS_POSTER;
+    if (s) { display = atoi(s + 9); if (display < 0 || display >= BIB_N_VIS) display = VIS_STAGE; }
     s = strstr(b, "colecaoVazia\t");
     if (s) colEmpty = atoi(s + 13) != 0;
     s = strstr(b, "ocultarNaoLancados\t");
@@ -357,7 +361,7 @@ static void readPref(void) {
 static void writePref(void) {
   char txt[240];
   snprintf(txt, sizeof txt,
-           "# Exibicao da Biblioteca neste perfil. 0 = cartazes, 1 = lista.\n"
+           "# Exibicao da Biblioteca neste perfil. 0 = imagem grande, 1 = lista, 2 = cartazes.\n"
            "exibicao\t%d\ncolecaoVazia\t%d\n"
            "ocultarNaoLancados\t%d\nnaoLancadosConta\t%d\n",
            display, colEmpty, hideComing, hideSeen);
@@ -406,6 +410,24 @@ static float radiusPx(float px, float w, float h) {
   return r;
 }
 
+static int state(void);
+static float bibX(void);
+// THE BIG PICTURE BESIDE THE POSTERS (2.26, VIS_STAGE): smaller posters, four across at the
+// right, without their names, which the left side says for the one in focus. Two whole rows
+// fit under the selectors. Lists of lists and the older looks keep the wall.
+#define BIB_LG_COLS      4
+#define BIB_LG_W       200.0f
+#define BIB_LG_H       300.0f
+#define BIB_LG_STEP_X  224.0f
+#define BIB_LG_STEP_Y  322.0f
+#define BIB_LG_X       (NV_BIB_DIR - (BIB_LG_COLS - 1) * BIB_LG_STEP_X - BIB_LG_W)
+#define BIB_LG_PICTURE 1380.0f     // it has dissolved by here
+#define BIB_LG_BASE    660.0f      // the logo stands here
+static int visNow(void) { return display == VIS_STAGE && !settings_three_places() ? VIS_POSTER : display; }
+static int stageOn(void) { return display == VIS_STAGE && settings_three_places(); }
+static int large(void)   { return stageOn() && state() != EST_LISTS; }
+static float gradeX(void) { return large() ? BIB_LG_X : bibX(); }
+
 static int state(void) {
   if (mode != MODE_LISTS) return EST_TITLES;
   return hasIsOpen ? EST_ITEMS : EST_LISTS;
@@ -435,6 +457,7 @@ static float bibW(void) {
 // in two lines, not art, and the density of five was his request (see
 // BIB_LC_COLS).
 static int columnsPoster(void) {
+  if (large()) return BIB_LG_COLS;
   int n = (int)((bibW() + NV_BIB_CARD_GAP) / (NV_BIB_CARD_W + NV_BIB_CARD_GAP));
   return n < 1 ? 1 : n > NV_BIB_COLUMNS ? NV_BIB_COLUMNS : n;
 }
@@ -447,6 +470,7 @@ static int columns(void) {
   return state() == EST_LISTS ? BIB_LC_COLS : columnsPoster();
 }
 static float stepColumn(void) {
+  if (large()) return BIB_LG_STEP_X;
   return state() == EST_LISTS ? widthCardList() + (BIB_LC_STEP - BIB_LC_W)
                                 : (NV_BIB_CARD_W + NV_BIB_CARD_GAP);
 }
@@ -457,18 +481,20 @@ static float stepColumn(void) {
 // The source line under the title, in Saved with posters (see drawSource).
 #define BIB_SOURCE_H 36.0f
 static float sourceH(void) {
-  return state() == EST_TITLES && mode == MODE_SAVED && display == VIS_POSTER
+  return state() == EST_TITLES && mode == MODE_SAVED && display != VIS_LIST
            ? BIB_SOURCE_H : 0.0f;
 }
 static float heightLine(void) {
   if (display == VIS_LIST) return state() == EST_LISTS ? BIB_LL_H : BIB_LIN_H;
   if (state() == EST_LISTS) return BIB_LC_H;
+  if (large()) return BIB_LG_H;
   // poster + gap + titulo (32/500, lh 1.18 -> 37.8)
   return NV_BIB_POSTER_H + NV_BIB_TITLE_GAP + 37.8f + sourceH();
 }
 static float stepLine(void) {
   if (display == VIS_LIST) return state() == EST_LISTS ? BIB_LL_STEP : BIB_LIN_STEP;
   if (state() == EST_LISTS) return BIB_LC_LINE;
+  if (large()) return BIB_LG_STEP_Y;
   return NV_BIB_LINE_STEP + sourceH();
 }
 static float gradeY(void) {
@@ -500,6 +526,8 @@ static int countCells(void) {
 // Columns with which the focus map was built. The fixed rail changes columns() from
 // outside this screen (the option lives in Ajustes); library_update compares and
 // rebuilds the map, otherwise the 5-wide grid would walk with the 6-wide navigation.
+static TitleStage stage;
+static int lastCell;              // whom the big picture speaks of while the focus is above the grid
 static int ncMap = 0;
 static int nPick(void);
 static void remap(int preserve) {
@@ -527,6 +555,7 @@ static void remap(int preserve) {
     // while the list loaded.
     return;
   }
+  lastCell = 0;
   scrollY = 0.0f; velY = 0.0f;
   memset(animFocus, 0, sizeof animFocus); memset(revArt, 0, sizeof revArt);
 }
@@ -652,6 +681,7 @@ static void sortByDate(void) {
 static Uint32 drawnEm;
 static void fadeFrom(float y) {
   if (!drawnEm || SDL_GetTicks() - drawnEm > 100u || fabsf(velY) > 60.0f) return;
+  if (stageOn()) y = 0.0f;               // the picture is behind all of it
   app_snap_area(0.0f, y, NV_SCREEN_W, NV_SCREEN_H - y);
 }
 #define BIB_FADE_PICKS (NV_BIB_PICK_Y - 14.0f)
@@ -789,10 +819,11 @@ static void anchorRecord(void) {
   snprintf(anchorId, sizeof anchorId, "%s", idFilter(filter[i]));
 }
 static void rebuildKeep(void) {
-  int row2 = focus.row, col2 = focus.column, nc = columns(), i, at = -1;
+  int row2 = focus.row, col2 = focus.column, nc = columns(), i, at = -1, last = lastCell;
   float sy = scrollY, vy = velY;
   rebuild();
   seenNow();
+  if (last < nFilter) lastCell = last;
   if (row2 < BIB_ROW_GRADE) { focus.row = row2; focus.column = col2; return; }
   if (nFilter < 1) { focus.row = BIB_ROW_PICK; focus.column = pickSel; return; }
   for (i = 0; i < nFilter && at < 0 && anchorId[0]; i++)
@@ -844,6 +875,7 @@ int library_start(void) {
   }
   prefProfile = -1;
   readPref();
+  title_stage_reset(&stage);
   lst_start();
   mode = MODE_SAVED;
   pickSel = 0; hasIsOpen = 0; actionSel = 0; message[0] = 0; messageUntil = 0.0f;
@@ -916,8 +948,9 @@ static int indexItemDaList(int i) {
 static int nPick(void) { return mode == MODE_LISTS ? 3 : N_PICKS; }
 
 static void toggleDisplay(void) {
-  fadeFrom(BIB_FADE_PICKS);
-  display = (display + 1) % BIB_N_VIS;
+  fadeFrom(settings_three_places() ? 0.0f : BIB_FADE_PICKS);    // the big picture comes or goes
+  display = display == VIS_LIST ? VIS_STAGE
+          : display == VIS_STAGE && settings_three_places() ? VIS_POSTER : VIS_LIST;
   writePref();
   remap(0);
 }
@@ -1046,6 +1079,7 @@ static int focusedCell(void) {
   return focus.row >= gradeIni() && i >= 0 && i < nCells ? i : -1;
 }
 static GfxRect rectFocus;         // the poster in focus as drawn
+static float gridA;               // the grid has the focus: its other posters step back
 static void openCell(int i, int menu) {
   int idx;
   if (i < 0) return;
@@ -1217,6 +1251,44 @@ static void loadBadges(Uint32 now) {
   avail_step();
 }
 
+// WHY THE TITLE IS HERE, over its facts: what comes next of a show, when it came out while
+// that is the order, and otherwise when it was saved.
+static void whyHere(const CatItem *ci, char *dst, size_t size) {
+  char day[12] = "", when[64];
+  time_t t;
+  struct tm tm;
+  dst[0] = 0;
+  if (order == ORD_RELEASED && state() == EST_TITLES) {
+    if (release_of(ci->imdb, ci->meta, day) == REL_COMING && !schedule_phrase(ci->imdb, dst, size))
+      snprintf(dst, size, "%s", i18n("Not out yet"));
+    else if (!dst[0] && strlen(day) == 10) { schedule_when(day, when, sizeof when); snprintf(dst, size, i18n("Out %s"), when); }
+    if (dst[0]) return;
+  }
+  if (schedule_phrase(ci->imdb, dst, size)) return;
+  dst[0] = 0;
+  if (state() != EST_TITLES || mode != MODE_SAVED) return;
+  t = (time_t)(savedMs(ci->imdb) / 1000);
+  if (t <= 0 || !localtime_r(&t, &tm)) return;
+  strftime(day, sizeof day, "%Y-%m-%d", &tm);
+  schedule_when(day, when, sizeof when);
+  snprintf(dst, size, i18n("Saved %s"), when);
+}
+static void stageFollow(Uint32 now) {
+  static CatItem tmp;
+  const CatItem *ci = NULL;
+  char why[200] = "";
+  int at = focusedCell();
+  if (!stageOn()) { if (stage.n) title_stage_reset(&stage); return; }
+  if (at >= 0) lastCell = at;
+  if (lastCell >= nCells) lastCell = 0;
+  if (large() && nCells > 0) {
+    if (state() == EST_TITLES) ci = itemFilter(filter[lastCell], &tmp);
+    else if (lst_item(lastCell, &tmp)) { art_metahub_fill(&tmp); ci = &tmp; }
+  }
+  if (ci) whyHere(ci, why, sizeof why);
+  title_stage_step(&stage, ci, why, now);
+}
+
 void library_update(float dt, Uint32 now) {
   int lines, r, c, ini = gradeIni();
   (void)now;
@@ -1293,6 +1365,8 @@ void library_update(float dt, Uint32 now) {
   if (target < 0.0f) target = 0.0f;
   scrollY = anim_spring2(&velY, scrollY, target, dt, NV_SPRING2_SCROLL);
   anchorRecord();
+  gridA = anim_spring(gridA, focus.row >= ini && settings_focus_darkens() ? 1.0f : 0.0f, dt, NV_SPRING_BLUR);
+  stageFollow(now);
 }
 
 // ---------------------------------------------------------------- desenho
@@ -1498,7 +1572,7 @@ static int pickOn(int p) {
 static void pickerText(int p, const char **rot, const char **val) {
   if (mode == MODE_LISTS) {
     *rot = p == 0 ? "Source" : p == 1 ? "Display" : "Public lists";
-    *val = p == 0 ? ROT_SOURCE[source2] : p == 1 ? ROT_VIS[display] : "Search";
+    *val = p == 0 ? ROT_SOURCE[source2] : p == 1 ? ROT_VIS[visNow()] : "Search";
   } else {
     static const char *ROT[N_PICKS] = { "Type", "Genre", "Length", "Sort", "Unreleased", "Display" };
     *rot = pickOn(p) ? "" : ROT[p];      // a genre or a length says by itself what it is
@@ -1506,7 +1580,7 @@ static void pickerText(int p, const char **rot, const char **val) {
          : p == P_GENRE ? (genreSel < 0 ? "Any" : showcase_genre(genreSel))
          : p == P_LENGTH ? LENGTH[lengthSel].name
          : p == P_SORT ? (order == ORD_ADDED && mode == MODE_SAVED ? ROT_ORD_SAVED : ROT_ORD[order])
-         : p == P_SHOW ? ROT_VIS[display] : hideComing ? "Hidden" : "Shown";
+         : p == P_SHOW ? ROT_VIS[visNow()] : hideComing ? "Hidden" : "Shown";
   }
 }
 
@@ -1743,7 +1817,7 @@ static float drawSourceIn(const CatItem *ci, float x, float yc, float maxW,
   }
   // In "Recently released" the date that matters is that one, in both displays.
   // On the narrow page under a poster it takes the place of the source's name.
-  if (order == ORD_RELEASED) {
+  if (order == ORD_RELEASED && !large()) {     // there the line over the facts says it
     char day[12], when[40];
     size_t k = strlen(text);
     if (release_of(ci->imdb, ci->meta, day) == REL_COMING)
@@ -1821,6 +1895,7 @@ static void drawPoster(const CatItem *ci, GfxRect base, float f, float a,
   }
   if (ci) {
     card_labels(ci, card.x, card.y, card.w, card.h, f, a);
+    if (large()) return;
     TxtLine tl = txt_line_cut(TXT_COND_CALLOUT, ci->title_text, 255, 255, 255, 255,
                                   base.w);
     txt_draw_alpha(tl, base.x, base.y + base.h + NV_BIB_TITLE_GAP, a * 0.98f);
@@ -2227,6 +2302,19 @@ static void drawLineList(const LstList *l, float y, float f, float a) {
 // Screen header. With an open list it becomes a path back ("Listas ›
 // name"), and no longer the screen's title: whoever is three levels deep needs to see
 // where they are, not the name of the app.
+// Under the words of the big picture: who has it saved.
+static void stageFoot(const char *id, float x, float y, float w, float a) {
+  static CatItem of;
+  snprintf(of.imdb, sizeof of.imdb, "%s", id);
+  drawSource(&of, x, y + 14.0f, w, 205, a);
+}
+static void drawStage(Uint32 now) {
+  StageAt at = { { 0, 0, BIB_LG_PICTURE, NV_SCREEN_H }, STAGE_LEFT, bibX(), BIB_LG_BASE, 170.0f, 560.0f,
+                 BIB_LG_X - 56.0f - bibX(), 4, stageFoot };
+  if (at.w > 760.0f) at.w = 760.0f;
+  title_stage_draw(&stage, &at, now);
+}
+
 static void drawHeader(void) {
   char path_str[260];
   const char *ttl = "Library";
@@ -2354,6 +2442,7 @@ void library_draw(Uint32 now) {
   // away per frame — and the dominant cost on this GPU is fill rate (gfx.c records
   // that TWO full-screen layers dropped the Mali-G71 to ~40fps).
 
+  if (stageOn()) drawStage(now);
   drawHeader();
   if (hasIsOpen) drawActions();
   else {
@@ -2409,8 +2498,10 @@ void library_draw(Uint32 now) {
           else {
             int at = focusedCell();
             float moves = at >= 0 && r == at / nc ? card_open_shift(i - at) : 0.0f;
-            drawPoster(ci, (GfxRect){ bibX() + c * stepC + moves, top,
-                                      NV_BIB_CARD_W, NV_BIB_POSTER_H }, f, a,
+            int lg = large();
+            drawPoster(ci, (GfxRect){ gradeX() + c * stepC + moves, top, lg ? BIB_LG_W : NV_BIB_CARD_W,
+                                      lg ? BIB_LG_H : NV_BIB_POSTER_H }, f,
+                       lg ? a * (1.0f - 0.26f * gridA * (1.0f - f)) : a,
                        (r < BIB_MAX_LINES && c < NV_BIB_COLUMNS) ? &revArt[r][c] : NULL, now);
             if (i == at) rectFocus = posterAt;
           } }

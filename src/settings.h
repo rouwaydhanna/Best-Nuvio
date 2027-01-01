@@ -113,6 +113,7 @@ int settings_subtitle_hdr_smooth(void);   // 1 = dim text subtitles on HDR/DV vi
 int settings_subtitle_catch_up(void); // 1 = going back a little turns subtitles on until you catch up
 int settings_subtitle_normal_case(void); // 1 = English subtitles in all caps are shown in normal letters
 int settings_controls_hdr(void);     // 1 = dim the player controls on HDR/DV video
+int settings_art_slides(void);       // 1 = the big picture comes from the side pressed (art_stack.h)
 int settings_art_drift(void);        // 1 = backdrops zoom and pan slowly (gfx_drift)
 int settings_ready_line(void);       // 1 = best source's quality beside Play
 int settings_watched_dim(void);      // 1 = watched posters darker on Home

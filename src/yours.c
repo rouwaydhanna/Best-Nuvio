@@ -11,6 +11,7 @@
 #include "card_open.h"
 #include "hero_art.h"
 #include "art_stack.h"
+#include "title_stage.h"
 #include "badges.h"
 #include "imdb_ep.h"
 #include "settings.h"
@@ -85,7 +86,7 @@ static char rectArt[512];         // the picture in it
 // What is on the screen behind the row: the title the texts speak of and its
 // picture. They change together, when the picture is ready.
 typedef struct {
-  int row, page;
+  int row, col, page;
   YoCard c;
   char art[512], logo[512];
   char genre[160], meta[96], synopsis[600];   // of the title, from the catalog or about.c
@@ -585,7 +586,7 @@ static void focusStage(YoStage *s) {
   const CatItem *ci;
   const char *l;
   memset(s, 0, sizeof *s);
-  s->row = r;
+  s->row = r; s->col = c;
   if (r == R_ALL || c >= rows[r].n) {
     // A page, not a title: the picture is the one of its first card.
     int from;
@@ -601,29 +602,12 @@ static void focusStage(YoStage *s) {
   if (l) snprintf(s->logo, sizeof s->logo, "%s", l);
   if (s->page) return;
   // What is said about it. The history and the watchlist bring a name and little else.
-  { TitleAbout a;
-    memset(&a, 0, sizeof a);
-    snprintf(s->genre, sizeof s->genre, "%s", ci ? ci->genre_name : "");
-    snprintf(s->meta, sizeof s->meta, "%s", ci && ci->meta[0] ? ci->meta : s->c.meta);
-    snprintf(s->synopsis, sizeof s->synopsis, "%.599s", ci ? ci->synopsis : "");
-    s->rating = ci && badge_imdb_visible() ? imdb_ep_rating_item(ci) : 0;
-    if (!s->synopsis[0] || !strstr(s->genre, "\xc2\xb7") || !about_minutes(s->meta)) {
-      static CatItem full;               // the same words as anywhere else in the app
-      if (ci) full = *ci;
-      else {
-        memset(&full, 0, sizeof full);
-        snprintf(full.imdb, sizeof full.imdb, "%s", s->c.imdb);
-        snprintf(full.kind, sizeof full.kind, "%s", s->c.kind);
-      }
-      snprintf(full.meta, sizeof full.meta, "%s", s->meta);
-      if (!s->synopsis[0]) about_ask(s->c.imdb, s->c.kind, 1, 1);
-      if (about_fill(&full)) {
-        snprintf(s->genre, sizeof s->genre, "%s", full.genre_name);
-        snprintf(s->meta, sizeof s->meta, "%s", full.meta);
-        snprintf(s->synopsis, sizeof s->synopsis, "%.599s", full.synopsis);
-        if (!s->rating && badge_imdb_visible()) s->rating = full.rating;
-      }
-    } }
+  { static StageSays says;
+    title_says(ci, s->c.imdb, s->c.kind, s->c.meta, &says);
+    snprintf(s->genre, sizeof s->genre, "%s", says.genre);
+    snprintf(s->meta, sizeof s->meta, "%s", says.meta);
+    snprintf(s->synopsis, sizeof s->synopsis, "%s", says.synopsis);
+    s->rating = says.rating; }
 }
 
 static int stageSame(const YoStage *a, const YoStage *b) {
@@ -1041,6 +1025,7 @@ void yours_draw(Uint32 now) {
     ArtLayer want;
     memset(&want, 0, sizeof want);
     snprintf(want.path, sizeof want.path, "%s", stage.art);
+    want.placed = stage.row >= 0; want.row = stage.row; want.col = stage.col;
     art_stack_draw(&stack, &want, page_trailer_draw(), anim_policy_reduced, drawPicture, NULL); }
   drawCopies(now);
   drawnEm = now ? now : 1u;

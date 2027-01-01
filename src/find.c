@@ -26,6 +26,7 @@
 #include "lang.h"
 #include "gfx.h"
 #include "text.h"
+#include "title_stage.h"
 #include "tex_cache.h"
 #include "anim.h"
 #include "reveal.h"
@@ -67,6 +68,11 @@
 #define FI_WALL_X    (settings_content_x() + FI_COL_W + 48.0f)
 #define FI_WALL_W    (FI_STEP_X * (FI_COLS - 1) + FI_TILE_W)
 // The people found, on one line over the wall.
+// THE TITLE IN FOCUS, LARGE, OVER THE POSTERS (2.26, title_stage.h): the best result when
+// the page opens on what was typed. The posters begin under it and scroll there; whoever
+// was found stands over it. The older looks keep the wall at the top.
+#define FI_LG_TOP    660.0f
+#define FI_LG_STEP_Y 320.0f
 #define FI_PEOPLE      5
 #define FI_WHO_H      96.0f
 #define FI_WHO_GAP    16.0f
@@ -183,6 +189,10 @@ static void setTerm(void) {
   for (n = strlen(term); n && strchr(" .,?!", term[n - 1]); n--) term[n - 1] = 0;
 }
 static int typed(void) { return term[0] && term[1]; }
+static int large(void) { return settings_three_places(); }
+static float wallTop(void) { return large() ? FI_LG_TOP : FI_TOP; }
+static float stepY(void)   { return large() ? FI_LG_STEP_Y : FI_STEP_Y; }
+static float whoBand(void) { return large() ? 0.0f : FI_WHO_BAND; }   // they are over the title
 static int results(void) { return typed() && !person; }   // the wall answers what was typed
 
 static void add(int type, int value, const char *label2) {
@@ -245,11 +255,13 @@ static void askPage(void) {
 // column when the recent searches come or go in it.
 static Uint32 drawnEm;
 static int    faded;          // the wall is coming in under a photograph
-static void snapPart(float x) {
+static void snapFrom(float x, float y) {
   faded = drawnEm && SDL_GetTicks() - drawnEm < 100u &&
-          app_snap_area(x, FI_TOP - 30.0f, NV_SCREEN_W - x, NV_SCREEN_H - FI_TOP + 30.0f);
+          app_snap_area(x, y, NV_SCREEN_W - x, NV_SCREEN_H - y);
 }
-static void snapWall(void) { snapPart(FI_WALL_X - 30.0f); }
+// The large title's picture goes up to the edge of the screen, and changes under it too.
+static void snapPart(float x) { snapFrom(x, large() ? 0.0f : FI_TOP - 30.0f); }
+static void snapWall(void)    { snapPart(FI_WALL_X - 30.0f); }
 // The staggered entrance is for the first time: under a photograph it is all there.
 static Uint32 entersAt(Uint32 now) { return faded ? now - 60000u : now; }
 static void emptyWall(void) {
@@ -314,6 +326,8 @@ static void takeTyped(const CatItem *c) {
   snprintf(v.poster, sizeof v.poster, "%.299s", c->poster[0] ? c->poster : c->backdrop);
   snprintf(v.bg, sizeof v.bg, "%.299s", c->backdrop);
   snprintf(v.year, sizeof v.year, "%.4s", c->meta);
+  snprintf(v.synopsis, sizeof v.synopsis, "%.479s", c->synopsis);
+  snprintf(v.genre_name, sizeof v.genre_name, "%.63s", c->genre_name);
   addItem(&v);
 }
 // What the app already has with that name (its rows, what was saved, what was
@@ -478,7 +492,9 @@ static void setQuery(const char *s) {
 }
 
 // Both pages start from the beginning: nothing typed, the focus on the first key.
+static TitleStage stage;
 static void searchStart(void) {
+  title_stage_reset(&stage);
   quit = asked = 0;
   zone = leftZone = Z_KEYS; keyAt = keyCol = 0; colAt = 0; goWall = 0;
   scrollCol = velCol = 0.0f; zoneWall = tvA = 0.0f; emptyA = 1.0f; noneNow = 0;
@@ -722,7 +738,7 @@ void find_event(const SDL_Event *e) {
       if (k == SDLK_UP) { n = entryStep(colAt, -1); if (n >= 0) colAt = n; else { zone = Z_KEYS; keyAt = K_SPACE + keyCol / 2; } }
       else if (k == SDLK_DOWN) { n = entryStep(colAt, 1); if (n >= 0) colAt = n; }
       else if (k == SDLK_RIGHT && nItems) {
-        int row = (int)((scrollY - whoK * FI_WHO_BAND + FI_STEP_Y * 0.4f) / FI_STEP_Y);
+        int row = (int)((scrollY - whoK * whoBand() + stepY() * 0.4f) / stepY());
         if (row < 0) row = 0;
         zone = Z_WALL;
         wallAt = row * FI_COLS;
@@ -755,6 +771,28 @@ static void okHeld(void) {
   recent_searches_remove(entry[colAt].value);
   buildColumn();
   columnFix();
+}
+
+// Whom the page shows large: the poster in focus, and the best result while typing. What is
+// on its way leaves the last one there.
+static TitleStage stage;
+static void stageFollow(Uint32 now) {
+  static CatItem ci;
+  const ShowcaseItem *v = nItems ? &items[wallAt < nItems ? wallAt : 0] : NULL;
+  if (!large()) return;
+  if (!v && waiting(now)) return;
+  if (v) {
+    howItem(v, &ci);
+    snprintf(ci.backdrop, sizeof ci.backdrop, "%s", v->bg);
+    snprintf(ci.poster, sizeof ci.poster, "%s", v->poster);
+    snprintf(ci.synopsis, sizeof ci.synopsis, "%s", v->synopsis);
+    snprintf(ci.genre_name, sizeof ci.genre_name, "%s", v->genre_name);
+    ci.rating = v->rating;
+    { const CatItem *c = v->imdb[0] ? cat_item(cat_index_by_imdb(v->imdb)) : NULL;
+      if (c && !strcmp(c->kind, v->kind) && c->meta[0]) snprintf(ci.meta, sizeof ci.meta, "%s", c->meta); }
+    if (v->imdb[0]) snprintf(ci.logo, sizeof ci.logo, "https://images.metahub.space/logo/medium/%.15s/img", v->imdb);
+  }
+  title_stage_step(&stage, v ? &ci : NULL, v == items && results() ? i18n("Best result") : "", now);
 }
 
 void find_update(float dt, Uint32 now) {
@@ -850,10 +888,10 @@ void find_update(float dt, Uint32 now) {
     if (t < 0.0f) t = 0.0f;
     scrollCol = anim_spring2(&velCol, scrollCol, t, dt, NV_SPRING2_SCROLL); }
   { int at = wallAt / FI_COLS, rows2 = (nItems + FI_COLS - 1) / FI_COLS;
-    float band = nWho ? FI_WHO_BAND : 0.0f;
-    float t = at && zone != Z_WHO ? band + (float)at * FI_STEP_Y : 0.0f;
-    float end = band + (float)rows2 * FI_STEP_Y - (NV_SCREEN_H - FI_TOP - 20.0f);
-    if (t > end) t = end;
+    float band = nWho ? whoBand() : 0.0f;
+    float t = at && zone != Z_WHO ? band + (float)at * stepY() : 0.0f;
+    float end = band + (float)rows2 * stepY() - (NV_SCREEN_H - FI_TOP - 20.0f);
+    if (t > end && !large()) t = end;     // under the large title a row always stands at its top
     if (t < 0.0f) t = 0.0f;
     scrollY = anim_spring2(&velY, scrollY, t, dt, NV_SPRING2_SCROLL); }
 
@@ -872,6 +910,7 @@ void find_update(float dt, Uint32 now) {
   // picture is already here when the title opens.
   { int at = zone == Z_WALL && wallAt < nItems ? wallAt : -1;
     if (at != restAt) { restAt = at; restSince = now; } }
+  stageFollow(now);
 }
 
 // ---------------------------------------------------------------------------
@@ -1031,7 +1070,7 @@ static void drawColumn(void) {
 // Whoever was found, on one line: face, name, and what one knows them from. The one whose
 // titles are on the wall is lit and has a check.
 static void drawPeople(void) {
-  float x = FI_WALL_X, y = FI_TOP - scrollY, a = whoK * topFade(y), ar, ag, ab;
+  float x = FI_WALL_X, y = FI_TOP - (large() ? 0.0f : scrollY), a = whoK * topFade(y), ar, ag, ab;
   if (a <= 0.01f) return;
   settings_accent(&ar, &ag, &ab);
   for (int i = 0; i < nWho; i++) {
@@ -1125,7 +1164,7 @@ static void drawTile(int i, float x, float y, float a, Uint32 now, float sweepNo
   howItem(v, &ci);
   card_labels(&ci, r.x, r.y, r.w, r.h, f, a * aArt);
   drawPartly(v, &ci, r, a * aArt);
-  if (f > 0.01f) {                       // its name, only for the one in focus
+  if (f > 0.01f && !large()) {           // its name, only for the one in focus
     char s[180];
     TxtLine l;
     if (v->year[0]) snprintf(s, sizeof s, "%s  \xc2\xb7  %s", v->title_text, v->year);
@@ -1134,17 +1173,17 @@ static void drawTile(int i, float x, float y, float a, Uint32 now, float sweepNo
     txt_draw_alpha(l, x + (FI_TILE_W - l.w) * 0.5f, y + FI_TILE_H + 18.0f, f);
   }
   if (zone == Z_WALL && i == wallAt) rectFocus = r;
-  if (y > FI_TOP - 120.0f) target(r, pointerTile, i, Z_WALL);
+  if (y > wallTop() - 120.0f) target(r, pointerTile, i, Z_WALL);
 }
 
 static void drawWall(Uint32 now) {
-  float x0 = FI_WALL_X, top = FI_TOP + whoK * FI_WHO_BAND, sweepNow = reveal_sweep(&sweep, zone == Z_WALL ? wallAt : -1, now);
+  float edge = wallTop(), x0 = FI_WALL_X, top = wallTop() + whoK * whoBand(), sweepNow = reveal_sweep(&sweep, zone == Z_WALL ? wallAt : -1, now);
   int pass, i;
   if (!nItems) {
     if (!noneNow) {
       if (faded) app_snap_wait();   // most answers come before the old wall has to go
       for (i = 0; i < FI_COLS * 3; i++)
-        gfx_skeleton((GfxRect){ x0 + (float)(i % FI_COLS) * FI_STEP_X, top + (float)(i / FI_COLS) * FI_STEP_Y,
+        gfx_skeleton((GfxRect){ x0 + (float)(i % FI_COLS) * FI_STEP_X, top + (float)(i / FI_COLS) * stepY(),
                                 FI_TILE_W, FI_TILE_H }, FI_RADIUS / FI_TILE_H,
                      NV_COLOR_SKELETON_R, NV_COLOR_SKELETON_G, NV_COLOR_SKELETON_B,
                      i < FI_COLS ? 0.9f : i < FI_COLS * 2 ? 0.5f : 0.25f);
@@ -1154,6 +1193,7 @@ static void drawWall(Uint32 now) {
                      : noneNow == SAID_PEOPLE ? "Press OK on a name above to see what they are in."
                             : "Check the spelling, or try fewer letters.";
       TxtLine l = txt_line(TXT_COND_TITLE3, i18n(t1), 255, 255, 255, 255);
+      if (large()) top = FI_TOP + whoK * FI_WHO_BAND;
       txt_draw(l, x0, top + 90.0f);
       l = txt_line(TXT_COND_DET_META, i18n(t2), 179, 182, 190, 255);
       txt_draw(l, x0, top + 160.0f);
@@ -1163,13 +1203,13 @@ static void drawWall(Uint32 now) {
     }
     return;
   }
-  gfx_crop(x0 - 40.0f, FI_TOP - 30.0f, NV_SCREEN_W - x0 + 40.0f, NV_SCREEN_H - FI_TOP + 30.0f);
+  gfx_crop(x0 - 40.0f, edge - 30.0f, NV_SCREEN_W - x0 + 40.0f, NV_SCREEN_H - edge + 30.0f);
   for (pass = 0; pass < 2; pass++)       // the one in focus on top of its neighbours
     for (i = 0; i < nItems; i++) {
-      float y = top + (float)(i / FI_COLS) * FI_STEP_Y - scrollY, a, in;
+      float y = top + (float)(i / FI_COLS) * stepY() - scrollY, a, in;
       if ((pass == 1) != (focusA[i] > 0.01f)) continue;
-      if (y > NV_SCREEN_H + 20.0f || y + FI_STEP_Y < FI_TOP - 60.0f) continue;
-      a = y < FI_TOP - 6.0f ? anim_clamp(1.0f - (FI_TOP - 6.0f - y) / 200.0f, 0.0f, 1.0f) : 1.0f;
+      if (y > NV_SCREEN_H + 20.0f || y + stepY() < wallTop() - 60.0f) continue;
+      a = y < edge - 6.0f ? anim_clamp(1.0f - (edge - 6.0f - y) / (large() ? 130.0f : 200.0f), 0.0f, 1.0f) : 1.0f;
       in = reveal_enters(arrivedAt, (float)(i % FI_COLS + i / FI_COLS) * 28.0f, now);
       if (a * in <= 0.01f) continue;
       drawTile(i, x0 + (float)(i % FI_COLS) * FI_STEP_X + (i / FI_COLS == wallAt / FI_COLS ? card_open_shift(i - wallAt) : 0.0f), y + (1.0f - in) * 26.0f, a * in, now, sweepNow);
@@ -1180,10 +1220,15 @@ static void drawWall(Uint32 now) {
 void find_draw(Uint32 now) {
   if (!searching) { browse_draw(now); return; }
   drawnEm = now ? now : 1u;
-  if (restAt >= 0 && restAt < nItems && settings_color_live() != LIVE_COLOR_OFF &&
+  if (!large() && restAt >= 0 && restAt < nItems && settings_color_live() != LIVE_COLOR_OFF &&
       items[restAt].bg[0] && now - restSince > 420u) {
     (void)tex_get_hero(items[restAt].bg);
     live_color_set(items[restAt].bg, LIVE_COLOR_HOME);
+  }
+  if (large()) {
+    StageAt at = { { 560.0f, 0, 1360.0f, 765.0f }, STAGE_RIGHT, FI_WALL_X, 400.0f + 52.0f * whoK, 150.0f - 62.0f * whoK,
+                   460.0f, 780.0f, 2, NULL };
+    title_stage_draw(&stage, &at, now);
   }
   drawQuery(now);
   drawColumn();

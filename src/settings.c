@@ -223,6 +223,8 @@ typedef enum {
   // backdrops that drift slowly, the Ready line beside Play, watched posters
   // dimmed, and poster badges that only take colour on the focused card.
   AJ_ART_DRIFT, AJ_READY_LINE, AJ_WATCHED_DIM, AJ_QUIET_BADGES,
+  // 2.26 (Nuviofy): the big picture comes from the side that was pressed (art_stack.h).
+  AJ_ART_SLIDE,
   // Focused episode written big above the episode row (Nuvio KE).
   AJ_EP_SPOTLIGHT,
   // 1.8: subtitles come on for the seconds you go back over (tracks.c).
@@ -735,6 +737,7 @@ static const Option OPTIONS[AJ_N] = {
   [AJ_SUB_HDR] = ESC("Dimmer subtitles in HDR", V_ON, 2),
   [AJ_CTRL_HDR] = ESC("Dimmer controls in HDR", V_ON, 2),
   [AJ_ART_DRIFT] = ESC("Living artwork", V_ON, 2),
+  [AJ_ART_SLIDE] = ESC("Artwork follows your press", V_ON, 2),
   [AJ_READY_LINE] = ESC("Best source beside Play", V_ON, 2),
   [AJ_WATCHED_DIM] = ESC("Dim watched titles", V_ON, 2),
   [AJ_QUIET_BADGES] = ESC("Quiet poster badges", V_ON, 2),
@@ -896,7 +899,7 @@ static const char *KEY[AJ_N] = {
   [AJ_PAGE_TABS] = "paginaAbasLocal",
   [AJ_SUB_HDR] = "legendaHdrLocal",
   [AJ_CTRL_HDR] = "controlesHdrLocal",
-  [AJ_ART_DRIFT] = "artDriftLocal", [AJ_READY_LINE] = "readyLineLocal",
+  [AJ_ART_DRIFT] = "artDriftLocal", [AJ_ART_SLIDE] = "artSlideLocal", [AJ_READY_LINE] = "readyLineLocal",
   [AJ_WATCHED_DIM] = "watchedDimLocal", [AJ_QUIET_BADGES] = "quietBadgesLocal",
   [AJ_EP_SPOTLIGHT] = "epSpotlightLocal",
   [AJ_SUB_CATCH] = "legendaVoltarLocal",
@@ -962,7 +965,7 @@ static const Item SCREEN[] = {
     ROT("Focus"),
       OPC(AJ_BORDER_FOCUS), OPC(AJ_FOCUS_GLOW), OPC(AJ_FOCUS_DARKENS),
     ROT("Motion"),
-      OPC(AJ_ANIM), OPC(AJ_ART_DRIFT), OPC(AJ_OPENING), OPC(AJ_EYES),
+      OPC(AJ_ANIM), OPC(AJ_ART_SLIDE), OPC(AJ_ART_DRIFT), OPC(AJ_OPENING), OPC(AJ_EYES),
     ROT("Artwork"),
       OPC(AJ_HERO_BG), OPC(AJ_HERO_ART_DIF),
     ROT("Text"),
@@ -1251,6 +1254,7 @@ int settings_subtitle_hdr_smooth(void) { return value[AJ_SUB_HDR] == 0; }
 int settings_subtitle_catch_up(void) { return value[AJ_SUB_CATCH] == 0; }
 int settings_subtitle_normal_case(void) { return value[AJ_SUB_CAPS] == 0; }
 int settings_controls_hdr(void)     { return value[AJ_CTRL_HDR] == 0; }
+int settings_art_slides(void)       { return value[AJ_ART_SLIDE] == 0 && !settings_animations_reduced(); }
 int settings_art_drift(void)        { return value[AJ_ART_DRIFT] == 0 && !settings_animations_reduced(); }
 int settings_ready_line(void)       { return value[AJ_READY_LINE] == 0; }
 int settings_watched_dim(void)      { return value[AJ_WATCHED_DIM] == 0; }
@@ -1969,7 +1973,7 @@ static int onlyOfThisDevice(int op) {
     case AJ_FOCUS_DARKENS: case AJ_BG_OLED:
     case AJ_BAR_RIGHT: case AJ_EP_THIN: case AJ_PAGE_TABS:
     case AJ_SUB_HDR: case AJ_SUB_CATCH: case AJ_SUB_CAPS: case AJ_CTRL_HDR:
-    case AJ_ART_DRIFT: case AJ_READY_LINE: case AJ_WATCHED_DIM: case AJ_QUIET_BADGES:
+    case AJ_ART_DRIFT: case AJ_ART_SLIDE: case AJ_READY_LINE: case AJ_WATCHED_DIM: case AJ_QUIET_BADGES:
     case AJ_EP_SPOTLIGHT:
     case AJ_STYLE20: case AJ_COLOR: case AJ_COLOR_FROM: case AJ_ONE_ROW:
     case AJ_TONIGHT: case AJ_THREE_PLACES: case AJ_CORNER: case AJ_OPENING: case AJ_EYES:
@@ -2519,6 +2523,7 @@ static int hiddenNow(int op) {
     case AJ_KNOWN_FROM:   return !traktLinked();
     // Three places have no profile picture, and Find already has Discover.
     case AJ_BAR_RIGHT: case AJ_MENU_DISCOVER: return settings_three_places();
+    case AJ_ART_SLIDE:    return older;
     case AJ_HERO: case AJ_EXPAND: case AJ_EP_THIN: case AJ_PAGE_TABS: return !older;
     case AJ_HERO_FULL: case AJ_HERO_ROTATION: return !older || !settings_hero_on();
     case AJ_EXPAND_DELAY: case AJ_TRAILER_POSTER: return !older || !settings_expand_poster();
@@ -2783,6 +2788,7 @@ static const char *helpOption(int op) {
     case AJ_BAR_RIGHT: return "Removes the profile picture from the top bar. To switch profiles, use Accounts > Manage profiles. Off puts it back in the left corner.";
     case AJ_SUB_CAPS: return "Some English subtitles come in capital letters only. This shows them in normal letters, with capitals for names. It can't change the few that the TV draws itself or that are pictures.";
     case AJ_SUB_CATCH: return "With subtitles off, going back a few seconds turns them on until you reach the point you left, then they turn off again.";
+    case AJ_ART_SLIDE: return "On Home, Find and Yours the big picture comes in from the side you press: from the right with Right, from below with Down. Off, it fades in place. Off when Animations is set to Reduced.";
     case AJ_ART_DRIFT: return "The background picture on Home and on title pages moves and zooms very slowly instead of standing still. Off when Animations is set to Reduced.";
     case AJ_READY_LINE: return "Once your add-ons have answered, shows beside Play what will start: resolution, HDR format, Atmos and size.";
     case AJ_PLAYER_LOOK: return "Film light: large words with a row of pictures under each, a bar made of the film's own colors, and time left you can read from the sofa. Round buttons: the small row of icons under the bar. Live channels always use the buttons.";

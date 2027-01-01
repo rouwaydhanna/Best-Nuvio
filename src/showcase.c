@@ -1926,7 +1926,7 @@ int showcase_feed(const ShowcaseFeed *q, ShowcaseItem **out) {
     v = takeTurns(half, n, &m);
   }
   if (!v || !m) { free(v); return 0; }
-  showcase_resolve(v, m);
+  if (!q->plain) showcase_resolve(v, m);
   *out = v;
   return m;
 }

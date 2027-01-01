@@ -249,6 +249,12 @@ extern float gfx_sweep_current;
 // calls gfx_drift(settings_art_drift()) before and gfx_drift(0) right after.
 extern float gfx_drift_current[3];
 void gfx_drift(int on);
+// THE BIG PICTURE ON ITS WAY (art_stack.h), for GFX_HERO_FULL: {x, y, edge}. How far it
+// still is from its place, in screens, and how soft its leading edge is. {0,0,0} = there.
+// With no edge it is the picture underneath, which only gives way. Whoever slides in over
+// it goes in gfx_over_current, {x, y, edge, strength}, strength 0 = nobody.
+extern float gfx_slide_current[3];
+extern float gfx_over_current[2][4];
 // The light of the scene, for the GFX_FILM_* modes: what is read, what glows and the
 // shadow it falls on (deck.c).
 extern float gfx_light_current[3][3];

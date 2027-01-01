@@ -84,6 +84,7 @@ typedef struct {
   int  genre_name;             // index of showcase_genre(), -1 = any
   long service;                // TMDB provider id, WALL_MY_SERVICES, 0 = any
   int  page;                   // 1, 2, 3...
+  int  plain;                  // 1 = for its pictures only: without the IMDb ids, a request each
 } ShowcaseFeed;
 // BLOCKS, like showcase_wall, but may run on several threads at once.
 int showcase_feed(const ShowcaseFeed *q, ShowcaseItem **out);

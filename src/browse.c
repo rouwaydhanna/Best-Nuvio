@@ -96,7 +96,7 @@ static int   okDone;
 // ---------------------------------------------------------------------------
 // The workers
 // ---------------------------------------------------------------------------
-enum { J_ROW, J_DETAILS, J_SERVICES };
+enum { J_ROW, J_DETAILS, J_SERVICES, J_GENRE };
 enum { J_FREE, J_WANTED, J_RUNNING, J_DONE };
 #define BR_JOBS 16
 #define BR_WORKERS 3
@@ -125,7 +125,7 @@ static void *worker(void *u) {
       j->state = J_RUNNING;
       pthread_mutex_unlock(&lock);
       j->v = NULL; j->n = 0;
-      if (j->type == J_ROW)          j->n = showcase_feed(&j->ask, &j->v);
+      if (j->type == J_ROW || j->type == J_GENRE) j->n = showcase_feed(&j->ask, &j->v);
       else if (j->type == J_DETAILS) j->n = showcase_details(&j->item, &j->d);
       else                           j->n = showcase_services(&j->v);
       pthread_mutex_lock(&lock);
@@ -370,9 +370,6 @@ enum { T_ANY, T_GENRE, T_MINE, T_SERVICE, T_REGION, T_COUNTRY };
 typedef struct { int type, value; long id; char name[64], logo[300]; } Tile;
 #define BR_TILES 40
 #define BR_TILE_COLS 5
-#define BR_TILE_W 326.0f
-#define BR_TILE_H 108.0f
-#define BR_TILE_GAP 20.0f
 static Tile  tile[BR_TILES];
 static int   nTile, tileAt, pick;
 static float pickA, tileA[BR_TILES];
@@ -417,6 +414,7 @@ static void buildTiles(void) {
   if (tileAt >= nTile) tileAt = nTile - 1;
   if (tileAt < 0) tileAt = 0;
 }
+static void genrePictures(void);
 static void openPick(int p) {
   int i;
   pick = p; zone = Z_PICK;
@@ -427,9 +425,70 @@ static void openPick(int p) {
     if ((j = freeJob(J_ROW)) != NULL) { post(j, J_SERVICES, 0, 0); servState = 1; }
     pthread_mutex_unlock(&lock);
   }
+  if (p == P_GENRE) genrePictures();
   buildTiles();
   for (i = 0; i < nTile; i++) if (chosen(&tile[i])) { tileAt = i; break; }
   memset(tileA, 0, sizeof tileA);
+}
+// A PICTURE FOR EACH GENRE (2.26), from a title of it: one Find already has on its rows,
+// and only for a genre none of them is of, one that is asked for. It stays for as long as
+// the app is open, and no title stands for two genres.
+#define BR_GENRES 32
+static struct { char url[300]; int asked; RevealArt rev; } genrePic[BR_GENRES];
+static int genreTaken(const char *bg) {
+  const char *name = strrchr(bg, '/'), *u;       // the same picture in any size
+  for (int i = 0; name && i < BR_GENRES; i++)
+    if ((u = strrchr(genrePic[i].url, '/')) != NULL && !strcmp(u, name)) return 1;
+  return 0;
+}
+static int genreHas(int g, const ShowcaseItem *v) {
+  return v->genres ? (v->genres >> g) & 1u : showcase_genre_of(g, v->genre_name);
+}
+// The title that is of the fewest other genres speaks best for this one.
+static void genreTake(int g, const ShowcaseItem *v, int n, int *best, const char **bg) {
+  for (int i = 0; i < n; i++) {
+    int many = v[i].genres ? __builtin_popcount(v[i].genres) : 4;
+    if (!v[i].bg[0] || many >= *best || !genreHas(g, &v[i]) || genreTaken(v[i].bg)) continue;
+    *best = many; *bg = v[i].bg;
+  }
+}
+static void genreSet(int g, const char *bg) {
+  const char *big = bg ? strstr(bg, "/t/p/w1280/") : NULL;      // a small tile, a small file
+  if (big) snprintf(genrePic[g].url, sizeof genrePic[g].url, "%.*s/t/p/w780/%s", (int)(big - bg), bg, big + 11);
+  else if (bg) snprintf(genrePic[g].url, sizeof genrePic[g].url, "%s", bg);
+}
+static void genrePictures(void) {        // as the panel opens
+  int count[BR_GENRES] = { 0 }, done[BR_GENRES] = { 0 }, g, i, r, k;
+  for (g = 0; g < BR_GENRES && showcase_genre(g); g++)
+    for (r = 0; r < nRows; r++)
+      for (i = 0; i < rows[r].n; i++) count[g] += genreHas(g, &rows[r].v[i]);
+  for (k = 0; k < BR_GENRES; k++) {      // the ones with the least to pick from first
+    int best = 99;
+    const char *bg = NULL;
+    for (g = 0, i = -1; g < BR_GENRES && showcase_genre(g); g++)
+      if (!done[g] && (i < 0 || count[g] < count[i])) i = g;
+    if (i < 0) break;
+    done[i] = 1;
+    if (genrePic[i].url[0]) continue;
+    for (r = 0; r < nRows; r++) genreTake(i, rows[r].v, rows[r].n, &best, &bg);
+    genreSet(i, bg);
+  }
+}
+static void genreAsk(void) {             // every frame while the panel is open
+  if (!showcase_has_key()) return;
+  for (int g = 0; g < BR_GENRES && showcase_genre(g); g++) {
+    Job *j;
+    if (genrePic[g].url[0] || genrePic[g].asked) continue;
+    pthread_mutex_lock(&lock);
+    if ((j = freeJob(J_GENRE)) != NULL) {
+      memset(&j->ask, 0, sizeof j->ask);
+      j->ask.feed = FEED_POPULAR; j->ask.kind = 1; j->ask.genre_name = g; j->ask.page = 1; j->ask.plain = 1;
+      post(j, J_GENRE, 1, g);
+      genrePic[g].asked = 1;
+    }
+    pthread_mutex_unlock(&lock);
+    if (!j) return;
+  }
 }
 static int mineNew;                      // the person's services changed: "Just in" is another row
 static void narrow(int k, int g, long s);
@@ -672,7 +731,7 @@ typedef struct {
 } Copy;
 static Copy copyL[3];           // 0 = the newest
 static int  nCopyL;
-static struct { int has; ShowcaseItem v; int feed, place; char art[512]; } stage;
+static struct { int has; ShowcaseItem v; int feed, row, place; char art[512]; } stage;
 static Uint32 restSince;
 static int   restRow = -1, restCol = -1;
 static unsigned restGen;
@@ -836,6 +895,7 @@ static void stageStep(Uint32 now) {
   stage.has = 1;
   stage.v = *v;
   stage.feed = rows[row].ask.feed;
+  stage.row = row;
   stage.place = rows[row].col;
   snprintf(stage.art, sizeof stage.art, "%s", art);
 }
@@ -918,6 +978,12 @@ static void takeJobs(Uint32 now) {
     j->state = J_FREE;
     pthread_mutex_unlock(&lock);
     if (type == J_ROW && mine) takeRow(at, v, n, now);
+    if (type == J_GENRE) {
+      int best = 99;
+      const char *bg = NULL;
+      genreTake(at, v, n, &best, &bg);
+      genreSet(at, bg);
+    }
     if (type == J_SERVICES && servState == 1) {
       long id = tileAt < nTile ? tile[tileAt].id : 0;
       int was = tileAt < nTile ? tile[tileAt].type : T_ANY, k;
@@ -973,7 +1039,8 @@ void browse_update(float dt, Uint32 now) {
   darkA = anim_spring(darkA, zone == Z_ROWS && settings_focus_darkens() ? 1.0f : 0.0f, dt, NV_SPRING_BLUR);
   for (c = 0; c < N_CHIPS; c++) chipA[c] = anim_spring(chipA[c], zone == Z_LINE && c == chip ? 1.0f : 0.0f, dt, NV_SPRING_FOCUS);
   for (c = 0; c < nTile; c++) tileA[c] = anim_spring(tileA[c], zone == Z_PICK && c == tileAt ? 1.0f : 0.0f, dt, NV_SPRING_FOCUS);
-  pickA = anim_ramp(pickA, zone == Z_PICK ? 1.0f : 0.0f, dt, 180.0f);
+  pickA = anim_ramp(pickA, zone == Z_PICK ? 1.0f : 0.0f, dt, 240.0f);
+  if (zone == Z_PICK && pick == P_GENRE) genreAsk();
   lineA = anim_spring(lineA, zone == Z_ROWS ? 0.0f : 1.0f, dt, NV_SPRING_BLUR);
   stageStep(now);
   if (stage.has) {
@@ -1027,7 +1094,7 @@ static void drawLine(void) {
   for (c = 0; c < N_CHIPS; c++) {
     const char *s = chipName(c), *icon = chipIcon(c);
     float f = chipA[c], x, w, a = 0.80f + 0.20f * lineA, cx;
-    int on = chipOn(c);
+    int on = chipOn(c) || (c == chip && pickA > 0.0f);   // its panel hangs from it
     GfxRect r;
     if (!chipShown(c)) continue;
     x = chipX(c); w = chipW(c);
@@ -1149,50 +1216,85 @@ static void drawRows(Uint32 now) {
   }
 }
 
-static void drawPick(void) {
-  static const char *NAME[] = { "Genre", "Streaming on", "Country" };
-  float a = anim_smooth(pickA), x0 = settings_content_x(), y0 = 300.0f, bg[3] = { nv_color_bg_live[0], nv_color_bg_live[1], nv_color_bg_live[2] };
+// THE CHOICES, IN A PANEL OF THEIR OWN under their word (2.26): Find stays where it is
+// behind it, and nothing of it changes before one is chosen. Each genre has the picture of
+// a title in its color, which clears up in focus.
+#define BR_GP_W   288.0f
+#define BR_GP_GAP  14.0f
+#define BR_GP_PAD  22.0f
+static void drawPick(Uint32 now) {
+  float a = anim_smooth(pickA), ca = anim_clamp(a * 2.0f - 1.0f, 0.0f, 1.0f);
+  float th = pick == P_GENRE ? 138.0f : pick == P_SERVICE ? 96.0f : 70.0f, radius = 18.0f / th;
+  float w = 2.0f * BR_GP_PAD + BR_TILE_COLS * (BR_GP_W + BR_GP_GAP) - BR_GP_GAP, h, x;
+  float bg[3] = { nv_color_bg_live[0], nv_color_bg_live[1], nv_color_bg_live[2] };
+  int waits = pick == P_SERVICE && servState == 1, n = waits ? 10 : nTile, i, pass;
+  GfxRect p;
   TxtLine l;
-  int i;
   if (a <= 0.003f) return;
   if (zone == Z_PICK) pointer_layer();
-  gfx_color((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0, bg[0] * 0.7f, bg[1] * 0.7f, bg[2] * 0.7f, 0.96f * a);
-  l = txt_line(TXT_COND_TITLE1, i18n(NAME[pick]), 255, 255, 255, 255);
-  txt_draw_alpha(l, x0, 176.0f, a);
-  for (i = 0; i < nTile; i++) {
-    const Tile *t = &tile[i];
-    float f = tileA[i], esc = 1.0f + 0.03f * f, x = x0 + (float)(i % BR_TILE_COLS) * (BR_TILE_W + BR_TILE_GAP);
-    float y = y0 + (float)(i / BR_TILE_COLS) * (BR_TILE_H + BR_TILE_GAP) + (1.0f - a) * 18.0f, cr = 0.15f, cg = 0.155f, cb = 0.18f, tx;
-    float radius = 20.0f / BR_TILE_H;
-    int on = chosen(t), mine = t->type == T_SERVICE && showcase_my(t->id);
-    GfxRect r = { x - BR_TILE_W * (esc - 1.0f) * 0.5f, y - BR_TILE_H * (esc - 1.0f) * 0.5f, BR_TILE_W * esc, BR_TILE_H * esc };
-    GLuint tex = t->logo[0] ? tex_get_larg(t->logo, 100.0f) : 0;
-    if (t->type == T_GENRE) showcase_genre_color(t->value, &cr, &cg, &cb);
-    ring(r, radius, f, a);
-    gfx_color(r, radius, cr * 0.72f, cg * 0.72f, cb * 0.72f, a);
-    if (f > 0.01f) gfx_color(r, radius, 1, 1, 1, 0.10f * f * a);
-    tx = r.x + 26.0f;
-    if (t->logo[0]) {
-      if (tex) gfx_rect((GfxRect){ r.x + 20.0f, r.y + (r.h - 68.0f) * 0.5f, 68.0f, 68.0f }, tex, GFX_ART, 0, 0, 0, 0.22f, 1, 1, 1, a);
-      tx = r.x + 108.0f;
+  h = 2.0f * BR_GP_PAD + (float)((n + BR_TILE_COLS - 1) / BR_TILE_COLS) * (th + BR_GP_GAP) - BR_GP_GAP
+    + (pick == P_SERVICE ? 46.0f : 0.0f);
+  x = chipX(chip) + chipW(chip) * 0.5f - w * 0.5f;
+  if (x + w > NV_SCREEN_W - NV_CONTENT_PAD) x = NV_SCREEN_W - NV_CONTENT_PAD - w;
+  if (x < settings_content_x()) x = settings_content_x();
+  // It comes down out of the chip.
+  p = (GfxRect){ x, BR_LINE_Y + BR_CHIP_H + 14.0f, w, h * (0.45f + 0.55f * a) };
+  gfx_rect((GfxRect){ p.x - 50.0f, p.y - 30.0f, p.w + 100.0f, p.h + 90.0f }, 0, GFX_SHADOW, 1.0f, 0, 0, 0.5f, 0, 0, 0, 0.55f * a);
+  gfx_color(p, 30.0f / p.h, 0.055f + bg[0] * 0.35f, 0.057f + bg[1] * 0.35f, 0.066f + bg[2] * 0.35f, 0.985f * a);
+  gfx_crop(p.x, p.y, p.w, p.h);
+  for (pass = 0; pass < 2; pass++)       // the one in focus over its neighbours
+    for (i = 0; i < n; i++) {
+      const Tile *t = &tile[i];
+      float f = i < nTile ? tileA[i] : 0.0f, esc = 1.0f + 0.04f * f, cr = 0.20f, cg = 0.205f, cb = 0.23f, in = 0.0f;
+      float tx = x + BR_GP_PAD + (float)(i % BR_TILE_COLS) * (BR_GP_W + BR_GP_GAP), ty, sx, mark;
+      GfxRect r;
+      int on, mine;
+      ty = p.y + BR_GP_PAD + (float)(i / BR_TILE_COLS) * (th + BR_GP_GAP) - (1.0f - a) * 24.0f;
+      r = (GfxRect){ tx - BR_GP_W * (esc - 1.0f) * 0.5f, ty - th * (esc - 1.0f) * 0.5f, BR_GP_W * esc, th * esc };
+      if ((pass == 1) != (f > 0.01f)) continue;
+      if (i >= nTile) {                  // the services are on their way
+        gfx_skeleton(r, radius, NV_COLOR_SKELETON_R, NV_COLOR_SKELETON_G, NV_COLOR_SKELETON_B, 0.8f * ca);
+        continue;
+      }
+      on = chosen(t); mine = t->type == T_SERVICE && showcase_my(t->id);
+      if (t->type == T_GENRE) showcase_genre_color(t->value, &cr, &cg, &cb);
+      ring(r, radius, f, ca);
+      gfx_color(r, radius, cr * 0.72f, cg * 0.72f, cb * 0.72f, ca);
+      if (t->type == T_GENRE && t->value < BR_GENRES && genrePic[t->value].url[0]) {
+        const char *u = genrePic[t->value].url;
+        GLuint tex = tex_get_larg(u, BR_GP_W);
+        in = reveal_art(&genrePic[t->value].rev, tex != 0, now);
+        if (tex) {
+          gfx_tex_aspect_current = tex_aspect(u);
+          gfx_rect(r, tex, GFX_CARD, f, 0, 0, radius, 1, 1, 1, ca * in);
+          gfx_tex_aspect_current = 0.0f;
+          gfx_color(r, radius, cr * 0.72f, cg * 0.72f, cb * 0.72f, (0.60f - 0.36f * f) * ca * in);
+          gfx_rect(r, 0, GFX_VEIL_CARD, 1.0f, 0, 0, radius, 0, 0, 0, 0.62f * ca * in);
+        }
+      }
+      if (f > 0.01f && in < 1.0f) gfx_color(r, radius, 1, 1, 1, 0.10f * f * ca * (1.0f - in));
+      sx = r.x + 18.0f;
+      if (t->logo[0]) {
+        GLuint tex = tex_get_larg(t->logo, 100.0f);
+        if (tex) gfx_rect((GfxRect){ r.x + 16.0f, r.y + (r.h - 54.0f) * 0.5f, 54.0f, 54.0f }, tex, GFX_ART, 0, 0, 0, 0.22f, 1, 1, 1, ca);
+        sx = r.x + 84.0f;
+      }
+      l = txt_line_cut(t->type == T_REGION ? TXT_COND_CAPTION2 : t->type == T_COUNTRY ? TXT_COND_HERO_META : TXT_COND_CALLOUT, t->name,
+                       252, 252, 254, 255, r.x + r.w - sx - (on || mine ? 46.0f : 14.0f));
+      txt_draw_alpha(l, sx, pick == P_GENRE ? r.y + r.h - l.h - 13.0f : r.y + (r.h - l.h) * 0.5f,
+                     ca * (t->type == T_MINE && !showcase_my_n() ? 0.5f : 1.0f));
+      mark = pick == P_GENRE ? r.y + r.h - 39.0f : r.y + (r.h - 24.0f) * 0.5f;
+      if (on || mine)
+        gfx_icon((GfxRect){ r.x + r.w - 40.0f, mark, 24.0f, 24.0f }, on ? "check" : "aj_star", 1, 1, 1, ca);
+      pointer_target(r.x, r.y, r.w, r.h, pointerTile, NULL, i, 0);
     }
-    l = txt_line_cut(t->type == T_REGION ? TXT_COND_HERO_META : TXT_COND_ROW_TITLE, t->name, 250, 250, 252, 255,
-                     r.x + r.w - tx - (on || mine ? 58.0f : 20.0f));
-    txt_draw_alpha(l, tx, r.y + (r.h - l.h) * 0.5f, a * (t->type == T_MINE && !showcase_my_n() ? 0.5f : 1.0f));
-    if (on || mine)
-      gfx_icon((GfxRect){ r.x + r.w - 50.0f, r.y + (r.h - 26.0f) * 0.5f, 26.0f, 26.0f }, on ? "check" : "aj_star", 1, 1, 1, a);
-    pointer_target(r.x, r.y, r.w, r.h, pointerTile, NULL, i, 0);
-  }
-  if (pick == P_SERVICE && servState == 1)
-    for (i = nTile - 1; i < 9; i++)
-      gfx_skeleton((GfxRect){ x0 + (float)(i % BR_TILE_COLS) * (BR_TILE_W + BR_TILE_GAP), y0 + (float)(i / BR_TILE_COLS) * (BR_TILE_H + BR_TILE_GAP) + BR_TILE_H + BR_TILE_GAP,
-                              BR_TILE_W, BR_TILE_H }, 20.0f / BR_TILE_H, NV_COLOR_SKELETON_R, NV_COLOR_SKELETON_G, NV_COLOR_SKELETON_B, 0.6f * a);
   if (pick == P_SERVICE && tileAt < nTile && (tile[tileAt].type == T_SERVICE || (tile[tileAt].type == T_MINE && !showcase_my_n()))) {
-    l = txt_line(TXT_COND_HERO_META, i18n(tile[tileAt].type == T_MINE ? "Hold OK on a service to mark it as yours"
-                                          : showcase_my(tile[tileAt].id) ? "Hold OK to remove from your services"
-                                                                         : "Hold OK to mark as your service"), 200, 203, 210, 255);
-    txt_draw_alpha(l, x0, NV_SCREEN_H - 96.0f, a * tileA[tileAt]);
+    l = txt_line(TXT_COND_CAPTION2, i18n(tile[tileAt].type == T_MINE ? "Hold OK on a service to mark it as yours"
+                                         : showcase_my(tile[tileAt].id) ? "Hold OK to remove from your services"
+                                                                        : "Hold OK to mark as your service"), 190, 193, 201, 255);
+    txt_draw_alpha(l, x + BR_GP_PAD + 6.0f, p.y + h - BR_GP_PAD - l.h - 2.0f, ca * tileA[tileAt]);
   }
+  gfx_no_crop();
 }
 
 void browse_draw(Uint32 now) {
@@ -1203,6 +1305,7 @@ void browse_draw(Uint32 now) {
     ArtLayer want;
     memset(&want, 0, sizeof want);
     snprintf(want.path, sizeof want.path, "%s", any ? stage.art : "");
+    want.placed = any && stage.has; want.row = stage.row; want.col = stage.place;
     art_stack_draw(&stack, &want, page_trailer_draw(), anim_policy_reduced, drawPicture, NULL); }
   drawCopies(now);
   drawnEm = now ? now : 1u;
@@ -1218,6 +1321,8 @@ void browse_draw(Uint32 now) {
     txt_block(TXT_COND_HERO_SIN, i18n(plain ? "Check the connection and come back here." : "Take one of the choices above off."),
               200, 203, 210, settings_content_x(), BR_ROW_Y + 66.0f, NV_ONE_SIN_W, NV_ONE_LD_SIN, a, 2);
   }
+  if (pickA > 0.0f)   // the page steps back, but it is there
+    gfx_color((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0, 0, 0, 0, 0.42f * anim_smooth(pickA));
   drawLine();
-  drawPick();
+  drawPick(now);
 }

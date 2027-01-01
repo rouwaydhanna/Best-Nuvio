@@ -3473,6 +3473,9 @@ static void drawHeroArt(GfxRect r, GfxMode mode, const CatItem *ci, const char *
   if (art) snprintf(want.path, sizeof want.path, "%s", art);
   want.poster = ci && art && ci->poster[0] && !strcmp(ci->poster, art);
   hueTitle(ci, &want.r, &want.g, &want.b);
+  want.placed = ci != NULL;
+  want.row = focusHero ? -1 : focus.row;
+  want.col = focusHero ? heroPosOf(heroCurrent) : focus.column;
   art_stack_draw(&stack, &want, aArt, settings_animations_reduced(), drawHeroLayer, &at);
 }
 
