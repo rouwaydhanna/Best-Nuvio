@@ -3,6 +3,7 @@
 #include "cloud.h"
 #include "profiles.h"
 #include "schedule.h"
+#include "dropped.h"
 #include "reminder.h"
 #include "data.h"
 #include "addons.h"
@@ -1457,6 +1458,8 @@ void sync_forget_user(void) {
   // left, with the day each one returns. Same argument as the saved ones, and with the
   // aggravating factor that the Agenda screen shows that whole list at once.
   schedule_forget();
+  // And the shows they gave up on.
+  dropped_forget();
   // And the guide's program reminders, for the same reason.
   reminder_forget_all();
   // AND THE RECOMMENDATIONS, for the same reason with an aggravating factor of their own: they carry

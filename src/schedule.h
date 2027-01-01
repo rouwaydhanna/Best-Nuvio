@@ -42,6 +42,7 @@
 //   - the first episode of a season, when the season before it was watched to its end
 //     (or when it is the very first of the show);
 //   - any other episode, when the one right before it was watched;
+//   - a show one has given up on (dropped.h) is not followed;
 //   - somebody behind is told nothing: "if I havent watched the first episode and the
 //     next comes out then no reminder".
 // Episodes that come out on one day are one reminder (AgDrop). The rule is dropState()

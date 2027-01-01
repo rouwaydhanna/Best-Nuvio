@@ -1,6 +1,7 @@
 // "New episode" tag on Home posters. See new_episode.h.
 #include "new_episode.h"
 #include "schedule.h"
+#include "dropped.h"
 #include "watched_ep.h"
 #include "trakt.h"
 #include "gfx.h"
@@ -26,6 +27,7 @@ typedef struct {
 static NeMemo memo[NE_MAX];
 static int nMemo, nextSub;
 static int versionSchedule = -1, nWatched = -1;
+static unsigned givenUp;
 
 int new_episode_rule(int follows, int hasEp, int watched, int mapReady) {
   if (!follows || !hasEp || !mapReady) return 0;
@@ -46,7 +48,7 @@ static void idSeries(const CatItem *ci, char *dst, size_t size) {
 static int compute(const CatItem *ci, const char *id) {
   int t = 0, e = 0, hasEp, follows, watched, ready;
   hasEp = schedule_ep_recent(id, NV_NEW_EPISODE_DAYS, &t, &e);
-  if (!hasEp) return 0;
+  if (!hasEp || dropped_has(id)) return 0;
   follows = ci->inList || watched_ep_count(id) > 0 || schedule_reminder(id);
   ready = !trakt_active() || watched_ep_n() > 0;
   watched = watched_ep_state(id, t, e);
@@ -64,7 +66,8 @@ int new_episode_has(const CatItem *ci) {
   // Anything that can change the answer empties the memo: the agenda got new
   // data, or the watched map changed (a sync, or the person marked an episode).
   v = schedule_version(); nv = watched_ep_n();
-  if (v != versionSchedule || nv != nWatched) {
+  if (v != versionSchedule || nv != nWatched || givenUp != dropped_revision()) {
+    givenUp = dropped_revision();
     for (i = 0; i < nMemo; i++) memo[i].when = 0;
     versionSchedule = v; nWatched = nv;
   }

@@ -227,6 +227,7 @@ int  addons_set_list(const AddonRemote *l, int n) {
 void addons_mark_da_account(int profile) { (void)profile; }
 int addons_profile_da_list(void) { return 0; }
 void addons_forget(void) {}
+void dropped_forget(void) {}
 int  addons_export(AddonRemote *s, int m) {
   if (modeCountAddons == 33 && m > 0) {
     memset(s, 0, sizeof *s);

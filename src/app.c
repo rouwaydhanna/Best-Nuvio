@@ -66,6 +66,7 @@
 #include "explore.h"
 #include "schedule_ui.h"
 #include "schedule.h"
+#include "dropped.h"
 #include "arrival.h"
 #include "schedule_notice.h"
 #include "profile.h"
@@ -304,6 +305,7 @@ static void setupBack(void) {
   source_pref_set_profile(0); source_pref_set_profile(p);
   art_pick_set_profile(0);    art_pick_set_profile(p);
   saved_reload();
+  dropped_reload();
   schedule_reload();
   notices_reload();
   lst_start();
@@ -2026,6 +2028,7 @@ void app_update(float dt, Uint32 now) {
   trakt_auth_step((unsigned)now);
   trakt_mark_pump((long)time(NULL));
   trakt_ratings_pump((long)time(NULL));
+  dropped_pump((long)time(NULL));
   simkl_auth_step((unsigned)now);
 
   if (screen == SCREEN_CHOICE_PROFILE) {
@@ -2737,7 +2740,7 @@ void app_update(float dt, Uint32 now) {
       // LOCAL ALWAYS, and first. It's the only target that survives closing the
       // app without depending on any account; see saved.h. Without this,
       // someone without Trakt linked pressed "+" and saved nothing.
-      if (c && enter) undo_forget(c->imdb);
+      if (c && enter) { undo_forget(c->imdb); if (!strcmp(c->kind, "series")) dropped_back(c->imdb); }
       if (c) saved_set(c, enter);
       // TRAKT ONLY IF THE PERSON ASKED. The choice comes from the first-run
       // explainer and stays in Settings › Interface and account ("Where +

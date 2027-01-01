@@ -1,5 +1,6 @@
 #include "about.h"
 #include "trakt.h"
+#include "dropped.h"
 #include "trakt_map.h"
 #include "watched_ep.h"
 #include "settings.h"
@@ -463,37 +464,6 @@ static long long movieWatchedEm(const char *imdb) {
   return 0;
 }
 
-// SHOWS DROPPED ON TRAKT (users/hidden/dropped): the official app keeps them
-// out of Continue watching, paused episode or "up next".
-#define TK_DROPPED_MAX 512
-static char dropped[TK_DROPPED_MAX][24];
-static int nDropped;
-static void loadDropped(const char *const *cab) {
-  char *body_text = net_download_with("https://api.trakt.tv/users/hidden/dropped?type=show&limit=1000", 15, cab);
-  const char *p;
-  nDropped = 0;
-  if (!body_text) return;
-  p = strchr(body_text, '[');
-  p = p ? p + 1 : NULL;
-  while (p && *p && nDropped < TK_DROPPED_MAX) {
-    const char *f, *sh;
-    while (*p && (unsigned char)*p <= ' ') p++;
-    if (*p != '{') break;
-    f = js_end(p);
-    sh = strstr(p, "\"show\"");
-    if (sh && sh < f) {
-      char id[24] = "";
-      js_text(sh, js_end(strchr(sh, '{')), "imdb", id, sizeof id);
-      if (id[0]) snprintf(dropped[nDropped++], sizeof dropped[0], "%s", id);
-    }
-    p = js_next(f);
-  }
-  free(body_text);
-}
-static int kickoff(const char *imdb) {
-  for (int i = 0; i < nDropped; i++) if (!strcmp(dropped[i], imdb)) return 1;
-  return 0;
-}
 // Does the episode exist in Cinemeta's meta? The ids in videos[] are "tt:S:E".
 static int episodeExists(const char *body_text, const char *series2, int t, int e) {
   char key2[48];
@@ -1214,7 +1184,7 @@ static int tkCandidates(const char *const *cab, TkCandidate *v, int max) {
     js_text(p, f, "last_watched_at", when, sizeof when);
     c.watchedMs = when[0] ? js_ms_iso(when) : 0;
     c.plays = (int)js_num(p, sh, "plays", 0);
-    if (c.traktId <= 0 || !c.imdb[0] || kickoff(c.imdb)) continue;
+    if (c.traktId <= 0 || !c.imdb[0] || dropped_has(c.imdb)) continue;
     // Keep the `max` most recent (insertion: the list is small).
     int at = n < max ? n++ : (c.watchedMs > v[max - 1].watchedMs ? max - 1 : -1);
     if (at < 0) continue;
@@ -1311,7 +1281,7 @@ int trakt_resume(CatItem *out2, int max) {
   cut = (long long)time(NULL) * 1000 - (long long)TK_PLAYBACK_DAYS * 24 * 3600 * 1000;
   // History still feeds the "watched" marks elsewhere (cat_historico).
   loadHistoryReal(cab);
-  loadDropped(cab);
+  dropped_read(cab);   // shows given up on stay out, paused or "up next" (dropped.h)
   tkMoviesWatched(cab);
   nc = tkCandidates(cab, cand, TK_CANDIDATES);
   if (nc < 0) { printf("[trakt] watched/shows no reply\n"); nc = 0; }
@@ -1373,7 +1343,7 @@ int trakt_resume(CatItem *out2, int max) {
     }
     // Paused at 0% is no place to resume from, and it hid the show's up next.
     { int outside = d->progress < 1 || (d->resumedMs > 0 && d->resumedMs < cut);
-      if (!outside && series2 && kickoff(imdb)) outside = 1;
+      if (!outside && series2 && dropped_has(imdb)) outside = 1;
       if (!outside && !series2) { long long v = movieWatchedEm(imdb); outside = v > 0 && v > d->resumedMs; }
       if (!outside && series2) {
         const TkCandidate *c = candidateOf(cand, nc, imdb);

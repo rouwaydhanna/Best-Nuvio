@@ -372,6 +372,12 @@ the round buttons, which `player.c` draws itself. Live channels always have the 
   sent when Trakt already has it. A number that is none of the card's three choices shows as
   "8 of 10" and stays one stop of the round (`nextRating` in `ctxmenu.c`). Test
   `trakt_ratings`, walk `rating` (option `rated:5=8`, step `rates:`).
+- `dropped.c`: shows given up on ("Drop show" on a card, or dropped on Trakt). Anything that
+  suggests something to watch asks `dropped_has()` first; Saved, history and ratings don't.
+  Trakt is told ten seconds later, after the Undo pill is gone, and again until it accepts;
+  `dropped-p<N>.txt` keeps what is known. `player.c` takes a show back when it is played, not while
+  it just plays on in the corner. The phone alerts can't know: Trakt keeps that list private.
+  Test `dropped`, walks `dropped`, `droppedphone` and `droppedcorner` (option `dropped:15`, step `drops:`).
 - **main.c, closing the app.** The last line of main is `net_leave()`, never
   `return 0`: that runs OpenSSL's clean-up under the network threads, and one of
   them crashed on its way out (2.13.2). Test `net_leave`, walk `closes`.

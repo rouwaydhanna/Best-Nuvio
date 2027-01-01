@@ -1,4 +1,5 @@
 #include "schedule.h"
+#include "dropped.h"
 #include "data.h"
 #include "profiles.h"
 #include "catalog.h"
@@ -776,14 +777,14 @@ int schedule_reminder(const char *imdb) {
   AgReminder l;
   char id[24];
   seriesOf(id, sizeof id, imdb);
-  if (!id[0]) return 0;
+  if (!id[0] || dropped_has(id)) return 0;
   return said(id, &l) ? l.notified != REM_OFF : isFollowed(id);
 }
 
 int schedule_can_remember(const char *imdb) {
   const AgItem *r = schedule_log(imdb);
   int d;
-  if (!r || !r->dataNext[0]) return 0;
+  if (!r || !r->dataNext[0] || (!r->movie && dropped_has(r->imdb))) return 0;
   d = schedule_days(r->dataNext);
   return d != AG_NO_DATA && d >= 0;
 }
@@ -982,7 +983,7 @@ static void puts_(const char *imdb, const char *title_text, const char *poster, 
   char id[24];
   int i;
   seriesOf(id, sizeof id, imdb);
-  if (!id[0]) return;
+  if (!id[0] || (movie <= 0 && dropped_has(id))) return;   // given up on: not followed by any door
   for (i = 0; i < nFollows; i++)
     if (!strcmp(follows[i].imdb, id)) { if (started) follows[i].started = 1; return; }
   if (nFollows >= AG_MAX) return;

@@ -31,6 +31,7 @@
 #   hidden        another app is in front; shown: this one again
 #   saves:5+33    somebody saves on the phone: these are the titles on Trakt now (with saved:)
 #   rates:5=8+21=9  the ratings on Trakt are these now (with rated:); rates:5=8+down: and it takes none
+#   drops:5+33    the shows dropped on Trakt are these now (with dropped:); drops:none; drops:5+down: and it takes none
 #   break         the video dies in the middle
 #   reinstall     the TV deleted the app and all it had stored, and it is installed again
 #   sign-in       somebody signs in on the sign-in screen, as the pretend account, which has two profiles
@@ -55,6 +56,7 @@
 #          torrents (every title has the same seven sources, written as Torrentio writes),
 #          saved:5+33 (with tmdb: the Trakt watchlist has these titles),
 #          rated:5=8+21=9 (with tmdb seen: Trakt has these titles rated, 1 to 10),
+#          dropped:5+33 (with tmdb: these shows were dropped on Trakt; dropped:none),
 #          graph:13+13+13 (with tmdb: every show has these seasons, each episode with its rating),
 #          fakes (three more sources in front of every title's own, all of them something else of
 #          two and a half minutes: one says nothing about it, two are called readme.mkv),
@@ -179,6 +181,9 @@ cardopen | only:2.0 tmdb seen | Down*2 Right*2 hold:OK expect:open=ctx wait:700 
 # nothing; a rating one stays on is still there after the app was closed. Trakt down: the line
 # says so, and it goes at the next start.
 rating   | only:2.0 tmdb seen rated:5=8+21=9 | expect:log=ratings.read:.2 Down*2 Right*2 hold:OK expect:open=ctx Down*4 wait:500 shot:eight fast:OK*5 stays:!log=rating.[0-9]+.for shot:same OK wait:500 shot:loved expect:log=rating.10.for.tt9900005.*HTTP.20 again expect:log=ratings.read:.2 Down*2 Right*2 hold:OK expect:open=ctx Down*4 wait:500 shot:kept rates:5=10+down OK expect:log=ratings.waiting.for.Trakt wait:700 shot:waits expect:file=trakt-ratings-pending.txt:tt9900005 again rates:5=10 expect:log=rating.7.for.tt9900005.*HTTP.20 expect:!file=trakt-ratings-pending.txt:tt9900005 Down*2 Right*2 hold:OK expect:open=ctx Down*4 wait:500 shot:liked home
+dropped  | only:2.0 tmdb seen dropped:none | Down expect:log=Trakt.has.0 wait:1000 hold:OK expect:open=ctx OK expect:open=detail expect:title=tt9900000 home hold:OK expect:open=ctx Down*4 wait:500 shot:menu OK expect:log=dropped..tt9900000 wait:1500 shot:gone ChUp expect:log=tt9900000.is.back wait:2000 shot:undone hold:OK expect:open=ctx OK expect:open=detail expect:title=tt9900000 home hold:OK expect:open=ctx Down*4 OK wait:1500 expect:log=Trakt:.drop.*HTTP.20 again wait:3000 Down wait:1500 shot:restarted hold:OK expect:open=ctx OK expect:open=detail expect:!title=tt9900000 home Down*2 wait:800 shot:shows hold:OK expect:open=ctx wait:500 shot:dropped OK expect:open=detail expect:title=tt9900000 wait:1500 shot:page OK expect:open=player expect:pos>1 wait:3000 home expect:log=Trakt:.back.*HTTP.20 Up*2 wait:1500 shot:played hold:OK expect:open=ctx OK expect:open=detail expect:title=tt9900000 home
+droppedphone | only:2.0 tmdb seen dropped:none | expect:log=Trakt.has.0 wait:2000 Down Right*2 wait:800 shot:with hold:OK expect:open=ctx OK expect:open=detail expect:title=tt9900015 drops:15 pause:16 home Up hold:OK expect:open=ctx OK expect:open=detail expect:log=Trakt.has.1 home wait:2000 Down wait:1000 shot:without Right*2 hold:OK expect:open=ctx OK expect:open=detail expect:title=tt9900031 home Down*2 Right*3 wait:800 hold:OK expect:open=ctx Down*3 wait:500 shot:dropped OK expect:log=tt9900015.is.back wait:500 shot:back stays:open=ctx Back Up*2 wait:1500 shot:again home
+droppedcorner | only:2.0 tmdb seen dropped:none | Down OK expect:open=player expect:pos>1 pause:6 until:Back:corner=1 home wait:800 hold:OK expect:open=ctx Down*4 wait:500 shot:menu OK expect:log=dropped..tt9900000 wait:1500 shot:dropped pause:12 expect:corner=1 stays:!log=is.back shot:still Blue expect:open=player pause:6 expect:log=tt9900000.is.back home until:Back:corner=0 wait:1500 shot:again
 removed  | only:2.0 | Down*2 Right*6 OK expect:open=detail expect:title=tt9900009 OK expect:open=player expect:pos>1 fast:Right*10 OK wait:2500 home until:Back:corner=0 Up*3 Down wait:1000 shot:before hold:OK expect:open=ctx Down*5 shot:remove OK wait:1500 shot:after ChUp expect:log=undo..tt9900009 wait:1500 shot:undone hold:OK expect:open=ctx Down*5 OK wait:2000 shot:again wait:9000 shot:later OK expect:!title=tt9900009 home
 # Tonight offers only what has sources: a saved film that is still in cinemas (nothing but a
 # cinema recording) stays out of it, the first time and after the app was closed.

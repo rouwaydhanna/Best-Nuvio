@@ -19,6 +19,7 @@ int trakt_watchlist_count(void) { return -1; }
 int desc_refresh_watchlist(void) { return 0; }
 int trakt_ratings_read(const char *const *c) { (void)c; return 0; }
 int trakt_ratings_known(void) { return 0; }
+int dropped_read(const char *const *c) { (void)c; return 0; }
 
 static const char *MOVIES =
   "[{\"plays\":1,\"last_watched_at\":\"2014-03-01T20:00:00.000Z\",\"movie\":{\"title\":\"The Dark Knight\",\"year\":2008,"

@@ -33,6 +33,7 @@
 #include "sleep.h"
 #include "data.h"
 #include "progress.h"
+#include "dropped.h"
 #include "profiles.h"
 #include "trailer.h"
 #include "langs.h"
@@ -472,6 +473,9 @@ static void playerLand(double position) {
 static ProgLog watchSession;
 static Uint32 watchSavedAt;
 static int watchPlaying;
+// A dropped show is wanted again when it is opened, or taken back from the corner; not
+// because it still plays there while it is being dropped (dropped.h).
+static int tookBack;
 // THE PLACE OUTLIVES THE PIPELINE. The TV takes the video away when another app is in
 // front, and a source can die in the middle: whatever is loaded next in this session (the
 // same source again, or another one) goes back to seenPos, and leaving saves it even with
@@ -508,6 +512,8 @@ static void watchCheckpoint(int force) {
   watchSession.posSec=pos;watchSession.durSec=dur;watchSession.percent=-1;
   watchSavedAt=now;   // refused too (the first seconds of a replay): try in 5 s, not every frame
   if (prog_write_log_local(&watchSession)) {
+    if (!tookBack && !strcmp(watchSession.kind, "series")) dropped_back(watchSession.contentId);
+    tookBack=1;
     cat_reapply_progress();sync_dirty_progress();
   }
 }
@@ -1464,7 +1470,7 @@ void player_open(int indexCatalog, const char *url) {
   durationSec = d > 1.0f ? d : PLR_DUR_DEFAULT;
 
   memset(&watchSession,0,sizeof watchSession);watchSession.profile=profiles_active();watchSession.percent=-1;
-  watchSavedAt=SDL_GetTicks();watchPlaying=0;
+  watchSavedAt=SDL_GetTicks();watchPlaying=tookBack=0;
   if(c&&!channelSession) {
     prog_content_id(watchSession.contentId,sizeof watchSession.contentId,c->imdb,NULL,NULL);
     snprintf(watchSession.kind,sizeof watchSession.kind,"%s",c->kind);
@@ -2031,6 +2037,7 @@ void player_restore(void) {
   if (!mini) return;
   miniFocus = miniFocusTo = 0.0f; cnEnd = 0;
   if (!channelSession) { hero_art_logo_session_start(hasFixed ? &itemFixed : NULL); miniEnded = 0; }
+  tookBack = 0;
   if (!channelSession && !miniGuide && withVideo) {
     // The page is photographed, the corner closes on the photograph, and the
     // photograph fades out over the full-screen video.

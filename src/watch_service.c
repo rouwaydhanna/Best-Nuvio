@@ -2,6 +2,7 @@
 #include "trakt_map.h"
 #include "resume_engine.h"
 #include "progress.h"
+#include "dropped.h"
 #include "addons.h"
 #include "profiles.h"
 #include "settings.h"
@@ -26,7 +27,7 @@ static int snapshotCount,snapshotProfile,snapshotSource,running,readyProfile,rea
 static unsigned requested,revision,applied,readyAddons,lastRepo,lastAddons;
 static int lastProfile,lastSource;
 static unsigned builtWatched,checkedWatched,checkedRow;
-static unsigned lastCatalog;
+static unsigned lastCatalog,lastDropped;
 static int cw_cached_identity(int profile,const char *id,CatItem *out) {
   int found=0;pthread_mutex_lock(&snapshotMu);
   if(snapshotProfile==profile)for(int i=0;i<snapshotCount;i++)
@@ -183,6 +184,7 @@ static int cw_next_episode(CwCard *card,const char *meta) {
   return 1;
 }
 static void cw_enrich(CwCard *card) {
+  if(!card->ready)return;
   cw_cached(card);
   char encoded[256],url[1024];size_t used=0;
   for(const unsigned char *p=(const unsigned char*)card->state.progress.contentId;*p && used+4<sizeof encoded;p++) {
@@ -219,6 +221,8 @@ static void cw_enrich(CwCard *card) {
   }
 }
 typedef struct { CwCard *cards; int n,next; pthread_mutex_t mu; } CwEnrichment;
+/* Given up on (dropped.h), whatever source still has it. */
+static int cw_given_up(const CatItem *it) { return !strcmp(it->kind,"series") && dropped_has(it->imdb); }
 static void *cw_enrichment_worker(void *arg) {
   CwEnrichment *job=arg;
   for(;;) {pthread_mutex_lock(&job->mu);int i=job->next++;pthread_mutex_unlock(&job->mu);if(i>=job->n)break;cw_enrich(&job->cards[i]);}
@@ -289,6 +293,7 @@ int cw_service_build(CatItem *out,int max,unsigned char *localized) {
   if(!cards){free(selected);free(records);free(states);free(provider);return 0;}
   for(int i=0;i<nc;i++) {
     cards[i].state=states[selected[i]];cards[i].profile=profile;cards[i].ready=1;cw_project(&cards[i]);cw_cached(&cards[i]);
+    if(cw_given_up(&cards[i].item)){cards[i].ready=0;continue;}
     int unverified=cards[i].state.following && cards[i].state.source2==CW_SIMKL;
     if(!localized && k<max && !unverified && (cw_state_visible(&cards[i].state) || cards[i].cachedFollowing) && !prog_removed_wins(cards[i].item.imdb,cards[i].item.resumedMs))out[k++]=cards[i].item;
   }
@@ -303,7 +308,7 @@ int cw_service_build(CatItem *out,int max,unsigned char *localized) {
   if(!ordering||!permutation||!future){free(ordering);free(permutation);free(future);free(cards);return 0;}
   long long now=prog_now_ms();
   for(int i=0;i<nc;i++) {
-    if(!cards[i].ready || prog_removed_wins(cards[i].item.imdb,cards[i].item.resumedMs))continue;
+    if(!cards[i].ready || cw_given_up(&cards[i].item) || prog_removed_wins(cards[i].item.imdb,cards[i].item.resumedMs))continue;
     CwoItem order={cards[i].item.resumeFollowing,cwo_premiere(cards[i].item.imdb)};
     if(!settings_cw_show_not_shown() && cwo_future(&order,now))continue;
     if(valid!=i)cards[valid]=cards[i];ordering[valid++]=order;
@@ -369,9 +374,9 @@ static int nextWasWatched(void) {
   pthread_mutex_unlock(&snapshotMu);return found;
 }
 void cw_service_pump(int canPublish) {
-  int profile=profiles_active(),source=settings_cw_source();unsigned repo=prog_revision(),addonsVersion=addons_version();
-  if(profile!=lastProfile || source!=lastSource || repo!=lastRepo || addonsVersion!=lastAddons) {
-    lastProfile=profile;lastSource=source;lastRepo=repo;lastAddons=addonsVersion;cw_service_refresh();
+  int profile=profiles_active(),source=settings_cw_source();unsigned repo=prog_revision(),addonsVersion=addons_version(),given=dropped_revision();
+  if(profile!=lastProfile || source!=lastSource || repo!=lastRepo || addonsVersion!=lastAddons || given!=lastDropped) {
+    lastDropped=given;lastProfile=profile;lastSource=source;lastRepo=repo;lastAddons=addonsVersion;cw_service_refresh();
   }
   if(nextWasWatched())cw_service_refresh();
   if(!canPublish || profiles_needs_choose())return;
@@ -384,8 +389,17 @@ void cw_service_pump(int canPublish) {
   if(cards) {cat_swap_resume(cards,n);applied=see;lastCatalog=cat_revision();free(cards);}
 }
 static CatItem undoCard;static int undoAt=-1,undoProfile;
-int cw_service_restore(const char *id) {
-  if(!prog_undo_restore(id))return 0;
+/* The card leaves at once, and comes back to its place. */
+static int cardOut(const char *id) {
+  undoAt=-1;
+  pthread_mutex_lock(&snapshotMu);
+  for(int i=0;i<snapshotCount;) {
+    if(!strcmp(snapshot[i].imdb,id)){if(undoAt<0){undoCard=snapshot[i];undoAt=i;undoProfile=snapshotProfile;}memmove(snapshot+i,snapshot+i+1,(size_t)(--snapshotCount-i)*sizeof *snapshot);revision++;}
+    else i++;
+  }
+  pthread_mutex_unlock(&snapshotMu);int removed=cat_remove_resume(id);lastCatalog=cat_revision();cw_service_refresh();return removed;
+}
+static void cardBack(const char *id) {
   pthread_mutex_lock(&snapshotMu);
   if(undoAt>=0 && !strcmp(undoCard.imdb,id) && undoProfile==snapshotProfile) {
     CatItem *grown=realloc(snapshot,(size_t)(snapshotCount+1)*sizeof *snapshot);
@@ -398,18 +412,19 @@ int cw_service_restore(const char *id) {
       }
     }
   }
-  undoAt=-1;pthread_mutex_unlock(&snapshotMu);cw_service_refresh();return 1;
+  undoAt=-1;pthread_mutex_unlock(&snapshotMu);cw_service_refresh();
+}
+int cw_service_restore(const char *id) {
+  if(!prog_undo_restore(id))return 0;
+  cardBack(id);return 1;
 }
 int cw_service_remove(const char *id,int season,int episode) {
-  prog_undo_take(id);undoAt=-1;
+  prog_undo_take(id);
   char key[96];prog_key(key,sizeof key,id,season,episode);prog_remove(key);prog_mark_removed(id);prog_take_out(id);
-  pthread_mutex_lock(&snapshotMu);
-  for(int i=0;i<snapshotCount;) {
-    if(!strcmp(snapshot[i].imdb,id)){if(undoAt<0){undoCard=snapshot[i];undoAt=i;undoProfile=snapshotProfile;}memmove(snapshot+i,snapshot+i+1,(size_t)(--snapshotCount-i)*sizeof *snapshot);revision++;}
-    else i++;
-  }
-  pthread_mutex_unlock(&snapshotMu);int removed=cat_remove_resume(id);lastCatalog=cat_revision();cw_service_refresh();return removed;
+  return cardOut(id);
 }
+int cw_service_drop(const char *id) { dropped_add(id);return cardOut(id); }
+void cw_service_undrop(const char *id) { dropped_back(id);cardBack(id); }
 void cw_service_reset(void) {
   pthread_mutex_lock(&snapshotMu);requested++;free(snapshot);snapshot=NULL;snapshotCount=0;snapshotProfile=0;readyProfile=0;revision++;pthread_mutex_unlock(&snapshotMu);
   lastProfile=lastRepo=lastAddons=lastCatalog=0;

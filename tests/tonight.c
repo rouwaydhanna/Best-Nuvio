@@ -60,6 +60,10 @@ long long prog_taken_ms(const char *id) {
   return takenId[0] && tonight_same(id, takenId) ? ((long long)time(NULL) - takenDays * 86400LL) * 1000 : 0;
 }
 int prog_taken_n(void) { return takenId[0] != 0; }
+// The show given up on.
+static char droppedId[24];
+int dropped_has(const char *id) { return droppedId[0] && !strcmp(id, droppedId); }
+unsigned dropped_revision(void) { return droppedId[0] != 0; }
 int arrival_events(ChEvent *out, int max) {
   int n = nEv < max ? nEv : max;
   memcpy(out, evs, (size_t)n * sizeof *out);
@@ -222,6 +226,26 @@ static void testTakenOut(void) {
   takenId[0] = 0;
 }
 
+// A show given up on stays saved, and stays out of the row.
+static void testDropped(void) {
+  TonightPick v[TONIGHT_MAX];
+  int cw[1], n, show;
+  unsigned before;
+  reset(); svRev++;
+  cw[0] = add("tt1", "movie"); cat[cw[0]].progress = 40; cat[cw[0]].remainingMin = 30;
+  show = add("tt2", "series"); save("tt2");
+  n = tonight_build(cw, 1, -1, v, TONIGHT_MAX);
+  CHECK(inRow(v, n, show) == TN_SAVED);
+  before = tonight_signature();
+  snprintf(droppedId, sizeof droppedId, "tt2");
+  CHECK(tonight_signature() != before);
+  n = tonight_build(cw, 1, -1, v, TONIGHT_MAX);
+  CHECK(!inRow(v, n, show));
+  droppedId[0] = 0;
+  n = tonight_build(cw, 1, -1, v, TONIGHT_MAX);
+  CHECK(inRow(v, n, show) == TN_SAVED);
+}
+
 // Only what can be watched (Dune: Part Three, saved, in cinemas, without a source). What is
 // still being looked up keeps its place empty, and everything undecided is asked about.
 static void testNoSources(void) {
@@ -253,6 +277,7 @@ static void testNoSources(void) {
 int main(void) {
   testNoSources();
   testTakenOut();
+  testDropped();
   testSavedStay();
   testIds(); testText(); testMix(); testRow(); testLeads(); testEmpty();
   printf(fails ? "tonight: %d failure(s)\n" : "tonight: ok\n", fails);

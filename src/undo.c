@@ -1,4 +1,5 @@
 #include "undo.h"
+#include "watch_service.h"
 #include "alerts.h"
 #include "island.h"
 #include "lang.h"
@@ -29,7 +30,7 @@ extern int trakt_watchlist_kind(const char *imdb, const char *kind, int add);
 #define UNDO_TRIES  20
 #define UNDO_WAITING 8
 
-typedef enum { UN_NONE, UN_RESUME, UN_UNSAVE } UndoKind;
+typedef enum { UN_NONE, UN_RESUME, UN_UNSAVE, UN_DROP } UndoKind;
 typedef struct {
   UndoKind what;
   char imdb[64], kind[16], key[192];
@@ -42,6 +43,11 @@ static Undo cur;                    // on screen
 static Undo waiting[UNDO_WAITING];  // unsaves Trakt was too busy to take
 static float a;
 static UndoKind drawn;              // keeps the text while the pill fades out
+
+static const char *words(UndoKind what) {
+  return what == UN_RESUME ? "Removed from Continue Watching" : what == UN_DROP ? "Dropped until you play it again"
+       : "Removed from your library";
+}
 
 static void *sendResume(void *u) {
   Undo *o = (Undo *)u;
@@ -102,6 +108,8 @@ void undo_offer_resume(const char *imdb, const char *key) {
   offer(UN_RESUME, imdb);
   snprintf(cur.key, sizeof cur.key, "%s", key ? key : "");
 }
+// Nothing waits here for the pill to go: dropped.c takes its time by itself.
+void undo_offer_drop(const char *imdb) { if (imdb && *imdb) offer(UN_DROP, imdb); }
 void undo_offer_unsave(const char *imdb, const char *kind, int dests) {
   if (!imdb || !*imdb) return;
   offer(UN_UNSAVE, imdb);
@@ -120,6 +128,9 @@ static void undo(void) {
   cur.what = UN_NONE;
   if (what == UN_RESUME) {
     desc_restore_resume(cur.imdb);
+    cat_reapply_progress();
+  } else if (what == UN_DROP) {
+    cw_service_undrop(cur.imdb);
     cat_reapply_progress();
   } else if (what == UN_UNSAVE) {
     saved_undo(cur.imdb);
@@ -154,7 +165,7 @@ void undo_update(float dt, Uint32 now) {
   target = cur.what ? 1.0f : 0.0f;
   if (island_on()) {            // the clock offers it
     static IslandNote o;
-    const char *what = i18n(cur.what == UN_RESUME ? "Removed from Continue Watching" : "Removed from your library");
+    const char *what = i18n(words(cur.what));
     a = 0.0f;
     if (!cur.what) return;
     memset(&o, 0, sizeof o);
@@ -179,8 +190,7 @@ void undo_draw(Uint32 now) {
   float w, x, y, capW;
   (void)now;
   if (a < 0.01f || drawn == UN_NONE) return;
-  t   = txt_line(TXT_BODY, drawn == UN_RESUME ? "Removed from Continue Watching"
-                                              : "Removed from your library", 238, 239, 242, 255);
+  t   = txt_line(TXT_BODY, words(drawn), 238, 239, 242, 255);
   key = txt_line(TXT_CAPTION2, "CH +", 238, 239, 242, 255);   // i18n-ok: name of the key on the remote
   u   = txt_line(TXT_BODY, "Undo", 255, 255, 255, 255);
   capW = (float)key.w + 24.0f;

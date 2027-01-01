@@ -20,6 +20,7 @@
 #include "log.h"
 #include <math.h>
 #include "schedule.h"
+#include "dropped.h"
 #include "arrival.h"
 #include "session.h"
 #include "trakt.h"
@@ -874,6 +875,12 @@ static void harvestLocal(void) {
   // the day after doesn't bring it up late.
   { static AgDrop v[40];
     int q = schedule_drops(v, 40, AG_DROP_DAYS), i;
+    for (i = n - 1; i >= 0; i--)          // a show given up on takes its alerts along
+      if (items[i].kind == AV_SCHEDULE && dropped_has(items[i].target)) {
+        char gone[sizeof items[i].id];
+        snprintf(gone, sizeof gone, "%s", items[i].id);
+        take_out(gone);
+      }
     for (i = 0; i < q; i++) {
       const AgDrop *d = &v[i];
       const AgItem *it = d->it;

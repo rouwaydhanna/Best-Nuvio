@@ -31,6 +31,7 @@
 #include "devmode.h"
 #include "backup.h"
 #include "home_release.h"
+#include "dropped.h"
 
 #define W __attribute__((weak))
 
@@ -145,3 +146,12 @@ W int  about_fill(CatItem *c) { (void)c; return 0; }
 W int  about_get(const char *imdb, TitleAbout *out) { (void)imdb; (void)out; return 0; }
 W void about_ask(const char *imdb, const char *kind, int synopsis, int first) { (void)imdb; (void)kind; (void)synopsis; (void)first; }
 W unsigned about_gen(void) { return 0; }
+
+/* dropped.c: no show was given up on. */
+W int dropped_has(const char *id) { (void)id; return 0; }
+W void dropped_add(const char *id) { (void)id; }
+W void dropped_back(const char *id) { (void)id; }
+W unsigned dropped_revision(void) { return 0; }
+W int dropped_read(const char *const *cab) { (void)cab; return 0; }
+W void dropped_reload(void) {}
+W void dropped_forget(void) {}

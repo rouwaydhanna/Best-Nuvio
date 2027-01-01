@@ -1,6 +1,7 @@
 #include "trakt_watched.h"
 #include "trakt.h"
 #include "trakt_ratings.h"
+#include "dropped.h"
 #include "watched_ep.h"
 #include "net.h"
 #include "js.h"
@@ -238,7 +239,7 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static int threadLive, request = 1;
 static time_t lastTurn;
 static char credUsed[220];              // the Authorization line of the last read
-static char brandMovies[40], brandEps[40], brandList[40], brandRated[84];  // last_activities of the last good read
+static char brandMovies[40], brandEps[40], brandList[40], brandRated[84], brandDropped[40];  // last_activities of the last good read
 static int listSeen;    // brandList says something: discovery was reading the list by then
 static TvState state;                  // what Settings shows (trakt_watched_state)
 static struct {
@@ -285,7 +286,7 @@ static void activity(const char *body_text, const char *group2, const char *fiel
 
 static void *thread(void *arg) {
   TvCab *c = arg;
-  char mf[40] = "", me[40] = "", ml[40] = "", rm[40] = "", rs[40] = "", mr[84];
+  char mf[40] = "", me[40] = "", ml[40] = "", rm[40] = "", rs[40] = "", md[40] = "", mr[84];
   int st = 0;
   pthread_mutex_lock(&lock);
   state.state = TV_RUNNING;
@@ -298,6 +299,7 @@ static void *thread(void *arg) {
     activity(ativ, "watchlist", "updated_at", ml, sizeof ml);
     activity(ativ, "movies", "rated_at", rm, sizeof rm);
     activity(ativ, "shows", "rated_at", rs, sizeof rs);
+    activity(ativ, "shows", "dropped_at", md, sizeof md);
   }
   free(ativ);
   snprintf(mr, sizeof mr, "%s %s", rm, rs);
@@ -317,6 +319,8 @@ static void *thread(void *arg) {
   int wantsMovies = !mf[0] || strcmp(mf, brandMovies);
   int wantsEps = !me[0] || strcmp(me, brandEps);
   int wantsRated = !rm[0] || !rs[0] || strcmp(mr, brandRated) || !trakt_ratings_known();
+  // An episode watched anywhere takes its show back from the dropped ones.
+  int wantsDropped = wantsEps || strcmp(md, brandDropped);
   // The first answer only says where the watchlist stands: discovery is reading it.
   int wantsList = listSeen && (!ml[0] || strcmp(ml, brandList) || trakt_watchlist_count() < 0);
   if (!listSeen) { snprintf(brandList, sizeof brandList, "%s", ml); listSeen = 1; }
@@ -329,6 +333,7 @@ static void *thread(void *arg) {
     okR = trakt_ratings_read(c->cab);
     if (!okR) failed = 1;
   }
+  int okD = wantsDropped && dropped_read(c->cab);
   if (wantsMovies) {
     // Paginated since July 2026 (trakt.c trakt_download_pages): one plain
     // request only brought the 100 most recent.
@@ -368,6 +373,7 @@ static void *thread(void *arg) {
     state.episodes = ultEpisodes;
   } else { free(series); free(eps); free(last); }
   if (okR) snprintf(brandRated, sizeof brandRated, "%s", mr);
+  if (okD) snprintf(brandDropped, sizeof brandDropped, "%s", md);
   if (okL) snprintf(brandList, sizeof brandList, "%s", ml);
   state.state = failed ? TV_ERROR : TV_OK;
   state.errorHttp = failed ? -1 : 0;
@@ -401,7 +407,7 @@ void trakt_watched_sync_now(void) {
   pthread_mutex_lock(&lock);
   // Forget what was read, so every list is downloaded again whatever
   // /sync/last_activities says; the diff on apply still unmarks what is gone.
-  brandMovies[0] = brandEps[0] = brandList[0] = brandRated[0] = 0;
+  brandMovies[0] = brandEps[0] = brandList[0] = brandRated[0] = brandDropped[0] = 0;
   request = 1;
   if (!threadLive) state.state = TV_RUNNING;   // the row says so at once
   pthread_mutex_unlock(&lock);
@@ -464,7 +470,7 @@ void trakt_watched_pump(void) {
     if (credUsed[0]) forgetApplied();
     free(ready.movies); free(ready.series); free(ready.eps); free(ready.last);
     memset(&ready, 0, sizeof ready);
-    brandMovies[0] = brandEps[0] = brandList[0] = brandRated[0] = 0;
+    brandMovies[0] = brandEps[0] = brandList[0] = brandRated[0] = brandDropped[0] = 0;
     listSeen = 0;
     memset(&state, 0, sizeof state);
     snprintf(credUsed, sizeof credUsed, "%s", cred);

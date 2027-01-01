@@ -19,6 +19,9 @@
 #include "anim.h"
 #include "settings.h"
 #include "progress.h"
+#include "dropped.h"
+#include "watch_service.h"
+#include "watched_ep.h"
 #include "saved.h"
 #include "recommend.h"
 #include "rec_send.h"
@@ -167,13 +170,13 @@ static int observeHold(void *u, SDL_Event *e) {
 // one place, so a sixth option stops appearing instead of corrupting
 // memory — but "stops appearing" is also a defect, and that is why the number goes up
 // here and not silently.
-#define CTX_MAX 10
+#define CTX_MAX 11
 static struct { const char *rot; int action; } ops[CTX_MAX];
 static int nOps;
 static float focusAnim[CTX_MAX];
 static int holdObserver;
 enum { OP_DETAILS, OP_LIST, OP_WATCHED, OP_REMOVE_RESUME, OP_RECOMMEND, OP_RATE,
-       OP_QUEUE, OP_OF_START, OP_DISMISS, OP_REMIND, OP_N };
+       OP_QUEUE, OP_OF_START, OP_DISMISS, OP_REMIND, OP_DROP, OP_N };
 // Each action's line on the card: where it is (in lines), how much of it shows, and
 // its last words, for the one an answer has just taken away (see ctx_draw).
 static struct { float at, a; const char *rot;
@@ -258,6 +261,14 @@ static int historyOf(const CatItem *ci) {
   return cat_history_state_id(ci->imdb, ci->kind) == 0 ? 0 : -1;
 }
 
+// A show that was started: one can only give up on those. For the others there is
+// "Remove from Saved".
+static int started(const CatItem *ci) {
+  return !strcmp(ci->kind, "series") && ci->imdb[0] &&
+         (ci->progress > 0 || ci->resumeFollowing || watched_ep_count(ci->imdb) > 0 || historyOf(ci) == 1);
+}
+static int givenUp(const CatItem *ci) { return !strcmp(ci->kind, "series") && dropped_has(ci->imdb); }
+
 // THE ONLY PATH INTO ops[]. See the note on CTX_MAX.
 static void join(const char *rot, int action) {
   if (nOps >= CTX_MAX) return;
@@ -318,9 +329,12 @@ static void build(void) {
   // midway wants only this one.
   // The panel's menu is the short one the owner asked for (remove, more info,
   // watched): this one and the one below are the home poster's actions.
-  if (!ofPanel && (ci->progress > 0 || ci->resumeFollowing) && ci->imdb[0]) {
+  if (!ofPanel && (ci->progress > 0 || ci->resumeFollowing) && ci->imdb[0] && !givenUp(ci)) {
     join("Remove from Continue Watching", OP_REMOVE_RESUME);
   }
+  // GIVING UP ON A SHOW (Roro, 2027-01-01). The one above lasts until the next episode;
+  // this one until the show is played again (dropped.h).
+  if (givenUp(ci) || started(ci)) join(givenUp(ci) ? "Bring the show back" : "Drop show", OP_DROP);
   // ONLY EXISTS IF THE PACKAGE HAS THE SERVICE. Without NUVIO_REC_URL compiled in,
   // recommend_active() is 0 and this row never shows — the owner publishes builds
   // like that, and a menu item that only gives an error is worse than no item.
@@ -505,7 +519,7 @@ static void apply(void) {
       // LOCAL FIRST AND ALWAYS. It is synchronous and cannot fail over the network, so it
       // happens outside the state machinery below; see saved.h for why it
       // is the only destination that survives closing the app.
-      if (intent) undo_forget(ci->imdb);
+      if (intent) { undo_forget(ci->imdb); if (givenUp(ci)) dropped_back(ci->imdb); }   // as on Trakt
       saved_set(ci, intent);
       // UNSAVING WAITS FOR NO ONE: it is done here and now, and the request to
       // Trakt or Simkl leaves when the Undo pill goes away (undo.c).
@@ -609,6 +623,22 @@ static void apply(void) {
       // on every republish by discovery.
       if (rec_send_open(ci)) is_open = 0;
       break;
+    case OP_DROP: {
+      char id[sizeof ci->imdb];   // `ci` moves, as below
+      snprintf(id, sizeof id, "%s", ci->imdb);
+      if (givenUp(ci)) {
+        dropped_back(id);
+        snprintf(opImdb, sizeof opImdb, "%s", id);   // its card may come back and move the others
+        build();
+        // "Continue Watching" is back on the list too: the same line keeps the focus.
+        for (int k = 0; k < nOps; k++) if (ops[k].action == OP_DROP) focus = k;
+      } else {
+        cw_service_drop(id);
+        undo_offer_drop(id);
+        is_open = 0;
+      }
+      break;
+    }
     case OP_REMOVE_RESUME: {
       // COPY FIRST: `ci` points into the catalog's block, and
       // desc_remove_resume shifts that block (the next item takes its
@@ -800,6 +830,7 @@ static void lineWords(int act, const CatItem *ci, const char **name, const char 
       else if (mine && stateOp == CTX_CRASH) { *value = "Trakt didn't answer"; *warn = 1; }
       break;
     case OP_REMOVE_RESUME: *name = "Continue Watching"; *value = "Take it off"; break;
+    case OP_DROP: *name = givenUp(ci) ? "Dropped" : "Drop show"; *value = givenUp(ci) ? "Bring it back" : "Until you play it again"; break;
     case OP_RECOMMEND: *name = "Recommend"; *value = "To a friend"; break;
     case OP_RATE: {
       int how = trakt_rating_state(ci->imdb, ci->kind);
@@ -1011,6 +1042,7 @@ void ctx_draw(Uint32 now) {
       case OP_WATCHED: icon = historyOf(ci) == 1
                                  ? "naovisto" : "visto"; break;
       case OP_REMOVE_RESUME: icon = "oculto"; break;
+      case OP_DROP: icon = givenUp(ci) ? "plr_rotate-ccw" : "plr_x"; break;
       case OP_OF_START: icon = "plr_rotate-ccw"; break;
       case OP_DISMISS: icon = "plr_x"; break;
       case OP_RECOMMEND: icon = "recomendar"; break;

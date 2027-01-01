@@ -2,6 +2,7 @@
 #include "arrival.h"
 #include "available.h"
 #include "cw_order.h"
+#include "dropped.h"
 #include "lang.h"
 #include "new_episode.h"
 #include "progress.h"
@@ -200,7 +201,7 @@ int tonight_build(const int *cw, int nCw, int resume, TonightPick *out, int max)
       int idx = i < 0 ? cat_index_by_imdb(stay[i + nStay]) : s ? cat_index_by_imdb(s->id) : -1;
       const CatItem *c = idx >= 0 ? cat_item(idx) : NULL;
       if (!c || !c->poster[0] || cat_item_watched(c) || has(out, w, c->imdb)) continue;
-      if (takenOut(c->imdb, "")) continue;
+      if (takenOut(c->imdb, "") || (!strcmp(c->kind, "series") && dropped_has(c->imdb))) continue;
       { int can = watchable(idx);
         if (can < 0) waiting++;
         if (can != 1) continue; }
@@ -233,6 +234,7 @@ unsigned tonight_signature(void) {
   h = (h ^ saved_revision()) * 16777619u;
   h = (h ^ (unsigned)watched_ep_n()) * 16777619u;
   h = (h ^ (unsigned)prog_taken_n()) * 16777619u;
+  h = (h ^ dropped_revision()) * 16777619u;
   h = (h ^ (unsigned)(time(NULL) / 3600)) * 16777619u;
   n = arrival_events(ev, TONIGHT_MAX * 2);
   for (i = 0; i < n; i++) {

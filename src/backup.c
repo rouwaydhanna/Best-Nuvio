@@ -34,7 +34,7 @@ static const char *const KEEP[] = {
   "fileirasui*.txt", "bibliotecaui*.txt", "listas*.txt", "arte-escolhida-p*.txt",
   "fila-p*.txt", "salvos.txt", "saved-removed.txt", "buscas*.txt",
   "guia-fav.txt", "guia-modo.txt", "guia-preview.txt", "guia-lembretes-p*.txt",
-  "lembretes*.txt", "restricao-p*.txt", "fontepref-p*.txt",
+  "dropped-p*.txt", "lembretes*.txt", "restricao-p*.txt", "fontepref-p*.txt",
   "legpref-p*.txt", "legmemo-p*.txt", "serieaud-*.txt",
   "vitrine-regiao.txt", "vitrine-meus-servicos.txt",
   // What was already announced: without these the bell would say all of it again.

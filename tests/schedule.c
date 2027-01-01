@@ -27,6 +27,7 @@ static int test_progress(const char *id, int *aired, int *done) {
 #define trakt_watched_known test_known
 #define trakt_series_progress test_progress
 #include "../src/schedule.c"
+#include "dropped.h"
 #include "profiles.h"
 #include "settings.h"
 #include <assert.h>
@@ -696,6 +697,11 @@ int main(void) {
     watched_ep_set(id, 1, 8, 1);
     DROP("season 1 watched", AG_DROP_DUE);
     CHECK(v[0].opens && v[0].season == 2 && v[0].first == 1, "and it is the new season");
+    dropped_add(id);                                  // given up on, and still saved
+    NO_DROP("dropped: not a word");
+    CHECK(!schedule_reminder(id) && !schedule_can_remember(id), "dropped: no reminder to turn on either");
+    dropped_back(id);
+    DROP("back again: it is told", AG_DROP_DUE);
     schedule_set_today("2027-02-09");
     NO_DROP("the day before: nothing");
     schedule_set_today("2027-02-10");

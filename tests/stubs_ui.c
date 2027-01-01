@@ -36,6 +36,7 @@ W int menu_is_open(void) { return 0; }
 
 /* undo.c: nothing is waiting to be undone. */
 W void undo_offer_resume(const char *imdb, const char *key) { (void)imdb; (void)key; }
+W void undo_offer_drop(const char *imdb) { (void)imdb; }
 W void undo_offer_unsave(const char *imdb, const char *kind, int dests) { (void)imdb; (void)kind; (void)dests; }
 /* detail.c: no title page is open. */
 W float detail_progress(void) { return 0.0f; }

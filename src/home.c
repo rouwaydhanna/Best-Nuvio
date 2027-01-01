@@ -78,6 +78,7 @@ int player_is_open(void);
 #include "screensaver.h"
 #include "tonight.h"
 #include "progress.h"
+#include "dropped.h"
 #include "trailer_imdb.h"
 #include "trailer_apple.h"
 #include "trailer_source.h"
@@ -2418,14 +2419,14 @@ static int tonightPlace(int n) {
 // out. Asked of the progress records, not told by the menu: that way marking it as watched
 // counts too, and Undo, which gives the records back, brings it back.
 static void resumeCheck(void) {
-  static unsigned seen;
+  static unsigned seen, seenDropped;
   static char seenId[sizeof resumeId];
-  unsigned rev = prog_revision();
+  unsigned rev = prog_revision(), given = dropped_revision();
   int gone;
-  if (rev == seen && !strcmp(seenId, resumeId)) return;
-  seen = rev;
+  if (rev == seen && given == seenDropped && !strcmp(seenId, resumeId)) return;
+  seen = rev; seenDropped = given;
   snprintf(seenId, sizeof seenId, "%s", resumeId);
-  gone = resumeId[0] && prog_removed_ms(resumeId) > 0;
+  gone = resumeId[0] && (prog_removed_ms(resumeId) > 0 || dropped_has(resumeId));
   if (gone != resumeGone) { resumeGone = gone; resumeRev++; }
 }
 

@@ -419,6 +419,22 @@ def rate(path, body):
     return {"added": {"movies": 1}, "not_found": {"movies": [], "shows": []}}
 
 
+# The shows given up on, with MOCK_DROPPED: a file with their numbers, which the app and the
+# walk change. With "down" in it Trakt takes none.
+def dropped(path, body=None):
+    f = os.environ["MOCK_DROPPED"]
+    now = open(f).read().split()
+    if body is None:
+        return [{"hidden_at": "2026-12-01T10:00:00.000Z", "type": "show", "show": {
+                 "title": title(int(j))[0], "ids": {"trakt": int(j), "tmdb": 1000 + int(j), "imdb": "tt99%05d" % int(j)}}} for j in now if j != "down"]
+    if "down" in now: return None
+    for t in body["shows"]:
+        j = str(int(t["ids"]["imdb"][4:]) if "imdb" in t["ids"] else t["ids"]["tmdb"] - 1000)
+        now = [x for x in now if x != j] + ([] if path.endswith("/remove") else [j])
+    open(f, "w").write(" ".join(now))
+    return {"added": {"shows": 1}, "not_found": {"shows": []}}
+
+
 # Every season of a show with its episodes' ratings, with MOCK_GRAPH: how many episodes each
 # season has ("13+13+13"). The first three are Daredevil's, the rest go up and down through every
 # color; the last season's last two episodes have no rating yet.
@@ -441,6 +457,9 @@ class H(BaseHTTPRequestHandler):
         if self.path.startswith("/trakt/sync/ratings") and os.environ.get("MOCK_RATED"):
             r = rate(self.path, json.loads(body))
             return self.out(json.dumps(r).encode(), "application/json") if r else self.send_error(503)
+        if self.path.startswith("/trakt/users/hidden/dropped") and os.environ.get("MOCK_DROPPED"):
+            r = dropped(self.path, json.loads(body))
+            return self.out(json.dumps(r).encode(), "application/json") if r else self.send_error(503)
         self.out(b"{}", "application/json") if self.path.startswith("/trakt/scrobble/") else self.send_error(404)
 
     def do_GET(self):
@@ -454,10 +473,14 @@ class H(BaseHTTPRequestHandler):
             r = tmdb(p[3:], parse_qs(urlsplit(self.path).query))
             return self.out(json.dumps(r).encode(), "application/json") if r else self.send_error(404)
         if p.startswith("/devmode/"): return self.out(json.dumps(devmode(p)).encode(), "application/json")
+        if p == "/trakt/users/hidden/dropped" and os.environ.get("MOCK_DROPPED"): return self.out(json.dumps(dropped(p)).encode(), "application/json")
         if p.startswith("/trakt/sync/") and os.environ.get("MOCK_RATED") and ratings(p[12:]) is not None:
             return self.out(json.dumps(ratings(p[12:])).encode(), "application/json")
         if p.startswith("/trakt/sync/") and os.environ.get("MOCK_SEEN") and seen(p[12:]) is not None:
-            return self.out(json.dumps(seen(p[12:])).encode(), "application/json")
+            r = seen(p[12:])
+            if p.endswith("/last_activities") and os.environ.get("MOCK_DROPPED"):
+                r["shows"] = {"dropped_at": "%d" % os.stat(os.environ["MOCK_DROPPED"]).st_mtime_ns}
+            return self.out(json.dumps(r).encode(), "application/json")
         if p.startswith("/trakt/sync/") and os.environ.get("MOCK_SAVED") and watchlist(p[12:]) is not None:
             return self.out(json.dumps(watchlist(p[12:])).encode(), "application/json")
         m = re.match(r"/trakt/shows/(tt\d+)/seasons$", p)
