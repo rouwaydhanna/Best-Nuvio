@@ -213,9 +213,20 @@ void video_hold(int hold) {
 #endif
   holdAsked = hold;
 }
+static int hlsAsk;
 int video_play(const char *u) {
+  int hls = hlsAsk;
+  hlsAsk = 0;
   snprintf(urlCurrent, sizeof urlCurrent, "%s", u ? u : "");
 #ifdef NV_MAC_VIDEO
+  // A TV that takes a channel and never loads it, unless it is handed over the right way
+  // (live_tv.c): NV_TV_TAKES=plain, app or file. For the walk "livestubborn".
+  { const char *takes = getenv("NV_TV_TAKES");
+    if (takes && u && (strstr(u, ".m3u8") || hls)) {
+      const char *way = !strncmp(u, "file://", 7) ? "file" : !hls ? "plain" : strstr(u, "/0.m3u8") ? "app" : "hls";
+      printf("[video] pretend TV: %s, takes %s\n", way, takes);
+      if (strcmp(way, takes)) { mac_video_stop(); return 1; }
+    } }
   mac_video_prefer_audio(lang_audio());
   if (video_before_load) video_before_load();   // as on the TV, so the walks see what it cuts off
   media_clock_sample(0, (double)SDL_GetTicks64() / 1000.0, 0);
@@ -350,6 +361,8 @@ double video_credits_named(void) { return 0.0; }
 double video_buffer_end(void) { return 0; }
 int    video_moves(void) { return video_pos() > .05; }
 void   video_set_private(int yes) { (void)yes; }
+void   video_set_hls(int yes) { hlsAsk = yes; }
+int    video_sized(void) { return video_ready(); }
 void video_set_dv(int dv) { (void)dv; }
 void video_set_film(int may) { (void)may; }
 int  video_can_land(void) { return 0; }
@@ -712,6 +725,7 @@ static int       vidW = 1920, vidH = 1080, vidRate = 30;
 static double    heardAt;                     // the last position the TV told, -1 = none yet
 static int       moves;                       // and it was another one than before
 static int       privateAsk, isPrivate;       // see video_set_private
+static int       hlsAsk, isHls;               // see video_set_hls
 static int       vidRateReceived;
 static long      vidBits;
 static char      vidScan[24] = "progressive";
@@ -2181,6 +2195,7 @@ static int playInner(const char *url, int withDV);
 int video_play(const char *url) {
   keepPaused = 0;
   isPrivate = privateAsk; privateAsk = 0;
+  isHls = hlsAsk; hlsAsk = 0;
   filmMay = filmAsk; filmAsk = 0;   // a trailer after a film is none
   tvMuteWants = 0;   // a new source plays with sound unless the trailer asks again
   startLoad = startRequest; startRequest = 0.0; startRetainedEm = 0;
@@ -2507,13 +2522,15 @@ static int playInner(const char *url, int withDV) {
   { char hh[768];
     buildHttpHeader(hh, sizeof hh);
   snprintf(load, sizeof load,
-      "{\"payload\":{\"option\":{\"useSeekableRanges\":true,"
+      "{\"payload\":{%s\"option\":{%s"
       "\"appId\":\"" NV_APP_ID "\","
-      "%s%s"
-      "\"bufferControl\":{\"userBufferCtrl\":false},"
+      "%s%s%s"
       "\"windowId\":\"%s\"}},"
       "\"uri\":\"%s\",\"type\":\"media\"}",
-      dolby, hh,
+      // BESIDE "option", not in it: LG's media server reads payload.mediaTransportType. What a
+      // film needs to jump in its file means nothing to a channel, and LG's browser leaves it out.
+      isHls ? "\"mediaTransportType\":\"HLS\"," : "", isHls ? "" : "\"useSeekableRanges\":true,",
+      dolby, hh, isHls ? "" : "\"bufferControl\":{\"userBufferCtrl\":false},",
       // On the ACB path the id is any marker (it just can't be empty, see
       // above); on webOS 5's it's the REAL address of the exported plane and a
       // wrong value here leaves the video with nowhere to go.
@@ -2527,7 +2544,7 @@ static int playInner(const char *url, int withDV) {
       return 0;
     } }
   { const char *host = strstr(url, "://");
-    if (isPrivate) printf("[video] URL: a channel at %.*s\n", host ? (int)strcspn(host + 3, "/?#") : 0, host ? host + 3 : "");
+    if (isPrivate) printf("[video] URL: a channel at %.*s%s\n", host ? (int)strcspn(host + 3, "/?#") : 0, host ? host + 3 : "", isHls ? ", as HLS" : "");
     else printf("[video] URL: %s\n", url);
     fflush(stdout); }
   msOfLoad = nowMs();
@@ -3038,6 +3055,8 @@ double video_duration(void)  { return durSec; }
 double video_buffer_end(void) { return bufferSec; }
 int    video_moves(void) { return moves; }
 void   video_set_private(int yes) { privateAsk = yes; }
+void   video_set_hls(int yes) { hlsAsk = yes; }
+int    video_sized(void) { return sawVideo; }
 int    video_playing(void)  { return is_playing; }
 int    video_ready(void)   { return ready; }
 int    video_can_land(void) { return filmOn && !ready && media[0] && film_state() == FILM_READY; }

@@ -215,6 +215,14 @@ int main(int argc, char **argv) {
     video_set_film(1); video_set_mp4(1); video_play(address("whole.mkv"));
     OK(asked("\nload ") && film_state() == FILM_OFF, "an MP4: LG's shows Dolby Vision in it");
 
+    puts("a channel says what kind of stream it is");
+    again(); wait_ms(300); video_set_hls(1); play("plain.mkv", 0);
+    OK(UNTIL(asked("\nload "), 2000) && asked("\"payload\":{\"mediaTransportType\":\"HLS\",\"option\":{") && !asked("useSeekableRanges") && !asked("bufferControl"), "beside its options, where LG looks for it");
+    OK(UNTIL(video_sized(), 3000) && video_width() == 320, "and it told its size");
+    again(); wait_ms(300); play("plain.mkv", 0);
+    OK(!video_sized(), "a guess is not its size");
+    OK(UNTIL(asked("\nload "), 2000) && !asked("mediaTransportType") && asked("\"option\":{\"useSeekableRanges\":true,\"appId\"") && asked("\"bufferControl\""), "a film goes as it always did");
+
     puts("a channel: loaded is not a picture yet");
     again(); play("plain.mkv", 1); UNTIL(video_ready(), 4000);
     video_stop(); stuck = 1;

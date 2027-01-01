@@ -9,13 +9,22 @@
 #define NV_LIVE_RELAY_H
 #include <stddef.h>
 
-// The address to give the TV for the channel at `url`: the same one when there is nothing wrong
-// with it, or one of ours. `headers` are "Name: value" lines, as in video_set_headers.
+// The other addresses the channel at `url` can be given to the TV by. Empty = not to be had.
+typedef struct {
+  char relay[96];        // ours: http://127.0.0.1:PORT/WORD/0.m3u8
+  char file[600];        // file://... a main list on the disk with whole addresses in it
+  char final[4096];      // where the redirects end
+} LiveLook;
+// Reads the channel's playlist. `headers` are "Name: value" lines, as in video_set_headers, and
+// `file` the path to write that list to (NULL = none).
 // BLOCKS for as long as the channel's server takes: call it from a thread.
-// 0 = the server says there is no such channel.
-int live_relay_address(const char *url, const char *headers, char *dst, size_t size);
+// 0 = there is no such channel, or its server refuses us.
+int live_relay_look(const char *url, const char *headers, const char *file, LiveLook *l);
+// How many playlists the TV has come for since the last look.
+int live_relay_asked(void);
 
 // A playlist as the TV gets it, for the test. `base` is where `text` came from. A main list
-// names its own lists by number (added with `add`); any other gets whole addresses. free() it.
+// names its own lists by number (added with `add`; NULL = whole addresses there too); any other
+// gets whole addresses. free() it.
 char *live_relay_plain(const char *text, const char *base, int (*add)(void *, const char *), void *who);
 #endif

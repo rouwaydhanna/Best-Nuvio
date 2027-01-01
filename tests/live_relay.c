@@ -61,20 +61,23 @@ static char *get(const char *url) {         // what the TV would hear, body only
 static char *nth(const char *url, int i) { static char u[300]; snprintf(u, sizeof u, "%.*s/%d.m3u8", (int)(strrchr(url, '/') - url), url, i); return u; }
 
 int main(void) {
-  char at[4096], first[4096], *b;
+  char at[4096], first[4096], *b, disk[] = "/tmp/nuvio-way.XXXXXX", url[60];
+  LiveLook l;
+  { int fd = mkstemp(disk); if (fd >= 0) close(fd); }
+  snprintf(url, sizeof url, "file://%s", disk);
   memset(jwt, 'x', sizeof jwt - 1);
   printf("which ones are taken:\n");
-  check("a plain channel keeps its own address", live_relay_address("https://plain.example/a.m3u8", "", at, sizeof at) && !strcmp(at, "https://plain.example/a.m3u8"));
-  asked = 0; live_relay_address("https://plain.example/b.m3u8", "", at, sizeof at);
-  check("its server is not asked again", !asked);
-  live_relay_address("http://box.example/user/word/1.ts", "", at, sizeof at);
-  check("one that is no playlist is not touched", !asked && !strcmp(at, "http://box.example/user/word/1.ts"));
-  check("one that is gone says so", !live_relay_address("https://gone.example/a.m3u8", "", at, sizeof at));
-  check("one that refuses us is left to the TV", live_relay_address("https://shut.example/a.m3u8", "", at, sizeof at) && strstr(at, "shut.example"));
-  check("so is one that doesn't answer", live_relay_address("https://down.example/a.m3u8", "", at, sizeof at) && strstr(at, "down.example"));
-  check("and one that leads to a web page", live_relay_address("https://page.example/a.m3u8", "", at, sizeof at) && strstr(at, "page.example"));
-  check("a winding one gets a short address here", live_relay_address("https://jmp.example/1.m3u8", "Referer: https://r.example\n", at, sizeof at) && !strncmp(at, "http://127.0.0.1:", 17) && strlen(at) < 64);
-  snprintf(first, sizeof first, "%s", at);
+  check("one that is gone says so", !live_relay_look("https://gone.example/a.m3u8", "", NULL, &l));
+  check("so does one that refuses us", !live_relay_look("https://shut.example/a.m3u8", "", NULL, &l));
+  check("no answer in time is not a no", live_relay_look("https://down.example/a.m3u8", "", NULL, &l) && !l.relay[0] && !l.final[0]);
+  check("one that leads to a web page has no other way", live_relay_look("https://page.example/a.m3u8", "", NULL, &l) && !l.relay[0] && !l.final[0]);
+  check("a plain one can come from here too", live_relay_look("https://plain.example/a.m3u8", "", NULL, &l) && l.relay[0] && !l.file[0] && !strcmp(l.final, "https://plain.example/a.m3u8"));
+  check("a winding one gets a short address here", live_relay_look("https://jmp.example/1.m3u8", "Referer: https://r.example\n", disk, &l) && !strncmp(l.relay, "http://127.0.0.1:", 17) && strlen(l.relay) < 64);
+  check("and it is known where it leads", !strncmp(l.final, "https://tv.example/ch/1/master.m3u8?j=xxx", 41) && strlen(l.final) > 2000);
+  { static char f[30000]; FILE *h = fopen(disk, "r"); size_t n = h ? fread(f, 1, sizeof f - 1, h) : 0; if (h) fclose(h); f[n] = 0;
+    check("the list on the disk has whole addresses", !strcmp(l.file, url) && strstr(f, "\nhttps://tv.example/ch/1/v(1)/high.m3u8?j=x") && strstr(f, "URI=\"https://tv.example/ch/1/audio/lang(sv)/a.m3u8?j=x") && !strstr(f, "SUBTITLES")); }
+  check("the TV has not been here", !live_relay_asked());
+  snprintf(at, sizeof at, "%s", l.relay); snprintf(first, sizeof first, "%s", at);
 
   printf("\nthe main list:\n");
   b = get(at);
@@ -83,6 +86,8 @@ int main(void) {
   check("no subtitles, and no quality that asks for them", !strstr(b, "SUBTITLES") && !strstr(b, "CLOSED") && !strstr(b, "I-FRAME"));
   check("the sound has its list", strstr(b, "NAME=\"Swedish, original\",DEFAULT=YES,URI=\"1.m3u8\"\n") != NULL);
   check("so has each quality", strstr(b, "AUDIO=\"audio\",PROGRAM-ID=1\n2.m3u8\n") && strstr(b, "BANDWIDTH=3000,AUDIO=\"audio\"\n3.m3u8\n"));
+
+  check("the TV has been here once", live_relay_asked() == 1);
 
   printf("\nthe pieces:\n");
   b = get(nth(first, 2));
@@ -98,8 +103,9 @@ int main(void) {
   printf("\nthe door:\n");
   check("a list that isn't there", !get(nth(first, 9))[0]);
   { char u[300]; snprintf(u, sizeof u, "%.*s/aaaaaaaaaaaaaaaa/0.m3u8", (int)(strchr(first + 7, '/') - first), first); check("another word doesn't open it", !get(u)[0]); }
-  for (int i = 0; i < 4; i++) live_relay_address("https://jmp.example/1.m3u8", "", at, sizeof at);
+  for (int i = 0; i < 4; i++) { live_relay_look("https://jmp.example/1.m3u8", "", NULL, &l); snprintf(at, sizeof at, "%s", l.relay); }
   check("four channels later the first is forgotten", !get(first)[0] && get(at)[0]);
   printf("\n%s\n", bad ? "FAILED" : "all ok");
+  unlink(disk);
   return bad != 0;
 }

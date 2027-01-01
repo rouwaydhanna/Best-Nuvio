@@ -146,6 +146,11 @@ double video_credits_named(void);
 int    video_moves(void);
 // The next source's address and headers stay out of the log: a channel's carries its login.
 void   video_set_private(int yes);
+// The next source is a live playlist, and the TV has to be told so: {"mediaTransportType":"HLS"}
+// beside "option" in the load, as LG's own browser does. Without it uMS takes the address and
+// loads nothing, with no error (seen on the C4, 2.27.1). Call BEFORE video_play; it counts once.
+void   video_set_hls(int yes);
+int    video_sized(void);      // 1 once this source told its size: video_width is not a guess any more
 double video_buffer_end(void); // how far the buffer covers (s); 0 if unknown
 // How long (ms) the pipeline has been stopped waiting for data, from uMS's
 // bufferingStart/bufferingEnd event pair; 0 when NOT buffering.

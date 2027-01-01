@@ -256,6 +256,9 @@ int main(void) {
     check("o quadro seguinte pinta a copia", spanel_n_bgs() - f0, 1);
     frame_(w); SDL_GL_SwapWindow(w);   // a frame only copying
     canStop = 0;
+    // Home wasn't drawn while the copy stood for it. After 1.5 s of that its rows come in one
+    // by one again (reenters, home.c), and two frames can take that long on GitHub's machine.
+    { Uint32 t = SDL_GetTicks(); while (SDL_GetTicks() - t < 2500) frames(w, 1); }
     frame_(w); b = read_in(); SDL_GL_SwapWindow(w);
     canStop = 1;
     for (k = 0; k < 1920 * 1080 * 4; k++) {

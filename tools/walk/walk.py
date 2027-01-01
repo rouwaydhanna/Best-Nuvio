@@ -151,7 +151,7 @@ class App:
             with open(self.data + "/ajustes.txt", "a") as f: f.write("liveTvLocal 0\n")
             if live[0]:
                 tv = free_port()
-                self.procs.append(subprocess.Popen([sys.executable, HERE + "/live.py", str(tv), str(live[0]), film(a, still=a.film)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=with_me))
+                self.procs.append(subprocess.Popen([sys.executable, HERE + "/live.py", str(tv), str(live[0]), film(a, still=a.film)], env=dict(os.environ, **dict(x[4:].split("=", 1) for x in o if x.startswith("env:"))), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=with_me))
                 wait_port(tv)
                 open(self.data + "/live-sources-p1.txt", "w").write("source\t1\t%d\thttp://127.0.0.1:%d/list.m3u\t\t\t\t\t0\t0\n" % (1, tv))
         # A display number of our own (the addon's port): letting several Xvfb pick
