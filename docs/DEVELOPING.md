@@ -9,7 +9,7 @@ sessions, CI) or macOS.
 | Path | What |
 | --- | --- |
 | `src/` | The app: C, SDL2 + GLES2, FFmpeg/libass. Everything is English (identifiers, files, comments, logs) since 1.6.31. One `.c` per module (`home.c`, `detail.c`, `player.c`, `trailer.c`, ...). |
-| `src/lang_tab_pt.h` | Portuguese UI translations, keyed by the English literal, **sorted by UTF-8 bytes**. |
+| `src/lang_tab_pt.h` | Legacy Portuguese, keyed by the English literal, **sorted by UTF-8 bytes**. New text does not go here. |
 | `src/lang_tab.h` | The older table keyed by Portuguese: still translates Portuguese literals left in the code and Portuguese data when the UI is English. |
 | `tests/` | One `name.sh` (builds and runs) + `name.c` per test. `*_shot.sh` render screens for a human to look at. |
 | `tools/` | Build scripts (`arm.sh` TV, `mac.sh`, `build-linux.sh`), test runner, preview, i18n tools, Tizen bits. |
@@ -611,12 +611,10 @@ speed than 1x and "HDR off" stay with LG's pipeline.
 
 ## Translations
 
-UI text is written in English in the code and translated to Portuguese at draw
-time when the interface is Portuguese (`src/lang_tab_pt.h`). New on-screen text
-needs an entry: put `English<TAB>Portuguese` lines in a file and run
-`python3 tools/i18n-add.py file.tsv` (it keeps the byte order the lookup
-needs), then `bash tools/test-all.sh i18n`. Never call `i18n()` off the UI
-thread.
+The app is English only: new on-screen text needs no entry anywhere. The Portuguese
+of the fork it came from is legacy and will be removed; until then an older text may
+still have one in `src/lang_tab_pt.h`. `bash tools/test-all.sh i18n` checks that no
+Portuguese reaches the English screen. Never call `i18n()` off the UI thread.
 
 `src/lang_tab.h` (Portuguese -> English) is the table from before the code was
 translated (1.6.31). Some literals stayed Portuguese on purpose because they are

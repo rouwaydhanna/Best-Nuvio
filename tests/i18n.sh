@@ -1,5 +1,7 @@
 #!/bin/bash
-# THE TABLE ANSWERS, IS SORTED, AND NOBODY IS MISSING.
+# NO PORTUGUESE ON THE ENGLISH SCREEN, AND THE OLD TABLES ANSWER AND ARE SORTED.
+#
+# New text is English only and needs no entry (Roro, 2027-01-01).
 #
 # These are three different questions and issue #12 stumbled on all three in
 # separate rounds: missing key (Portuguese text on screen), out-of-order table

@@ -43,8 +43,7 @@ How to build, test, preview and release it is in
 [AVISOS.md](AVISOS.md), and the rebuilt subtitle and Continue watching engines in
 [ENGINE-REBUILD.md](ENGINE-REBUILD.md) (in Portuguese).
 
-No keys, tokens or accounts are in the repository. The interface is in English,
-with Portuguese as a second language.
+No keys, tokens or accounts are in the repository. The interface is in English.
 
 ## Credits
 

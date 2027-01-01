@@ -14,8 +14,8 @@ docs/DEVELOPING.md.
 - Main journeys in the real app: `python3 tools/walk/walk.py [name]`, one line
   each in `tools/walk/journeys.txt`; add one for a new feature.
 - Screenshots of the real app: `bash tools/preview/preview.sh "Down Right,Return"`
-- UI text is written in English; add its Portuguese with
-  `python3 tools/i18n-add.py file.tsv` (lines `English<TAB>Portuguese`).
+- UI text is English only. Don't add Portuguese: what is there is legacy, and
+  will be removed.
 - Everything is English: names, files, comments, logs (renamed in 1.6.31).
   Persisted keys and file names on the TV (settings keys, `agenda-p1.txt`,
   `.nuvio` paths, JSON fields) stay as they were: don't rename them without

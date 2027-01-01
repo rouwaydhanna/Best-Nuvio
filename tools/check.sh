@@ -4,7 +4,7 @@
 #   bash tools/check.sh          # all of it, about 10 minutes on 4 cores
 #   bash tools/check.sh quick    # the first four, about 4 minutes: for any push
 #
-#   1. words     every phrase on screen has its Portuguese (tests/i18n.sh)
+#   1. words     no old Portuguese shows on screen (tests/i18n.sh)
 #   2. build     the whole app compiles
 #   3. tests     the test suite (tools/test-all.sh)
 #   4. walks     the main journeys in the real app, with the memory checker

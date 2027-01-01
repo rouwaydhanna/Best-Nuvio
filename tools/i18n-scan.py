@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Finds interface text that does NOT go through the translation table.
+"""Finds PORTUGUESE interface text that would reach the English screen.
+
+The app is English only since 2027-01-01: new text needs no Portuguese, and English
+text without an entry in a table is fine (see looks_portuguese). What is left to find is
+old Portuguese in the code that no table turns into English.
 
 WHY IT EXISTS. Three rounds of issue #12 were solved by hand, and every
 release the reporter sent a photo of one more screen in Portuguese. A sweep by hand
@@ -10,7 +14,7 @@ TWO FAMILIES OF DEFECT, and they are fixed in different ways:
 
   1. LITERAL DRAWN WITHOUT A KEY. text.c calls i18n() on everything it draws, so
      a loose literal TRANSLATES — if the key is in the table. Without the key it
-     shows untranslated. Fix: add the line to lang_tab_pt.h.
+     shows in Portuguese. Fix: write it in English in the code.
 
   2. PHRASE BUILT WITH snprintf. The final string ("Resume S1E1") never matches
      any key. Fix: wrap the FORMAT — snprintf(b, n, i18n("..."), x)
@@ -121,6 +125,13 @@ PT = re.compile(
     r"por|dia|dias|curtidas|conhecido|título|titulo|títulos|titulos|"
     r"coleção|colecao|gênero|genero|nudez|leve|moderado|severo)\b",
     re.IGNORECASE)
+
+# Words of PT that are English words too. They prove nothing by themselves.
+ENGLISH_TOO = {"do", "as", "os", "com", "poster", "para", "sobre"}
+
+def looks_portuguese(s):
+    s = re.sub(r"%[-+0-9.]*l*[a-zA-Z]", " ", s)     # the "dE" of S%dE%d is no word
+    return any(m.group(0).lower() not in ENGLISH_TOO for m in PT.finditer(s))
 
 def eh_phrase(s):
     """Tem cara de frase de interface? Descarta formato puro, id, url, chave JSON."""
@@ -472,6 +483,8 @@ def sweep():
                       or RE_I18N.search(ctx) is not None)
             if not direct and not PT.search(s):
                 continue
+            if not looks_portuguese(s):
+                continue                      # English needs no entry
             # BY WHOLE NAME, not by substring: "printf" matches inside
             # "snprintf", and that is how "A seguir" (posplay.c) — one of the
             # screens in #12's photo — slipped by in this very tool.
@@ -496,7 +509,7 @@ if __name__ == "__main__":
     if "--tabela" in sys.argv:
         for s in sorted(tab): print('  { "%s", "" },' % s.replace('"', '\\"'))
         sys.exit(0)
-    print("=== (1) literal drawn WITHOUT a key in the table: %d ===" % len(tab))
+    print("=== (1) Portuguese literal drawn without its English: %d ===" % len(tab))
     for s in sorted(tab):
         print("  %-72s %s" % (repr(s)[:72], ", ".join(tab[s][:3])))
     print()

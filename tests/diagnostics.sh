@@ -55,9 +55,9 @@ for arq in ("src/diagnostics.c", "src/tv_profile.c"):
             if re.fullmatch(r"[%\d. →×·a-z/MB]*", s): continue      # "%ld / %ld MB"
             if re.match(r"[a-z0-9_]+=", s): continue                # report line or file on disk
             if re.fullmatch(r"[a-z0-9-]+\.(txt|cfg|checkpoint)", s): continue   # file name
-            faltam.append(f"{arq}:{n}: {s!r}")
+            if v.looks_portuguese(s): faltam.append(f"{arq}:{n}: {s!r}")
 if faltam:
-    print("missing from lang_tab_pt.h:"); print("\n".join(faltam)); sys.exit(1)
-print("ok  every phrase of the diagnostics screen has its Portuguese")
+    print("Portuguese on the English screen:"); print("\n".join(faltam)); sys.exit(1)
+print("ok  no Portuguese is left on the diagnostics screen")
 EOF
 echo "diagnostics: all ok"
