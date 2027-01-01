@@ -146,11 +146,14 @@ Settings > Live TV > NordVPN.
 - Cloud sessions can't reach port 89. `tests/nord.py` is a pretend Nord with a certificate of its
   own; `tests/nord.sh` runs the real libcurl against it, and the walks `nord`, `nordno`,
   `nordshut` the app (option `nord`, `nord:refuses`, `nord:blocked`).
+<<<<<<< HEAD
 - A Live TV channel whose server says 403 or 451 is fetched through its group's country by itself
   (`live_relay_abroad()`), when there is a login. Everything of it then passes `live_relay.c`: its
   lists and, unlike other channels, its pieces and keys too, under numbers of ours (`p12.ts`),
   because the TV itself would be turned away. A BBC address for DASH becomes the same channel's HLS
   one. Walks: `liveabroad`, `liveshut` (env `NV_SHUT`).
+=======
+>>>>>>> origin/main
 - Only the TV can tell whether its libcurl can use a secure proxy and whether the BBC lets Nord's
   servers in: both are in the log, lines `[nord]`.
 
