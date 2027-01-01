@@ -29,6 +29,7 @@ typedef enum {
   MENU_PROFILE,
   MENU_SETTINGS,
   MENU_DISCOVER,
+  MENU_LIVE,        // Live TV, only while it is on (Settings > Live TV)
   MENU_N
 } MenuDest;
 

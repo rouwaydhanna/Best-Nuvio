@@ -145,6 +145,14 @@ class App:
                 for f, t in (("tmdb.txt", "0123456789abcdef0123456789abcdef\n"), ("trakt.txt", "mock\tmock\n")):
                     if os.path.lexists(art + "/" + f): os.remove(art + "/" + f)
                     open(art + "/" + f, "w").write(t)
+        live = [int(x[5:]) for x in o if x.startswith("live:")]
+        if live:               # Live TV is on, with a pretend list of this many channels (live.py); live:0 = nothing added yet
+            with open(self.data + "/ajustes.txt", "a") as f: f.write("liveTvLocal 0\n")
+            if live[0]:
+                tv = free_port()
+                self.procs.append(subprocess.Popen([sys.executable, HERE + "/live.py", str(tv), str(live[0]), film(a, still=a.film)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=with_me))
+                wait_port(tv)
+                open(self.data + "/live-sources-p1.txt", "w").write("source\t1\t%d\thttp://127.0.0.1:%d/list.m3u\t\t\t\t\t0\t0\n" % (1, tv))
         # A display number of our own (the addon's port): letting several Xvfb pick
         # one at the same moment (-displayfd) sometimes left a walk without a screen.
         disp, x11 = str(port), "/tmp/.X11-unix/X%d" % port
@@ -167,6 +175,7 @@ class App:
         if "trailers" in o: env["NV_TRAILERS"] = "1"
         if "trakt-mute" in o and not os.path.lexists(art + "/trakt.txt"): open(art + "/trakt.txt", "w").write("none\tnone\n")
         env.pop("NV_FAKE_NET", None)
+        if live: env.update(NV_LIVE_ONE_GUIDE="1")   # no guide from the net, only the list's own
         dev = [x[8:] for x in o if x.startswith("devmode:")]
         if "tmdb" in o or "seekr" in o or dev: env["NV_FAKE_NET"] = "http://127.0.0.1:%d" % port
         if dev:             # a TV that deletes its apps, refuses them its storage, and has a database that survives
@@ -401,6 +410,7 @@ def check(app, cond, s=None):
         name, what = c[5:].split(":", 1); p = os.path.join(app.data, name)
         ok = os.path.exists(p) and re.search(what, open(p, errors="replace").read()) is not None
     elif c.startswith("open="): ok = c[5:] in s["open"]
+    elif c.startswith("live~"): ok = re.search(c[5:], s["live"]) is not None
     elif c.startswith("sub~"): ok = re.search(c[4:], s["sub"]) is not None
     elif ">" in c: k, v = c.split(">"); ok = float(s[k]) > float(v)
     elif "<" in c: k, v = c.split("<"); ok = float(s[k]) < float(v)
@@ -415,8 +425,8 @@ def until(app, cond, ms=20000):
         ok, s = check(app, cond)
         if ok: return
         if time.time() > t:
-            raise Broken("expected %s, but: screen=%s open=%s title=%s video=%s pos=%s corner=%s audio=%s sub=%s" % (
-                cond, s["screen"], s["open"], s["title"], s["video"], s["pos"], s["corner"], s["audio"], s["sub"]))
+            raise Broken("expected %s, but: screen=%s open=%s title=%s video=%s pos=%s corner=%s audio=%s sub=%s live=%s" % (
+                cond, s["screen"], s["open"], s["title"], s["video"], s["pos"], s["corner"], s["audio"], s["sub"], s["live"]))
         app.ask("wait 150")
 
 

@@ -608,11 +608,12 @@ static void choose(const LiveList *l) {
   job.n = 0;
   if (own[0]) from(own, -1);
   else {
+    int only = getenv("NV_LIVE_ONE_GUIDE") != NULL;   // the walks: the list's own, and nothing from the net
     unsigned char pluto[256] = { 0 };
     for (int i = 0; i < l->n; i++) { const char *h = LIVE_TEXT(l, l->chan[i].hint); int c = l->group[l->chan[i].group].country; if (c >= 0 && c < 256 && (strstr(h, "/plu-") || strstr(h, "pluto.tv"))) pluto[c] = 1; }
     for (int g = 0; g < l->nGroups; g++) {
       int c = l->group[g].country;
-      if (c < 0) continue;
+      if (c < 0 || only) continue;
       if (pluto[c]) {
         char low[3] = { (char)tolower(live_country_code(c)[0]), (char)tolower(live_country_code(c)[1]), 0 };
         snprintf(u, sizeof u, "https://i.mjh.nz/PlutoTV/%s.xml.gz", !strcmp(low, "uk") ? "gb" : low); from(u, c);

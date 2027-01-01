@@ -59,6 +59,7 @@
 #include "field.h"
 #include "phone_card.h"
 #include "live_add.h"
+#include "live_title.h"
 #include "truehd_card.h"
 #include "dolby_card.h"
 #include "yours.h"
@@ -230,6 +231,7 @@ static Uint32 sourceVODSince;
 static int    sourceNoticeCard;         // the card on screen is about a source that played a notice
 static int    sourceVODHeavy;           // left for stopping to load again and again
 static void clearSourceVOD(void);
+static void liveFilmStep(int opened, int fetching);
 #define CHANNEL_SOURCE_DEADLINE_MS 12000
 // SHORT DEADLINE for a source that ALREADY PROVED bad. The playlist check
 // (stream_channel_first_live) classifies each candidate before playing; when
@@ -430,6 +432,7 @@ static int requestSourceJob(int kind, unsigned gen, const char *id, int renewing
 #include "art_swap.h"
 #include "alerts.h"
 #include "island.h"
+#include "live_tv.h"
 #include <stdio.h>
 
 static Screen_ screen = SCREEN_HOME;
@@ -439,7 +442,7 @@ static int leftByUp;       // CIMA no limite superior entrega foco ao menu
 // page, the player, a question or typing on top keep the key to themselves.
 static int panelHere(void) {
   return !player_is_open() && !detail_is_open() && !keyboard_is_open() &&
-         screen != SCREEN_LOGIN && screen != SCREEN_CHOICE_PROFILE && screen != SCREEN_DIAGNOSTICS &&
+         screen != SCREEN_LOGIN && screen != SCREEN_CHOICE_PROFILE && screen != SCREEN_DIAGNOSTICS && screen != SCREEN_LIVE &&
          !(screen == SCREEN_SETTINGS && settings_modal_is_open()) &&
          !(screen == SCREEN_ADDONS && addons_ui_modal_is_open());
 }
@@ -579,8 +582,12 @@ static int overDrawn;                // the photograph has been on screen at lea
 
 static int   swapWaits;              // see app_snap_wait
 static float swapWas;                // what was left of the fade a new swap cut short
+static void leaveTitle(void);
 static void swapScreen(Screen_ new2) {
   if (new2 == screen) return;
+  if (new2 == SCREEN_LIVE) {          // one picture at a time
+    if (player_mini_film()) leaveTitle(); else if (player_mini_active()) player_close_mini();
+  } else if (screen == SCREEN_LIVE) live_tv_leave();
   field_dismiss();   // the TV's keyboard does not outlive the page that called it
   phone_card_dismiss();
   live_add_dismiss();
@@ -596,6 +603,8 @@ static void swapScreen(Screen_ new2) {
     swapOf = screen;
     swapPhase = 1;
   }
+  // The channel goes to the corner: the new page closes over its picture instead.
+  if (screen == SCREEN_LIVE && live_tv_corner()) swapPhase = 0;
   screen = new2;
   // Each screen clears its own state when opened: going back to search with the
   // text from two navigations ago would be garbage, not useful memory.
@@ -608,6 +617,7 @@ static void swapScreen(Screen_ new2) {
     case SCREEN_SCHEDULE:     schedule_ui_start();   break;
     case SCREEN_FIND:        find_start();        break;
     case SCREEN_YOURS:       yours_start();       break;
+    case SCREEN_LIVE:        live_tv_start();     break;
     case SCREEN_PROFILE:     profile_open(); requestProfile(); break;
     case SCREEN_SETTINGS:    settings_start();    break;
     case SCREEN_DIAGNOSTICS: diagnostics_start(); break;
@@ -772,13 +782,42 @@ static void playerDetails(void) {
 // One media element on the TV: an automatic trailer stays shut while a film is in
 // the corner, and one the person asked for closes the corner first.
 static int trailerGuard(int wanted) {
+  if (live_tv_has() || live_tv_corner()) {
+    if (!wanted) return 1;
+    live_tv_let_go();
+    return 0;
+  }
   if (!player_mini_film()) return 0;
   if (!wanted) return 1;
   leaveTitle();
   return 0;
 }
+static int homeTopFree(void) {      // nothing over Home, and it is at its top: Back is the corner's
+  return screen == SCREEN_HOME && !detail_is_open() && !spanel_is_open() && !menu_is_open() && !ctx_is_open() &&
+         !see_all_is_open() && !notices_is_open() && home_at_top();
+}
+// Something that has the screen for itself: the corner shuts its picture meanwhile.
+static int cornerCovered(void) {
+  return stream_sheet_is_open() || tracks_is_open() || spanel_is_open() || notices_is_open() ||
+         episodes_is_open() || art_swap_is_open() || update_is_open() ||
+         (screen == SCREEN_SETTINGS && settings_modal_is_open()) ||
+         (screen == SCREEN_ADDONS && addons_ui_modal_is_open());
+}
 static void cornerStep(void) {
   int film = player_mini_film();
+  // Live TV takes the picture: a film in the corner ends there, its place is kept.
+  if (film && screen == SCREEN_LIVE && !detail_is_open()) { leaveTitle(); film = 0; }
+  if (live_tv_has() || live_tv_corner()) {
+    // A film opens, or there is nobody to watch it.
+    if (player_is_open() || player_mini_active() || screen == SCREEN_GUIDE || screen == SCREEN_LOGIN || screen == SCREEN_CHOICE_PROFILE) live_tv_let_go();
+    else if (live_tv_corner()) {
+      menu_set_corner(1);
+      live_tv_corner_cover(cornerCovered(), menu_on_corner(),
+                           settings_one_row() && !see_all_is_open() && (detail_is_open() || screen == SCREEN_HOME || screen == SCREEN_YOURS));
+      if (menu_asked_corner()) live_tv_back();
+      return;
+    }
+  }
   if (film && (player_mini_ended() || player_mini_faded() || screen == SCREEN_GUIDE || screen == SCREEN_LOGIN ||
                screen == SCREEN_CHOICE_PROFILE)) { leaveTitle(); film = 0; }
   menu_set_corner(film);
@@ -787,10 +826,7 @@ static void cornerStep(void) {
                     (detail_is_open() || screen == SCREEN_HOME || screen == SCREEN_YOURS));
   if (!film) return;
   player_mini_focus(menu_on_corner());
-  player_mini_cover(stream_sheet_is_open() || tracks_is_open() || spanel_is_open() || notices_is_open() ||
-                    episodes_is_open() || art_swap_is_open() || update_is_open() ||
-                    (screen == SCREEN_SETTINGS && settings_modal_is_open()) ||
-                    (screen == SCREEN_ADDONS && addons_ui_modal_is_open()));
+  player_mini_cover(cornerCovered());
 }
 
 static void episodeOfDetail(void) {
@@ -1501,6 +1537,13 @@ void app_event(const SDL_Event *e) {
     return;
   }
   // THE NOTICE CENTER comes right after the log panel: with the toast on screen
+  if (screen == SCREEN_LIVE && live_add_is_open()) { live_add_event(e); return; }
+  // LIVE TV: what the clock offers about a channel, and CH+ and CH-, which change the channel
+  // there whatever else they mean elsewhere.
+  if (live_tv_note_event(e)) return;
+  if (screen == SCREEN_LIVE && e->type == SDL_KEYDOWN &&
+      (e->key.keysym.scancode == NV_SCANCODE_CH_UP || e->key.keysym.scancode == NV_SCANCODE_CH_DOWN) &&
+      !menu_is_open() && !notices_is_open() && !player_is_open() && !detail_is_open() && !update_is_open()) { live_tv_event(e); return; }
   // BLUE/CH+ open the list, and with the list open it eats the keyboard.
   // Outside those two states it touches nothing (see notices.h).
   if (notices_event(e)) return;
@@ -1537,7 +1580,7 @@ void app_event(const SDL_Event *e) {
   if(e->type==SDL_KEYDOWN && !e->key.repeat &&
      (e->key.keysym.scancode==NV_SCANCODE_BLUE ||
       (e->key.keysym.sym==SDLK_s && screen==SCREEN_HOME)) &&   // elsewhere it is a letter
-     panelHere() && !player_mini_active()) {
+     panelHere() && !player_mini_active() && !live_tv_corner()) {
     static Uint32 lastTouch;
     Uint32 nowKey = SDL_GetTicks();
     if (nowKey - lastTouch < 400) return;   // repeticao do firmware
@@ -1664,6 +1707,15 @@ void app_event(const SDL_Event *e) {
       return;
     }
   }
+  // A live channel in the corner: the same keys.
+  if (live_tv_corner() && !player_is_open() && e->type == SDL_KEYDOWN) {
+    SDL_Keycode mk = e->key.keysym.sym;
+    int msc = e->key.keysym.scancode;
+    if ((mk == SDLK_AC_BACK || mk == SDLK_ESCAPE || mk == SDLK_BACKSPACE || mk == SDLK_DELETE || msc == NV_SCANCODE_BACK) &&
+        homeTopFree()) { live_tv_end(); return; }
+    if (msc == NV_SCANCODE_BLUE && !spanel_is_open()) { live_tv_back(); return; }
+    if (!spanel_is_open() && live_tv_corner_event(e)) return;
+  }
   // The PiP may still follow navigation, but the bar must not capture the D-pad
   // over it. If a channel was minimized while the bar was animating, close the
   // layer before handing the keys back.
@@ -1699,6 +1751,7 @@ void app_event(const SDL_Event *e) {
     case SCREEN_SCHEDULE:     schedule_ui_event(e);   break;
     case SCREEN_FIND:        find_event(e);       break;
     case SCREEN_YOURS:       yours_event(e);      break;
+    case SCREEN_LIVE:        live_tv_event(e);    break;
     case SCREEN_PROFILE:     profile_event(e);     break;
     case SCREEN_SOCIAL:     social_event(e);     break;
     case SCREEN_ADDONS:     addons_ui_event(e);   break;
@@ -1845,7 +1898,8 @@ static void swapOfTitleIfRequested(void) {
     }
     // Request from inside the PLAYER: the detail page opened under the video and
     // nobody saw it — "I click and nothing happens". The player closes first.
-    if (new_one >= 0) { if (player_is_open()) player_end(); openByIndex(new_one); } }
+    if (new_one >= 0) { if (player_is_open()) player_end(); openByIndex(new_one); }
+    liveFilmStep(new_one >= 0, live); }
 }
 
 // WHAT WAS UNSAVED HERE STAYS UNSAVED (see saved_removed_ms), unless some source
@@ -1964,6 +2018,29 @@ static void otherEpisodeStep(float dt) {
   waitingSource = 1;
 }
 
+// "From the start" on live TV: the program is looked up by its title, its page opens, and it
+// plays from the beginning with the usual sources.
+static void liveFilmStep(int opened, int fetching) {
+  static int waits, season, episode, film;      // 1 = its title is being looked up, 2 = its page is on its way
+  static Uint32 since;
+  char title[200], imdb[24];
+  int year, r;
+  long tmdb = 0;
+  if (live_tv_asked_title(title, sizeof title, &year, &season, &episode, &film)) { live_title_look(title, year, film); waits = 1; }
+  if (!waits) return;
+  if (screen != SCREEN_LIVE || player_is_open()) { waits = 0; live_title_forget(); return; }
+  if (waits == 1 && (r = live_title_found(&tmdb, imdb, sizeof imdb))) {
+    waits = r > 0 ? 2 : 0; since = SDL_GetTicks();
+    if (tmdb) desc_request_title_tmdb(tmdb, film ? "movie" : "tv");
+    else if (r > 0) desc_request_title(imdb);
+    else live_tv_tell(i18n("Not found"), i18n("Nobody knows this one by its title"));
+    return;
+  }
+  if (waits == 2 && opened) {
+    waits = 0; cwPlayT = season; cwPlayE = episode;
+    detail_request_of_start();
+  } else if (waits == 2 && !fetching && SDL_GetTicks() - since > 1500u) waits = 0;
+}
 void app_update(float dt, Uint32 now) {
   // Reduced motion applies to EVERY spring and ramp in the app (anim.h), not
   // just the screens that remembered to ask. One read per frame.
@@ -1971,7 +2048,7 @@ void app_update(float dt, Uint32 now) {
   // SCREENSAVER: never over playback (player, channel mini player, a
   // full-screen trailer) nor over the login, which has a code to read.
   screensaver_update(dt, now,
-                     player_is_open() || player_mini_active() || trailer_full() ||
+                     player_is_open() || player_mini_active() || trailer_full() || live_tv_has() ||
                      screen == SCREEN_LOGIN);
   diagnostics_intro_update(dt, now);
   cancelSourceIfLeft();
@@ -2067,7 +2144,8 @@ void app_update(float dt, Uint32 now) {
                             screen == SCREEN_SEARCH || screen == SCREEN_FIND ? MENU_FETCH :
                             screen == SCREEN_DISCOVER ? MENU_DISCOVER :
                             screen == SCREEN_LIBRARY || screen == SCREEN_YOURS ? MENU_LIBRARY :
-                            screen == SCREEN_SCHEDULE ? MENU_SCHEDULE : MENU_START);
+                            screen == SCREEN_SCHEDULE ? MENU_SCHEDULE :
+                            screen == SCREEN_LIVE ? MENU_LIVE : MENU_START);
         return;
       }
       // Back = "carry on with whoever was there". Only applies when there's a
@@ -2533,8 +2611,23 @@ void app_update(float dt, Uint32 now) {
       case MENU_LIBRARY: swapScreen(settings_three_places() ? SCREEN_YOURS : SCREEN_LIBRARY); break;
       case MENU_SCHEDULE:     swapScreen(SCREEN_SCHEDULE);     break;
       case MENU_SETTINGS:    swapScreen(SCREEN_SETTINGS);    break;
+      case MENU_LIVE:        if (live_tv_corner()) live_tv_back(); else swapScreen(SCREEN_LIVE); break;
       default:              swapScreen(SCREEN_HOME);       break;
     }
+  }
+  // LIVE TV: where its page wants to go, and the page coming back when the corner grew whole.
+  if (screen == SCREEN_LIVE) {
+    switch (live_tv_asked()) {
+      case LIVE_TO_BAR: if (sidebar_allowed()) menu_open(); break;
+      case LIVE_HOME:   swapScreen(SCREEN_HOME); menu_set_dest(MENU_START); break;
+      case LIVE_ADD:    live_add_open(); break;
+      default: break;
+    }
+  } else if (live_tv_asked_page()) {
+    if (detail_is_open()) detail_close_now();
+    if (menu_is_open()) menu_close();
+    swapScreen(SCREEN_LIVE);
+    menu_set_dest(MENU_LIVE);
   }
   if (screen == SCREEN_YOURS) {
     YoursPage p = yours_asked_page();
@@ -3421,6 +3514,10 @@ void app_update(float dt, Uint32 now) {
       it.meta   = ci ? ci->meta : NULL;
       detail_open(&it);
     } }
+  // Off, it returns at once. 2 = the bar over the page has the keys.
+  { int n = live_add_kept(); if (n) live_tv_ready(n); }
+  if (screen == SCREEN_LIVE) live_add_update(dt);
+  live_tv_update(dt, now, screen != SCREEN_LIVE || player_is_open() || detail_is_open() ? 0 : menu_is_open() ? 2 : 1);
   switch (screen) {
     case SCREEN_EXPLORE:   explore_update(dt, now);   break;
     case SCREEN_SEARCH:      search_update(dt, now);      break;
@@ -3430,6 +3527,7 @@ void app_update(float dt, Uint32 now) {
     case SCREEN_FIND:        find_update(dt, now);         break;
     case SCREEN_YOURS:       yours_update(dt, now);        break;
     case SCREEN_PROFILE:     break;
+    case SCREEN_LIVE:        break;
     case SCREEN_SETTINGS:    settings_update(dt, now);    break;
     case SCREEN_DIAGNOSTICS: diagnostics_update(dt, now); break;
     default:              home_update(dt, now);       break;
@@ -3444,7 +3542,7 @@ void app_update(float dt, Uint32 now) {
   // trailer then never started for the whole session.
   { int light = menu_is_open() || ctx_is_open(), clear =
                      login_done() &&
-                     !player_is_open() && !player_mini_active() && !detail_is_open() && !spanel_is_open() &&
+                     !player_is_open() && !player_mini_active() && !live_tv_has() && !detail_is_open() && !spanel_is_open() &&
                      !see_all_is_open() && !notices_is_open() &&
                      !notices_card_is_open() && !sintro_is_open() && !pip_intro_is_open() &&
                      !whatsnew_is_open() && !whatsnew11_is_open() && !whatsnew12_is_open() &&
@@ -3529,6 +3627,7 @@ static void drawScreen(Screen_ t, Uint32 now) {
       case SCREEN_SCHEDULE:     schedule_ui_draw(now);   break;
       case SCREEN_FIND:        find_draw(now);          break;
       case SCREEN_YOURS:       yours_draw(now);         break;
+      case SCREEN_LIVE:        live_tv_draw(now);       break;
       case SCREEN_PROFILE:     profile_draw(now);     break;
       case SCREEN_SOCIAL:     social_draw(now);     break;
       case SCREEN_ADDONS:     addons_ui_draw(now);   break;
@@ -3738,9 +3837,17 @@ static void drawBehindOfPanel(void *ctx) {
   detail_draw(now);
   // The top bar shows on the main screens and hides on the detail page and
   // player, which use the whole screen. It doesn't shift the left content.
+  live_tv_closing_draw();
   if (menu_visible() && sidebar_allowed() && !detail_is_open()) {
+    // Over live TV it is there with the row of channels, and leaves with it.
+    static float bar = 1;
+    float before = gfx_opacity_group;
+    bar = screen == SCREEN_LIVE ? live_tv_bar() : anim_ramp(bar, 1, .0167f, 200);
+    if (menu_is_open()) bar = 1;
     LAYER_IF(menu_is_open());
-    menu_draw(now);
+    gfx_opacity_group = before * bar;
+    if (bar > .004f) menu_draw(now);
+    gfx_opacity_group = before;
   }
   if (screen == SCREEN_HOME && !detail_is_open()) home_draw_about(now);
   if ((screen == SCREEN_FIND || screen == SCREEN_YOURS) && !detail_is_open()) page_trailer_draw_over();
@@ -3857,7 +3964,7 @@ static void drawScreens(Uint32 now) {
     // detail change under the panel or need their own drawing, and the guide may
     // have a channel playing in it. The copy is redone when the catalog changes
     // (new rows underneath) and dropped as soon as the panel starts closing.
-    { int canStop = screen != SCREEN_GUIDE && !detail_is_open() && !see_all_is_open() &&
+    { int canStop = screen != SCREEN_GUIDE && screen != SCREEN_LIVE && !live_tv_corner() && !detail_is_open() && !see_all_is_open() &&
                       (!ctx_is_open() || ctx_of_panel()) && !menu_is_open() &&
                       !player_mini_active() && !app_snap_active();
       spanel_bg(canStop, cat_revision(), drawBehindOfPanel, &now); }
@@ -3926,6 +4033,8 @@ static void app_draw_(Uint32 now) {
   // diagnostics tool): it's the first thing the person sees after this update,
   // and nothing may show on top of it.
   player_mini_draw(now);
+  live_tv_over(now);
+  if (screen == SCREEN_LIVE) { LAYER_IF(live_add_is_open()); live_add_draw(now); }
   LAYER_IF(sintro_is_open());
   if (!log_is_open()) sintro_draw(now);
   LAYER_IF(whatsnew_is_open());

@@ -56,6 +56,8 @@ extern Screen_ nv_app_screen;   // app.c's static `screen`, renamed by objcopy
 void tex_stats(int *items, int *pending, long *bytes, int *hot, long *bytesHot);
 const char *detail_imdb(void) __attribute__((weak));
 const char *detail_season_line(void) __attribute__((weak));
+const char *live_tv_says(void) __attribute__((weak));
+int live_tv_busy(void) __attribute__((weak));
 int detail_index(void) __attribute__((weak));
 const char *phone_link_address(void) __attribute__((weak));
 int player_mini_active(void);
@@ -220,7 +222,7 @@ static const struct { const char *name; int scan; SDL_Keycode sym; } KEYS[] = {
   {"Yellow", NV_SCANCODE_YELLOW, 0}, {"Blue", NV_SCANCODE_BLUE, 0}, {"Exit", NV_SCANCODE_EXIT, 0},
   {"ChUp", NV_SCANCODE_CH_UP, 0}, {"ChDown", NV_SCANCODE_CH_DOWN, 0},
   {"Play", SDL_SCANCODE_AUDIOPLAY, SDLK_AUDIOPLAY}, {"Pause", SDL_SCANCODE_PAUSE, SDLK_PAUSE},
-  {"0", SDL_SCANCODE_0, SDLK_0}, {"1", SDL_SCANCODE_1, SDLK_1}, {"5", SDL_SCANCODE_5, SDLK_5},
+  {"0", SDL_SCANCODE_0, SDLK_0}, {"1", SDL_SCANCODE_1, SDLK_1}, {"5", SDL_SCANCODE_5, SDLK_5}, {"2", SDL_SCANCODE_2, SDLK_2},
 };
 static struct { Uint32 at, rep; SDL_Event e; } up;   // the release still owed
 static int press(const char *name, int hold) {
@@ -260,7 +262,7 @@ static void samplerStart(void) {
 
 // -------------------------------------------------------------- the answers
 static const char *SCREENS[] = { "login", "profiles", "home", "explore", "guide", "search", "library",
-  "profile", "settings", "diagnostics", "player", "social", "addons", "schedule", "discover", "find", "yours" };
+  "profile", "settings", "diagnostics", "player", "social", "addons", "schedule", "discover", "find", "yours", "live" };
 static double cpuNow(void) {
   struct timespec t; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
   return t.tv_sec * 1e3 + t.tv_nsec / 1e6;
@@ -294,9 +296,9 @@ static void sayState(void) {
   for (int i = 0; OPEN[i].name; i++)
     if (OPEN[i].fn()) { n += snprintf(b + n, sizeof b - (size_t)n, "%s\"%s\"", first ? "" : ",", OPEN[i].name); first = 0; }
   n += snprintf(b + n, sizeof b - (size_t)n,
-    "],\"title\":\"%s\",\"audio\":\"%s\",\"sub\":\"%s\",\"corner\":%d,\"controls\":%d,\"video\":%d,\"pos\":%.1f,\"playing\":%d,\"watched\":%d,\"saved\":%d,\"left\":%d,\"season\":\"%s\",\"runs\":\"%d/%d\",\"pending\":%d,\"texMB\":%.1f,\"rssMB\":%.0f,"
+    "],\"title\":\"%s\",\"live\":\"%s\",\"audio\":\"%s\",\"sub\":\"%s\",\"corner\":%d,\"controls\":%d,\"video\":%d,\"pos\":%.1f,\"playing\":%d,\"watched\":%d,\"saved\":%d,\"left\":%d,\"season\":\"%s\",\"runs\":\"%d/%d\",\"pending\":%d,\"texMB\":%.1f,\"rssMB\":%.0f,"
     "\"frames\":%ld,\"draws\":%d,\"cpu\":%.1f,\"cpuWall\":%.1f,\"wall\":%.1f,\"ms\":%u,\"stacks\":[",
-    detail_imdb ? detail_imdb() : "", au ? au->lang : "", sub, player_mini_active(), player_is_open() && player_controls_visible(), video_active(), player_pos_sec(), video_playing(), page && cat_item_watched(page), page && page->inList, page ? page->remainingMin : 0, page && detail_season_line ? detail_season_line() : "", runs, episodes, pend,
+    detail_imdb ? detail_imdb() : "", live_tv_says ? live_tv_says() : "", au ? au->lang : "", sub, player_mini_active(), player_is_open() && player_controls_visible(), video_active(), player_pos_sec(), video_playing(), page && cat_item_watched(page), page && page->inList, page ? page->remainingMin : 0, page && detail_season_line ? detail_season_line() : "", runs, episodes, pend,
     bytes / 1048576.0, res * 4096.0 / 1048576.0, nFramesSince, lastDraws, worstCpu, worstCpuWall, worstWall,
     SDL_GetTicks());
   if (worstCpu > 4)
@@ -454,7 +456,7 @@ void __wrap_SDL_GL_SwapWindow(SDL_Window *w) {
   hashOlder = hashBefore; hashBefore = hashNow; hashNow = 1469598103934665603ull;
   if (job.kind == 's' || job.kind == 'w') {
     int late = (Sint32)(now - job.at) >= 0;
-    if (late || (job.kind == 's' && job.same >= 6 && now - job.start > 120 && !up.at)) {
+    if (late || (job.kind == 's' && job.same >= 6 && !(live_tv_busy && live_tv_busy()) && now - job.start > 120 && !up.at)) {
       job.kind = 0; say(late ? "late\n" : "ok\n");
     }
   }

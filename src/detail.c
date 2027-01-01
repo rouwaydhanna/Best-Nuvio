@@ -1624,6 +1624,8 @@ void detail_open(const HomeItem *it) {
 }
 
 int detail_is_open(void) { return is_open; }
+// At once, with everything it was opened from: another picture takes the whole screen.
+void detail_close_now(void) { if (!is_open) return; nTrail = 0; is_open = leaving = 0; t = 0.0f; trailer_close(); }
 
 // 0..1 of how much the detail has already taken over the screen. The home reads
 // this to LOWER the rows while it comes in: it is the movement the owner

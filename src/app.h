@@ -22,7 +22,8 @@ typedef enum {
   SCREEN_LOGIN, SCREEN_CHOICE_PROFILE,
   SCREEN_HOME, SCREEN_EXPLORE, SCREEN_GUIDE, SCREEN_SEARCH, SCREEN_LIBRARY, SCREEN_PROFILE, SCREEN_SETTINGS, SCREEN_DIAGNOSTICS,
   SCREEN_PLAYER, SCREEN_SOCIAL, SCREEN_ADDONS, SCREEN_SCHEDULE, SCREEN_DISCOVER,
-  SCREEN_FIND, SCREEN_YOURS   // 2.0: three places instead of five
+  SCREEN_FIND, SCREEN_YOURS,  // 2.0: three places instead of five
+  SCREEN_LIVE                 // Live TV, only while it is on
 } Screen_;
 
 int  app_start(const char *dirArt);
