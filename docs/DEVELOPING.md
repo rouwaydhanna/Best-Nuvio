@@ -76,6 +76,30 @@ example, and falls back to typing (`field.c`) when `phone_card_open()` says 0.
 The page never shows a text back, and neither the text nor the page's address
 goes into the log. In a journey, `phone:whole` is the phone.
 
+## Live TV
+
+Off until Settings > Live TV turns it on, and then a place of its own in the top bar
+(`SCREEN_LIVE`, `MENU_LIVE`). With it off nothing of it runs: no thread, no file, no row.
+
+- `live_tv.c` is the page: keys, the channel being opened (`TN_*`), the notes in the clock,
+  favorites, reminders, and the corner over the other pages (`CN_*`). `live_view.c` draws it,
+  `live_tv_int.h` is what the two share. The rest of the app only sees `live_tv.h`.
+- `live_store.c` holds the channels of all sources (built for 20,000), `live_names.c` tells
+  that "SE: TV4 FHD" and "TV4 HD" are one channel, `live_guide.c` has the programs.
+- One picture at a time. Nobody reopens the player page for a channel: `tunerStep` opens the
+  address with `video_*` itself, 0.3 s after the last press. A card in the channel's color
+  stands in for the picture until the first frame.
+- Whoever needs the picture calls `live_tv_let_go()`. A film in the corner ends when the
+  page opens; coming back from a title page the channel is opened again.
+- "From the start": `live_title.c` finds the program on TMDB (or Cinemeta) by its title and
+  year, `liveFilmStep` in `app.c` opens its page and plays it with the usual sources.
+- Addresses carry logins: neither they nor the channels' names go to the log.
+- Addresses that end like a film file (.mkv, .mp4) are films of the provider, and left out.
+- Walks: option `live:N` is a pretend list of N channels with a guide (`tools/walk/live.py`),
+  the condition `live~REGEX` reads `live_tv_says()`. Journeys `livetv` to `livefrom`.
+- Only the TV can tell how fast a channel opens, whether one that is open in Sweden alone
+  plays, and how the guide reads over a moving picture.
+
 ## Adding Live TV channels
 
 Settings > Live TV has the switch for the whole feature (`liveTvLocal`, off at first) and,
