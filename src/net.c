@@ -458,6 +458,9 @@ int net_stream(const char *url, const char *const *cab, long long from, long lon
   if (final && sizeFinal) final[0] = 0;
   return 0;
 }
+void net_via(const NetVia *v) { (void)v; }
+int  net_via_status(void) { return 0; }
+int  net_via_able(char *what, unsigned size) { snprintf(what, size, "a browser"); return 0; }
 
 #else
 
@@ -518,6 +521,20 @@ static _Thread_local int netPartialOk;
 // CURLINFO_NUM_CONNECTS = CURLINFO_LONG + 26: 0 = the request went over a
 // REUSED connection. Only for the failure log.
 #define INFO_NUM_CONNECTS  2097178
+// An HTTPS proxy (7.52+), see net_via. INFO_HTTP_CONNECTCODE = CURLINFO_LONG + 22: what the
+// proxy answered to being asked for the host.
+#define OPT_PROXY           10004
+#define OPT_HTTPPROXYTUNNEL    61
+#define OPT_HTTPPROXYPORT      59
+#define OPT_PROXYTYPE         101
+#define OPT_PROXYUSERNAME   10175
+#define OPT_PROXYPASSWORD   10176
+#define OPT_PROXY_CAINFO    10246
+#define OPT_PROXY_VERIFYPEER  248
+#define OPT_PROXY_VERIFYHOST  249
+#define INFO_HTTP_CONNECTCODE 2097174
+static _Thread_local NetVia netViaLocal;
+static _Thread_local int netViaSaid;
 
 // Single listener for 401s — see net_notify_401 in the header. (The
 // Emscripten branch has its own definition, because the two sides of the #ifdef
@@ -692,6 +709,28 @@ static void releaseHandleR(void *c, int r, const char *url) {
 // KEEPALIVE: probes the idle connection in the cache every 15 s, which keeps
 // the NAT entry alive and makes a dead one error on the socket (libcurl
 // discards it without trying to send anything through it).
+void net_via(const NetVia *v) { if (v) netViaLocal = *v; else memset(&netViaLocal, 0, sizeof netViaLocal); netViaSaid = 0; }
+int  net_via_status(void) { return netViaSaid; }
+static void viaOptions(void *c) {
+  const NetVia *v = &netViaLocal;
+  if (!v->host[0]) return;
+  curl_setopt(c, OPT_PROXY, v->host);
+  curl_setopt(c, OPT_PROXYTYPE, (long)2);          // CURLPROXY_HTTPS
+  curl_setopt(c, OPT_HTTPPROXYPORT, (long)v->port);
+  curl_setopt(c, OPT_HTTPPROXYTUNNEL, (long)1);    // also for plain http: the proxy only passes bytes on
+  curl_setopt(c, OPT_PROXYUSERNAME, v->user);
+  curl_setopt(c, OPT_PROXYPASSWORD, v->word);
+  curl_setopt(c, OPT_PROXY_CAINFO, v->roots);
+  curl_setopt(c, OPT_PROXY_VERIFYPEER, (long)1);
+  curl_setopt(c, OPT_PROXY_VERIFYHOST, (long)2);
+  curl_setopt(c, OPT_CONNECTTIMEOUT_MS, (long)8000);   // two handshakes, one of them abroad
+}
+static void viaHeard(void *c) {
+  long code = 0;
+  if (!netViaLocal.host[0]) return;
+  if (curl_getinfo) curl_getinfo(c, INFO_HTTP_CONNECTCODE, &code);
+  if (code) netViaSaid = (int)code;                // a kept connection is not asked for again
+}
 static unsigned long connectionMs(unsigned long deadlineMs) {
   unsigned long m = deadlineMs / 2;
   if (m < 2000) m = 2000;
@@ -714,6 +753,7 @@ static void optionsCommon(void *c, unsigned long deadlineMs) {
   curl_setopt(c, OPT_SSL_VERIFYPEER, (long)0);
   curl_setopt(c, OPT_SSL_VERIFYHOST, (long)0);
   curl_setopt(c, OPT_USERAGENT, "Nuvio/1.0 (webOS)");
+  viaOptions(c);
 }
 
 // PROGRESS WATCHDOG. libcurl calls this at least once per second during the
@@ -975,6 +1015,23 @@ static int open_(void) {
 
 void net_prepare(void) { open_(); }
 
+int net_via_able(char *what, unsigned size) {
+  typedef struct { int age; const char *version; unsigned num; const char *host; int features; const char *ssl; } Info;   // curl_version_info_data, its first fields
+  const Info *(*ask)(int) = NULL;
+  const Info *i;
+  void *h;
+  snprintf(what, size, "no libcurl");
+  if (!open_()) return 0;
+  h = dlopen("libcurl.so.5", RTLD_NOW);
+  if (!h) h = dlopen("libcurl.so.4", RTLD_NOW);
+  if (!h) h = dlopen("libcurl.4.dylib", RTLD_NOW);
+  if (h) *(void **)(&ask) = dlsym(h, "curl_version_info");
+  i = ask ? ask(0) : NULL;
+  if (!i) { snprintf(what, size, "a libcurl that doesn't say what it can do"); return 0; }
+  snprintf(what, size, "libcurl %s, %s", i->version ? i->version : "?", i->ssl ? i->ssl : "no TLS");
+  return (i->features >> 21) & 1;                  // CURL_VERSION_HTTPS_PROXY
+}
+
 void net_leave(void) {
   fflush(stdout);
   _exit(0);
@@ -1172,11 +1229,12 @@ static char *net_download_inner2(const char *url, int seconds, long *size,
       if (list) curl_setopt(c, OPT_HTTPHEADER, list);
     }
     r = curl_perform(c);
+    viaHeard(c);
     { long fresh_ones = -1;
       if (curl_getinfo) curl_getinfo(c, INFO_NUM_CONNECTS, &fresh_ones);
       reused = fresh_ones == 0; }
     spent = netNowMs() - start;
-    if (attempt == 0 && r != 0 && worthRepeat(r, &watchdog, b.n) &&
+    if (attempt == 0 && r != 0 && worthRepeat(r, &watchdog, b.n) && netViaSaid < 400 &&
         spent + 1000 < deadlineMs) {
       char sec[120];
       printf("[net] curl %d at %s (connection %s, %ld bytes, %lu ms): again on a new connection\n",
@@ -1619,6 +1677,7 @@ int net_stream(const char *url, const char *const *cab, long long from, long lon
     if (list) curl_setopt(c, OPT_HTTPHEADER, list);
   }
   r = curl_perform(c);
+  viaHeard(c);
   { long http = 0;
     if (curl_getinfo) curl_getinfo(c, INFO_RESPONSE_CODE, &http);
     if (http > 0) s.r.status = (int)http; }

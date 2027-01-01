@@ -36,6 +36,8 @@
 #include "live_guide.h"
 #include "truehd_card.h"
 #include "dolby_card.h"
+#include "nord.h"
+#include "nord_card.h"
 #include "qr_tex.h"
 #include "field.h"
 #include <ctype.h>
@@ -267,7 +269,7 @@ typedef enum {
   // 3.0: Live TV, a page of its own. The switch is off until somebody turns it on, and
   // while it is off nothing of Live TV runs. The sources are live_store.h's, the card that
   // adds them is live_add.h's; only the three choices live in ajustes.txt.
-  AJ_LIVE, AJ_LIVE_SOURCES, AJ_LIVE_ADD, AJ_LIVE_SORT, AJ_LIVE_GUIDE, AJ_LIVE_START, AJ_LIVE_NUMBERS,
+  AJ_LIVE, AJ_LIVE_SOURCES, AJ_LIVE_ADD, AJ_LIVE_SORT, AJ_LIVE_GUIDE, AJ_LIVE_NORD, AJ_LIVE_START, AJ_LIVE_NUMBERS,
   AJ_N
 } OptionId;
 
@@ -596,8 +598,27 @@ static int liveGuidePhone(void) {
               i18n("This page is closed. Open the card on the TV again and scan its new code."), NULL } };
   return phone_card_open(&c);
 }
-// Whose text the phone card or the TV's keyboard is asking for.
+// Whose text the phone card or the TV's keyboard is asking for: 0 = the Seekr key.
+enum { ASK_GUIDE = 1, ASK_NORD };
 static int askingGuide;
+
+// THE LOGIN OF NORDVPN (nord.h). The test starts by itself once it is in.
+static int nordSaved;
+static int nordSave(const char *text) { return text[0] && nord_login(text) ? (nordSaved = 1) : 0; }
+static int nordPhone(void) {
+  PhoneCard c = {
+    .title = "NordVPN", .step2 = "Paste your Nord service login on the page that opens. It says where to find it.",
+    .saved = "Login saved", .savedMore = "Now let's see if it opens the BBC.",
+    .remove = nord_ready() ? "Remove login" : NULL, .save = nordSave,
+    .page = { "NordVPN for your TV", "Sign in to my.nordaccount.com in another tab. Choose NordVPN, then Set up NordVPN manually under Advanced Settings, then Service credentials, and verify your email. Copy the username and paste it here, then do the same with the password. They go straight to your TV.",
+              "Username\nPassword", "Send to TV",
+              "That isn't the service login. It is two rows of letters and digits, not the email and password you sign in with. Paste both here.",
+              "Login saved", "It is on your TV, which tries it now. You can close this page.",
+              "This page is closed. Open the card on the TV again and scan its new code.", NULL } };
+  return phone_card_open(&c);
+}
+static void nordType(void) { field_open("NordVPN", "The service username, a space, and the service password.", FIELD_MAX, 1); }
+static void nordAsk(void) { askingGuide = ASK_NORD; if (!nordPhone()) nordType(); }
 // The page of Live TV in front: it shows what the store has.
 static int livePage(void);
 int settings_live_wants(void) { return settings_live_tv() && (live_add_is_open() || livePage()); }
@@ -828,6 +849,7 @@ static const Option OPTIONS[AJ_N] = {
   [AJ_LIVE_ADD] = ACTION("Add channels"),
   [AJ_LIVE_SORT] = ACTION("Favorite channels"),
   [AJ_LIVE_GUIDE] = ACTION("Program guide"),
+  [AJ_LIVE_NORD] = ACTION("NordVPN"),
   [AJ_LIVE_START] = ESC("When you open Live TV", V_LIVE_START, 2),
   [AJ_LIVE_NUMBERS] = ESC("Channel numbers", V_ON, 2),
 };
@@ -983,7 +1005,7 @@ static const char *KEY[AJ_N] = {
   // LOCAL: the channels are on this TV (live_store.h), and so is what to do with them.
   [AJ_LIVE] = "liveTvLocal", [AJ_LIVE_START] = "liveTvWaitLocal", [AJ_LIVE_NUMBERS] = "liveTvNumbersLocal",
   [AJ_LIVE_SOURCES] = "-liveSources", [AJ_LIVE_ADD] = "-liveAdd", [AJ_LIVE_SORT] = "-liveSort",
-  [AJ_LIVE_GUIDE] = "-liveGuide",
+  [AJ_LIVE_GUIDE] = "-liveGuide", [AJ_LIVE_NORD] = "-liveNord",
 };
 // OPTIONS, KEY and value are three arrays over the same enum, each entry written
 // with its name ([AJ_X] = ...). They used to be positional, and an option added in
@@ -1080,7 +1102,7 @@ static const Item SCREEN[] = {
   SEC("Live TV", "Channels, guide and how it starts", "aj_tv"),
     OPC(AJ_LIVE),
     ROT("Channels"),
-      OPC(AJ_LIVE_SOURCES), OPC(AJ_LIVE_ADD), OPC(AJ_LIVE_SORT), OPC(AJ_LIVE_GUIDE),
+      OPC(AJ_LIVE_SOURCES), OPC(AJ_LIVE_ADD), OPC(AJ_LIVE_SORT), OPC(AJ_LIVE_GUIDE), OPC(AJ_LIVE_NORD),
     ROT("Watching"),
       OPC(AJ_LIVE_START), OPC(AJ_LIVE_NUMBERS),
 
@@ -2482,6 +2504,7 @@ static const char *textRead(int op) {
     return buf;
   }
   if (op == AJ_LIVE_GUIDE) return i18n(settings_live_guide()[0] ? "Own link" : "Automatic");
+  if (op == AJ_LIVE_NORD) return i18n(nord_ready() ? "Login saved" : "Off");
   if (op == AJ_SUB_FAVORITES) {
     int mask = lang_favorites_mask(), n = 0;
     if (mask < 0) return i18n("All");
@@ -2644,7 +2667,7 @@ static int hiddenNow(int op) {
     // Live TV: off, only its switch; without channels, only the way to add them.
     case AJ_LIVE_ADD:     return !settings_live_tv();
     case AJ_LIVE_SORT:    if (!live_tv_sort) return 1; /* fall through */
-    case AJ_LIVE_SOURCES: case AJ_LIVE_GUIDE: case AJ_LIVE_START: case AJ_LIVE_NUMBERS:
+    case AJ_LIVE_SOURCES: case AJ_LIVE_GUIDE: case AJ_LIVE_NORD: case AJ_LIVE_START: case AJ_LIVE_NUMBERS:
       return !settings_live_tv() || !live_sources();
     // Builds without the key or the server: the row would lead to an error.
     case AJ_SIMKL:        return !cloud_simkl_client()[0];
@@ -2945,6 +2968,7 @@ static const char *helpOption(int op) {
     case AJ_LIVE_ADD: return "Scan a code and paste on your phone what you were given: a link, or an address with a username and password. Roroflix works out which it is, and you choose the countries you want here.";
     case AJ_LIVE_SORT: return "Put your favorite channels in the order you want to zap through them.";
     case AJ_LIVE_GUIDE: return "What is on now and later. The guide for the countries you chose is found by itself. If your service gave you a guide link of its own, you can add it here.";
+    case AJ_LIVE_NORD: return "For channels that only open in their own country. Add your NordVPN login, and see whether UK channels open on this TV with it. Everything else keeps your normal connection.";
     case AJ_LIVE_START: return "The last channel you watched can start as soon as you open Live TV, or wait until you press OK on a channel.";
     case AJ_LIVE_NUMBERS: return "Shows each channel's number, for a remote with number keys. Your favorites come first.";
     case AJ_SUB_STYLE: return "Size, color, font and background of the subtitles, with a preview. The same choices are in the player.";
@@ -3703,6 +3727,7 @@ void settings_event(const SDL_Event *e) {
   if (phone_card_is_open()) { phone_card_event(e); return; }
   if (truehd_card_is_open()) { truehd_card_event(e); return; }
   if (dolby_card_is_open()) { dolby_card_event(e); return; }
+  if (nord_card_is_open()) { nord_card_event(e); return; }
   if (field_is_open()) { field_event(e); return; }
   if (keyboard_is_open()) { keyboard_event(e); return; }
   if (e->type != SDL_KEYDOWN) return;
@@ -3814,10 +3839,11 @@ void settings_event(const SDL_Event *e) {
     if (focusOp == AJ_LIVE_SOURCES) { live_add_sources_open(); return; }
     if (focusOp == AJ_LIVE_SORT) { if (live_tv_sort) live_tv_sort(); return; }
     if (focusOp == AJ_LIVE_GUIDE) {
-      askingGuide = 1;
+      askingGuide = ASK_GUIDE;
       if (!liveGuidePhone()) liveGuideType();
       return;
     }
+    if (focusOp == AJ_LIVE_NORD) { if (nord_ready()) nord_card_open(); else nordAsk(); return; }
     if (focusOp == AJ_SEEKR_KEY) {
       askingGuide = 0;
       if (!seekrPhone(NULL)) seekrType();
@@ -3914,8 +3940,8 @@ void settings_event(const SDL_Event *e) {
 // field of its own (live_add.c), and asks for that result itself.
 static void askedField(float dt) {
   switch (phone_card_result()) {
-    case PHONE_TYPE:   if (askingGuide) liveGuideType(); else seekrType(); break;
-    case PHONE_REMOVE: if (askingGuide) liveGuideSave(""); else seekr_set_key(""); break;
+    case PHONE_TYPE:   if (askingGuide == ASK_NORD) nordType(); else if (askingGuide) liveGuideType(); else seekrType(); break;
+    case PHONE_REMOVE: if (askingGuide == ASK_NORD) nord_login(""); else if (askingGuide) liveGuideSave(""); else seekr_set_key(""); break;
     default: break;
   }
   field_update(dt);
@@ -3927,6 +3953,8 @@ static void askedField(float dt) {
         fetch();
         searchIsOpen = 1; searchFocus = searchTop = 0;
       }
+    } else if (r == FIELD_READY && askingGuide == ASK_NORD) {
+      if (!nordSave(field_text())) nordPhone();
     } else if (r == FIELD_READY && askingGuide) {
       if (!liveGuideSave(field_text())) liveGuidePhone();
     } else if (r == FIELD_READY) {
@@ -3948,6 +3976,9 @@ void settings_update(float dt, Uint32 now) {
   phone_card_update(dt);
   truehd_card_update(dt);
   dolby_card_update(dt);
+  if (nord_card_change()) nordAsk();
+  if (nordSaved && !phone_card_is_open() && !field_is_open()) { nordSaved = 0; nord_card_open(); }
+  nord_card_update(dt);
   // The result is CONSUMED ON READING (see keyboard.h): reading twice would give
   // KEYBOARD_NOTHING the second time, and that is why the saving happens here, once.
   { int r = keyboard_result();
@@ -5596,7 +5627,7 @@ void settings_draw(Uint32 now) {
 int settings_modal_is_open(void) {
   TraState ta = trakt_auth_state();
   SmkState sa = simkl_auth_state();
-  return rowIsOpen || choiceIsOpen || favoritesIsOpen || styleIsOpen || searchIsOpen || keyboard_is_open() || field_is_open() || phone_card_is_open() || live_add_is_open() || truehd_card_is_open() || dolby_card_is_open() ||
+  return rowIsOpen || choiceIsOpen || favoritesIsOpen || styleIsOpen || searchIsOpen || keyboard_is_open() || field_is_open() || phone_card_is_open() || live_add_is_open() || truehd_card_is_open() || dolby_card_is_open() || nord_card_is_open() ||
          ta == TRA_REQUESTING || ta == TRA_WAITING || ta == TRA_ERROR ||
          sa == SMK_REQUESTING || sa == SMK_WAITING || sa == SMK_ERROR;
 }
@@ -5624,6 +5655,7 @@ void settings_sheet_leaves(Uint32 now) {
   phone_card_draw(now);
   truehd_card_draw();
   dolby_card_draw();
+  nord_card_draw();
   live_add_draw(now);
 }
 
@@ -5651,6 +5683,7 @@ void settings_modal_draw(Uint32 now) {
   phone_card_draw(now);
   truehd_card_draw();
   dolby_card_draw();
+  nord_card_draw();
   live_add_draw(now);
   if (!live_add_is_open()) field_draw(now);
 }

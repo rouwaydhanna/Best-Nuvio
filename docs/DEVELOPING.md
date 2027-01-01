@@ -121,6 +121,24 @@ reads it. Closing the phone's page early loses nothing, as the source is then al
   and `words` are what goes wrong, `login` and `wrong-login` are a service with a password.
   Walks: `livesettings`, `liveadd`. Tests: `live_add`, `live_store`, `phone_link`.
 
+## Channels of another country (NordVPN)
+
+No app can run a VPN on LG. Nord's servers are also HTTPS proxies (port 89, the browser extension
+uses them), and libcurl sends single requests through one: `net_via()` in `net.c`, for the calling
+thread only. `src/nord.c` has the login, the servers (Nord's public API, the five least busy of a
+country, another one when one does not do) and the test; `src/nord_card.c` shows it, from
+Settings > Live TV > NordVPN.
+
+- The login is Nord's "service credentials", two words of 24 letters, not the account's email and
+  password. It comes from the phone (`nord.txt`) and is never drawn or logged.
+- It is sent to a proxy, so the proxy's certificate is checked, against the app's own list
+  `deploy/app/art/net/roots.pem` (Mozilla's, from curl.se/ca). Without a match nothing is sent.
+- Cloud sessions can't reach port 89. `tests/nord.py` is a pretend Nord with a certificate of its
+  own; `tests/nord.sh` runs the real libcurl against it, and the walks `nord`, `nordno`,
+  `nordshut` the app (option `nord`, `nord:refuses`, `nord:blocked`).
+- Only the TV can tell whether its libcurl can use a secure proxy and whether the BBC lets Nord's
+  servers in: both are in the log, lines `[nord]`.
+
 ## Before a release: everything in one go
 
 ```

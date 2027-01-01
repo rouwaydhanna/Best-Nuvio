@@ -179,6 +179,13 @@ class App:
         if live: env.update(NV_LIVE_ONE_GUIDE="1")   # no guide from the net, only the list's own
         dev = [x[8:] for x in o if x.startswith("devmode:")]
         if "tmdb" in o or "seekr" in o or dev: env["NV_FAKE_NET"] = "http://127.0.0.1:%d" % port
+        nord = [x[4:].lstrip(":") for x in o if x.split(":")[0] == "nord"]
+        if nord:            # a pretend NordVPN (tests/nord.py); nord:refuses, nord:blocked
+            way, api = free_port(), free_port()
+            os.makedirs(self.tmp + "/nord")
+            self.procs.append(subprocess.Popen([sys.executable, a.src + "/tests/nord.py", self.tmp + "/nord", str(way), str(api)] + nord[:1], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=with_me))
+            wait_port(way)
+            env["NV_FAKE_NORD"] = "%d http://127.0.0.1:%d %s/nord/nord.pem" % (way, api, self.tmp)
         if dev:             # a TV that deletes its apps, refuses them its storage, and has a database that survives
             os.makedirs(self.tmp + "/luna")
             if dev[0] != "hidden": open(self.tmp + "/luna/devmode_enabled", "w").write("0123456789abcdef" * 4)
@@ -502,7 +509,8 @@ def steps(app, todo):
             key = "sk_live_" + "0123456789abcdef" * 4
             at = "http://127.0.0.1:%d" % app.port
             text, status = {"whole": ('Key: "%s".' % key, 200), "cut": (key[:31], 422), "words": ("see you at eight", 422),
-                            "login": ("Host: %s\nUsername: anna\nPassword: secret1" % at, 200), "wrong-login": (at + " anna secret2", 200)}.get(v) or (at + "/live/%s.m3u" % v, 200)
+                            "login": ("Host: %s\nUsername: anna\nPassword: secret1" % at, 200), "wrong-login": (at + " anna secret2", 200),
+                            "nord": ("Username\nabcdefghijklmnopqrstuvwx\nPassword\nzyxwvutsrqponmlkjihgfedc", 200)}.get(v) or (at + "/live/%s.m3u" % v, 200)
             url = app.ask("phone").strip()
             if not url: raise Broken("no page for the phone")
             net = urllib.request.build_opener(urllib.request.ProxyHandler({}))
