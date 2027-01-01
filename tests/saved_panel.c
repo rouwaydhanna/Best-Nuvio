@@ -163,6 +163,7 @@ int main(void) {
   saved_start();
   build(0);
   printf("catalogo: %d itens\n", cat_n());
+  Uint32 firstDraw = SDL_GetTicks();
   frames(w, 60);
 
   printf("\nrebuild only when it changes:\n");
@@ -206,6 +207,9 @@ int main(void) {
     // between the two frames would change the image with nothing to do with
     // the copy. Wait for the queue to empty and stay empty for 30 frames.
     canStop = 0;
+    // Nobody answers for Trakt here, so Home holds its rows for NV_HOLDS_LATE_MS (20 s,
+    // home.c) and then fades them in. On a slow machine that came between the two frames.
+    while (SDL_GetTicks() - firstDraw < 21500) frames(w, 1);
     while (quiet < 30 && laps++ < 3000) {
       int it = 0, pend = 0, q = 0; long by = 0, bq = 0;
       tex_upl_n = 0;
