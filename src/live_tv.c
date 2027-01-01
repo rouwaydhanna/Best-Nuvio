@@ -19,11 +19,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-// Until the Settings page is here.
-__attribute__((weak)) int settings_live_tv(void) { return getenv("NV_LIVE") != NULL; }
-__attribute__((weak)) int settings_live_wait(void) { return 0; }
-__attribute__((weak)) int settings_live_numbers(void) { return 1; }
-
 Lv L;
 
 // --- what is kept: live-tv-p<N>.txt, one thing a line -----------------------------------
@@ -109,7 +104,9 @@ static LiveList *held;                      // L.l, for as long as it is on the 
 static int *kindOf[LK_N], nKindOf[LK_N];    // what is on now, newest first
 static int *kindNext[LK_N], nKindNext[LK_N], passAt = -1;
 static time_t passFor;
-static int favs[FAVS], nFavs, recents[RECENTS], nRecents;
+static int favs[FAVS], nFavs, recents[RECENTS], nRecents, hids[HIDDEN], nHids;
+static int placeIn(int g, int c);
+#define FROM_START 0                        // "From the start" waits for its search
 static int *found, nFound, foundNames, searchAt = -1;
 static unsigned char *isFound;
 static char searchFor[40];
@@ -130,6 +127,7 @@ void lv_clock(time_t t, char d[8]) { struct tm m; d[0] = 0; if (localtime_r(&t, 
 int  lv_is_now(int g) { return g >= 0 && g < L.nG && L.g[g].kind == GK_NOW; }
 int  lv_favorite(int c) { for (int i = 0; i < nFavs; i++) if (favs[i] == c) return i; return -1; }
 int  lv_first_list(void) { for (int i = 0; i < L.nG; i++) if (L.g[i].kind >= GK_LIST) return i; return L.nG; }
+int  lv_all(void) { int i = L.nG - 1; while (i > 0 && L.g[i].kind != GK_ALL) i--; return i; }
 int  lv_pinned(int g) { for (int i = 0; g >= 0 && g < L.nG && i < K.nPin; i++) if (!strcmp(K.pin[i], L.g[g].id)) return 1; return 0; }
 static LiveKey keyOf(int c) { return L.l && c >= 0 && c < L.l->n ? L.l->chan[c].key : 0; }
 
@@ -151,7 +149,12 @@ static void places(void) {                  // favorites and recent ones, as pla
   nFavs = nRecents = 0;
   for (int i = 0; i < K.nFav; i++) { int c = live_find(L.l, K.fav[i]); if (c >= 0) favs[nFavs++] = c; }
   for (int i = 0; i < K.nRecent; i++) { int c = live_find(L.l, K.recent[i]); if (c >= 0) recents[nRecents++] = c; }
+  nHids = 0;
+  for (int i = 0; i < K.nHidden; i++) { int c = live_find(L.l, K.hidden[i]); if (c >= 0) hids[nHids++] = c; }
+  L.nG = lv_all() + 1 + (nHids > 0);        // the group of the hidden ones is there while there are any
+  if (L.lg >= L.nG) { L.lg = L.lgf = lv_all(); L.fi = 0; }
 }
+static int hiddenOne(int c) { for (int i = 0; i < nHids; i++) if (hids[i] == c) return 1; return 0; }
 // The channels of every group of the list, without the hidden ones.
 static void arrange(void) {
   const LiveList *l = L.l;
@@ -206,12 +209,13 @@ const int *lv_members(int g, int *n) {
     case GK_REC: *n = nRecents; return recents;
     case GK_NOW: *n = nKindOf[L.g[g].arg]; return kindOf[L.g[g].arg];
     case GK_LIST: *n = L.at[L.g[g].arg + 1] - L.at[L.g[g].arg]; return L.order + L.at[L.g[g].arg];
+    case GK_HID: *n = nHids; return hids;
     default: *n = L.nOrder; return L.order;
   }
 }
 const int *lv_shown(int *n) {
   if (L.mode == LV_LIST && L.searching && L.q[0]) { *n = nFound; return found; }
-  if (L.mode == LV_LIST) return lv_members(L.searching ? L.nG - 1 : L.lg, n);
+  if (L.mode == LV_LIST) return lv_members(L.searching ? lv_all() : L.lg, n);
   return lv_members(L.gi, n);
 }
 int lv_focus(void) { int n; const int *v = lv_shown(&n); return n ? v[L.fi < 0 ? 0 : L.fi >= n ? n - 1 : L.fi] : -1; }
@@ -219,12 +223,13 @@ static int placeIn(int g, int c) { int n; const int *v = lv_members(g, &n); for 
 static int groupCalled(const char *id) { for (int i = 0; i < L.nG; i++) if (!strcmp(L.g[i].id, id)) return i; return -1; }
 static int ownGroup(int c) {                // its country
   if (L.l && c >= 0) for (int i = lv_first_list(); i < L.nG; i++) if (L.g[i].kind == GK_LIST && L.g[i].arg == L.l->chan[c].group) return i;
-  return L.nG - 1;
+  return lv_all();
 }
 int lv_line(int *out, int max) {            // the pinned ones, and the one you are in, before "All channels"
   int n = 0;
-  for (int g = 0; g < L.nG - 1 && n < max - 1; g++) if (lv_pinned(g) || g == L.gi) out[n++] = g;
-  if (L.nG) out[n++] = L.nG - 1;
+  int all = lv_all();
+  for (int g = 0; g < all && n < max - 1; g++) if (lv_pinned(g) || g == L.gi) out[n++] = g;
+  if (L.nG) out[n++] = all;
   return n;
 }
 static int lineAt(int g) { int v[PINS + 4], n = lv_line(v, PINS + 4); for (int i = 0; i < n; i++) if (v[i] == g) return i; return n ? n - 1 : 0; }
@@ -269,6 +274,7 @@ static void make(void) {
   for (int k = 1; k < LK_N; k++) { snprintf(id, sizeof id, "now%d", k); group(id, KIND_NAME[k], GK_NOW, k); }
   for (int g = 0; g < l->nGroups; g++) group(l->group[g].key, l->group[g].name, GK_LIST, g);
   group("all", "All channels", GK_ALL, 0);
+  group("hid", "Hidden", GK_HID, 0);
   if (!K.ownPins) {                         // until the person chooses: these, and the first country
     static const char *const first[] = { "fav", "rec", "now1", "now3" };
     K.nPin = 0;
@@ -339,7 +345,6 @@ static struct {
 } T;
 typedef struct { _Atomic int done; unsigned gen; int source, ok; char kept[1200], url[2048]; } Ask;
 static Ask *ask;                            // one at a time; the thread frees what nobody waits for
-static unsigned askGen;
 static int away;                            // another app is in front
 
 enum { CN_NONE, CN_CLOSING, CN_MOVING, CN_IN, CN_COMES, CN_BACK, CN_ENDS };   // the corner, see live_tv_over
@@ -556,7 +561,7 @@ static void listOut(void) {
   int p;
   if (L.came == LV_WATCH) { toWatch(); return; }
   setMode(LV_ROW);
-  if (lv_pinned(L.lg) || L.lg == L.nG - 1) L.gi = L.lg;
+  if (lv_pinned(L.lg) || L.lg == lv_all()) L.gi = L.lg;
   L.ni = lineAt(L.gi); p = placeIn(L.gi, L.now); L.fi = p < 0 ? 0 : p; L.still = 1;
 }
 
@@ -566,7 +571,8 @@ static struct { char title[160]; int year, season, episode, film; } wanted;
 static void menuRows(void) {
   int c = L.menu.chan, n = 0, watching = L.menu.from == LV_WATCH;
   const LiveProg *p = lv_prog(c, time(NULL));
-  if (p && (p->kind == LK_FILM || (p->kind == LK_SERIES && p->episode))) L.menu.row[n++] = LM_START;
+  if (hiddenOne(c)) { L.menu.row[0] = LM_HIDE; L.menu.n = 1; L.menu.i = 0; return; }
+  if (FROM_START && p && (p->kind == LK_FILM || (p->kind == LK_SERIES && p->episode))) L.menu.row[n++] = LM_START;
   L.menu.row[n++] = LM_FAV;
   if (lv_favorite(c) >= 0 && nFavs > 1) L.menu.row[n++] = LM_MOVE;
   if (watching && video_n_subtitle() > 0) L.menu.row[n++] = LM_SUBS;
@@ -592,7 +598,7 @@ const char *lv_menu_word(int r, char *v, unsigned size) {
     case LM_SUBS: { int s = video_subtitle_current(); const VideoTrack *t = s >= 0 ? video_subtitle(s) : NULL; snprintf(v, size, "%s", t ? t->label2 : i18n("Off")); break; }
     case LM_SLEEP: { const char *s = sleep_label(L.now_), *d = strstr(s, ": "); snprintf(v, size, "%s", sleep_on() && d ? d + 2 : i18n("Off")); break; }
     case LM_OTHER: snprintf(v, size, i18n("%d of %d"), copyOf(c) + 1, L.l->chan[c].nStreams); break;
-    default: snprintf(v, size, "%s", i18n("Until you bring it back")); break;
+    default: if (hiddenOne(c)) return i18n("Bring back"); snprintf(v, size, "%s", i18n("Until you bring it back")); break;
   }
   return i18n(MENU_NAME[k]);
 }
@@ -605,7 +611,7 @@ static void openMenu(int c) {
 }
 
 // --- what the clock says ------------------------------------------------------------------
-enum { NT_NONE, NT_PLAIN, NT_UNHIDE, NT_SWITCH, NT_START };
+enum { NT_NONE, NT_PLAIN, NT_UNHIDE, NT_SWITCH, NT_START, NT_OPEN };
 static struct { int kind; IslandNote note; LiveKey key; Uint32 until; } N;
 static void say(int kind, const char *title, const char *line, const char *act, const char *icon, LiveKey key, Uint32 ms) {
   static unsigned count;
@@ -631,11 +637,13 @@ int live_tv_asked_title(char *title, unsigned size, int *year, int *season, int 
   wanted.title[0] = 0;
   return 1;
 }
+static struct { LiveKey fav[FAVS], recent[RECENTS]; int nFav, nRecent; } before;   // Undo brings these back too
 static void hide(int c, int yes) {
   LiveKey k = keyOf(c), foc = keyOf(lv_focus());
   int i = 0, n;
   const int *v;
   if (!k) return;
+  if (yes) { memcpy(before.fav, K.fav, sizeof K.fav); memcpy(before.recent, K.recent, sizeof K.recent); before.nFav = K.nFav; before.nRecent = K.nRecent; }
   while (i < K.nHidden && K.hidden[i] != k) i++;
   if (yes && i == K.nHidden && K.nHidden < HIDDEN) K.hidden[K.nHidden++] = k;
   else if (!yes && i < K.nHidden) K.hidden[i] = K.hidden[--K.nHidden];
@@ -655,8 +663,14 @@ int live_tv_note_event(const SDL_Event *e) {
   if (sc != NV_SCANCODE_BLUE && e->key.keysym.sym != SDLK_s) return 0;
   c = live_find(L.l, N.key);
   N.kind = NT_NONE;
-  if (kind == NT_UNHIDE) hide(c, 0);
+  if (kind == NT_UNHIDE) {
+    int p;
+    memcpy(K.fav, before.fav, sizeof K.fav); memcpy(K.recent, before.recent, sizeof K.recent); K.nFav = before.nFav; K.nRecent = before.nRecent;
+    hide(c, 0);
+    if ((L.mode == LV_ROW || (L.mode == LV_LIST && !L.searching)) && (p = placeIn(L.mode == LV_LIST ? L.lg : L.gi, c)) >= 0) L.fi = p;
+  }
   else if (kind == NT_START) askStart(c);
+  else if (kind == NT_OPEN) pageAsked = 1;
   else if (kind == NT_SWITCH && c >= 0) {
     for (int i = 0; i < K.nRemind; i++) if (K.remind[i].key == N.key && K.remind[i].start <= (long long)time(NULL) + 60) { K.remind[i] = K.remind[--K.nRemind]; break; }
     keep(300);
@@ -666,8 +680,16 @@ int live_tv_note_event(const SDL_Event *e) {
   }
   return 1;
 }
+static int ready;                           // channels that were just added
+void live_tv_ready(int n) { ready = n; }
 static void noteStep(void) {
   time_t t = time(NULL);
+  if (ready && !live_store_busy()) {
+    char line[80];
+    snprintf(line, sizeof line, i18n(ready == 1 ? "%d channel is ready" : "%d channels are ready"), ready);
+    ready = 0;
+    if (!pageUp && !cn) say(NT_OPEN, i18n("Live TV"), line, i18n("Watch"), "aj_tv", 0, 9000);
+  }
   for (int i = 0; i < K.nRemind; i++) {     // a program that begins
     Remind r = K.remind[i];
     int c;
@@ -683,7 +705,7 @@ static void noteStep(void) {
   // Well into a film that just came on: it can be had from its beginning. Once a channel.
   { static LiveKey told[16]; static int nTold;
     const LiveProg *p;
-    if (pageUp && L.mode == LV_WATCH && !L.menu.on && !N.kind && L.tune.state == TN_ON && L.now_ - T.onSince > 2600u && L.now_ - T.onSince < 8000u &&
+    if (FROM_START && pageUp && L.mode == LV_WATCH && !L.menu.on && !N.kind && L.tune.state == TN_ON && L.now_ - T.onSince > 2600u && L.now_ - T.onSince < 8000u &&
         (p = lv_prog(L.now, t)) && p->kind == LK_FILM && t - (time_t)p->start > 240) {
       LiveKey k = keyOf(L.now);
       int i = 0;
@@ -741,6 +763,7 @@ static void menuKey(int k) {
       break; }
     case LM_HIDE:
       L.menu.on = 0;
+      if (hiddenOne(c)) { hide(c, 0); return; }
       if (c == L.now) zap(1);
       hide(c, 1);
       say(NT_UNHIDE, lv_name(c), i18n("Hidden"), i18n("Undo"), "plr_rotate-ccw", keyOf(c), 7000);
@@ -788,7 +811,7 @@ static void listKey(int k) {
     return;
   }
   if (L.lz == LZ_GROUPS) {
-    if (k == K_HOLD && L.lgf >= 0 && L.lgf < L.nG - 1) {
+    if (k == K_HOLD && L.lgf >= 0 && L.lgf < lv_all()) {
       int on = lv_pinned(L.lgf);
       if (on) { int i = 0; while (strcmp(K.pin[i], L.g[L.lgf].id)) i++; memmove(K.pin[i], K.pin[i + 1], (size_t)(K.nPin - i - 1) * sizeof K.pin[0]); K.nPin--; }
       else if (K.nPin < PINS) snprintf(K.pin[K.nPin++], sizeof K.pin[0], "%s", L.g[L.lgf].id);
@@ -805,6 +828,7 @@ static void listKey(int k) {
   if (k == K_DOWN) L.fi = clampI(L.fi + 1, n);
   if (k == K_LEFT) { L.lz = L.searching ? LZ_LETTERS : LZ_GROUPS; L.lgf = L.lg; }
   if (k == K_HOLD && n) openMenu(lv_focus());
+  if (!L.searching && L.g[L.lg].kind == GK_HID) { if (k == K_OK && n) openMenu(lv_focus()); return; }
   if (k == K_RIGHT && !L.searching && n) { L.gi = L.lg; toGuide(LV_LIST); }
   if (k == K_OK && n) {
     int c = lv_focus(), search = L.searching;
@@ -955,8 +979,14 @@ static void begin(void) {                   // with a list there: the last chann
   if (K.profile && placeIn(L.gi, c) < 0) { int f = placeIn(0, c); L.gi = f >= 0 ? 0 : ownGroup(c); }
   settle();
 }
+static int sorts;                           // Settings sent here to put the favorites in order
+static void sortNow(void) {
+  sorts = 0; L.gi = 0; L.mode = LV_ROW; L.z = Z_ROW; L.fi = 0; L.ni = 0; freshPath();
+  if (nFavs > 1) { L.still = 0; L.rowX = L.rowF = 0; openMenu(favs[0]); L.menu.i = 1; L.menuF = 1; }
+}
 static void wakeUp(void) {
   if (!running) { running = 1; keepRead(); L.now = L.prev = L.tune.chan = -1; for (int i = 0; i < 8; i++) L.slot[i] = -1; }
+  live_guide_own(settings_live_guide());
   live_store_start(); live_guide_start();
 }
 void live_tv_start(void) {
@@ -967,7 +997,9 @@ void live_tv_start(void) {
   L.mode = LV_ROW; L.z = Z_ROW; L.searching = 0; L.menu.on = L.mv.on = 0; L.banAt = 0;
   L.kRow = L.kPage = 1; L.kWords = L.kList = L.kGuide = L.kBan = L.kMenu = L.kNum = 0; L.still = 1;
   rest();
-  if (pageAsked || cn) {                    // it was in the corner, or a reminder chose the channel
+  sorts = pageAsked == 2;
+  if (sorts) { pageAsked = 0; if (cn) { cn = CN_NONE; place(); } first = L.now < 0 || L.tune.state == TN_OFF; if (L.l) { if (first) begin(); sortNow(); } return; }
+  if ((pageAsked || cn) && L.now >= 0 && L.tune.state != TN_OFF) {                    // it was in the corner, or a reminder chose the channel
     if (cn) { cn = CN_NONE; place(); }
     L.seen = T.mine && L.tune.state == TN_ON ? 1.0f : 0.0f;
     L.mode = LV_WATCH; L.kRow = 0; L.banAt = L.now_;
@@ -975,7 +1007,7 @@ void live_tv_start(void) {
     if (L.l) settle();
     return;
   }
-  first = 1;
+  pageAsked = 0; first = 1;
   if (L.l) begin();
 }
 float live_tv_bar(void) { return pageUp ? L.kRow * (1 - L.kList) * (1 - L.kGuide) : 1.0f; }
@@ -991,6 +1023,7 @@ void live_tv_leave(void) {
 }
 void live_tv_back(void) { if (cn == CN_IN || cn == CN_COMES || cn == CN_MOVING) { cn = CN_BACK; } }
 void live_tv_end(void) { if (cn) cn = CN_ENDS; else dropChannel(); }
+void live_tv_sort(void) { wakeUp(); pageAsked = 2; }
 int  live_tv_asked_page(void) { int p = pageAsked && !pageUp; return p; }
 void live_tv_corner_cover(int yes, int focused, int top) {
   cnCover_ = yes; cnFocused = focused;
@@ -1015,7 +1048,7 @@ void live_tv_switched(void) {
   if (!running) return;
   if (keepAt) keepWrite();
   dropChannel(); N.kind = NT_NONE;
-  live_guide_stop(); live_store_stop();
+  live_guide_stop(); if (!settings_live_wants()) live_store_stop();
   unmake();
   memset(&L, 0, sizeof L);
   running = 0; first = 1;
@@ -1107,12 +1140,20 @@ void live_tv_update(float dt, Uint32 now, int here) {
   if (!settings_live_tv()) { if (running) live_tv_switched(); was = pageUp = 0; return; }
   L.now_ = now;
   if (running && K.profile != profiles_active() && profiles_active() > 0) { live_tv_switched(); if (here) live_tv_start(); }
-  if (!running) { pageUp = here; was = here; return; }
+  if (!running) {                          // nothing runs until the page is opened, or a program somebody waits for begins
+    static int read_; static Uint32 looked;
+    if (read_ != profiles_active()) { read_ = profiles_active(); keepRead(); }
+    pageUp = here; was = here;
+    if (ready) wakeUp();
+    else if (K.nRemind && now - looked > 5000u) { looked = now; for (int i = 0; i < K.nRemind; i++) if (K.remind[i].start - (long long)time(NULL) < 60) { wakeUp(); break; } }
+    return;
+  }
   live_store_pump(); live_guide_pump();
   if (live_list_serial() != L.serial) {
     L.serial = live_list_serial();
     make();
     if (L.l && first && here) begin();
+    if (L.l && sorts && here) sortNow();
   }
   if (live_guide_serial() != L.guideSerial) { L.guideSerial = live_guide_serial(); passAt = L.l ? 0 : -1; searchFor[0] = 1; searchFor[1] = 0; }
   { static Uint32 asked_;                   // a list is read again once a day; a silent one is asked now and then
@@ -1121,7 +1162,7 @@ void live_tv_update(float dt, Uint32 now, int here) {
   if (was && !here && !cn && T.mine) dropChannel();      // left without a word
   was = here;
   if (here && okAt && now - okAt >= NV_HOLD_MS) { okAt = 0; okHeld = 1; if (L.l) press(K_HOLD); }
-  passStep();
+  if (here || cn) passStep();
   if (L.l) {
     if (here) { searchStep(); digitsStep(); }
     tunerStep();

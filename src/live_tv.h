@@ -38,12 +38,9 @@ int  live_tv_note_event(const SDL_Event *e);     // the blue key on what the clo
 // "From the start" of what is on: 1 once, with the title to look for.
 int  live_tv_asked_title(char *title, unsigned size, int *year, int *season, int *episode, int *film);
 
+void live_tv_ready(int channels);          // so many were just added: the clock says it
+void live_tv_sort(void);                  // from Settings: the page comes up with the favorites, ready to be moved
 void live_tv_switched(void);              // the setting, or the profile, changed
 int  live_tv_busy(void);                  // something still loads or moves (the walks wait)
 const char *live_tv_says(void);           // one line for the walks: mode, channel, state
-
-// Settings > Live TV (settings.c).
-int  settings_live_tv(void);              // the whole of it; off by default
-int  settings_live_wait(void);            // 1 = the last channel waits for OK
-int  settings_live_numbers(void);
 #endif

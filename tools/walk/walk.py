@@ -147,7 +147,7 @@ class App:
                     open(art + "/" + f, "w").write(t)
         live = [int(x[5:]) for x in o if x.startswith("live:")]
         if live:               # Live TV is on, with a pretend list of this many channels (live.py); live:0 = nothing added yet
-            with open(self.data + "/ajustes.txt", "a") as f: f.write("liveTv 1\n")
+            with open(self.data + "/ajustes.txt", "a") as f: f.write("liveTvLocal 0\n")
             if live[0]:
                 tv = free_port()
                 self.procs.append(subprocess.Popen([sys.executable, HERE + "/live.py", str(tv), str(live[0]), film(a, still=a.film)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=with_me))
@@ -175,7 +175,7 @@ class App:
         if "trailers" in o: env["NV_TRAILERS"] = "1"
         if "trakt-mute" in o and not os.path.lexists(art + "/trakt.txt"): open(art + "/trakt.txt", "w").write("none\tnone\n")
         env.pop("NV_FAKE_NET", None)
-        if live: env.update(NV_LIVE="1", NV_LIVE_ONE_GUIDE="1")   # no guide from the net, only the list's own
+        if live: env.update(NV_LIVE_ONE_GUIDE="1")   # no guide from the net, only the list's own
         dev = [x[8:] for x in o if x.startswith("devmode:")]
         if "tmdb" in o or "seekr" in o or dev: env["NV_FAKE_NET"] = "http://127.0.0.1:%d" % port
         if dev:             # a TV that deletes its apps, refuses them its storage, and has a database that survives

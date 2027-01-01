@@ -9,7 +9,7 @@
 enum { LV_WATCH, LV_ROW, LV_LIST, LV_GUIDE };
 enum { Z_ROW, Z_NAMES };                    // row and guide: the channels, or the groups' names
 enum { LZ_CHANNELS, LZ_GROUPS, LZ_LETTERS };
-enum { GK_FAV, GK_REC, GK_NOW, GK_LIST, GK_ALL };
+enum { GK_FAV, GK_REC, GK_NOW, GK_LIST, GK_ALL, GK_HID };
 typedef struct { char id[80]; const char *name; int kind, arg; } LvGroup;
 
 enum { TN_OFF, TN_REST, TN_ASK, TN_OPENS, TN_ON, TN_DEAD, TN_WAITS };   // WAITS: "OK starts it"
@@ -51,6 +51,7 @@ int   lv_line(int *out, int max);                // the groups over the row
 int   lv_is_now(int g);                          // that group is about programs, not channels
 int   lv_favorite(int chan);                     // its place, -1
 int   lv_pinned(int g);
+int   lv_all(void);                              // where "All channels" is in L.g; after it only the hidden ones, if there are any
 int   lv_first_list(void);                       // where the countries begin in L.g
 int   lv_reminded(int chan, time_t start);
 int   lv_searched_all(void);                     // the search went through everything

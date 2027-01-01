@@ -1533,6 +1533,7 @@ void app_event(const SDL_Event *e) {
     return;
   }
   // THE NOTICE CENTER comes right after the log panel: with the toast on screen
+  if (screen == SCREEN_LIVE && live_add_is_open()) { live_add_event(e); return; }
   // LIVE TV: what the clock offers about a channel, and CH+ and CH-, which change the channel
   // there whatever else they mean elsewhere.
   if (live_tv_note_event(e)) return;
@@ -2591,6 +2592,7 @@ void app_update(float dt, Uint32 now) {
     switch (live_tv_asked()) {
       case LIVE_TO_BAR: if (sidebar_allowed()) menu_open(); break;
       case LIVE_HOME:   swapScreen(SCREEN_HOME); menu_set_dest(MENU_START); break;
+      case LIVE_ADD:    live_add_open(); break;
       default: break;
     }
   } else if (live_tv_asked_page()) {
@@ -3485,6 +3487,8 @@ void app_update(float dt, Uint32 now) {
       detail_open(&it);
     } }
   // Off, it returns at once. 2 = the bar over the page has the keys.
+  { int n = live_add_kept(); if (n) live_tv_ready(n); }
+  if (screen == SCREEN_LIVE) live_add_update(dt);
   live_tv_update(dt, now, screen != SCREEN_LIVE || player_is_open() ? 0 : menu_is_open() ? 2 : 1);
   switch (screen) {
     case SCREEN_EXPLORE:   explore_update(dt, now);   break;
@@ -4002,6 +4006,7 @@ static void app_draw_(Uint32 now) {
   // and nothing may show on top of it.
   player_mini_draw(now);
   live_tv_over(now);
+  if (screen == SCREEN_LIVE) { LAYER_IF(live_add_is_open()); live_add_draw(now); }
   LAYER_IF(sintro_is_open());
   if (!log_is_open()) sintro_draw(now);
   LAYER_IF(whatsnew_is_open());
