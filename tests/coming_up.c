@@ -18,9 +18,12 @@ static AgItem on(const char *day, long long premiere) {
   return it;
 }
 static void waits(const char *day, long long premiere, const char *want) {
-  AgItem it = on(day, premiere);
+  Coming c;
   char w[48];
-  coming_wait(&it, w, sizeof w);
+  memset(&c, 0, sizeof c);
+  c.it = on(day, premiere);
+  coming_day(&c.it, c.day, c.hour);
+  coming_wait(&c, w, sizeof w);
   same(day, w, want);
 }
 
@@ -52,15 +55,25 @@ int main(void) {
   coming_day(&it, day, hour);
   same("another episode's instant", day, "2027-01-17");
   same("no hour then", hour, "");
-  it = on("2027-01-10", 0); it.movie = 1;
-  { char w[48]; coming_wait(&it, w, sizeof w); same("a film is out all day", w, "Today"); }
-  // They fill the screen up to five; from six on they pass by, the one in focus still wide.
-  for (n = 1; n <= 12; n++) {
-    coming_widths(n, &narrow, &wide);
-    if (n <= 5 && fabsf(wide + (float)(n - 1) * narrow - NV_SCREEN_W) > .5f) { printf("FAIL %d leave a gap\n", n); bad++; }
-    if (n > 5 && wide + (float)(n - 1) * narrow <= NV_SCREEN_W) { printf("FAIL %d leave a gap\n", n); bad++; }
-    if (wide < 900) { printf("FAIL %d: too narrow to read\n", n); bad++; }
-  }
+  { Coming c;
+    char w[48];
+    memset(&c, 0, sizeof c);
+    snprintf(c.day, sizeof c.day, "2027-01-10");
+    c.it.movie = 1;
+    coming_wait(&c, w, sizeof w); same("a film is out all day", w, "Today");
+    c.it.movie = 0; c.out = 1; snprintf(c.hour, sizeof c.hour, "21:00");
+    coming_wait(&c, w, sizeof w); same("an episode that is out", w, "Today"); }
+  // They fill the screen up to five, or four next to what was watched; more pass by, the one
+  // in focus still wide.
+  for (int past = 0; past < 2; past++)
+    for (n = 1; n <= 12; n++) {
+      float all;
+      coming_widths(n, past, &narrow, &wide);
+      all = wide + (float)(n - 1) * narrow + (past ? COMING_SLIM : 0);
+      if (n <= 5 - past && fabsf(all - NV_SCREEN_W) > .5f) { printf("FAIL %d leave a gap\n", n); bad++; }
+      if (n > 5 - past && all <= NV_SCREEN_W) { printf("FAIL %d leave a gap\n", n); bad++; }
+      if (wide < 900) { printf("FAIL %d: too narrow to read\n", n); bad++; }
+    }
   if (!bad) puts("coming_up: all fine");
   return bad != 0;
 }

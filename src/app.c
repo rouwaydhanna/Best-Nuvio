@@ -2536,9 +2536,9 @@ void app_update(float dt, Uint32 now) {
     if (p == YOURS_LIBRARY || p == YOURS_LISTS) {
       swapScreen(SCREEN_LIBRARY);
       if (p == YOURS_LISTS) library_open_lists();
-    } else if (p == YOURS_SCHEDULE || p == YOURS_HISTORY) {
+    } else if (p == YOURS_HISTORY) {
       swapScreen(SCREEN_SCHEDULE);
-      schedule_ui_open_tab(p == YOURS_HISTORY);
+      schedule_ui_open_tab(1);
     }
   }
   // Requests to open a title, from any screen.
@@ -2561,7 +2561,7 @@ void app_update(float dt, Uint32 now) {
         // finished), and episodeTarget would land on another number — or none,
         // because the episode list hasn't arrived from the network yet.
         cwPlayT = cwPlayE = 0;
-        episodeDaResumed(it.idx_, &cwPlayT, &cwPlayE);
+        if (!home_asked_episode(&cwPlayT, &cwPlayE)) episodeDaResumed(it.idx_, &cwPlayT, &cwPlayE);
         openTitle(&it);
         detail_request_play();
       }

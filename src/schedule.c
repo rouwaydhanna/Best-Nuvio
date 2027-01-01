@@ -860,17 +860,18 @@ static int dropState(const AgDrop *d, int before) {
   return caughtUp(id, 0) ? AG_DROP_DUE : AG_DROP_BEHIND;
 }
 
-int schedule_drops(AgDrop *out2, int max, int days) {
+// `all`: also of the shows whose reminder is off.
+static int cameOut(AgDrop *out2, int max, int days, int all) {
   int i, n = 0;
   long long now = todayForced[0] ? daysOfIso(todayForced) * 86400LL + 86399 : (long long)time(NULL);
   // Until Trakt has said what was watched, everybody looks behind.
-  if (trakt_active() && !trakt_watched_known()) return 0;
+  if (!all && trakt_active() && !trakt_watched_known()) return 0;
   for (i = 0; i < nFollows && n < max; i++) {
     const AgItem *it = &follows[i];
     AgDrop d;
     AgReminder l;
     int days_, before, told = said(it->imdb, &l);
-    if (it->movie || !it->reminder) continue;
+    if (it->movie || (!it->reminder && !all)) continue;
     memset(&d, 0, sizeof d);
     d.it = it;
     days_ = it->dataNext[0] ? schedule_days(it->dataNext) : AG_NO_DATA;
@@ -899,6 +900,8 @@ int schedule_drops(AgDrop *out2, int max, int days) {
   }
   return n;
 }
+int schedule_drops(AgDrop *out2, int max, int days) { return cameOut(out2, max, days, 0); }
+int schedule_out_now(AgDrop *out2, int max) { return cameOut(out2, max, 1, 1); }
 
 void schedule_mark_notified(const char *imdb) {
   char id[24];

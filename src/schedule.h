@@ -302,6 +302,9 @@ typedef struct {
 } AgDrop;
 #define AG_DROP_DAYS 14   // as long as a movie's release is news (CH_WINDOW_DAYS)
 int schedule_drops(AgDrop *out2, int max, int days);
+// The same for today and yesterday, of every show on the Schedule, its reminder on or off:
+// the pictures of what is coming keep an episode until its day is over (coming_up.h).
+int schedule_out_now(AgDrop *out2, int max);
 
 // Season/episode of the last aired episode, stored with the record (the three
 // sources all give it). Called by the background update; 0/0 is ignored.

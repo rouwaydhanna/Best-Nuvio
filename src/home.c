@@ -51,6 +51,7 @@
 #include "schedule.h"
 #include "history.h"
 #include "yours.h"
+#include "coming_up.h"
 #include "profiles.h"
 #include "imdb_ep.h"
 #include "extras.h"
@@ -156,6 +157,9 @@ typedef struct {
   // several episodes watched on one day. The row opens on the card after them.
   int   agPast;
   short agE2[MAX_CARDS];
+  // The same row as tall as the screen ("What is next for you", coming_up.h): only what has
+  // a day, and no "See all".
+  int   tall;
   // The "Tonight" row (tonight.c): why each card is there, written under it.
   int  tonight;
   signed char tnWhy[MAX_CARDS];
@@ -211,6 +215,14 @@ int home_asked_social(void) { int v=requestSocial;requestSocial=0;return v; }
 // guide already focused on it. `guideId` keeps the id for guide_focus_id.
 static int requestGuide;
 static int requestSchedule;
+// The episode that OK asked for by its number. 0 = the one the title is at.
+static int playT, playE;
+int home_asked_episode(int *t, int *e) {
+  int is = playT > 0 && playE > 0;
+  if (is) { *t = playT; *e = playE; }
+  playT = playE = 0;
+  return is;
+}
 int home_asked_schedule(void) { int v = requestSchedule; requestSchedule = 0; return v; }
 static char guideId[80];
 static int rowEhChannel(const Row *f) {
@@ -1241,7 +1253,17 @@ static float widthRow(int r) {
 static float heightRow(int r) { return heightNatural(r) * fitRow(r); }
 // How far card c of row r is pushed right by an open (or closing) card
 // before it. Measured with that card's focus scale: see the card loop.
+static int tallFocus(void);
+static int tallFocusCard(void) {
+  GfxRect r;
+  const char *art;
+  if (!tallFocus()) return 0;
+  if (coming_card(focus.column, &r, &art)) card_open_from(r, art, 16.0f);
+  return 1;
+}
 static void cardOpens(void) {      // the card in focus grows into its menu (card_open.h)
+  // A tall picture has no card to open: the menu comes in the middle, over it.
+  if (tallFocusCard()) return;
   if (hasItemFocus && !focusHero)
     card_open_from(itemFocus.rect, itemFocus.art_img,
                    radiusOf(itemFocus.rect.w, itemFocus.rect.h) * (itemFocus.rect.w < itemFocus.rect.h ? itemFocus.rect.w : itemFocus.rect.h));
@@ -1477,6 +1499,9 @@ static float leftoverRightFocus(int r, float opens) {
        + (settings_border_focus() ? NV_RING_FOCUS : 0.0f);
 }
 
+// WHAT IS NEXT FOR YOU: the row in focus is the one as tall as the screen.
+static int tallRow(int r) { return r >= 0 && r < nRows && rows[r].tall && rows[r].n > 0; }
+static int tallFocus(void) { return !focusHero && tallRow(focus.row); }
 // The card a row opens on: the first one, and on the Schedule row the first that is still to
 // come, with what was watched on its left.
 static int rowStart(int r) {
@@ -1995,6 +2020,13 @@ void home_event(const SDL_Event *e) {
         // invitation to play. Holding OK still opens the menu — the NV_HOLD_MS
         // branch above doesn't even get here.
         const Row *fl = &rows[focus.row];
+        const Coming *next = fl->tall ? coming_at(focus.column) : NULL;
+        // An episode that came out today, and it is the next one to watch.
+        if (next && next->plays) {
+          playT = next->it.season; playE = next->it.episode2;
+          requestPlay = 1;
+          return;
+        }
         // "Upcoming episodes" (issue #127) does NOT play: the episode hasn't
         // aired, and no addon has a source for it. OK opens the page.
         if (settings_cw_ok_plays() && strcmp(fl->key2, "upcoming_section") &&
@@ -2122,6 +2154,9 @@ void home_event(const SDL_Event *e) {
   }
   else if (k == SDLK_DOWN)  focus_move(&focus, 0, 1);
   else if (k == SDLK_UP)    focus_move(&focus, 0, -1);
+  // The tall row opens on what is coming, also when what was watched was open last.
+  if ((k == SDLK_DOWN || k == SDLK_UP) && tallFocus() && focus.column < rowStart(focus.row))
+    focus.column = focus.columnRemembered[focus.row] = rowStart(focus.row);
 }
 
 // Rebuilds the list from the catalog. Called every frame because discovery runs
@@ -2169,20 +2204,75 @@ static int scheduleDayLocal(long long inst, char *day, size_t size, int *minutes
   return 1;
 }
 
+// A followed title the catalog does not have enters it at the end, so that its card opens
+// its title page like any other.
+static int tallIndex(const AgItem *it) {
+  static CatItem c;
+  int at = cat_index_by_imdb(it->imdb), got;
+  if (at >= 0) return at;
+  memset(&c, 0, sizeof c);
+  snprintf(c.imdb, sizeof c.imdb, "%s", it->imdb);
+  snprintf(c.kind, sizeof c.kind, "%s", it->movie ? "movie" : "series");
+  snprintf(c.title_text, sizeof c.title_text, "%s", it->title_text);
+  snprintf(c.poster, sizeof c.poster, "%s", it->poster);
+  snprintf(c.genre_name, sizeof c.genre_name, "%s", it->genre_name);
+  snprintf(c.synopsis, sizeof c.synopsis, "%s", it->synopsis);
+  return cat_append_batch(&c, 1, &got) == 1 ? got : -1;
+}
+// What was watched, then everything that has a day. Nothing coming: no row, the history is
+// in Yours.
+static int tallBuild(Row *v) {
+  static Coming next[MAX_CARDS], all[MAX_CARDS];
+  static YoursPast past[YOURS_PAST_MAX];
+  int nNext = coming_list(next, MAX_CARDS - YOURS_PAST_MAX), nPast = nNext ? yours_past(past, YOURS_PAST_MAX) : 0, i, q = 0;
+  for (i = 0; i < nPast; i++, q++) {
+    const CatItem *c = cat_item(past[i].idx);
+    Coming *x = &all[q];
+    memset(x, 0, sizeof *x);
+    x->past = 1;
+    snprintf(x->it.imdb, sizeof x->it.imdb, "%s", past[i].imdb);
+    if (c) { snprintf(x->it.title_text, sizeof x->it.title_text, "%s", c->title_text); snprintf(x->it.poster, sizeof x->it.poster, "%s", c->poster); }
+    x->it.movie = past[i].movie; x->it.season = past[i].season; x->it.episode2 = past[i].epA;
+    x->epB = past[i].epB;
+    snprintf(x->day, sizeof x->day, "%s", past[i].day);
+    v->items[q] = past[i].idx;
+  }
+  v->agPast = q;
+  for (i = 0; i < nNext; i++) {
+    int at = tallIndex(&next[i].it);
+    if (at < 0) continue;
+    v->items[q] = at;
+    all[q++] = next[i];
+  }
+  if (q == v->agPast) q = v->agPast = 0;
+  for (i = 0; i < q; i++) {
+    snprintf(v->agDay[i], sizeof v->agDay[i], "%s", all[i].day);
+    v->agT[i] = (short)all[i].it.season; v->agE[i] = (short)all[i].it.episode2; v->agE2[i] = (short)all[i].epB;
+    v->agMovie[i] = (signed char)all[i].it.movie;
+  }
+  coming_set(all, q, v->agPast);
+  v->usesItems = 1;
+  v->n = q;
+  return q;
+}
+
 static int scheduleBuildRow(Row *v) {
   typedef struct { const AgItem *it; long long order, inst; char day[12]; int idx; } AgEnt;
   static AgEnt e[AG_MAX];
   static CatItem new_ones[AG_CARDS];
   int i, j, n = 0, nNew = 0, q;
   int idxNew[AG_CARDS], whichNew[AG_CARDS];
+  const int tall = oneRow() && coming_on();
   memset(v, 0, sizeof *v);
   snprintf(v->key2, sizeof v->key2, "%s", ROW_SCHEDULE_KEY);
-  snprintf(v->title_text, sizeof v->title_text, "Schedule");
+  snprintf(v->title_text, sizeof v->title_text, "%s", tall ? "What is next for you" : "Schedule");
   snprintf(v->catKind, sizeof v->catKind, "series");
   v->kind = ROW_NORMAL;
   v->schedule = 1;
+  v->tall = tall;
   // Switched off: nothing to build, and no catalog appends for a hidden row.
   if (row_hidden(ROW_SCHEDULE_KEY) || !row_on_local(ROW_SCHEDULE_KEY)) return 0;
+  if (tall) return tallBuild(v);
   for (i = 0; i < schedule_n() && n < AG_MAX; i++) {
     const AgItem *it = schedule_list(i);
     AgEnt *x = &e[n];
@@ -2274,7 +2364,7 @@ static int scheduleBuildRow(Row *v) {
   v->usesItems = 1;
   v->n = q;
   // More followed series than fit: the See all card goes to the Schedule tab.
-  v->seeAll = q > 0 && schedule_n() > q - v->agPast;
+  v->seeAll = q > 0 && schedule_n() > q - v->agPast && !coming_on();   // no such page in the new look
   return q;
 }
 
@@ -2562,9 +2652,9 @@ static void syncRows(void) {
     // focus skips it (no columns). Hiding it made "I switched it on and
     // nothing happened" (Roro, 1.5.76).
     if (scheduleBuildRow(&ag) > 0 ||
-        (!row_hidden(ROW_SCHEDULE_KEY) && row_on_local(ROW_SCHEDULE_KEY)))
+        (!ag.tall && !row_hidden(ROW_SCHEDULE_KEY) && row_on_local(ROW_SCHEDULE_KEY)))
       rows[dest++] = ag;
-    else row_register(ROW_SCHEDULE_KEY, "Schedule", "", "series", 0);
+    else row_register(ROW_SCHEDULE_KEY, ag.title_text, "", "series", 0);
   }
   // SHAPE AND SIZE CHOSEN PER ROW (legacy local preferences). Applied HERE,
   // before the Top 10 normalization just below: whoever chooses "Top 10"
@@ -2824,10 +2914,37 @@ static void syncRows(void) {
 
 int home_has_rows(void) { return nRows > 0; }
 
+// THE TALL ROW COMES FROM BELOW AND GOES OUT OVER THE TOP, or the other way with Up, like
+// every row, and covers the rest of Home while it passes. No photograph of the page: a
+// trailer may be playing in it.
+static float tallY = 1.0f, tallV;            // screens below its place
+static int   tallAt(void) { int r; for (r = 0; r < nRows; r++) if (tallRow(r)) return r; return -1; }
+static int   tallSeen(void) { return tallY > -0.999f && tallY < 0.999f; }
+static int   tallAlone(void) { return tallFocus() && tallY > -0.0005f && tallY < 0.0005f; }
+static int   tallCol(int r) { return focus.row == r && !focusHero ? focus.column : focus.columnRemembered[r]; }
+static void tallStep(float dt, Uint32 now) {
+  static int was, had;
+  int r = tallAt(), on = tallFocus() && !homeHolding(now);
+  float to = on ? 0.0f : r >= 0 && !focusHero && focus.row > r ? -1.0f : 1.0f;
+  if (r < 0) { tallY = 1.0f; tallV = 0.0f; was = had = 0; coming_update(dt, now, 0, 0); return; }
+  // The first drawing of it, and one that changed while another page covers it: in its place.
+  if (!had || detail_progress() >= 0.996f || settings_animations_reduced()) { tallY = to; tallV = 0.0f; }
+  tallY = anim_spring2(&tallV, tallY, to, dt, NV_SPRING2_SCROLL);
+  if (fabsf(tallY - to) < 0.0005f && fabsf(tallV) < 0.01f) { tallY = to; tallV = 0.0f; }
+  // The picture under it is already the one of the card that gets the focus.
+  if (was && !on && !focusHero && focus.row >= 0 && focus.row < nRows && rows[focus.row].kind != ROW_CATALOGS) {
+    int item = rowItemIndex(&rows[focus.row], focus.column);
+    if (item >= 0 && cat_item_exact(item)) { heroCurrent = heroPrev = heroPending = item; heroWanted = -1; }
+  }
+  was = on; had = 1;
+  coming_update(dt, now, tallCol(r), on || tallSeen());
+}
+
 void home_update(float dt, Uint32 now) {
   static int layoutBefore = -1, bareBefore = 0;
   scheduleAskHistory(detail_is_open() || player_is_open(), now);
   syncRows();
+  tallStep(dt, now);
   { float target = (!focusHero && settings_focus_darkens()) ? 1.0f : 0.0f;
     if (settings_animations_reduced()) darkenFocus = target;
     else { float k = dt * 8.0f; if (k > 1.0f) k = 1.0f;
@@ -2939,7 +3056,8 @@ void home_update(float dt, Uint32 now) {
     // carousel — and not by the card left behind on the rows.
     if (!focusHero && focus.row >= 0 && focus.row < nRows) {
       int i = rowItemIndex(&rows[focus.row], focus.column);
-      if (rows[focus.row].kind == ROW_CATALOGS)
+      if (tallFocus()) i = heroCurrent;      // covered by its pictures: it stays as it was
+      else if (rows[focus.row].kind == ROW_CATALOGS)
         i = -1;
       // The "See all" card has no art of its own: it keeps the last title's. The
       // carousel used to take over there and swap in titles from outside the row.
@@ -4997,6 +5115,7 @@ void home_trailer_step(int top, float dt, Uint32 now) {
   ready = top && (focusHero || oneRow()) && settings_hero_on() && settings_trailer_hero() &&
            !screensaver_active() &&
            heroWanted < 0 && heroCurrent >= 0 && heroEnters >= 0.999f && heroLeaves <= 0.001f &&
+           !tallFocus() &&
            !(focus.row >= 0 && focus.row < nRows &&
              (rows[focus.row].kind == ROW_CATALOGS ||
               rows[focus.row].kind == ROW_SOCIAL));
@@ -5202,6 +5321,34 @@ static int splitRowKind(const char *title, char *name, size_t nn, char *kindOut,
   return 0;
 }
 
+// The tall row, over everything there is of Home.
+static void tallDraw(Uint32 now) {
+  const int r = tallAt();
+  const Row *t = &rows[r];
+  const int col = tallCol(r);
+  const CatItem *c;
+  const char *art = coming_art(col), *below = "";
+  char name[96], kind[32] = "";
+  GfxRect card;
+  int k = r + 1;
+  while (k < nRows && focus.nColumns[k] < 1) k++;
+  if (k < nRows) below = splitRowKind(rows[k].title_text, name, sizeof name, kind, sizeof kind) ? name : rows[k].title_text;
+  coming_draw(now, col, below, kind, r, pointerCard, tallY * NV_SCREEN_H);
+  if (!tallFocus()) return;
+  if (art[0]) live_color_set(art, LIVE_COLOR_HOME);
+  heroShade = 1.0f;
+  c = cat_item_exact(rowItemIndex(t, col));
+  hasItemFocus = c != NULL;
+  if (!c) return;
+  if (!coming_card(col, &card, &art)) card = (GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H };
+  itemFocus.idx_ = rowItemIndex(t, col);
+  itemFocus.rect = card;
+  itemFocus.art_img = art;
+  itemFocus.title_text = c->title_text;
+  itemFocus.genre_name = c->genre_name;
+  itemFocus.meta = c->meta;
+}
+
 void home_draw(Uint32 now) {
   // Something in this frame's update changed the catalog after the rows were built.
   if (rowsRev != cat_revision()) syncRows();
@@ -5211,7 +5358,9 @@ void home_draw(Uint32 now) {
   gfx_border_focus_current = settings_border_focus() ? 1.0f : 0.0f;
   drawBg();
   float pd = detail_progress();
-  if (settings_hero_on()) drawHero(now, pd);
+  const int tall = tallAlone() && !homeHolding(now);
+  if (tall) tallDraw(now);
+  else if (settings_hero_on()) drawHero(now, pd);
   if (settings_hero_on())
     if (!oneRow()) pointer_target(0, 0, NV_SCREEN_W, shelfTop() - 96, pointerHero, NULL, 0, 0);
 
@@ -5258,6 +5407,8 @@ void home_draw(Uint32 now) {
   }
   gfx_crop(0, shelfTop()-96, NV_SCREEN_W, NV_SCREEN_H - shelfTop()+96);
   float y = shelfTop() - scrollY + descent;
+  // The rows are there again when the focus leaves the tall one: nothing comes in card by card.
+  if (tall) rowsViewsEm = now ? now : 1u;
   // NO ROWS. It's not startup (there Home shows the package's or the cache's
   // catalog): it's the case where the person turned them all off in Settings.
   // With no text, the hero alone with the rest of the screen empty reads as a
@@ -5282,7 +5433,7 @@ void home_draw(Uint32 now) {
   // THE FOCUS LIGHT: one sweep per new focus, none with the key held.
   float sweepFocus = reveal_sweep(&revSweep,
                                  focusHero ? -1 : focus.row * (CAT_MAX+1) + focus.column, now);
-  for (int r = 0; r < nRows; r++) {
+  for (int r = 0; r < nRows && !tall; r++) {
     KindRow kind = rows[r].kind;
     if (oneRow() && focus.nColumns[r] < 1) continue;   // focus jumps over it: no page
     float fade=anim_clamp((y-(shelfTop()-80))/80,0,1);
@@ -5406,6 +5557,7 @@ void home_draw(Uint32 now) {
                 0.04f, 0.045f, 0.055f, 0.62f);
         txt_draw(lp, px, py);
       }
+      if (rows[r].tall) { y += pitchRow(r); continue; }   // its pictures are the whole screen
       if (kind == ROW_CATALOGS) {
         drawShortcuts(r, cardY);
         y += pitchRow(r);
@@ -6067,7 +6219,7 @@ void home_draw(Uint32 now) {
   // The text says THE WAY and not just the fact. "There are more catalogs"
   // without saying where to change would be informing and not solving.
   { int outside = desc_catalogs_outside() + cutByLimit;
-    if (outside > 0 && nRows > 0) {
+    if (outside > 0 && nRows > 0 && !tall) {
       char notice[160];
       snprintf(notice, sizeof notice,
                outside == 1 ? i18n("Room for %d more row here")
@@ -6079,6 +6231,13 @@ void home_draw(Uint32 now) {
                                150, 152, 160, 255);
         txt_draw_alpha(c, settings_content_x(), y + l.h + 6.0f, 0.92f); }
     } }
+
+  // The tall row on its way in or out, over the rows.
+  if (!tall && tallSeen() && tallAt() >= 0) {
+    gfx_opacity_group = 1;
+    gfx_no_crop();
+    tallDraw(now);
+  }
 
   // EXIT QUESTION. Sits on top of everything and disappears by itself in 3 s;
   // the second Back within the window is what closes (see home_event).
@@ -6134,6 +6293,7 @@ void home_cancel_interaction(void) {
   okConsumeRelease = 0;
   okHold = 0.0f;
   requestOpen = requestPlay = requestMenu = 0;
+  playT = playE = 0;
   requestSocial = requestPersonSocial = requestGuide = 0;
   guideId[0] = 0;
 }

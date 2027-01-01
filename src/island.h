@@ -11,7 +11,7 @@
 #include <SDL2/SDL.h>
 #include "gfx.h"
 
-enum { ISLAND_NOTHING, ISLAND_ALERT, ISLAND_SAID, ISLAND_UNDO };   // the larger one goes first
+enum { ISLAND_NOTHING, ISLAND_ALERT, ISLAND_UNDO };   // the larger one goes first
 typedef struct {
   int  kind;
   char key[96];             // another key = another note: the old words leave first

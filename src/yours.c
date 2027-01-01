@@ -34,16 +34,14 @@
 #include <time.h>
 
 #define YO_MAX        40       // cards in a row; past it, "See all"
-#define YO_PAST       YOURS_PAST_MAX       // of the week, how many may be behind today
+#define YO_PAST       YOURS_PAST_MAX       // for Home, how many may be behind today
 #define YO_PAST_DAYS  14
 #define YO_CARD_H    NV_ONE_CARD_H
 #define YO_CARD_W    (YO_CARD_H * (2.0f / 3.0f))
 #define YO_STEP      (YO_CARD_W + NV_CARD_GAP)
 #define YO_CARDS_Y   (NV_ONE_TOP + NV_ONE_HEAD)    // Home's: the cards of the row in focus start here
-#define YO_WEEK_TITLE (NV_ONE_TOP - 50.0f)   // the week's title goes up, the days sit under it
-#define YO_WEEK_DAYS (NV_ONE_TOP + 14.0f)
-#define YO_NOW_GAP    44.0f    // between what was and what will be
-#define YO_WEEK_BACK   2       // watched cards still in view when the focus is on today
+#define YO_PAST_TITLE (NV_ONE_TOP - 50.0f)   // the history's title goes up, the days sit under it
+#define YO_PAST_DAY_Y (NV_ONE_TOP + 14.0f)
 #define YO_TILE_W    408.0f
 #define YO_TILE_STEP (YO_TILE_W + NV_CARD_GAP)
 #define YO_TILE_H    216.0f
@@ -51,7 +49,7 @@
 #define YO_REST_MS   110       // the picture follows a focus that stopped
 #define YO_WAIT_MS   650       // and the text does not wait for it longer than this
 
-enum { R_WEEK, R_SAVED, R_WATCHED, R_ALL, N_ROWS };
+enum { R_PAST, R_SAVED, R_NODAY, R_ALL, N_ROWS };
 
 typedef struct {
   int  idx;                    // in the catalog; -1 = it is not there
@@ -63,12 +61,11 @@ typedef struct {
   char day[12];
   long long whenMs, premiere;
   int  past, movie, lanc;
-  int  page;                   // not a title: the way into this YoursPage
   int  duration;
   char net[64], synopsis[400];
 } YoCard;
 
-typedef struct { YoCard *v; int n, seeAll, start; } YoRow;
+typedef struct { YoCard *v; int n, seeAll; } YoRow;
 static YoRow rows[N_ROWS];
 static YoCard *build_;           // where a rebuild is assembled before it takes over
 static int  tiles[4], nTiles;    // YoursPage of each wide card of the last row
@@ -195,13 +192,14 @@ static YoCard *watched(int *count) {
   return v;
 }
 
-// Behind today. `w` goes from the latest back; the row goes the other way.
-static int weekPast(const YoCard *w, int nW, YoCard *out) {
+// What was watched, the latest first: several episodes of one show on the same day are one
+// card. `days` = how far back, 0 = all of it.
+static int pastCards(const YoCard *w, int nW, YoCard *out, int max, int days, int *more) {
   int n = 0, i, k;
-  for (i = 0; i < nW && n < YO_PAST; i++) {
+  *more = 0;
+  for (i = 0; i < nW; i++) {
     int d = schedule_days(w[i].day);
-    if (d == AG_NO_DATA || d < -YO_PAST_DAYS) continue;
-    // Several episodes of one show on the same day are one card.
+    if (d == AG_NO_DATA || (days && d < -days)) continue;
     for (k = 0; k < n; k++)
       if (!w[i].movie && !strcmp(out[k].day, w[i].day) && !strcmp(out[k].imdb, w[i].imdb) &&
           out[k].season == w[i].season) break;
@@ -211,54 +209,39 @@ static int weekPast(const YoCard *w, int nW, YoCard *out) {
       if (out[k].epB > out[k].epA) out[k].synopsis[0] = 0;   // of one of them: the show's instead
       continue;
     }
+    if (n >= max) { *more = 1; break; }
     out[n++] = w[i];
   }
+  return n;
+}
+// For Home, where the oldest is on the left.
+static int weekPast(const YoCard *w, int nW, YoCard *out) {
+  int i, more, n = pastCards(w, nW, out, YO_PAST, YO_PAST_DAYS, &more);
   for (i = 0; i < n / 2; i++) { YoCard t = out[i]; out[i] = out[n - 1 - i]; out[n - 1 - i] = t; }
   return n;
 }
 
-// From today on: every followed title with a date, in the order they air.
-static int weekNext(YoCard *out, int max) {
-  long long order[YO_MAX];
-  int n = 0, i, j;
-  for (i = 0; i < schedule_n(); i++) {
-    const AgItem *it = schedule_list(i);
-    YoCard c;
-    long long key;
-    int d, min = 1500;                   // without a time it goes after the others of its day
-    if (!it || !it->imdb[0] || !it->dataNext[0]) continue;
-    memset(&c, 0, sizeof c);
-    c.idx = -1;
-    if (dayOf(it->premiere, c.day, sizeof c.day)) {
-      int dd = schedule_days(c.day) - schedule_days(it->dataNext);
-      if (dd >= -1 && dd <= 1) {
-        time_t t = (time_t)it->premiere;
-        struct tm lt;
-        c.premiere = it->premiere;
-        if (localtime_r(&t, &lt)) min = lt.tm_hour * 60 + lt.tm_min;
-      } else c.day[0] = 0;
+// WHAT HAS NO DAY YET: films that are in theaters with no streaming date, then the shows
+// and films nobody has announced one for. What has a day is on Home (coming_up.h).
+static int noDayRow(YoCard *out, int max) {
+  int n = 0, i, pass;
+  for (pass = 0; pass < 2; pass++)
+    for (i = 0; i < schedule_n() && n < max; i++) {
+      const AgItem *it = schedule_list(i);
+      YoCard *c = &out[n];
+      if (!it || !it->imdb[0] || (it->lanc == AG_LANC_EM_POSTER) == pass) continue;
+      if (it->dataNext[0] && schedule_days(it->dataNext) >= 0) continue;
+      memset(c, 0, sizeof *c);
+      c->idx = -1;
+      snprintf(c->imdb, sizeof c->imdb, "%s", it->imdb);
+      snprintf(c->kind, sizeof c->kind, "%s", it->movie ? "movie" : "series");
+      snprintf(c->title_text, sizeof c->title_text, "%s", it->title_text);
+      snprintf(c->poster, sizeof c->poster, "%s", it->poster);
+      snprintf(c->net, sizeof c->net, "%s", it->net);
+      snprintf(c->day, sizeof c->day, "%s", it->dataUlt);
+      c->movie = it->movie; c->lanc = it->lanc;
+      n++;
     }
-    if (!c.day[0]) snprintf(c.day, sizeof c.day, "%s", it->dataNext);
-    d = schedule_days(c.day);
-    if (d == AG_NO_DATA || d < 0) continue;
-    snprintf(c.imdb, sizeof c.imdb, "%s", it->imdb);
-    snprintf(c.kind, sizeof c.kind, "%s", it->movie ? "movie" : "series");
-    snprintf(c.title_text, sizeof c.title_text, "%s", it->title_text);
-    snprintf(c.poster, sizeof c.poster, "%s", it->poster);
-    snprintf(c.nameEp, sizeof c.nameEp, "%s", it->nameEp);
-    snprintf(c.net, sizeof c.net, "%s", it->net);
-    snprintf(c.synopsis, sizeof c.synopsis, "%s", it->synopsis);
-    c.season = it->season; c.epA = c.epB = it->episode2;
-    c.movie = it->movie; c.lanc = it->lanc; c.duration = it->duration;
-    key = (long long)d * 2000 + min;
-    for (j = n; j > 0 && (order[j - 1] > key ||
-         (order[j - 1] == key && strcmp(out[j - 1].title_text, c.title_text) > 0)); j--) {
-      if (j < max) { out[j] = out[j - 1]; order[j] = order[j - 1]; }
-    }
-    if (j >= max) continue;
-    out[j] = c; order[j] = key;
-    if (n < max) n++;
-  }
   return n;
 }
 
@@ -301,19 +284,6 @@ static int savedRow(YoCard *out, int *total) {
   return k;
 }
 
-static int watchedRow(const YoCard *w, int nW, YoCard *out, int *total) {
-  int i, k, n = 0;
-  *total = 0;
-  for (i = 0; i < nW; i++) {
-    for (k = 0; k < n; k++) if (!strcmp(out[k].imdb, w[i].imdb)) break;
-    if (k < n) continue;
-    if (n >= YO_MAX) { *total = n + 1; break; }
-    out[n++] = w[i];
-    *total = n;
-  }
-  return n;
-}
-
 // Ties every card to its title in the catalog, in ONE pass over it (a CatItem has
 // 15 KB: asking for each card would read the whole catalog dozens of times), and
 // puts in the ones it does not have, so that OK and the hold menu work on them as
@@ -324,7 +294,7 @@ static void tie(YoCard *v[], const int *n) {
   YoCard *first[N_ROWS * YO_MAX];
   int r, i, k, nCards = 0, nNew = 0, at[N_ROWS * YO_MAX];
   for (r = 0; r < R_ALL; r++)
-    for (i = 0; i < n[r]; i++) { if (v[r][i].idx < 0 && !v[r][i].page) owner[nCards++] = &v[r][i]; }
+    for (i = 0; i < n[r]; i++) { if (v[r][i].idx < 0) owner[nCards++] = &v[r][i]; }
   if (!nCards) return;
   for (i = 0; i < cat_n(); i++) {
     const CatItem *c = cat_item(i);
@@ -440,41 +410,29 @@ static void rebuild(void) {
 
   schedule_build();
   w = watched(&nW);
-  // THE WEEK GOES ON AT BOTH ENDS (2.0.3, Roro: "no option from there to expand it
-  // and see more, in either direction"): before its oldest card the whole watch
-  // history, after the last one the whole schedule.
-  if (history_state() != HIST_NO_ACCOUNT) {
-    memset(v[R_WEEK], 0, sizeof *v[R_WEEK]);
-    v[R_WEEK][0].idx = -1; v[R_WEEK][0].page = YOURS_HISTORY;
-    n[R_WEEK] = 1;
-  }
-  n[R_WEEK] += weekPast(w, nW, v[R_WEEK] + n[R_WEEK]);
-  rows[R_WEEK].start = n[R_WEEK];
-  n[R_WEEK] += weekNext(v[R_WEEK] + n[R_WEEK], YO_MAX - n[R_WEEK]);
-  if (n[R_WEEK] == 1 && v[R_WEEK][0].page) n[R_WEEK] = rows[R_WEEK].start = 0;   // nothing between them
-  total[R_WEEK] = n[R_WEEK];
-  n[R_SAVED] = savedRow(v[R_SAVED], &total[R_SAVED]);
-  n[R_WATCHED] = watchedRow(w, nW, v[R_WATCHED], &total[R_WATCHED]);
+  n[R_PAST] = pastCards(w, nW, v[R_PAST], YO_MAX, 0, &i);
   free(w);
+  n[R_SAVED] = savedRow(v[R_SAVED], &total[R_SAVED]);
+  n[R_NODAY] = noDayRow(v[R_NODAY], YO_MAX);
   tie(v, n);
 
   for (r = 0; r < R_ALL; r++) {
     memcpy(rows[r].v, v[r], sizeof *v[r] * (size_t)n[r]);
     rows[r].n = n[r];
-    rows[r].seeAll = total[r] > n[r] || (r == R_WEEK ? n[r] > 0 : n[r] > 8);
-    if (r == R_WATCHED && history_state() == HIST_NO_ACCOUNT) rows[r].seeAll = 0;  // no page for it
   }
+  // Its last card is the whole history, by day; without an account there is no page for it.
+  rows[R_PAST].seeAll = n[R_PAST] > 0 && history_state() != HIST_NO_ACCOUNT;
+  rows[R_SAVED].seeAll = total[R_SAVED] > n[R_SAVED] || n[R_SAVED] > 8;
   nTiles = 0;
   tiles[nTiles++] = YOURS_LIBRARY;
   tiles[nTiles++] = YOURS_LISTS;
-  tiles[nTiles++] = YOURS_SCHEDULE;
   if (history_state() != HIST_NO_ACCOUNT) tiles[nTiles++] = YOURS_HISTORY;
 
-  // The focus stays on its title. Until the person moves, the week opens on today.
+  // The focus stays on its title. Until the person moves, it is on the first card.
   if (hadFocus && moved)
     for (i = 0; i < rows[row].n; i++) {
       const YoCard *c = &rows[row].v[i];
-      if (c->page == was.page && !strcmp(c->imdb, was.imdb) && (row != R_WEEK || (!strcmp(c->day, was.day) && c->epA == was.epA))) {
+      if (!strcmp(c->imdb, was.imdb) && (row != R_PAST || (!strcmp(c->day, was.day) && c->season == was.season))) {
         if (i != col[row] && i <= YO_MAX) { focusA[row][i] = focusA[row][col[row]]; focusA[row][col[row]] = 0.0f; }
         col[row] = i;
         break;
@@ -485,9 +443,6 @@ static void rebuild(void) {
     col[row] = rows[row].n;
   }
   for (r = 0; r < N_ROWS; r++) {
-    if (r == R_WEEK && !moved) {
-      col[r] = rows[r].start < rows[r].n ? rows[r].start : rows[r].n - 1;
-    }
     if (col[r] >= count(r)) col[r] = count(r) - 1;
     if (col[r] < 0) col[r] = 0;
   }
@@ -504,17 +459,14 @@ static int rowStep(int from, int dir) {
   return -1;
 }
 static float cardX(int r, int c) {
-  float x = (float)c * (r == R_ALL ? YO_TILE_STEP : YO_STEP);
-  if (r == R_WEEK && rows[r].start > 0 && c >= rows[r].start) x += YO_NOW_GAP;
-  return x;
+  return (float)c * (r == R_ALL ? YO_TILE_STEP : YO_STEP);
 }
 static float cardW(int r) { return r == R_ALL ? YO_TILE_W : YO_CARD_W; }
 // Home's rule: the card in focus takes the first place and the row slides under it,
-// up to the last card. The week keeps what was just watched in view on the left.
+// up to the last card.
 static float scrollOf(int r) {
   float util = NV_SCREEN_W - settings_content_x() - NV_HOME_SAFE_RIGHT, slack = 12.0f, end, t;
   int c = col[r];
-  if (r == R_WEEK) c = c > YO_WEEK_BACK ? c - YO_WEEK_BACK : 0;
   t = cardX(r, c) - (c ? slack : 0.0f);
   end = cardX(r, count(r) - 1) + cardW(r) + slack - util;
   if (t > end) t = end;
@@ -563,14 +515,13 @@ int yours_waiting(void) { return waitingPage != YOURS_NOTHING; }
 
 static void goPage(YoursPage p) { askedPage = waitingPage = p; }
 static YoursPage pageOfRow(int r) {
-  return r == R_WEEK ? YOURS_SCHEDULE : r == R_SAVED ? YOURS_LIBRARY : YOURS_HISTORY;
+  return r == R_PAST ? YOURS_HISTORY : YOURS_LIBRARY;
 }
 
 static void open_(void) {
   const CatItem *ci;
   if (row == R_ALL) { if (col[row] < nTiles) goPage((YoursPage)tiles[col[row]]); return; }
   if (col[row] >= rows[row].n) { goPage(pageOfRow(row)); return; }
-  if (rows[row].v[col[row]].page) { goPage((YoursPage)rows[row].v[col[row]].page); return; }
   ci = inCatalog(&rows[row].v[col[row]]);
   if (!ci) return;
   page_trailer_close();                  // the title page fades in from the picture
@@ -605,7 +556,7 @@ void yours_event(const SDL_Event *e) {
   okSince = 0;
   if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
       e->key.keysym.scancode == NV_SCANCODE_BACK) {
-    // First back to the top row, on today; from there, out.
+    // First back to the top row; from there, out.
     int top = rowStep(-1, 1);
     if (top >= 0 && row != top) { row = top; moved = 1; }
     else quit = 1;
@@ -635,15 +586,13 @@ static void focusStage(YoStage *s) {
   const char *l;
   memset(s, 0, sizeof *s);
   s->row = r;
-  if (r == R_ALL || c >= rows[r].n || rows[r].v[c].page) {
+  if (r == R_ALL || c >= rows[r].n) {
     // A page, not a title: the picture is the one of its first card.
     int from;
-    s->page = r == R_ALL ? tiles[c] : c < rows[r].n ? rows[r].v[c].page : (int)pageOfRow(r);
-    from = s->page == YOURS_SCHEDULE ? R_WEEK : s->page == YOURS_HISTORY ? R_WATCHED : R_SAVED;
+    s->page = r == R_ALL ? tiles[c] : (int)pageOfRow(r);
+    from = s->page == YOURS_HISTORY ? R_PAST : R_SAVED;
     if (s->page == YOURS_LISTS && rows[R_SAVED].n > 1) s->c = rows[R_SAVED].v[1];
-    else if (rows[from].n)
-      s->c = rows[from].v[from == R_WEEK && rows[from].start < rows[from].n ? rows[from].start : 0];
-    if (!s->c.imdb[0] && rows[R_WEEK].n > 1) s->c = rows[R_WEEK].v[1];   // no history yet: the week's
+    else if (rows[from].n) s->c = rows[from].v[0];
   } else s->c = rows[r].v[c];
   if (!s->c.imdb[0]) return;
   artOf(&s->c, s->art, sizeof s->art);
@@ -740,7 +689,7 @@ void yours_update(float dt, Uint32 now) {
   // neighbours will say.
   if (row < R_ALL && now - restSince > 350u) {
     for (c = col[row] - 1; c <= col[row] + 2; c++) {
-      const YoCard *y = c >= 0 && c < rows[row].n && !rows[row].v[c].page ? &rows[row].v[c] : NULL;
+      const YoCard *y = c >= 0 && c < rows[row].n ? &rows[row].v[c] : NULL;
       const CatItem *ci = y ? inCatalog(y) : NULL;
       if (y && (!ci || !ci->synopsis[0])) about_ask(y->imdb, y->kind, 1, 0);
     }
@@ -750,7 +699,7 @@ void yours_update(float dt, Uint32 now) {
         int first = col[r] > 3 ? col[r] - 3 : 0;
         for (c = first; c < first + 12 && c < rows[r].n; c++) {
           const YoCard *y = &rows[r].v[c];
-          const CatItem *ci = y->page || (r == R_WEEK && y->past) ? NULL : inCatalog(y);
+          const CatItem *ci = r == R_PAST ? NULL : inCatalog(y);
           if (ci) avail_candidate(ci, step * 20 + (c > col[r] ? c - col[r] : col[r] - c));
         }
       }
@@ -772,13 +721,11 @@ static void drawPicture(const ArtLayer *l, float a, void *ctx) {
 }
 
 static const char *pageName(int p) {
-  return p == YOURS_LIBRARY ? "Library" : p == YOURS_LISTS ? "Lists" : p == YOURS_SCHEDULE ? "Schedule"
-                                                                                          : "Watch history";
+  return p == YOURS_LIBRARY ? "Library" : p == YOURS_LISTS ? "Lists" : "Watch history";
 }
 static const char *pageAbout(int p) {
   return p == YOURS_LIBRARY  ? "Everything you saved, with sorting and filters."
        : p == YOURS_LISTS    ? "Your Trakt and Nuvio lists."
-       : p == YOURS_SCHEDULE ? "Every show and movie you follow, with reminders and news."
                              : "Everything you watched, day by day.";
 }
 
@@ -798,26 +745,15 @@ static void why(const YoStage *s, char *dst, size_t size) {
     } else snprintf(dst, size, "%s", i18n("Saved"));
     return;
   }
+  if (s->row == R_NODAY) {
+    if (c->lanc == AG_LANC_EM_POSTER) snprintf(dst, size, "%s", i18n("In theaters, no streaming date yet"));
+    else if (d != AG_NO_DATA) { schedule_when(c->day, when, sizeof when); snprintf(dst, size, i18n("Last episode on %s"), when); }
+    else snprintf(dst, size, "%s", i18n("No confirmed date"));
+    return;
+  }
   if (d == AG_NO_DATA) return;
   schedule_when(c->day, when, sizeof when);
-  if (c->past) {
-    if (s->row == R_WATCHED && !c->movie && c->epA > 0) {
-      yours_episodes(c->season, c->epA, c->epB, ep, sizeof ep);
-      snprintf(dst, size, i18n("Last watched %s, %s"), ep, when);
-    } else snprintf(dst, size, i18n("Watched %s"), when);
-    return;
-  }
-  if (c->movie) {
-    snprintf(dst, size, i18n(c->lanc == AG_LANC_DIGITAL ? "Streaming %s" : c->lanc == AG_LANC_CINEMA
-                             ? "In theaters %s" : "Out %s"), when);
-    return;
-  }
-  { char hour[8] = "";
-    time_t t = (time_t)c->premiere;
-    struct tm lt;
-    if (c->premiere > 0 && localtime_r(&t, &lt)) strftime(hour, sizeof hour, "%H:%M", &lt);
-    if (hour[0]) snprintf(dst, size, i18n(c->epA == 1 ? "New season %s at %s" : "New episode %s at %s"), when, hour);
-    else snprintf(dst, size, i18n(c->epA == 1 ? "New season %s" : "New episode %s"), when); }
+  snprintf(dst, size, i18n("Watched %s"), when);
 }
 
 static void drawCopy(const YoStage *s, float a) {
@@ -862,7 +798,7 @@ static void drawCopy(const YoStage *s, float a) {
                ir / 255.0f, ig / 255.0f, ib / 255.0f, a);
     y += 42.0f;
   }
-  // The facts: of the episode on the week, of the title on the other rows.
+  // The facts: of the episode in the history, of the title on the other rows.
   { size_t k = 0;
     int rating = s->rating;
     char ep[32];
@@ -870,7 +806,7 @@ static void drawCopy(const YoStage *s, float a) {
     t[0] = 0;
 #define YO_ADD(str) do { const char *s_ = (str); if (s_ && s_[0] && k < sizeof t) \
       k += (size_t)snprintf(t + k, sizeof t - k, "%s%s", k ? "  \xc2\xb7  " : "", s_); } while (0)
-    if (s->row == R_WEEK && !c->movie && c->epA > 0) {
+    if (s->row == R_PAST && !c->movie && c->epA > 0) {
       yours_episodes(c->season, c->epA, c->epB, ep, sizeof ep);
       YO_ADD(ep);
       if (c->epB == c->epA) YO_ADD(c->nameEp);
@@ -890,10 +826,10 @@ static void drawCopy(const YoStage *s, float a) {
     }
     if (rating > 0) badge_imdb(cx, y + (h - BADGE_H) * 0.5f, rating, 0, a);
     if (t[0] || rating > 0) y += 48.0f; }
-  { const char *syn = s->row == R_WEEK && c->synopsis[0] ? c->synopsis : s->synopsis;
-    // The week's title and its days are higher than the other rows': one line less.
+  { const char *syn = s->row == R_PAST && c->synopsis[0] ? c->synopsis : s->synopsis;
+    // The history's title and its days are higher than the other rows': one line less.
     if (syn[0]) txt_block(TXT_COND_HERO_SIN, syn, 236, 237, 241, x, y, NV_ONE_SIN_W, NV_ONE_LD_SIN, a,
-                          s->row == R_WEEK ? 2 : 3); }
+                          s->row == R_PAST ? 2 : 3); }
 }
 
 #define YO_COPY_MS 200.0f
@@ -967,26 +903,26 @@ static void dayName(const char *iso, char *dst, size_t size) {
 }
 
 static void drawDays(float dy, float a) {
-  const YoRow *w = &rows[R_WEEK];
-  float x0 = settings_content_x(), y = YO_WEEK_DAYS + dy, end = -1.0f, ar, ag, ab;
-  int ir, ig, ib, c, first = w->n && w->v[0].page, stuck = -1;
+  const YoRow *w = &rows[R_PAST];
+  float x0 = settings_content_x(), y = YO_PAST_DAY_Y + dy, end = -1.0f, ar, ag, ab;
+  int ir, ig, ib, c, stuck = -1;
   settings_accent_text(&ir, &ig, &ib);
   settings_accent(&ar, &ag, &ab);
   // The day whose first card already slid out stays on the left edge.
-  for (c = first; c < w->n; c++) if (x0 + cardX(R_WEEK, c) - scrollX[R_WEEK] < x0 - 1.0f) stuck = c;
-  for (c = first; c < w->n; c++) {
-    float x = x0 + cardX(R_WEEK, c) - scrollX[R_WEEK], b = a, room = 1e6f;
+  for (c = 0; c < w->n; c++) if (x0 + cardX(R_PAST, c) - scrollX[R_PAST] < x0 - 1.0f) stuck = c;
+  for (c = 0; c < w->n; c++) {
+    float x = x0 + cardX(R_PAST, c) - scrollX[R_PAST], b = a, room = 1e6f;
     char t[64];
     TxtLine l;
     int today, k;
-    if (c > first && !strcmp(w->v[c].day, w->v[c - 1].day) && c != stuck) continue;
+    if (c > 0 && !strcmp(w->v[c].day, w->v[c - 1].day) && c != stuck) continue;
     if (c < stuck) continue;
     if (c == stuck) {
       for (k = c + 1; k < w->n; k++) if (strcmp(w->v[k].day, w->v[c].day)) break;
       if (k == c + 1) {                  // its last card is leaving: it goes with it
         b *= anim_clamp(1.0f - (x0 - x) / (YO_CARD_W * 0.6f), 0.0f, 1.0f);
       }
-      if (k < w->n) room = x0 + cardX(R_WEEK, k) - scrollX[R_WEEK] - x0 - 16.0f;
+      if (k < w->n) room = x0 + cardX(R_PAST, k) - scrollX[R_PAST] - x0 - 16.0f;
       if (k > c + 1) x = x0;
     }
     if (x > NV_SCREEN_W || b <= 0.01f) continue;
@@ -996,19 +932,13 @@ static void drawDays(float dy, float a) {
                      room < 1e5f && room > 40.0f ? room : 400.0f);
     if (end > 0.0f && x - 14.0f > end)
       gfx_color((GfxRect){ end, y + l.h * 0.5f, x - 14.0f - end, 1.5f }, 0.0f, 1, 1, 1, 0.16f * a);
-    txt_draw_alpha(l, x, y, b * (w->v[c].past ? 0.72f : 1.0f));
+    txt_draw_alpha(l, x, y, b * 0.72f);
     end = x + l.w + 14.0f;
   }
   if (end > 0.0f && end < NV_SCREEN_W - 40.0f && w->n) {
-    float x = x0 + cardX(R_WEEK, w->n - 1) - scrollX[R_WEEK] + YO_CARD_W;
+    float x = x0 + cardX(R_PAST, w->n - 1) - scrollX[R_PAST] + YO_CARD_W;
     if (x > NV_SCREEN_W) x = NV_SCREEN_W;
     if (x > end) gfx_color((GfxRect){ end, y + 13.0f, x - end, 1.5f }, 0.0f, 1, 1, 1, 0.16f * a);
-  }
-  // Now: a line between what was and what will be.
-  if (w->start > first && w->start <= w->n) {
-    float x = x0 + cardX(R_WEEK, w->start - 1) - scrollX[R_WEEK] + YO_CARD_W + (YO_STEP - YO_CARD_W + YO_NOW_GAP) * 0.5f;
-    if (x > 8.0f && x < NV_SCREEN_W)
-      gfx_color((GfxRect){ x - 1.5f, y - 2.0f, 3.0f, YO_CARDS_Y + YO_CARD_H + dy - y + 2.0f }, 0.0f, ar, ag, ab, 0.9f * a);
   }
 }
 
@@ -1017,7 +947,7 @@ static void drawCards(int r, float dy, float a, Uint32 now, float shine) {
   int pass, c, n = count(r);
   for (pass = 0; pass < 2; pass++)       // the one in focus over its neighbours
     for (c = 0; c < n; c++) {
-      const YoCard *y = c < rows[r].n && !rows[r].v[c].page ? &rows[r].v[c] : NULL;
+      const YoCard *y = c < rows[r].n ? &rows[r].v[c] : NULL;
       float f = focusA[r][c], x = x0 + cardX(r, c) - scrollX[r] + (r == row ? card_open_shift(c - col[r]) : 0.0f), esc = 1.0f + 0.05f * f, b, in;
       GfxRect q;
       if ((pass == 1) != (f > 0.01f)) continue;
@@ -1027,7 +957,6 @@ static void drawCards(int r, float dy, float a, Uint32 now, float shine) {
       q = (GfxRect){ x - YO_CARD_W * (esc - 1.0f) * 0.5f,
                      YO_CARDS_Y + dy + (1.0f - in) * 24.0f - YO_CARD_H * (esc - 1.0f) * 0.5f,
                      YO_CARD_W * esc, YO_CARD_H * esc };
-      if (y && y->past && r == R_WEEK) b *= 0.55f + 0.45f * f;   // what is over steps back
       ring(q, radius, f, b);
       if (y) {
         const CatItem *ci = inCatalog(y);
@@ -1035,29 +964,30 @@ static void drawCards(int r, float dy, float a, Uint32 now, float shine) {
         char cap[96];
         if (r == row && c == col[r]) snprintf(rectArt, sizeof rectArt, "%s", u);
         drawPoster(u, q, radius, y->title_text, f, b, &rev[r][c], r == row && c == col[r] ? shine : 0.0f, now);
-        // Everything on the Watched row was watched: only the quality says something there.
-        if (ci && r == R_WATCHED) avail_draw(ci, q.x, q.y, q.w, f, b);
-        else if (ci && !y->past) card_labels(ci, q.x, q.y, q.w, q.h, f, b);
+        // Everything on the history was watched: only the quality says something there.
+        if (ci && r == R_PAST) avail_draw(ci, q.x, q.y, q.w, f, b);
+        else if (ci) card_labels(ci, q.x, q.y, q.w, q.h, f, b);
         cap[0] = 0;
-        if (r == R_WEEK) {
+        if (r == R_NODAY) snprintf(cap, sizeof cap, "%s", i18n(y->lanc == AG_LANC_EM_POSTER ? "In theaters" : "No date yet"));
+        else if (r == R_PAST) {
           if (y->movie) snprintf(cap, sizeof cap, "%s", i18n("Movie"));
           else if (y->epA > 0) yours_episodes(y->season, y->epA, y->epB, cap, sizeof cap);
         } else if (f > 0.01f || settings_labels_poster()) snprintf(cap, sizeof cap, "%s", y->title_text);
         if (cap[0]) {
           TxtLine l = txt_line_cut(TXT_COND_CAPTION, cap, 232, 233, 238, 255, YO_CARD_W + 12.0f);
-          float v = r == R_WEEK || settings_labels_poster() ? 0.72f + 0.28f * f : f;
+          float v = r == R_PAST || r == R_NODAY || settings_labels_poster() ? 0.72f + 0.28f * f : f;
           txt_draw_alpha(l, x, YO_CARDS_Y + YO_CARD_H + dy + 14.0f, b * v);
         }
       } else {
-        TxtLine l1 = txt_line(TXT_TITLE2, c < rows[r].n ? "\xe2\x86\x90" : "\xe2\x86\x92", 236, 237, 242, 255);
+        TxtLine l1 = txt_line(TXT_TITLE2, "\xe2\x86\x92", 236, 237, 242, 255);
         TxtLine l2 = txt_line(TXT_COND_ROW_TITLE, "See all", 190, 194, 203, 255);
         float h = l1.h + 14.0f + l2.h, yy = q.y + (q.h - h) * 0.5f;
         gfx_color(q, radius, 1, 1, 1, (0.06f + 0.10f * f) * b);
         gfx_rect(q, 0, GFX_RING, 0, 2.0f / q.h, 0, radius, 1, 1, 1, 0.12f * b);
         txt_draw_alpha(l1, q.x + (q.w - l1.w) * 0.5f, yy, 0.95f * b);
         txt_draw_ink(TXT_COND_ROW_TITLE, "See all", 0.0f, 194, 255, f, q.x + (q.w - l2.w) * 0.5f, yy + l1.h + 14.0f, b);
-        if (r == R_WEEK) {               // the two ends lead to different pages: which one
-          TxtLine l = txt_line_cut(TXT_COND_CAPTION, i18n(pageName(c < rows[r].n ? rows[r].v[c].page : (int)pageOfRow(r))),
+        if (r == R_PAST) {
+          TxtLine l = txt_line_cut(TXT_COND_CAPTION, i18n("The whole history"),
                                    232, 233, 238, 255, YO_CARD_W + 12.0f);
           txt_draw_alpha(l, x, YO_CARDS_Y + YO_CARD_H + dy + 14.0f, b * (0.72f + 0.28f * f));
         }
@@ -1077,8 +1007,8 @@ static void drawTiles(float dy, float a, Uint32 now) {
     float f = focusA[R_ALL][i], esc = 1.0f + 0.04f * f, x = x0 + cardX(R_ALL, i) - scrollX[R_ALL];
     GfxRect q = { x - YO_TILE_W * (esc - 1.0f) * 0.5f, YO_CARDS_Y + dy - YO_TILE_H * (esc - 1.0f) * 0.5f,
                   YO_TILE_W * esc, YO_TILE_H * esc };
-    int page = tiles[i], from = page == YOURS_SCHEDULE ? R_WEEK : page == YOURS_HISTORY ? R_WATCHED : R_SAVED;
-    int first = page == YOURS_SCHEDULE ? rows[R_WEEK].start : page == YOURS_LISTS ? 3 : 0;
+    int page = tiles[i], from = page == YOURS_HISTORY ? R_PAST : R_SAVED;
+    int first = page == YOURS_LISTS ? 3 : 0;
     if (x > NV_SCREEN_W) break;
     ring(q, radius, f, a);
     gfx_color(q, radius, 0.10f + 0.05f * f, 0.105f + 0.05f * f, 0.125f + 0.05f * f, 0.94f * a);
@@ -1103,7 +1033,7 @@ static void drawTiles(float dy, float a, Uint32 now) {
 }
 
 void yours_draw(Uint32 now) {
-  static const char *NAME[N_ROWS] = { "Watched and coming up", "Saved", "Watched", "Everything" };
+  static const char *NAME[N_ROWS] = { "Watch history", "Saved", "No streaming date yet", "Everything" };
   float shine = reveal_sweep(&sweep, row * 100 + col[row], now), x0 = settings_content_x();
   int r, place = 0;
   if (stage.art[0]) live_color_set(stage.art, LIVE_COLOR_HOME);
@@ -1126,22 +1056,22 @@ void yours_draw(Uint32 now) {
     at = a * (0.45f + 0.55f * anim_clamp(1.0f - (off < 0.0f ? -off : off), 0.0f, 1.0f));
     if (a <= 0.01f) continue;
     l = txt_line(TXT_COND_ROW_TITLE, i18n(NAME[r]), 245, 246, 249, 255);
-    // The week's title leaves room for the days; waiting below, it is where the
+    // The history's title leaves room for the days; waiting below, it is where the
     // others are.
     { float y = NV_ONE_TOP + dy;
-      if (r == R_WEEK) y = (off > 0.0f ? NV_ONE_TOP + (YO_WEEK_TITLE - NV_ONE_TOP) * anim_clamp(1.0f - off, 0.0f, 1.0f)
-                                       : YO_WEEK_TITLE) + dy;
+      if (r == R_PAST) y = (off > 0.0f ? NV_ONE_TOP + (YO_PAST_TITLE - NV_ONE_TOP) * anim_clamp(1.0f - off, 0.0f, 1.0f)
+                                       : YO_PAST_TITLE) + dy;
       txt_draw_alpha(l, x0, y, at); }
     if (YO_CARDS_Y + dy < NV_SCREEN_H + 20.0f) {
       if (r == R_ALL) drawTiles(dy, a, now);
       else {
-        if (r == R_WEEK) drawDays(dy, a);
+        if (r == R_PAST) drawDays(dy, a);
         drawCards(r, dy, a, now, shine);
       }
     }
   }
   // Nothing dated and nothing watched yet: say what fills the page.
-  if (!count(R_WEEK) && !count(R_SAVED) && !count(R_WATCHED)) {
+  if (!count(R_PAST) && !count(R_SAVED) && !count(R_NODAY)) {
     int wait = schedule_updating() || history_state() == HIST_LOADING;
     TxtLine l = txt_line(TXT_COND_TITLE3, i18n(wait ? "Getting your shows and movies\xe2\x80\xa6" : "Nothing here yet"), 255, 255, 255, 255);
     txt_draw(l, x0, NV_ONE_TOP - 190.0f);
@@ -1149,7 +1079,7 @@ void yours_draw(Uint32 now) {
     if (eyes_quiet() && wait) eyes_waiting(1400.0f, NV_ONE_TOP - 250.0f, 96.0f, 1.0f, 0.3f, 0, now);
     else if (eyes_quiet()) eyes_nothing(1400.0f, NV_ONE_TOP - 250.0f, 96.0f, 1.0f, -0.8f + 0.4f * (float)col[R_ALL], 0.6f, now);
     if (!wait)
-      txt_block(TXT_COND_HERO_SIN, i18n("Save a show or a movie and its dates show up here, next to what you watched."),
+      txt_block(TXT_COND_HERO_SIN, i18n("What you save and what you watch show up here."),
                 200, 203, 210, x0, NV_ONE_TOP - 124.0f, NV_ONE_SIN_W, NV_ONE_LD_SIN, 1.0f, 2);
   }
 }

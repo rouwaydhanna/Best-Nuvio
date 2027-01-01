@@ -83,5 +83,7 @@ int home_asked_person_social(CatItem *out2);
 int  home_asked_guide(char *id, int size);
 // OK on the Schedule row's "See all" card: open the Schedule tab.
 int  home_asked_schedule(void);
+// After home_asked_play: 1 when it is one episode by its number, and not where the title is at.
+int  home_asked_episode(int *t, int *e);
 
 #endif

@@ -2,12 +2,11 @@
 #include "alerts.h"
 #include "anim.h"
 #include "app.h"
+#include "card_open.h"
 #include "catalog.h"
 #include "eyes.h"
 #include "film_light.h"
-#include "gfx.h"
 #include "hero_art.h"
-#include "island.h"
 #include "lang.h"
 #include "layout.h"
 #include "live_color.h"
@@ -16,50 +15,51 @@
 #include "settings.h"
 #include "tex_cache.h"
 #include "text.h"
+#include "yours.h"
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
-#define MAX_DATED   60
 #define SIDE        64.0f        // from the edge of the wide one to its words
-#define LOGO_BASE  632.0f
-#define LOGO_H     190.0f
+#define LOGO_BASE  706.0f
+#define LOGO_H     200.0f
 #define LOGO_W     760.0f
 #define SPRING       9.5f
-#define SAID_MS   2800u
-// The posters of what has no day yet.
-#define PO_W       168.0f
-#define PO_H       252.0f
-#define PO_GAP      24.0f
-#define PO_TOP     204.0f        // the first heading
-#define PO_HEAD     60.0f
-#define PO_ROW     (PO_H + 26.0f)
-#define PO_END     872.0f
+// What was watched, open.
+#define PO_W       184.0f
+#define PO_H       276.0f
+#define PO_STEP    208.0f
+#define PO_TOP     690.0f
+#define PO_LOGO    566.0f
+#define OPEN_MIN   960.0f        // it never opens less than this
+#define NEXT_Y    (NV_ONE_TOP + NV_ONE_PITCH)     // where the row below has its name
 
 typedef struct {
-  char  imdb[24], art[512], poster[512], logo[512];
-  int   at;                      // its index in schedule_list()
-  float f, v;                    // how wide it is, and how fast that changes
+  char  key[48], art[512], poster[512], logo[512];
+  float f, v;                    // how wide it is (a small card: how lit), and how fast that changes
   float say;                     // its words are there
-  float on;                      // the reminder, for the word that changes
   float tint[3];
 } Strip;
-static Strip strips[MAX_DATED + 1];
-static int   nDated, nStrips, later;     // later = the last strip is the one of posters
-static int   laterAt[AG_MAX], nLater, laterFilms;
-static float laterF[AG_MAX];
-static char  behind[2][512];                // the picture of the poster in focus, and the one before
-static float behindA[2];
-static int   restAt;
+static Coming list[COMING_MAX];
+static Strip  strips[COMING_MAX];
+static int    nAll, nPast;
+// What was watched: one strip for all of them.
+static float  open_, openV, openSay, pastScroll, pastScrollV;
+static int    told = -1;                     // whose words are on it
+static struct { char art[512]; float a; } behind[2];
+static float  pastTint[3];
+static int    restAt = -1;
 static Uint32 restSince;
-static float scroll, scrollV, rowScroll, rowScrollV;
-static unsigned seen;
-static int   seenN = -1, fresh;
-static Uint32 artAt, drawnAt, saidAt;
-static IslandNote said;
+static float  scroll, scrollV, nextX, nextV;
+static int    was, fresh = 1;
+static Uint32 artAt;
+static GfxRect cardRect;
+static float  dy;                // the whole row, on its way in or out (coming_draw)
 
 int coming_on(void) { return settings_three_places(); }
+const Coming *coming_at(int i) { return i >= 0 && i < nAll ? &list[i] : NULL; }
 
 // ---------------------------------------------------------------------------
 // Days and widths
@@ -81,14 +81,12 @@ void coming_day(const AgItem *it, char day[12], char hour[8]) {
   }
 }
 
-void coming_wait(const AgItem *it, char *dst, size_t size) {
-  char day[12], hour[8];
-  int d;
-  coming_day(it, day, hour);
-  d = schedule_days(day);
+void coming_wait(const Coming *c, char *dst, size_t size) {
+  int d = schedule_days(c->day);
   dst[0] = 0;
   if (d == AG_NO_DATA || d < 0) return;
-  if (d == 0)      snprintf(dst, size, "%s", i18n(!it->movie && (!hour[0] || atoi(hour) >= 17) ? "Tonight" : "Today"));
+  // "Tonight" is for what you still wait for.
+  if (d == 0)      snprintf(dst, size, "%s", i18n(!c->it.movie && !c->out && (!c->hour[0] || atoi(c->hour) >= 17) ? "Tonight" : "Today"));
   else if (d == 1) snprintf(dst, size, "%s", i18n("Tomorrow"));
   // The same steps as schedule_missing(): the day itself stands right above.
   else if (d < 14) snprintf(dst, size, i18n("%d days"), d);
@@ -96,13 +94,14 @@ void coming_wait(const AgItem *it, char *dst, size_t size) {
   else             snprintf(dst, size, i18n("%d months"), d / 30 < 2 ? 2 : d / 30);
 }
 
-void coming_widths(int n, float *narrow, float *wide) {
+// So many fill the screen; more pass by, and a slice of the next one says so.
+static int fitting(int past) { return past ? 4 : 5; }
+void coming_widths(int n, int past, float *narrow, float *wide) {
+  float room = NV_SCREEN_W - (past ? COMING_SLIM : 0.0f);
+  int k = fitting(past);
   *narrow = n <= 2 ? 400.0f : n == 3 ? 300.0f : 220.0f;
-  // From six on they pass by, and a slice of the next one says so.
-  *wide = n <= 5 ? NV_SCREEN_W - (float)(n > 0 ? n - 1 : 0) * *narrow : NV_SCREEN_W - 4.4f * *narrow;
+  *wide = n <= k ? room - (float)(n > 0 ? n - 1 : 0) * *narrow : room - ((float)k - .6f) * *narrow;
 }
-
-static int isDated(const AgItem *it) { return it && it->dataNext[0] && schedule_days(it->dataNext) >= 0; }
 
 // "Sat 2 Jan", with the year when it is over ten months away.
 static void dayWords(const char *day, const char *hour, char *dst, size_t size) {
@@ -115,7 +114,72 @@ static void dayWords(const char *day, const char *hour, char *dst, size_t size) 
 }
 
 // ---------------------------------------------------------------------------
-// What is on the page
+// What is coming
+static long long orderOf(const Coming *c) {
+  // What is out already goes before what is on later that day.
+  return (long long)schedule_days(c->day) * 2000 + (c->out ? 0 : c->hour[0] ? atoi(c->hour) * 60 + atoi(c->hour + 3) : 1500);
+}
+static int put(Coming *out, int n, int max, const Coming *c) {
+  long long at = orderOf(c);
+  int j;
+  for (j = n; j > 0 && (orderOf(&out[j - 1]) > at ||
+       (orderOf(&out[j - 1]) == at && strcmp(out[j - 1].it.title_text, c->it.title_text) > 0)); j--)
+    if (j < max) out[j] = out[j - 1];
+  if (j < max) out[j] = *c;
+  return n < max ? n + 1 : n;
+}
+
+int coming_list(Coming *out, int max) {
+  static AgDrop drops[AG_MAX];
+  int nDrops = schedule_out_now(drops, AG_MAX), n = 0, i, k;
+  static Coming c;
+  for (i = 0; i < schedule_n(); i++) {
+    const AgItem *it = schedule_list(i);
+    const AgDrop *d = NULL;
+    if (!it || !it->imdb[0]) continue;
+    for (k = 0; k < nDrops; k++) if (!strcmp(drops[k].it->imdb, it->imdb)) d = &drops[k];
+    memset(&c, 0, sizeof c);
+    c.it = *it;
+    // WHAT CAME OUT TODAY stays until the day is over, or until it was watched: then it is
+    // on the other side. The record may already speak of the episode after it.
+    if (d && d->when == it->dataNext) {
+      coming_day(it, c.day, c.hour);
+      if (d->state == AG_DROP_SEEN) continue;
+      // Without its hour nobody can say whether it is out.
+      c.out = it->premiere > 0 && schedule_days(c.day) == 0;
+      c.plays = c.out && d->state == AG_DROP_DUE && d->season > 0;
+    } else {
+      if (d && d->state != AG_DROP_SEEN && d->season > 0 && d->last > 0) {
+        Coming t = c;
+        char hour[8] = "";
+        snprintf(t.day, sizeof t.day, "%.10s", d->when);
+        if (it->lastAt > 0) {
+          time_t at = (time_t)it->lastAt;
+          struct tm lt;
+          if (localtime_r(&at, &lt)) { strftime(t.day, sizeof t.day, "%Y-%m-%d", &lt); strftime(hour, sizeof hour, "%H:%M", &lt); }
+        }
+        if (schedule_days(t.day) == 0) {
+          snprintf(t.hour, sizeof t.hour, "%s", hour);
+          t.it.season = d->season; t.it.episode2 = d->first; t.epB = d->last > d->first ? d->last : 0;
+          // What the record says of an episode is said of the next one.
+          t.it.nameEp[0] = t.it.kindEp[0] = t.it.synopsis[0] = 0; t.it.duration = 0;
+          t.out = 1; t.plays = d->state == AG_DROP_DUE;
+          n = put(out, n, max, &t);
+        }
+      }
+      if (!it->dataNext[0]) continue;
+      coming_day(it, c.day, c.hour);
+    }
+    if (schedule_days(c.day) == AG_NO_DATA || schedule_days(c.day) < 0) continue;
+    n = put(out, n, max, &c);
+  }
+  return n;
+}
+
+static void keyOf(const Coming *c, char *dst, size_t size) {
+  snprintf(dst, size, "%d:%s:%d:%d:%s", c->past, c->it.imdb, c->it.season, c->past ? 0 : c->it.episode2, c->past ? c->day : "");
+}
+
 static void artOf(Strip *s, const AgItem *it) {
   int i = cat_index_by_imdb(it->imdb);
   const CatItem *c = i >= 0 ? cat_item(i) : NULL;
@@ -128,211 +192,121 @@ static void artOf(Strip *s, const AgItem *it) {
   else if (!strncmp(it->imdb, "tt", 2)) snprintf(s->logo, sizeof s->logo, "https://images.metahub.space/logo/medium/%.15s/img", it->imdb);
 }
 
-static int stripOf(int focus) {
-  int i;
-  for (i = 0; i < nDated; i++) if (strips[i].at == focus) return i;
-  return later ? nDated : nDated - 1;
-}
-
-static void collect(int focus) {
-  static Strip was[MAX_DATED + 1];
-  int n = schedule_n(), nWas = nStrips, i, j, k, same = 1;
-  static long long key[MAX_DATED + 1];
-  memcpy(was, strips, sizeof was);
-  nDated = nLater = laterFilms = 0;
+void coming_set(const Coming *v, int n, int past) {
+  static Strip old[COMING_MAX];
+  int nOld = nAll, i, k, same;
+  char toldKey[48] = "";
+  if (n > COMING_MAX) n = COMING_MAX;
+  if (told >= 0 && told < nAll) snprintf(toldKey, sizeof toldKey, "%s", strips[told].key);
+  memcpy(old, strips, sizeof old);
+  memcpy(list, v, sizeof *v * (size_t)n);
+  same = n == nOld && past == nPast;
+  nAll = n; nPast = past; told = -1; artAt = 0;
   for (i = 0; i < n; i++) {
-    const AgItem *it = schedule_list(i);
-    char day[12], hour[8];
-    long long at;
-    if (!it || !it->imdb[0]) continue;
-    if (!isDated(it)) {
-      if (nLater < AG_MAX) { laterAt[nLater++] = i; if (it->lanc == AG_LANC_EM_POSTER) laterFilms = nLater; }
-      continue;
-    }
-    if (nDated == MAX_DATED) continue;
-    coming_day(it, day, hour);
-    at = (long long)schedule_days(day) * 2000 + (hour[0] ? atoi(hour) * 60 + atoi(hour + 3) : 1500);
-    for (j = nDated; j > 0 && key[j - 1] > at; j--) { key[j] = key[j - 1]; strips[j] = strips[j - 1]; }
-    key[j] = at;
-    memset(&strips[j], 0, sizeof strips[j]);
-    snprintf(strips[j].imdb, sizeof strips[j].imdb, "%s", it->imdb);
-    strips[j].at = i;
-    nDated++;
-  }
-  later = nLater > 0;
-  nStrips = nDated + later;
-  if (later) { memset(&strips[nDated], 0, sizeof strips[0]); strips[nDated].at = -1; }
-  same = nStrips == nWas;
-  for (i = 0; i < nStrips; i++) {
-    for (k = 0; k < nWas && strcmp(was[k].imdb, strips[i].imdb); k++) {}
-    if (k < nWas) { int at = strips[i].at; strips[i] = was[k]; strips[i].at = at; }
+    char key[48];
+    keyOf(&list[i], key, sizeof key);
+    for (k = 0; k < nOld && strcmp(old[k].key, key); k++) {}
+    if (k < nOld) strips[i] = old[k];
+    else { memset(&strips[i], 0, sizeof strips[i]); memcpy(strips[i].key, key, sizeof key); }
     if (k != i) same = 0;
+    if (toldKey[0] && !strcmp(key, toldKey)) told = i;
   }
-  // Pictures that come and go do it under a fade of the page as it was.
-  if (!same && !fresh && drawnAt && SDL_GetTicks() - drawnAt < 100u) app_snap_area(0, 0, NV_SCREEN_W, NV_SCREEN_H);
-  if (!same || fresh) {
-    int on = stripOf(focus);
-    float narrow, wide;
-    coming_widths(nStrips, &narrow, &wide);
-    for (i = 0; i < nStrips; i++) { strips[i].f = i == on ? 1.0f : 0.0f; strips[i].v = 0; if (fresh) strips[i].say = 0; }
-    scroll = scrollV = 0;
-    if (nStrips > 5) scroll = anim_clamp((float)(on - 1) * narrow, 0, (float)(nStrips - 1) * narrow + wide - NV_SCREEN_W);
-  }
-  fresh = 0;
-  artAt = 0;
-}
-
-void coming_start(void) {
-  nDated = nStrips = later = nLater = 0;
-  seen = 0; seenN = -1; fresh = 1; drawnAt = 0;
-  rowScroll = rowScrollV = 0;
-  memset(strips, 0, sizeof strips);
-  memset(laterF, 0, sizeof laterF);
-  behind[0][0] = behind[1][0] = 0; behindA[0] = behindA[1] = 0; restAt = -1;
-}
-
-static void look(int focus) {
-  unsigned r = schedule_list_revision();
-  if (fresh || r != seen || schedule_n() != seenN) { seen = r; seenN = schedule_n(); collect(focus); }
-}
-
-int coming_first(void) {
-  look(0);
-  return nDated ? strips[0].at : nLater ? laterAt[0] : -1;
+  if (!same) fresh = 1;
 }
 
 // ---------------------------------------------------------------------------
-// The posters with no day: films in theaters first, then the rest, each under its heading
-static int columns(void) {
-  float narrow, wide;
-  coming_widths(nStrips, &narrow, &wide);
-  return (int)((wide - 2 * SIDE + PO_GAP) / (PO_W + PO_GAP));
-}
-static void cell(int k, int *row, int *col, float *y) {
-  int cols = columns(), films = (laterFilms + cols - 1) / cols, own = k >= laterFilms, i = own ? k - laterFilms : k;
-  *col = i % cols;
-  *row = i / cols + (own ? films : 0);
-  *y = (float)*row * PO_ROW + PO_HEAD * (own && laterFilms ? 2.0f : 1.0f);
-}
-static int laterOf(int focus) {
-  int k;
-  for (k = 0; k < nLater; k++) if (laterAt[k] == focus) return k;
-  return 0;
-}
-
-int coming_move(int focus, SDL_Keycode k) {
-  int s, i, at, row, col, r, c, best = -1;
-  float y;
-  look(focus);
-  if (!nStrips) return k == SDLK_UP ? -1 : focus;
-  s = stripOf(focus);
-  if (s < nDated) {
-    if (k == SDLK_UP) return -1;
-    if (k == SDLK_LEFT && s > 0) return strips[s - 1].at;
-    if (k == SDLK_RIGHT && s + 1 < nStrips) return s + 1 < nDated ? strips[s + 1].at : laterAt[0];
-    return focus;
+// Where everything is going
+static void goals(int focus, float *openTo, float *narrow, float *wide, float *scrollTo) {
+  int n = nAll - nPast, on = focus - nPast;
+  coming_widths(n, nPast > 0, narrow, wide);
+  *openTo = NV_SCREEN_W - (float)n * *narrow;
+  if (*openTo < OPEN_MIN) *openTo = OPEN_MIN;
+  *scrollTo = 0;
+  if (on > 1 && n > fitting(nPast > 0)) {       // the one before it stays in view
+    // At the end as few as that takes have left, whole: the last one fills what is over.
+    int gone = (int)ceilf(((float)(n - 1) * *narrow + *wide - NV_SCREEN_W) / *narrow);
+    *scrollTo = (nPast ? COMING_SLIM : 0.0f) + (float)(on - 1 < gone ? on - 1 : gone) * *narrow;
   }
-  at = laterOf(focus);
-  cell(at, &row, &col, &y);
-  if (k == SDLK_LEFT) {
-    if (col > 0) return laterAt[at - 1];
-    return nDated ? strips[nDated - 1].at : focus;
+}
+static float pastScrollTo(int focus, float w) {
+  int shown = (int)((w - 96.0f + 24.0f) / PO_STEP), c = focus < nPast ? focus : nPast - 1, to;
+  if (shown < 1) shown = 1;
+  // The latest are at the right end, and two before the focus stay in view.
+  to = c - 2;
+  if (to > nPast - shown) to = nPast - shown;
+  return to > 0 ? (float)to * PO_STEP : 0;
+}
+
+void coming_update(float dt, Uint32 now, int focus, int on) {
+  float narrow, wide, openTo, to, nx;
+  int i, near, back;
+  if (!nAll) { was = on; return; }
+  if (focus >= nAll) focus = nAll - 1;
+  if (focus < 0) focus = 0;
+  if (!on) { was = 0; return; }
+  back = focus < nPast;
+  near = back ? focus : nPast - 1;
+  goals(focus, &openTo, &narrow, &wide, &to);
+  nx = back ? settings_content_x() : (nPast ? COMING_SLIM : 0.0f) + (float)(focus - nPast) * narrow - to + SIDE;
+  if (!was || fresh) {                          // everything in its place; only the words come in
+    for (i = 0; i < nAll; i++) { strips[i].f = i == focus; strips[i].v = 0; if (!was) strips[i].say = 0; }
+    open_ = back; openV = 0; if (!was) openSay = 0;
+    scroll = to; scrollV = 0; nextX = nx; nextV = 0;
+    pastScroll = pastScrollTo(focus, openTo); pastScrollV = 0;
   }
-  if (k == SDLK_UP && row == 0) return -1;
-  for (i = 0; i < nLater; i++) {
-    cell(i, &r, &c, &y);
-    if (k == SDLK_RIGHT && r == row && c == col + 1) return laterAt[i];
-    // The one below or above, or the last of a shorter row.
-    if ((k == SDLK_DOWN && r == row + 1 && c <= col) || (k == SDLK_UP && r == row - 1 && c <= col)) best = i;
-  }
-  return best >= 0 ? laterAt[best] : focus;
-}
-
-int coming_reminds(const AgItem *it) {
-  char day[12];
-  if (!it || it->movie || !schedule_can_remember(it->imdb)) return 0;
-  coming_day(it, day, NULL);
-  return schedule_days(day) > 0;
-}
-
-void coming_said(const AgItem *it, int on) {
-  char day[12], w[64];
-  if (!it) return;
-  coming_day(it, day, NULL);
-  dayWords(day, NULL, w, sizeof w);
-  memset(&said, 0, sizeof said);
-  said.kind = ISLAND_SAID;
-  saidAt = SDL_GetTicks();
-  if (!saidAt) saidAt = 1;
-  snprintf(said.key, sizeof said.key, "r:%s:%d", it->imdb, on);
-  snprintf(said.title, sizeof said.title, "%s", i18n(on ? "Reminder on" : "Reminder off"));
-  snprintf(said.line, sizeof said.line, "%.120s \xc2\xb7 %s", it->title_text, w);
-  said.icon = "sino";
-  alerts_art(it->imdb, said.poster, said.art, sizeof said.art);
-  if (!said.poster[0]) snprintf(said.poster, sizeof said.poster, "%s", it->poster);
-}
-
-const char *coming_art(int focus) {
-  int s;
-  if (!nStrips) return "";
-  s = stripOf(focus);
-  return s < nDated ? strips[s].art : behind[0];
-}
-
-// ---------------------------------------------------------------------------
-void coming_update(float dt, Uint32 now, int focus) {
-  float narrow, wide, to = 0;
-  int i, on;
-  look(focus);
-  if (saidAt && now - saidAt < SAID_MS) island_want(&said); else saidAt = 0;
-  if (!nStrips) return;
-  if (!artAt || now - artAt > 700u) {      // the catalog may know a better picture by now
+  was = 1; fresh = 0;
+  if (!artAt || now - artAt > 700u) {           // the catalog may know a better picture by now
     artAt = now ? now : 1;
-    for (i = 0; i < nDated; i++) { const AgItem *it = schedule_list(strips[i].at); if (it) artOf(&strips[i], it); }
+    for (i = 0; i < nAll; i++) artOf(&strips[i], &list[i].it);
   }
-  on = stripOf(focus);
-  coming_widths(nStrips, &narrow, &wide);
-  for (i = 0; i < nStrips; i++) {
+  for (i = 0; i < nAll; i++) {
     Strip *s = &strips[i];
-    const AgItem *it = s->at >= 0 ? schedule_list(s->at) : NULL;
     LiveColorPalette p;
-    float acc[3];
-    s->f = anim_spring2(&s->v, s->f, i == on ? 1.0f : 0.0f, dt, SPRING);
-    if (fabsf(s->f - (i == on)) < .0004f && fabsf(s->v) < .01f) { s->f = i == on; s->v = 0; }
-    if (i != on) s->say = anim_ramp(s->say, 0, dt, 130.0f);
-    s->on = anim_spring(s->on, it && it->reminder ? 1.0f : 0.0f, dt, 14.0f);
+    float acc[3], t = i == focus ? 1.0f : 0.0f;
+    if (i < nPast) s->f = anim_spring(s->f, t, dt, NV_SPRING_FOCUS);
+    else {
+      s->f = anim_spring2(&s->v, s->f, t, dt, SPRING);
+      if (fabsf(s->f - t) < .0004f && fabsf(s->v) < .01f) { s->f = t; s->v = 0; }
+      if (i != focus) s->say = anim_ramp(s->say, 0, dt, 130.0f);
+    }
     settings_accent(&acc[0], &acc[1], &acc[2]);
     if (s->art[0] && live_color_palette(s->art, &p) && p.ok) memcpy(acc, p.accent, sizeof acc);
     if (s->tint[0] + s->tint[1] + s->tint[2] <= 0) memcpy(s->tint, acc, sizeof acc);
     for (int k = 0; k < 3; k++) s->tint[k] = anim_spring(s->tint[k], acc[k], dt, 6.0f);
   }
-  if (nStrips > 5) to = anim_clamp((float)(on - 1) * narrow, 0, (float)(nStrips - 1) * narrow + wide - NV_SCREEN_W);
   scroll = anim_spring2(&scrollV, scroll, to, dt, SPRING);
-  if (later) {
-    int k = laterOf(focus), row, col, last;
-    float y, end, room = PO_END - PO_TOP;
-    for (i = 0; i < nLater; i++) laterF[i] = anim_spring(laterF[i], on == nDated && laterAt[i] == focus ? 1.0f : 0.0f, dt, NV_SPRING_FOCUS);
-    cell(nLater - 1, &last, &col, &end);
-    cell(k, &row, &col, &y);
-    to = on == nDated ? y + PO_H + 14.0f - room : 0;
-    if (to > 0 && end + PO_H + 14.0f - to < room) to = end + PO_H + 14.0f - room;
-    if (to > 0 && y - PO_HEAD < to) to = y - PO_HEAD;
-    rowScroll = anim_spring2(&rowScrollV, rowScroll, to > 0 ? to : 0, dt, NV_SPRING2_SCROLL);
-    // Behind the posters, once the focus rests on one and its picture is there.
-    if (restAt != focus) { restAt = focus; restSince = now; }
-    if (on == nDated && now - restSince > 220u) {
-      const AgItem *it = schedule_list(focus);
-      static Strip s;
-      if (it) artOf(&s, it);
-      if (it && strcmp(s.art, behind[0]) && (!s.art[0] || tex_failed(s.art) || tex_get_larg_any(s.art, NV_SCREEN_W))) {
-        memcpy(behind[1], behind[0], sizeof behind[0]); behindA[1] = behindA[0];
-        memcpy(behind[0], s.art, sizeof behind[0]); behindA[0] = 0;
-      }
-    }
-    memcpy(strips[nDated].art, behind[0], sizeof behind[0]);   // whose color the page takes
-    behindA[0] = anim_ramp(behindA[0], 1, dt, 420.0f);
-    behindA[1] = anim_ramp(behindA[1], 0, dt, 420.0f);
+  nextX = anim_spring2(&nextV, nextX, nx, dt, SPRING);
+  if (nPast) {
+    open_ = anim_spring2(&openV, open_, back ? 1.0f : 0.0f, dt, SPRING);
+    if (fabsf(open_ - (float)back) < .0004f && fabsf(openV) < .01f) { open_ = (float)back; openV = 0; }
+    pastScroll = anim_spring2(&pastScrollV, pastScroll, pastScrollTo(focus, openTo), dt, NV_SPRING2_SCROLL);
+    // Its words change with the card: the old ones go first.
+    if (!back || told != near) openSay = anim_ramp(openSay, 0, dt, 130.0f);
+    if (told != near && openSay <= 0) told = near;
+    // The picture too, once the focus rests on a card and it is there.
+    if (restAt != near) { restAt = near; restSince = now; }
+    { const char *art = strips[near].art;
+      if (strcmp(art, behind[0].art) && (!behind[0].art[0] || now - restSince > 160u) &&
+          (!art[0] || tex_failed(art) || tex_get_larg_any(art, back ? NV_SCREEN_W : 960.0f))) {
+        behind[1] = behind[0];
+        snprintf(behind[0].art, sizeof behind[0].art, "%s", art);
+        behind[0].a = behind[1].art[0] ? 0.0f : 1.0f;
+      } }
+    behind[0].a = anim_ramp(behind[0].a, 1, dt, 420.0f);
+    if (behind[0].a >= 1) behind[1].a = 0;
+    for (int k = 0; k < 3; k++) pastTint[k] = pastTint[k] > 0 ? anim_spring(pastTint[k], strips[near].tint[k], dt, 6.0f) : strips[near].tint[k];
   }
+}
+
+const char *coming_art(int focus) {
+  if (focus < 0 || focus >= nAll) return "";
+  return focus < nPast ? behind[0].art : strips[focus].art;
+}
+
+int coming_card(int focus, GfxRect *r, const char **art) {
+  if (focus < 0 || focus >= nPast) return 0;
+  *r = cardRect; *art = strips[focus].poster;
+  return 1;
 }
 
 // ---------------------------------------------------------------------------
@@ -363,32 +337,50 @@ static void drawLogo(const Strip *s, const char *name, float x, float base, floa
 }
 
 // Why it is here, in the title's color.
-static void whyWords(const AgItem *it, char *dst, size_t size) {
-  char day[12], hour[8];
-  int d;
-  coming_day(it, day, hour);
-  d = schedule_days(day);
+static void whyWords(const Coming *c, char *dst, size_t size) {
+  const AgItem *it = &c->it;
+  int d = schedule_days(c->day);
+  if (c->past) {
+    char when[64];
+    if (d >= -1) schedule_when(c->day, when, sizeof when); else dayWords(c->day, NULL, when, sizeof when);
+    snprintf(dst, size, i18n("Watched %s"), when);
+    return;
+  }
+  if (c->out) { snprintf(dst, size, "%s", i18n(c->epB ? "New episodes are out" : "A new episode is out")); return; }
   if (it->movie) { snprintf(dst, size, "%s", i18n(it->lanc == AG_LANC_CINEMA ? "It comes to theaters" : d == 0 ? "You can watch it at home today" : "You can watch it at home")); return; }
   if (it->episode2 == 1) { snprintf(dst, size, "%s", i18n(it->season > 1 ? "It comes back" : "It starts")); return; }
   if (strcmp(it->kindEp, "standard") && schedule_milestone(it, dst, size)) return;
-  snprintf(dst, size, "%s", i18n(d == 0 && (!hour[0] || atoi(hour) >= 17) ? "New episode tonight" : "New episode"));
+  snprintf(dst, size, "%s", i18n(d == 0 && (!c->hour[0] || atoi(c->hour) >= 17) ? "New episode tonight" : "New episode"));
 }
 
-static void factWords(const AgItem *it, char *dst, size_t size) {
-  char part[5][130];
-  int n = 0, i, c = cat_index_by_imdb(it->imdb);
-  const CatItem *ci = c >= 0 ? cat_item(c) : NULL;
+static void episodeWords(const Coming *c, char *dst, size_t size) {
+  dst[0] = 0;
+  if (c->it.movie) snprintf(dst, size, "%s", i18n("Movie"));
+  else if (c->it.season > 0 && c->it.episode2 > 0)
+    yours_episodes(c->it.season, c->it.episode2, c->epB > c->it.episode2 ? c->epB : c->it.episode2, dst, size);
+}
+
+static void factWords(const Coming *c, char *dst, size_t size) {
+  const AgItem *it = &c->it;
+  char part[6][170];
+  int n = 0, i, at = cat_index_by_imdb(it->imdb);
+  const CatItem *ci = at >= 0 ? cat_item(at) : NULL;
   size_t k = 0;
-  if (it->movie) {
-    snprintf(part[n++], sizeof part[0], "%s", i18n("Movie"));
-    if (ci && ci->genre_name[0]) {        // "Movie · Drama · Mystery": without the kind it starts with
+  if (c->past) snprintf(part[n++], sizeof part[0], "%s", it->title_text);
+  episodeWords(c, part[n], sizeof part[0]);
+  if (part[n][0]) n++;
+  if (c->past) ;
+  else if (c->plays) snprintf(part[n++], sizeof part[0], "%s", i18n(c->epB ? "OK plays the first" : "OK plays it"));
+  else if (it->movie) {
+    if (ci && ci->genre_name[0]) {        // "Movie, Drama": without the kind it starts with
       const char *g = strstr(ci->genre_name, "\xc2\xb7");
       if (g) { for (g += 2; *g == ' '; g++) {} if (*g) snprintf(part[n++], sizeof part[0], "%.120s", g); }
     } else if (it->genre_name[0]) snprintf(part[n++], sizeof part[0], "%s", it->genre_name);
-    // A saved film tells by itself: there is no reminder to set.
-    snprintf(part[n++], sizeof part[0], "%s", i18n("You get an alert that day"));
+    // A saved film tells by itself, when it can be watched at home.
+    if (it->lanc == AG_LANC_DIGITAL) snprintf(part[n++], sizeof part[0], "%s", i18n("You get an alert that day"));
   } else {
-    if (it->season > 0 && it->episode2 > 0) snprintf(part[n++], sizeof part[0], "S%d E%d", it->season, it->episode2);
+    // What you follow reminds you by itself: only the exception is worth a word.
+    if (!c->out && !schedule_reminder(it->imdb)) snprintf(part[n++], sizeof part[0], "%s", i18n("Reminder off"));
     if (it->nameEp[0]) snprintf(part[n++], sizeof part[0], "%s", it->nameEp);
     if (it->duration > 0) snprintf(part[n++], sizeof part[0], "%d min", it->duration);
     if (it->net[0]) snprintf(part[n++], sizeof part[0], "%s", it->net);
@@ -397,21 +389,10 @@ static void factWords(const AgItem *it, char *dst, size_t size) {
   for (i = 0; i < n && k < size; i++) k += (size_t)snprintf(dst + k, size - k, "%s%s", i ? "  \xc2\xb7  " : "", part[i]);
 }
 
-// What OK does, on the button it is on.
-static void drawKey(const Strip *s, const AgItem *it, float x, float y, float a) {
-  const char *off = i18n(coming_reminds(it) ? "Remind me" : "Open"), *on = i18n("Reminder on");
-  float mix = coming_reminds(it) ? anim_smooth(s->on) : 0.0f;
-  TxtLine one = film_line(TXT_TW_WORD, off, 0), two = film_line(TXT_TW_WORD, on, 0);
-  GfxRect r = { x, y, anim_mix((float)one.w, (float)two.w, mix) + 60.0f, 62 };
-  film_fill(r, 22, 1, a);
-  film_ink(one, r.x + 30, r.y + (62 - one.h) * .5f, FILM_INK, a * anim_clamp(1 - mix * 2, 0, 1));
-  film_ink(two, r.x + 30, r.y + (62 - two.h) * .5f, FILM_INK, a * anim_clamp(mix * 2 - 1, 0, 1));
-}
-
-static void drawDated(Strip *s, const AgItem *it, GfxRect r, float wide) {
-  float f = anim_smooth(s->f), small = anim_clamp(1 - s->f * 3.0f, 0, 1), cx = r.x + r.w * .5f, x = r.x + SIDE, w = wide - 2 * SIDE;
+static void drawDated(Strip *s, const Coming *c, GfxRect r, float wide) {
+  float f = anim_smooth(anim_clamp(s->f, 0, 1)), small = anim_clamp(1 - s->f * 3.0f, 0, 1), cx = r.x + r.w * .5f, x = r.x + SIDE, w = wide - 2 * SIDE;
   const float *deep, *lit;
-  char t[420], wait[48], day[12], hour[8], when[80];
+  char t[900], wait[48], when[80];
   GLuint tex = s->art[0] ? tex_get_larg_any(s->art, s->f > .92f ? NV_SCREEN_W : 960.0f) : 0;
   film_light_lend(s->tint);
   deep = film_light(FILM_DEEP); lit = film_light(FILM_LIT);
@@ -422,34 +403,32 @@ static void drawDated(Strip *s, const AgItem *it, GfxRect r, float wide) {
     gfx_tex_aspect_current = 0;
   }
   if (f < 1) gfx_color(r, 0, 0, 0, 0, .46f * (1 - f));
-  coming_wait(it, wait, sizeof wait);
-  coming_day(it, day, hour);
+  coming_wait(c, wait, sizeof wait);
   gfx_crop(r.x, r.y, r.w, r.h);
   if (small > 0) {
-    dayWords(day, NULL, when, sizeof when);
-    drawLogo(s, it->title_text, cx, 878, r.w - 48, 92, 1, small);
-    inTheMiddle(film_line(TXT_DK_SUB, when, r.w - 16), cx, 930, FILM_SOFT, small);
-    inTheMiddle(fits(wait, r.w - 20, TXT_DK_TIME, TXT_TW_WORD), cx, 978, FILM_WHITE, small);
+    dayWords(c->day, NULL, when, sizeof when);
+    drawLogo(s, c->it.title_text, cx, 878 + dy, r.w - 48, 92, 1, small);
+    inTheMiddle(film_line(TXT_DK_SUB, when, r.w - 16), cx, 930 + dy, FILM_SOFT, small);
+    inTheMiddle(fits(wait, r.w - 20, TXT_DK_TIME, TXT_TW_WORD), cx, 978 + dy, FILM_WHITE, small);
   }
   if (s->f > .3f) {
     // The words come together, once the picture is nearly as wide as it gets.
     unsigned long before = txt_refused;
-    float a = anim_smooth(s->say), y = LOGO_BASE + 34.0f;
+    float a = anim_smooth(s->say), y = LOGO_BASE + 30.0f + dy;
     TxtLine l;
     if (s->say < 1) txt_boost(6);
-    drawLogo(s, it->title_text, x, LOGO_BASE, w < LOGO_W ? w : LOGO_W, LOGO_H, 0, a);
-    whyWords(it, t, sizeof t);
+    drawLogo(s, c->it.title_text, x, LOGO_BASE + dy, w < LOGO_W ? w : LOGO_W, LOGO_H, 0, a);
+    whyWords(c, t, sizeof t);
     l = film_line(TXT_DK_TITLE, t, w);
     film_ink(l, x, y, lit, a);
-    factWords(it, t, sizeof t);
+    factWords(c, t, sizeof t);
     l = film_line(TXT_DK_LABEL, t, w);
-    film_ink(l, x, y + 64, FILM_WHITE, a);
-    drawKey(s, it, x, y + 124, a);
-    dayWords(day, hour, when, sizeof when);
+    film_ink(l, x, y + 62, FILM_WHITE, a);
+    dayWords(c->day, c->hour, when, sizeof when);
     l = film_line(TXT_DK_LABEL, when, w);
-    film_ink(l, x, 912 - l.h * .5f, FILM_SOFT, a);
+    film_ink(l, x, 908 + dy - l.h * .5f, FILM_SOFT, a);
     l = film_line(TXT_DK_NAME, wait, w);
-    film_ink(l, x - 3, 978 - l.h * .5f, FILM_WHITE, a);
+    film_ink(l, x - 3, 972 + dy - l.h * .5f, FILM_WHITE, a);
     if (s->say <= 0 && txt_refused != before) s->say = -.001f;   // not all of them are made yet
   }
   gfx_no_crop();
@@ -470,124 +449,113 @@ static void drawPoster(const char *url, GfxRect r, const char *name, float f, fl
   } else if (url[0] && !tex_failed(url)) gfx_skeleton(r, round_, NV_COLOR_SKELETON_R, NV_COLOR_SKELETON_G, NV_COLOR_SKELETON_B, a);
   else art_missing_draw(r, round_, name, 1, a);
 }
-static const char *posterOf(const AgItem *it) {
-  int i = cat_index_by_imdb(it->imdb);
-  const CatItem *c = i >= 0 ? cat_item(i) : NULL;
-  return c && c->poster[0] ? c->poster : it->poster;
-}
-
-static void drawLater(Strip *s, GfxRect r, float wide, int focus, void (*point)(int, int)) {
-  float small = anim_clamp(1 - s->f * 3.0f, 0, 1), a, cx = r.x + r.w * .5f, x = r.x + SIDE, w = wide - 2 * SIDE;
-  const float *deep;
-  char t[200];
-  int i, row, col, k = laterOf(focus);
-  film_light_lend(s->tint);
-  deep = film_light(FILM_DEEP);
-  gfx_color(r, 0, .04f + deep[0] * .35f, .04f + deep[1] * .35f, .045f + deep[2] * .35f, 1);
-  gfx_crop(r.x, r.y, r.w, r.h);
+// WHAT WAS WATCHED: the picture of the card in focus, and the cards.
+static void drawPast(GfxRect r, float wide, int focus, int row, void (*point)(int, int)) {
+  float f = anim_smooth(anim_clamp(open_, 0, 1)), small = anim_clamp(1 - open_ * 3.0f, 0, 1), x = settings_content_x(), w = wide - x - 24.0f;
+  const float *deep, *lit;
+  int i;
+  film_light_lend(pastTint);
+  deep = film_light(FILM_DEEP); lit = film_light(FILM_LIT);
+  gfx_color(r, 0, deep[0] * .5f, deep[1] * .5f, deep[2] * .5f, 1);
   for (i = 1; i >= 0; i--) {
-    GLuint t2 = behind[i][0] && behindA[i] > 0 ? tex_get_larg_any(behind[i], NV_SCREEN_W) : 0;
-    if (!t2 || s->f <= .02f) continue;
-    gfx_tex_aspect_current = tex_aspect(behind[i]);
-    gfx_rect(r, t2, GFX_PICTURE, 1, .95f, 0, 0, .02f + deep[0] * .35f, .02f + deep[1] * .35f, .025f + deep[2] * .35f,
-             .8f * anim_smooth(behindA[i]) * anim_smooth(s->f));
+    GLuint t = behind[i].art[0] && (i ? behind[0].a < 1 : 1) ? tex_get_larg_any(behind[i].art, open_ > .92f ? NV_SCREEN_W : 960.0f) : 0;
+    if (!t) continue;
+    gfx_tex_aspect_current = tex_aspect(behind[i].art);
+    gfx_rect(r, t, GFX_PICTURE, 1, 0, 0, 0, deep[0] * .5f, deep[1] * .5f, deep[2] * .5f, i ? 1 : anim_smooth(behind[0].a));
     gfx_tex_aspect_current = 0;
   }
+  if (f < 1) gfx_color(r, 0, 0, 0, 0, .56f * (1 - f));
+  gfx_crop(r.x, r.y, r.w, r.h);
+  // Under the cards it is darker than under words alone.
+  if (f > 0) gfx_rect((GfxRect){ r.x, 420 + dy, r.w, NV_SCREEN_H - 420 }, 0, GFX_VEIL_LOW, 0, 0, 0, 0, deep[0] * .3f, deep[1] * .3f, deep[2] * .3f, .9f * f);
   if (small > 0) {
-    // The first ones, one behind the other.
-    int n = nLater > 3 ? 3 : nLater;
-    for (i = n - 1; i >= 0; i--) {
-      const AgItem *it = schedule_list(laterAt[i]);
-      float pw = 150.0f - 16.0f * (float)i, ph = pw * 1.5f;
-      GfxRect p = { cx - pw * .5f, 690.0f - ph - 58.0f * (float)i, pw, ph };
-      if (it) drawPoster(posterOf(it), p, it->title_text, 0, small);
-      if (i) gfx_color(p, 16.0f / p.h, 0, 0, 0, .28f * (float)i * small);
-    }
-    inTheMiddle(film_line(TXT_DK_SUB, i18n("No day yet"), r.w - 16), cx, 930, FILM_SOFT, small);
-    if (nLater == 1) snprintf(t, sizeof t, "%s", i18n("1 title")); else snprintf(t, sizeof t, i18n("%d titles"), nLater);
-    inTheMiddle(fits(t, r.w - 20, TXT_DK_TIME, TXT_TW_WORD), cx, 978, FILM_WHITE, small);
+    inTheMiddle(film_line(TXT_DK_SUB, "\xe2\x86\x90", 0), r.x + r.w * .5f, 930 + dy, FILM_SOFT, small);
+    inTheMiddle(fits(i18n("Watched"), r.w - 20, TXT_DK_TITLE, TXT_DK_LABEL), r.x + r.w * .5f, 978 + dy, FILM_WHITE, small);
   }
-  if (s->f > .3f) {
+  if (open_ > .3f) {
     unsigned long before = txt_refused;
-    const AgItem *at = schedule_list(laterAt[k]);
-    if (s->say < 1) txt_boost(6);
-    a = anim_smooth(s->say);
-    gfx_crop(r.x, PO_TOP - 22, r.w, PO_END - PO_TOP + 22);
-    for (int g = 0; g < 2; g++) {
-      int first = g ? laterFilms : 0;
-      float y;
+    float in = anim_smooth(anim_clamp((open_ - .55f) / .4f, 0, 1));
+    char t[400];
+    if (openSay < 1) txt_boost(6);
+    if (told >= 0 && told < nPast) {
+      const Coming *c = &list[told];
+      float a = anim_smooth(openSay);
       TxtLine l;
-      if (g ? laterFilms >= nLater : !laterFilms) continue;
-      cell(first, &row, &col, &y);
-      l = film_line(TXT_DK_LABEL, i18n(g ? "No date announced" : "In theaters"), w);
-      film_ink(l, x, PO_TOP + y - PO_HEAD - rowScroll, FILM_SOFT, a);
+      drawLogo(&strips[told], c->it.title_text, x, PO_LOGO + dy, 480, 170, 0, a);
+      whyWords(c, t, sizeof t);
+      l = film_line(TXT_DK_LABEL, t, w);
+      film_ink(l, x, PO_LOGO + 20 + dy, lit, a);
+      factWords(c, t, sizeof t);
+      l = film_line(TXT_DK_SUB, t, w);
+      film_ink(l, x, PO_LOGO + 62 + dy, FILM_SOFT, a);
     }
     for (int pass = 0; pass < 2; pass++)
-      for (i = 0; i < nLater; i++) {
-        const AgItem *it = schedule_list(laterAt[i]);
-        float y, f = laterF[i], big = 1 + .05f * f;
-        GfxRect p;
-        if (!it || (f > .01f) != pass) continue;
-        cell(i, &row, &col, &y);
-        p = (GfxRect){ x + (float)col * (PO_W + PO_GAP) - PO_W * (big - 1) * .5f, PO_TOP + y - rowScroll - PO_H * (big - 1) * .5f, PO_W * big, PO_H * big };
-        if (p.y > PO_END || p.y + p.h < PO_TOP - 22) continue;
-        drawPoster(posterOf(it), p, it->title_text, f, a);
-        if (pointer_active() && s->f > .9f) pointer_target(p.x, p.y, p.w, p.h, point, NULL, laterAt[i], 0);
+      for (i = 0; i < nPast; i++) {
+        const Strip *s = &strips[i];
+        float big = 1 + .05f * s->f, px = x + (float)i * PO_STEP - pastScroll + card_open_shift(i - focus), a = in;
+        GfxRect p = { px - PO_W * (big - 1) * .5f, PO_TOP + dy - PO_H * (big - 1) * .5f, PO_W * big, PO_H * big };
+        TxtLine l;
+        if ((s->f > .01f) != pass) continue;
+        if (px + PO_W < -20 || px > r.x + r.w) continue;
+        if (px < x - 30.0f) a *= anim_clamp((px + PO_W - 20.0f) / PO_W, 0, 1);   // it leaves on the left
+        drawPoster(s->poster, p, list[i].it.title_text, s->f, a);
+        episodeWords(&list[i], t, sizeof t);
+        l = film_line(TXT_DK_SUB, t, PO_W + 16);
+        film_ink(l, px, PO_TOP + PO_H + 12 + dy, FILM_WHITE, a * (.62f + .38f * s->f));
+        if (i == focus) cardRect = p;
+        if (pointer_active() && open_ > .9f) pointer_target(p.x, p.y, p.w, p.h, point, NULL, row, i);
       }
-    gfx_crop(r.x, r.y, r.w, r.h);
-    if (at) {
-      TxtLine l;
-      t[0] = 0;
-      if (at->lanc == AG_LANC_EM_POSTER) snprintf(t, sizeof t, "%s", i18n("Streaming TBA"));
-      else if (at->dataUlt[0]) { char q[64]; schedule_when(at->dataUlt, q, sizeof q); snprintf(t, sizeof t, i18n("Last episode on %s"), q); }
-      else snprintf(t, sizeof t, "%s", i18n("No confirmed date"));
-      l = film_line(TXT_DK_LABEL, t, w);
-      film_ink(l, x, 912 - l.h * .5f, FILM_SOFT, a);
-      l = fits(at->title_text, w, TXT_DK_VALUE, TXT_DK_TITLE);
-      film_ink(l, x, 972 - l.h * .5f, FILM_WHITE, a);
-    }
-    if (s->say <= 0 && txt_refused != before) s->say = -.001f;
+    if (openSay <= 0 && txt_refused != before) openSay = -.001f;
   }
   gfx_no_crop();
   film_light_back();
 }
 
-void coming_draw(Uint32 now, int focus, void (*point)(int, int)) {
+static float sayMore(float say, float dt) {
+  int waits = say < 0;            // set by the last drawing: some words were refused
+  if (app_snap_held()) return waits ? 0 : 1;
+  return waits ? 0 : anim_ramp(say, 1, dt, 260.0f);
+}
+
+void coming_draw(Uint32 now, int focus, const char *next, const char *kind, int row, void (*point)(int, int), float down) {
   static Uint32 last;
-  float narrow, wide, x = -scroll, dt = now - last < 100u ? (float)(now - last) / 1000.0f : 0;
-  int i, on;
+  float narrow, wide, openTo, to, x = -scroll, dt = now - last < 100u ? (float)(now - last) / 1000.0f : 0;
+  int i;
   last = now;
-  drawnAt = now ? now : 1;
-  if (!nStrips) {
-    int wait = schedule_updating();
-    TxtLine l = film_line(TXT_DK_VALUE, i18n(wait ? "Getting your shows and movies\xe2\x80\xa6" : "Nothing is coming up"), 0);
-    // Nothing to wait for: the eyes are asleep.
-    if (eyes_quiet()) eyes_waiting(NV_SCREEN_W * .5f, 430, 104, 1, wait ? .3f : 0, 0, now);
-    inTheMiddle(l, NV_SCREEN_W * .5f, 640, FILM_WHITE, 1);
-    if (!wait) inTheMiddle(film_line(TXT_DK_LABEL, i18n("Save a show or movie, or start watching one, for it to show up here"), 0),
-                           NV_SCREEN_W * .5f, 706, FILM_SOFT, 1);
-    return;
+  if (!nAll || focus < 0 || focus >= nAll) return;
+  dy = roundf(down);
+  goals(focus, &openTo, &narrow, &wide, &to);
+  if (nPast) {
+    float w = COMING_SLIM + (openTo - COMING_SLIM) * open_;
+    GfxRect r = { roundf(x), dy, 0, NV_SCREEN_H };
+    r.w = roundf(x + w) - r.x;
+    x += w;
+    if (r.x + r.w > 0) {
+      if (focus < nPast && open_ > .62f && told == focus) openSay = sayMore(openSay, dt);
+      if (pointer_active()) pointer_target(r.x, r.y, r.w, r.h, point, NULL, row, focus < nPast ? focus : nPast - 1);
+      drawPast(r, openTo, focus, row, point);
+      if (focus < nPast) eyes_watch(cardRect.x + cardRect.w * .5f, cardRect.y + cardRect.h * .5f);
+    }
   }
-  on = stripOf(focus);
-  coming_widths(nStrips, &narrow, &wide);
-  for (i = 0; i < nStrips; i++) {
+  for (i = nPast; i < nAll; i++) {
     Strip *s = &strips[i];
-    const AgItem *it = s->at >= 0 ? schedule_list(s->at) : NULL;
     float w = narrow + (wide - narrow) * s->f, end = x + w;
-    GfxRect r = { roundf(x), 0, 0, NV_SCREEN_H };
-    if (i == nStrips - 1 && end < NV_SCREEN_W) end = NV_SCREEN_W;
+    GfxRect r = { roundf(x), dy, 0, NV_SCREEN_H };
+    if (i == nAll - 1 && end < NV_SCREEN_W) end = NV_SCREEN_W;
     r.w = roundf(end) - r.x;
     x += w;
     if (r.x >= NV_SCREEN_W || r.x + r.w <= 0) continue;
-    if (i == on && s->f > .62f) {
-      int waits = s->say < 0;            // set by the last drawing: some words were refused
-      s->say = waits ? 0 : anim_ramp(s->say, 1, dt, 260.0f);
-      if (app_snap_held()) s->say = waits ? 0 : 1;
-    }
-    if (pointer_active()) pointer_target(r.x, r.y, r.w, r.h, point, NULL, i == on ? focus : it ? s->at : laterAt[0], 0);
-    if (it) drawDated(s, it, r, wide); else if (i == nDated) drawLater(s, r, wide, focus, point);
-    if (i == on) eyes_watch(r.x + r.w * .5f, 560);
+    if (i == focus && s->f > .62f) s->say = sayMore(s->say, dt);
+    if (pointer_active()) pointer_target(r.x, r.y, r.w, r.h, point, NULL, row, i);
+    drawDated(s, &list[i], r, wide);
+    if (i == focus) eyes_watch(r.x + r.w * .5f, 560);
   }
   // Behind the top bar.
-  gfx_rect((GfxRect){ 0, 0, NV_SCREEN_W, 250 }, 0, GFX_VEIL_TOP, 0, 0, 0, 0, 0, 0, 0, .78f);
+  gfx_rect((GfxRect){ 0, dy, NV_SCREEN_W, 250 }, 0, GFX_VEIL_TOP, 0, 0, 0, 0, 0, 0, 0, .78f);
+  // The name of the row below is where every row has it, and moves along with the wide one.
+  if (next && next[0]) {
+    TxtLine l = txt_line_cut(TXT_COND_ROW_TITLE, next, 245, 246, 249, 255, 900.0f);
+    txt_draw_alpha(l, nextX, NEXT_Y + dy, .6f);
+    if (kind && kind[0]) txt_draw_alpha(txt_line(TXT_COND_ROW_TITLE, kind, 139, 142, 150, 255), nextX + (float)l.w + 14.0f, NEXT_Y + dy, .6f);
+  }
 }
