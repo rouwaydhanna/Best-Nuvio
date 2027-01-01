@@ -34,7 +34,7 @@
 // The two lists: countries four across, and sources one under the other.
 typedef struct { int cols, rows; float y, w, h, dx, dy; } Grid;
 static const Grid TILES = { 4, 3, 324.0f, 414.0f, 152.0f, 438.0f, 172.0f };
-static const Grid LINES = { 1, 5, 244.0f, LA_W, 104.0f, 0.0f, 120.0f };
+static const Grid LINES = { 1, 4, 324.0f, LA_W, 104.0f, 0.0f, 120.0f };
 
 enum { P_NONE, P_PHONE, P_READING, P_FAILED, P_CHOOSE, P_SOURCES };
 enum { WHY_SILENT, WHY_REFUSED, WHY_EMPTY, WHY_NO_ROOM, WHY_TOO_MANY };
