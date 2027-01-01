@@ -3207,6 +3207,9 @@ GLuint tex_get_transient(const char *path_str, float largLayout) {
 GLuint tex_get_hero(const char *path_str) {
   return tex_get_limit(path_str, ceilingOfHero(), 1, 0);
 }
+GLuint tex_get_hero_half(const char *path_str, int urgent) {
+  return tex_get_limit(path_str, ceilingOfHero() / 2, urgent, 0);
+}
 
 // THE FILE, and not the texture. See the note in tex_cache.h.
 //

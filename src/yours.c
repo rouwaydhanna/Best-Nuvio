@@ -581,20 +581,48 @@ static void artOf(const YoCard *c, char *dst, size_t size) {
   snprintf(dst, size, "%s", u ? u : "");
 }
 
+// The picture goes with the cards from the press on; what is said follows once the focus
+// rests, and steps aside meanwhile.
+static ArtStack art;
+static float sayA = 1.0f;
+
+// Whose picture a place of the page shows. Another page has the one of its first card.
+static const YoCard *cardAt(int r, int c) {
+  int page_;
+  if (r < 0 || c < 0 || c >= count(r)) return NULL;
+  if (r != R_ALL && c < rows[r].n) return &rows[r].v[c];
+  page_ = r == R_ALL ? tiles[c] : (int)pageOfRow(r);
+  if (page_ == YOURS_LISTS && rows[R_SAVED].n > 1) return &rows[R_SAVED].v[1];
+  r = page_ == YOURS_HISTORY ? R_PAST : R_SAVED;
+  return rows[r].n ? &rows[r].v[0] : NULL;
+}
+static void artStep(float dt, Uint32 now) {
+  static char kept[6][512];
+  const char *path[6];
+  int n = 0, i, d = art.dx < 0 ? -1 : 1, apart = stage.row >= 0 && (stage.row != row || stage.col != col[row]);
+  art_stack_place(&art, 1, row, col[row], dt);
+  sayA = anim_ramp(sayA, apart && now - restSince > 60u ? 0.0f : 1.0f, dt, 160.0f);
+  for (i = 0; i < 6; i++) {
+    //                  next, below, other side, above, then on along the row
+    static const int STEP[6] = { 1, 0, -1, 0, 2, 3 }, DOWN[6] = { 0, 1, 0, -1, 0, 0 };
+    int r = DOWN[i] ? rowStep(row, DOWN[i]) : row;
+    const YoCard *c = r < 0 ? NULL : cardAt(r, DOWN[i] ? col[r] : col[row] + STEP[i] * d);
+    if (!c) continue;
+    artOf(c, kept[n], sizeof kept[n]);
+    path[n] = kept[n]; n++;
+  }
+  art_ahead(&art, path, n, 3, now - restSince > 450u);
+}
+
 static void focusStage(YoStage *s) {
   int r = row, c = col[row];
   const CatItem *ci;
   const char *l;
   memset(s, 0, sizeof *s);
   s->row = r; s->col = c;
-  if (r == R_ALL || c >= rows[r].n) {
-    // A page, not a title: the picture is the one of its first card.
-    int from;
-    s->page = r == R_ALL ? tiles[c] : (int)pageOfRow(r);
-    from = s->page == YOURS_HISTORY ? R_PAST : R_SAVED;
-    if (s->page == YOURS_LISTS && rows[R_SAVED].n > 1) s->c = rows[R_SAVED].v[1];
-    else if (rows[from].n) s->c = rows[from].v[0];
-  } else s->c = rows[r].v[c];
+  if (r == R_ALL || c >= rows[r].n) s->page = r == R_ALL ? tiles[c] : (int)pageOfRow(r);
+  { const YoCard *y = cardAt(r, c);
+    if (y) s->c = *y; }
   if (!s->c.imdb[0]) return;
   artOf(&s->c, s->art, sizeof s->art);
   ci = inCatalog(&s->c);
@@ -625,10 +653,13 @@ static void stageStep(float dt, Uint32 now) {
   if (stage.row >= 0 && now - restSince < YO_REST_MS) return;
   focusStage(&want);
   if (stageSame(&want, &stage)) return;
-  ready = !want.art[0] || tex_failed(want.art) || tex_get_hero(want.art) != 0;
+  ready = !want.art[0] || tex_failed(want.art) || tex_get_hero_half(want.art, 1) != 0;
   if (want.logo[0] && !tex_failed(want.logo) && !tex_get_larg_any(want.logo, NV_ONE_LOGO_W)) ready = 0;
   if (!want.page && want.c.imdb[0] && !want.synopsis[0]) ready = 0;   // on its way: it comes with the rest
   if (!ready && stage.row >= 0 && now - restSince < YO_WAIT_MS) return;
+  { int i;
+    for (i = 0; i < nCopyL; i++) copyL[i].a = art_words_left(copyL[i].a, sayA);
+    sayA = 1.0f; }
   // One nobody saw yet is replaced, not pushed down.
   if (nCopyL && copyL[0].a > 0.0f) {
     copyL[2] = copyL[1]; copyL[1] = copyL[0];
@@ -665,6 +696,7 @@ void yours_update(float dt, Uint32 now) {
     for (r = 0; r < row; r++) place += count(r) > 0;
     rowPos = anim_spring2(&velRow, rowPos, (float)place, dt, NV_SPRING2_SCROLL); }
   stageStep(dt, now);
+  artStep(dt, now);
   if (stage.row >= 0 && !stage.page && stage.c.imdb[0])
     page_trailer_want(stage.c.imdb, stage.c.kind, stage.c.title_text, stage.meta,
                       stage.row == row && row < R_ALL && col[row] < rows[row].n && !strcmp(rows[row].v[col[row]].imdb, stage.c.imdb));
@@ -696,7 +728,7 @@ static void drawPicture(const ArtLayer *l, float a, void *ctx) {
   const char *url = l->path;
   GLuint t;
   (void)ctx;
-  if (l->glow || !(t = tex_get_hero(url))) return;
+  if (l->glow || !(t = art_layer_tex(l))) return;
   gfx_tex_aspect_current = tex_aspect(url);
   gfx_drift(settings_art_drift());
   gfx_rect((GfxRect){ 0, 0, NV_SCREEN_W, NV_HERO_FULL_H }, t, GFX_HERO_FULL, 0, 0, 1.0f, 0, 0, 0, 0, a);
@@ -833,7 +865,7 @@ static void drawCopies(Uint32 now) {
     while (nCopyL > 1 && copyL[nCopyL - 1].a <= 0.0f) nCopyL--;
   }
   for (i = nCopyL - 1; i >= 0; i--)
-    if (copyL[i].a > 0.0f) drawCopy(&copyL[i].s, anim_smooth(copyL[i].a));
+    if (copyL[i].a > 0.0f) drawCopy(&copyL[i].s, anim_smooth(copyL[i].a) * anim_smooth(sayA));
 }
 
 // ---------------------------------------------------------------------------
@@ -1021,12 +1053,11 @@ void yours_draw(Uint32 now) {
   float shine = reveal_sweep(&sweep, row * 100 + col[row], now), x0 = settings_content_x();
   int r, place = 0;
   if (stage.art[0]) live_color_set(stage.art, LIVE_COLOR_HOME);
-  { static ArtStack stack;
+  { const YoCard *y = cardAt(row, col[row]);
     ArtLayer want;
     memset(&want, 0, sizeof want);
-    snprintf(want.path, sizeof want.path, "%s", stage.art);
-    want.placed = stage.row >= 0; want.row = stage.row; want.col = stage.col;
-    art_stack_draw(&stack, &want, page_trailer_draw(), anim_policy_reduced, drawPicture, NULL); }
+    if (y) artOf(y, want.path, sizeof want.path);
+    art_stack_draw(&art, &want, page_trailer_draw(), anim_policy_reduced, drawPicture, NULL); }
   drawCopies(now);
   drawnEm = now ? now : 1u;
 

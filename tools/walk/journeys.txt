@@ -342,6 +342,8 @@ theaters | only:2.0 tmdb in-cinemas undated | Up Right*2 OK expect:screen=yours 
 coming   | only:2.0 row:bn_schedule | wait:1500 Down wait:1200 shot:first Right wait:900 shot:second hold:OK expect:open=ctx wait:700 shot:menu Back wait:600 Right wait:900 shot:third Left*3 wait:900 shot:watched Left*2 wait:900 shot:older hold:OK expect:open=ctx wait:700 shot:card Back wait:600 OK expect:open=detail Back wait:900 shot:back burst:Down wait:900 shot:below burst:Up wait:900 shot:again fast:Right*6,Left*8 wait:900 shot:ran Right*20 wait:900 shot:end OK expect:open=detail Back wait:900 Up wait:900 shot:up home
 comingfew | only:2.0 coming:few row:bn_schedule | wait:1500 Down wait:1200 shot:first Right wait:900 shot:film OK expect:open=detail Back wait:900 Left*2 wait:900 shot:watched home
 comingnone | only:2.0 coming:none row:bn_schedule | wait:1500 shot:home Down wait:900 shot:below home
+comingonce | only:2.0 row:bn_schedule | wait:1500 Down wait:1200 shot:first Down wait:900 hold:OK expect:open=ctx Down OK wait:1500 Back*2 wait:900 shot:saved Down wait:900 shot:row2 Down wait:900 shot:row3 Down wait:900 shot:row4 Down wait:900 shot:row5 expect:log=\].*1.tall expect:!log=[2-9].tall home
+inpace | only:2.0 | wait:1500 Down*2 wait:900 Right wait:700 fast:Right*8 wait:900 fast:Left*2,Right,Left wait:900 fast:Down*3 wait:900 fast:Up*2,Down wait:900 shot:home home Up Right OK wait:900 Down*2 wait:900 fast:Right*5 wait:900 shot:find
 # The Schedule of the older looks is still the list.
 oldsched | look:1.6 | Up Right*4 OK wait:1200 expect:screen=schedule shot:list Down OK wait:700 hold:OK wait:700 shot:menu Back home
 # What came out today stays there until the day is over, and OK plays that episode. Of a show

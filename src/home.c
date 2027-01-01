@@ -379,6 +379,11 @@ static Uint32 heroUltKey;
 // and the person tries to reach the end.
 #define HOME_HERO_LIST 10
 static int heroCurrent = 0, heroPrev = 0;
+// One row at a time: the title whose picture is behind, the one in focus from the press on,
+// also while the texts still wait for the focus to rest (heroCurrent).
+static ArtStack heroArt;
+static int heroFocused = -1;
+static float heroCopyA = 1.0f;     // the texts step aside while they are of another title
 // Direction of the last Left/Right on the spotlight: the neighbour on that
 // side is pre-decoded first (see the 1.6 neighbour warm-up in drawHero).
 static int heroLastStep = 1;
@@ -735,7 +740,7 @@ static const char *artOfItem(const CatItem *item, int *ehPoster) {
 // 1 = GFX_HERO_FULL with the 2.0 ramps (gfx.h).
 static float heroShade;
 static int drawArtHero(GfxRect r, GfxMode mode, const CatItem *item,
-                           const char *path, float alpha) {
+                           const char *path, float alpha, GLuint have) {
   int ehPoster = 0;
   // The `path` WINS (22/09). Here it was `item ? artOfItem(item) : path`, and
   // artOfItem returns the raw item->backdrop: what art_hero_of_item chose
@@ -753,7 +758,7 @@ static int drawArtHero(GfxRect r, GfxMode mode, const CatItem *item,
   if (item && path && path[0] && item->poster[0] && !strcmp(path, item->poster))
     ehPoster = 1;
   if (!art_img || !art_img[0]) return 0;
-  tex = tex_get_hero(art_img);
+  tex = have ? have : tex_get_hero(art_img);
   if (!tex) return 0;
   if (!ehPoster) snprintf(artHeroView, sizeof artHeroView, "%s", art_img);
   gfx_tex_aspect_current = tex_aspect(art_img);
@@ -2538,13 +2543,10 @@ static void syncRows(void) {
     // The friends row was removed from Home. An old snapshot may still contain
     // the key until the next catalog build.
     if (!strcmp(cf->key2, "social_activity")) continue;
-    // The row may be republished after a build where the spotlight used
-    // composite indexes. Clearing the mark stops a regular row from silently
-    // inheriting that previous build's indexes.
-    rows[dest].usesItems = 0;
-    rows[dest].schedule = 0;
-    rows[dest].tonight = 0;
-    rows[dest].listContinues = rows[dest].total = 0;
+    // FROM NOTHING, never field by field: this place held another row in the build before.
+    // `tall` was forgotten in the list that was here (2.24.0), and every build made one
+    // more row of the catalog a copy of "What is next for you".
+    memset(&rows[dest], 0, sizeof rows[dest]);
     snprintf(rows[dest].title_text, sizeof rows[dest].title_text, "%s", cf->title_text);
     // "Continue watching" is the only landscape one: it's the profile's
     // `continueWatchingCardStyle: "card"`. Everything else is a 2:3 poster.
@@ -2909,8 +2911,10 @@ static void syncRows(void) {
   // ALSO says the limit and how many came from the catalog. With one number, a
   // 5-row Home couldn't tell "the limit is 5" from "only 5 catalogs answered" —
   // the two questions the owner asks when Home comes up short.
-  printf("[home] %d rows on screen (limit %d, %d row(s) in the catalog)\n",
-         nRows, row_limit(), nCat);
+  { int tall = 0;
+    for (r = 0; r < nRows; r++) tall += rows[r].tall;
+    printf("[home] %d rows on screen (limit %d, %d row(s) in the catalog, %d tall)\n",
+           nRows, row_limit(), nCat, tall); }
 }
 
 int home_has_rows(void) { return nRows > 0; }
@@ -3066,6 +3070,7 @@ void home_update(float dt, Uint32 now) {
         i = rows[focus.row].n > 0 ? rowItemIndex(&rows[focus.row], rows[focus.row].n - 1) : -1;
       if (i >= 0 && i < cat_n()) target = i;
     }
+    heroFocused = target;
     // ONLY SWAPS WITH FOCUS AT REST. `heroPending` is the candidate; while the
     // owner walks the row it changes on every step and the clock restarts, so
     // no swap gets to happen. When focus stops for NV_HERO_REST_MS, the
@@ -3097,7 +3102,8 @@ void home_update(float dt, Uint32 now) {
       // crossing the row quickly has the decode discarded by requestStale
       // before it becomes a texture. When the swap finally happens, ensureLocal
       // finds the file on disk and only the decode is left.
-      { const char *hot = art_by_identity(target, 2);
+      // (One row at a time asks for the picture itself: drawHeroArt.)
+      { const char *hot = oneRow() ? NULL : art_by_identity(target, 2);
         if (hot) tex_file(hot); }
       // Came back to the art already on air: cancels the swap that hasn't
       // happened yet, otherwise it would fire later with nobody asking.
@@ -3243,6 +3249,13 @@ void home_update(float dt, Uint32 now) {
   }
   scrollY = anim_spring2_reduced(&velY, scrollY, targetY, dt,
                                 NV_SPRING2_SCROLL, motionReduced);
+
+  // The big picture goes with the cards: same springs, same dt (art_stack.h).
+  art_stack_place(&heroArt, !focusHero, focusHero ? -1 : focus.row, focus.column, dt);
+  { static Uint32 apart;
+    if (!oneRow() || heroFocused < 0 || heroFocused == heroCurrent) apart = 0;
+    else if (!apart) apart = now ? now : 1u;
+    heroCopyA = anim_ramp(heroCopyA, apart && now - apart > 60u ? 0.0f : 1.0f, dt, 160.0f); }
 
   // Keeps a live snapshot for the next incremental publish. The synchronizer
   // still uses posCapture as a fallback in tests/paths that don't go through
@@ -3409,6 +3422,8 @@ static void drawCopyOne(const CatItem *ci, const char *titleLocal, const char *m
     c.says[CP_SIN] = copyHash(copyHash(s0, c.sin), num); }
 
   if (nCopyL < 1 || memcmp(copyL[0].says, c.says, sizeof c.says)) {
+    for (i = 0; i < nCopyL; i++) copyL[i].a = art_words_left(copyL[i].a, heroCopyA);
+    heroCopyA = 1.0f;
     // One that nobody saw yet (a quick step) is replaced: pushed down, it took the
     // place of the words that are on the screen, and the block went empty.
     if (nCopyL > 1 && copyL[0].a <= 0.0f) c.waited = copyL[0].waited;
@@ -3447,7 +3462,8 @@ static void drawCopyOne(const CatItem *ci, const char *titleLocal, const char *m
       if (k < i) continue;
       for (k = i + 1; k < nCopyL; k++)
         if (copyL[k].says[p] == copyL[i].says[p]) al += anim_smooth(copyL[k].a);
-      if (al > 0.003f) copyPart(&copyL[i], p, a * (al > 1.0f ? 1.0f : al), dy);
+      al = (al > 1.0f ? 1.0f : al) * anim_smooth(heroCopyA);
+      if (al > 0.003f) copyPart(&copyL[i], p, a * al, dy);
     }
 }
 
@@ -3463,20 +3479,45 @@ static void drawHeroLayer(const ArtLayer *l, float alpha, void *ctx) {
   }
   { static CatItem of;          // drawArtHero only asks it whether this is the poster
     snprintf(of.poster, sizeof of.poster, "%s", l->poster ? l->path : "");
-    (void)drawArtHero(r, at->mode, &of, l->path, alpha); }
+    (void)drawArtHero(r, at->mode, &of, l->path, alpha, art_layer_tex(l)); }
 }
-static void drawHeroArt(GfxRect r, GfxMode mode, const CatItem *ci, const char *art, float aArt) {
-  static ArtStack stack;
+static void drawHeroArt(GfxRect r, GfxMode mode, float aArt) {
+  const int idx_ = heroFocused >= 0 && !focusHero ? heroFocused : heroCurrent;
+  const CatItem *ci = cat_item_exact(idx_);
+  const char *art = art_by_identity(idx_, 2);
   HeroArtAt at = { r, mode };
   ArtLayer want;
   memset(&want, 0, sizeof want);
   if (art) snprintf(want.path, sizeof want.path, "%s", art);
   want.poster = ci && art && ci->poster[0] && !strcmp(ci->poster, art);
   hueTitle(ci, &want.r, &want.g, &want.b);
-  want.placed = ci != NULL;
-  want.row = focusHero ? -1 : focus.row;
-  want.col = focusHero ? heroPosOf(heroCurrent) : focus.column;
-  art_stack_draw(&stack, &want, aArt, settings_animations_reduced(), drawHeroLayer, &at);
+  art_stack_draw(&heroArt, &want, aArt, settings_animations_reduced(), drawHeroLayer, &at);
+}
+
+// The pictures a press away, and the next ones in the row for a press held down.
+static void heroArtAhead(Uint32 now) {
+  static int row = -1, col = -1;
+  static Uint32 since;
+  const char *path[8];
+  static char kept[8][512];
+  int n = 0, i, d = heroArt.dx < 0 ? -1 : 1;
+  if (focus.row != row || focus.column != col) { row = focus.row; col = focus.column; since = now; }
+  if (focusHero || row < 0 || row >= nRows) return;
+  for (i = 0; i < 7; i++) {
+    //                  next, below, other side, above, then on along the row
+    static const int STEP[7] = { 1, 0, -1, 0, 2, 3, 4 }, DOWN[7] = { 0, 1, 0, -1, 0, 0, 0 };
+    int r = row + DOWN[i], c = DOWN[i] ? 0 : col + STEP[i] * d, item;
+    const char *art;
+    if (r < 0 || r >= nRows || rows[r].kind == ROW_CATALOGS) continue;
+    if (DOWN[i]) c = focus.columnRemembered[r];
+    if (c < 0 || c >= rows[r].n) continue;
+    item = rowItemIndex(&rows[r], c);
+    art = item >= 0 && item < cat_n() ? art_by_identity(item, 2) : NULL;
+    if (!art) continue;
+    snprintf(kept[n], sizeof kept[n], "%s", art);
+    path[n] = kept[n]; n++;
+  }
+  art_ahead(&heroArt, path, n, 3, now - since > 450u);
 }
 
 // `saida` = 0..1 of how much the detail page has taken the screen. Only the
@@ -3484,7 +3525,6 @@ static void drawHeroArt(GfxRect r, GfxMode mode, const CatItem *ci, const char *
 // the same art the detail page will use. That's what was missing for the
 // opening to read as a layout rearrangement and not a screen swap.
 static void drawHero(Uint32 now, float out2) {
-  (void)now;
   const int motionReduced = settings_animations_reduced();
   float aArt = 1.0f;
   // MEASURED in the web app: .home-modern-hero-media sits at x=555, y=0,
@@ -3725,7 +3765,9 @@ static void drawHero(Uint32 now, float out2) {
     const char *artD = art_by_identity(heroWanted, 2);
     // Absence of art is also a ready state: the placeholder belongs to the item
     // and can come in without erasing the previous hero first.
-    int artReady = !artD || tex_get_hero(artD);
+    // One row at a time: the picture is already on its way in (drawHeroArt), and its full
+    // size waits for the end of the movement.
+    int artReady = !artD || (oneRow() ? tex_get_hero_half(artD, 1) : tex_get_hero(artD));
     // THE LOGO DECODES ALONGSIDE THE ART (1.5.97). It was only requested once
     // the title was on screen, so it popped in a moment after the art. Asking
     // for it while the art decodes puts it on the other decode thread at the
@@ -3814,7 +3856,7 @@ static void drawHero(Uint32 now, float out2) {
   GLuint tAnt = (heroLeaves > 0.0f && artB) ? tex_get_hero(artB) : 0;
   // Ask for the new one NOW, during the fade: this request queues the decode,
   // and that's why the gap lasts the load time and no more.
-  GLuint tAtu = artA ? tex_get_hero(artA) : 0;
+  GLuint tAtu = !artA ? 0 : oneRow() ? tex_get_hero_half(artA, 1) : tex_get_hero(artA);
   // THE LATE ART ARRIVED — and only now can we say how long it took.
   if (heroLateItem >= 0) {
     if (heroLateItem != heroCurrent) {
@@ -3843,12 +3885,12 @@ static void drawHero(Uint32 now, float out2) {
     if (oneRow()) gfx_rect(hole, 0, GFX_HERO_FULL, 0, 1.0f, 1.0f, 0, 0, 0, 0, aTrailer);
     aArt *= (1.0f - aTrailer);
   }
-  if (oneRow()) drawHeroArt(r, modeHero, ci, artA, aArt);
+  if (oneRow()) { drawHeroArt(r, modeHero, aArt); heroArtAhead(now); }
   else if (tAnt) {
     // Fade with ease-in and ease-out: the measured one spends ~25% of the way
     // almost still at the start, so a linear ramp reads as a cut on exit.
     (void)drawArtHero(r, modeHero, cAnt, artB,
-                          anim_smooth(heroLeaves) * aArt);
+                          anim_smooth(heroLeaves) * aArt, 0);
   } else if (heroLeaves > 0.0f) {
     drawPlaceholderHero(r, cAnt, anim_smooth(heroLeaves) * aArt, 0);
   }
@@ -3856,7 +3898,7 @@ static void drawHero(Uint32 now, float out2) {
   else if (tAtu && heroEnters > 0.0f) {
     // Ease OUT: the new art is visible from the first frames of the fade.
     float e = 1.0f - (1.0f - heroEnters) * (1.0f - heroEnters);
-    (void)drawArtHero(r, modeHero, ci, artA, e * aArt);
+    (void)drawArtHero(r, modeHero, ci, artA, e * aArt, 0);
   } else if (!tAtu && aTrailer <= 0.0f) {
     // WAITING when there's an art path and it hasn't decoded yet; absent when
     // the title has no art to ask for.

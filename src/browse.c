@@ -871,6 +871,44 @@ static void copyPart(Copy *c, int part, float a) {
   }
 }
 
+// The picture goes with the cards from the press on; the texts follow once the focus
+// rests, and step aside meanwhile.
+static ArtStack behind;
+static char behindPath[512];
+static float sayA = 1.0f;
+
+static void artOf(const ShowcaseItem *v, char *dst, size_t size) {
+  static CatItem ci;
+  const char *u;
+  howItem(v, &ci);
+  u = hero_art_url_highlight(&ci, settings_hero_source(), settings_hero_art_different());
+  snprintf(dst, size, "%s", u ? u : "");
+}
+static void artStep(float dt, Uint32 now) {
+  static char kept[6][512];
+  static unsigned seen;
+  const char *path[6];
+  const ShowcaseItem *v = focused();
+  int n = 0, i, d = behind.dx < 0 ? -1 : 1;
+  if (!v) return;                        // still coming: what was there stays
+  // Another choice above brings other rows: nobody walked to them.
+  art_stack_place(&behind, seen == (unsigned)gen, row, rows[row].col, dt);
+  seen = (unsigned)gen;
+  artOf(v, behindPath, sizeof behindPath);
+  sayA = anim_ramp(sayA, stage.has && !same(v, &stage.v) && now - restSince > 60u ? 0.0f : 1.0f, dt, 160.0f);
+  for (i = 0; i < 6; i++) {
+    //                  next, below, other side, above, then on along the row
+    static const int STEP[6] = { 1, 0, -1, 0, 2, 3 }, DOWN[6] = { 0, 1, 0, -1, 0, 0 };
+    int r = DOWN[i] ? rowStep(row, DOWN[i]) : row, c;
+    if (r < 0 || r >= nRows || !rows[r].n) continue;
+    c = rows[r].col + STEP[i] * d;
+    if (c < 0 || c >= rows[r].n) continue;
+    artOf(&rows[r].v[c], kept[n], sizeof kept[n]);
+    path[n] = kept[n]; n++;
+  }
+  art_ahead(&behind, path, n, 3, now - restSince > 450u);
+}
+
 static void stageStep(Uint32 now) {
   static char art[512];
   static CatItem ci;
@@ -887,7 +925,7 @@ static void stageStep(Uint32 now) {
   howItem(v, &ci);
   u = hero_art_url_highlight(&ci, settings_hero_source(), settings_hero_art_different());
   snprintf(art, sizeof art, "%s", u ? u : "");
-  ready = !art[0] || tex_failed(art) || tex_get_hero(art) != 0;
+  ready = !art[0] || tex_failed(art) || tex_get_hero_half(art, 1) != 0;
   u = hero_art_logo_session_observe(&ci);
   if (u && !tex_failed(u) && !tex_get_larg_any(u, NV_ONE_LOGO_W)) ready = 0;
   if (detailsOf(v, 0, &d) == D_ASKED) ready = 0;
@@ -903,7 +941,7 @@ static void stageStep(Uint32 now) {
 static void drawPicture(const ArtLayer *l, float a, void *ctx) {
   GLuint t;
   (void)ctx;
-  if (l->glow || !(t = tex_get_hero(l->path))) return;
+  if (l->glow || !(t = art_layer_tex(l))) return;
   gfx_tex_aspect_current = tex_aspect(l->path);
   gfx_drift(settings_art_drift());
   gfx_rect((GfxRect){ 0, 0, NV_SCREEN_W, NV_HERO_FULL_H }, t, GFX_HERO_FULL, 0, 0, 1.0f, 0, 0, 0, 0, a);
@@ -924,6 +962,8 @@ static void drawCopies(Uint32 now) {
   copyOf(&c);
   if (c.logo[0]) live_color_set_logo(c.logo, LIVE_COLOR_HOME);
   if (nCopyL < 1 || memcmp(copyL[0].says, c.says, sizeof c.says)) {
+    for (i = 0; i < nCopyL; i++) copyL[i].a = art_words_left(copyL[i].a, sayA);
+    sayA = 1.0f;
     // One that nobody saw yet is replaced, not pushed down.
     if (nCopyL > 1 && copyL[0].a <= 0.0f) c.waited = copyL[0].waited;
     else {
@@ -953,7 +993,7 @@ static void drawCopies(Uint32 now) {
       if (k < i) continue;
       for (k = i + 1; k < nCopyL; k++)
         if (copyL[k].says[p] == copyL[i].says[p]) al += anim_smooth(copyL[k].a);
-      al = (al > 1.0f ? 1.0f : al) * anim_smooth(hasA);
+      al = (al > 1.0f ? 1.0f : al) * anim_smooth(hasA) * anim_smooth(sayA);
       if (al > 0.003f) copyPart(&copyL[i], p, al);
     }
 }
@@ -1043,6 +1083,7 @@ void browse_update(float dt, Uint32 now) {
   if (zone == Z_PICK && pick == P_GENRE) genreAsk();
   lineA = anim_spring(lineA, zone == Z_ROWS ? 0.0f : 1.0f, dt, NV_SPRING_BLUR);
   stageStep(now);
+  artStep(dt, now);
   if (stage.has) {
     static CatItem ci;
     howItem(&stage.v, &ci);
@@ -1301,12 +1342,10 @@ void browse_draw(Uint32 now) {
   int r, any = 0;
   for (r = 0; r < nRows; r++) any += shown(r);
   if (any && stage.art[0]) live_color_set(stage.art, LIVE_COLOR_HOME);
-  { static ArtStack stack;
-    ArtLayer want;
+  { ArtLayer want;
     memset(&want, 0, sizeof want);
-    snprintf(want.path, sizeof want.path, "%s", any ? stage.art : "");
-    want.placed = any && stage.has; want.row = stage.row; want.col = stage.place;
-    art_stack_draw(&stack, &want, page_trailer_draw(), anim_policy_reduced, drawPicture, NULL); }
+    snprintf(want.path, sizeof want.path, "%s", any ? behindPath : "");
+    art_stack_draw(&behind, &want, page_trailer_draw(), anim_policy_reduced, drawPicture, NULL); }
   drawCopies(now);
   drawnEm = now ? now : 1u;
   drawRows(now);

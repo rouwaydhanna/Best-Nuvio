@@ -31,6 +31,10 @@ GLuint tex_get(const char *path_str);
 // hero, detail backdrop, player art). With the common ceiling of 960 those three
 // were decoded at half resolution and scaled up on screen.
 GLuint tex_get_hero(const char *path_str);
+// Half of that, a quarter of the memory and of the upload: what a big picture starts from
+// while the page moves (art_stack.h). tex_get_hero accepts it while it asks for the whole.
+// `urgent` = it is wanted now, and goes ahead of the cards.
+GLuint tex_get_hero_half(const char *path_str, int urgent);
 
 // Scale between the BUFFER pixel and the layout pixel (1 on the TV, 2 on the
 // retina Mac). Set once at startup, together with the text one.
