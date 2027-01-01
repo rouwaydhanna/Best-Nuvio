@@ -257,6 +257,7 @@ def context(txt, i):
 # "I don't know what this is": without this list the tool can't become a test, and without
 # becoming a test it doesn't prevent the next regression.
 IGNORAR = {
+    "POR PRT PORTUGAL",             # how channel lists write a country (live_names.c), never drawn
     # Portuguese weekday names of the screensaver date (screensaver.c): that table
     # is only used with the interface in Portuguese; English has its own.
     "sábado", "terça-feira",
