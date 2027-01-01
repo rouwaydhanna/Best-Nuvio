@@ -309,7 +309,7 @@ class App:
         for p in [self.app] + self.procs[::-1]:
             if p and p.poll() is None:
                 p.terminate()
-                try: p.wait(6)
+                try: p.wait(2)   # after a video it can hang here: the stand-in player lets go of its picture in a signal
                 except subprocess.TimeoutExpired: p.kill(); p.wait()
         self.motion, self.nframes = [], 0
         if self.a.film and os.path.exists(self.tmp + "/film"):

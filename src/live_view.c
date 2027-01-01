@@ -242,6 +242,41 @@ static const char *emptyWords(int g) {
     default: return "No channels here.";
   }
 }
+// What was there fades out where it stood while the next group comes in: drawn once more
+// with the group and the places of the last frame it had.
+typedef struct { int gi, lg, mine; unsigned serial; float rowX, rowF, lsY, lsF, gdY, gdX, fx, fy, fw; } Past;
+typedef struct { Past last, old; float k; Uint32 at; } Goes;
+static int ghost;
+static Past pastNow(void) { return (Past){ L.gi, L.lg, 1, L.serial, L.rowX, L.rowF, L.lsY, L.lsF, L.gdY, L.gdX, L.fx, L.fy, L.fw }; }
+static void pastSet(Past p) {
+  L.gi = p.gi; L.lg = p.lg; L.rowX = p.rowX; L.rowF = p.rowF; L.lsY = p.lsY; L.lsF = p.lsF;
+  L.gdY = p.gdY; L.gdX = p.gdX; L.fx = p.fx; L.fy = p.fy; L.fw = p.fw;
+}
+// 1 = drawn: its page is being left, and it goes the way it was.
+static int leaves(Goes *g, int which, int active, void (*draw)(float), float a) {
+  Past is = pastNow();
+  if (!active) {
+    float in[3] = { L.rowIn, L.lsIn, L.gdIn };
+    if (!g->last.mine || g->last.serial != L.serial || g->last.gi >= L.nG || g->last.lg >= L.nG) return 0;
+    L.rowIn = L.lsIn = L.gdIn = 1;
+    pastSet(g->last); draw(a); pastSet(is);
+    L.rowIn = in[0]; L.lsIn = in[1]; L.gdIn = in[2];
+    return 1;
+  }
+  Uint32 dt = L.now_ - g->at;
+  int seen = g->last.mine && dt < 200 && g->last.serial == L.serial;      // it was on the screen a moment ago
+  g->at = L.now_;
+  if (seen && (which ? g->last.lg != is.lg : g->last.gi != is.gi)) { g->old = g->last; g->k = 1; }
+  else if (g->k > 0) g->k = anim_ramp(g->k, 0, (float)dt / 1000.0f, 150.0f);
+  if (!seen || g->old.gi >= L.nG || g->old.lg >= L.nG) g->k = 0;
+  g->last = is;
+  if (g->k <= 0) return 0;
+  { float rowIn = L.rowIn, lsIn = L.lsIn, gdIn = L.gdIn;
+    L.rowIn = L.lsIn = L.gdIn = 1; ghost = 1;
+    pastSet(g->old); draw(a * anim_smooth(g->k)); pastSet(is);
+    L.rowIn = rowIn; L.lsIn = lsIn; L.gdIn = gdIn; ghost = 0; }
+  return 0;
+}
 static void row(float a) {
   int n;
   const int *v = lv_members(L.gi, &n);
@@ -277,16 +312,16 @@ static void row(float a) {
 }
 
 // --- the long list --------------------------------------------------------------------------
+static void lines(float a);
 static void list(float a) {
   const float *deep = film_light(FILM_DEEP), *lit = film_light(FILM_LIT);
-  int n, nowGroup = !L.searching && lv_is_now(L.lg);
-  const int *v = lv_shown(&n);
-  time_t t = time(NULL);
-  float in = a * anim_smooth(L.lsIn), lz = L.zoneK, fc = clamp01(1 - lz), fg = clamp01(1 - fabsf(lz - 1)), fk = clamp01(lz - 1), dx = -40 * (1 - anim_smooth(L.kList));
+  int n;
+  float lz = L.zoneK, fg = clamp01(1 - fabsf(lz - 1)), fk = clamp01(lz - 1), dx = -40 * (1 - anim_smooth(L.kList));
   char s[120];
   { float c[3] = { deep[0] * .6f + .008f, deep[1] * .6f + .008f, deep[2] * .6f + .012f };
     shade(SH_LIST, (GfxRect){ 0, 0, 1651, NV_SCREEN_H }, c, a);
     shade(SH_LIST_LOW, (GfxRect){ 1200, 280, 720, 800 }, (float[3]){ 0, 0, 0 }, a * .9f); }
+  lv_shown(&n);
   // Its name, and how many.
   { const char *name = L.searching ? (L.q[0] ? L.q : i18n("Search")) : i18n(L.g[L.lg].name);
     float w = word(TXT_TITLE3, name, 520 + dx, 73, 560, FILM_WHITE, a);
@@ -327,7 +362,15 @@ static void list(float a) {
     film_between(c, FILM_WHITE, FILM_INK, k);
     film_ink(l, r.x + (r.w - (float)l.w) * .5f, r.y + 34 - (float)l.h * .5f, c, ka);
   }
-  // Channels.
+  { static Goes g; if (L.searching || !leaves(&g, 1, L.mode == LV_LIST, lines, a)) lines(a); }
+}
+static void lines(float a) {               // its channels
+  const float *lit = film_light(FILM_LIT);
+  int n, nowGroup = !L.searching && lv_is_now(L.lg);
+  const int *v = L.searching ? lv_shown(&n) : lv_members(L.lg, &n);
+  time_t t = time(NULL);
+  float in = a * anim_smooth(L.lsIn), fc = clamp01(1 - L.zoneK), dx = -40 * (1 - anim_smooth(L.kList));
+  char s[120];
   if (!n) { if (!L.searching || lv_searched_all()) txt_block(TXT_DK_LABEL, i18n(L.searching ? "Nothing with that name" : emptyWords(L.lg)), 214, 214, 219, 632 + dx, 166, 640, 44, in, 3); return; }
   gfx_crop(LV_LIST_X + dx, 136, 830, 944);
   gfx_color((GfxRect){ LV_LIST_X + 6 + dx, LV_LIST_TOP + L.lsF * LV_LINE - L.lsY, 812, 90 }, 22 / 90.0f, 1, 1, 1, anim_mix(.0f, .96f, fc) * in);
@@ -368,7 +411,7 @@ static void guide(float a) {
   float in = a * anim_smooth(L.gdIn), dy = 90 * (1 - anim_smooth(L.kGuide)), f = 1 - L.namesK, x0 = LV_HOUR_X, ox = LV_HOUR_X - L.gdX;
   char s[16];
   gfx_crop(x0, 400, NV_SCREEN_W - x0, 60 + dy);
-  for (int i = (int)(L.gdX / 300); i < 50; i++) {
+  for (int i = (int)(L.gdX / 300); i < 50 && !ghost; i++) {
     float x = ox + (float)i * 300;
     if (x > NV_SCREEN_W) break;
     lv_clock(base + i * 1800, s);
@@ -464,7 +507,13 @@ static void menu(float a) {
   GfxRect r;
   float in = anim_smooth(a), maxX = 1200;
   char s[200];
-  if (L.menu.on) { rows = L.menu.n; h = (float)rows * 72 + 118; }
+  if (L.menu.on) {                         // a line more or less: it grows, it doesn't jump
+    static Uint32 at;
+    float goal = (float)(rows = L.menu.n) * 72 + 118;
+    Uint32 dt = L.now_ - at;
+    at = L.now_;
+    h = dt > 200 || fabsf(goal - h) < .5f ? goal : h + (goal - h) * (1 - expf(-(float)dt * .018f));
+  }
   r.w = 640; r.h = h; r.x = L.menu.box.x < maxX ? fmaxf(60, L.menu.box.x) : maxX;
   r.y = anim_clamp(L.menu.box.y + L.menu.box.h - h, 60, 1016 - h) + 28 * (1 - in);
   gfx_rect((GfxRect){ r.x - 90, r.y - 60, r.w + 180, r.h + 180 }, 0, GFX_SHADOW, 1, 0, 0, .2f, 0, 0, 0, .8f * in);
@@ -476,6 +525,7 @@ static void menu(float a) {
   for (int i = 0; i < rows; i++) {
     float y = r.y + 98 + (float)i * 72 + 33, f = clamp01(1 - fabsf((float)i - L.menuF)), c1[3], c2[3], w;
     const char *name = lv_menu_word(i, s, sizeof s);
+    float in = anim_smooth(a) * clamp01((r.y + r.h - y - 20) / 30);
     film_between(c1, FILM_WHITE, FILM_INK, f); film_between(c2, FILM_SOFT, (float[3]){ .23f, .23f, .25f }, f);
     w = word(TXT_TW_WORD, name, r.x + 32, y, 0, c1, in);
     { TxtLine l = film_line(TXT_DK_SUB, s, r.w - 96 - w); film_ink(l, r.x + r.w - 32 - (float)l.w, y - (float)l.h * .5f, c2, in); }
@@ -517,21 +567,32 @@ static void over(void) {                    // everything that lies over the pic
     float y = 40 * (1 - kr);
     words(LV_X, 720 + y, 1120, 1, TXT_TITLE1, 86, 1, 2, kr * dim * (W.mode == LV_ROW));
     names(746 + y, kr * dim);
-    row(kr);
+    { static Goes g; if (!leaves(&g, 0, L.mode == LV_ROW, row, kr)) row(kr); }
     word(TXT_DK_SUB, i18n("Guide"), LV_X, 1050, 0, FILM_SOFT, .8f * kr * (1 - L.namesK));
   }
   if (kg > 0) {
     words(LV_X, 112, 1500, 0, TXT_TITLE2, 66, 1, 2, kg * dim * (W.mode == LV_GUIDE));
     if (kr <= 0) names(336, kg * dim);
-    guide(kg);
+    { static Goes g; if (!leaves(&g, 0, L.mode == LV_GUIDE, guide, kg)) guide(kg); }
   }
   if (L.kMenu > 0) menu(L.kMenu);
   if (L.kNum > 0) { TxtLine l = film_line(TXT_DK_HUGE, L.digits, 0); put(l, NV_SCREEN_W - 96 - (float)l.w * .8f, 120, .8f, FILM_WHITE, L.kNum); }
   wanted = txt_refused - before;
 }
+// The page's color runs over into the next channel's.
+static const float *pageColor(void) {
+  static float c[3];
+  static Uint32 at;
+  const float *to = lv_color(lv_color_now());
+  Uint32 dt = L.now_ - at;
+  float k = dt > 200 ? 1 : 1 - expf(-(float)dt * .012f);
+  at = L.now_;
+  for (int i = 0; i < 3; i++) { c[i] += (to[i] - c[i]) * k; if (fabsf(to[i] - c[i]) < .002f) c[i] = to[i]; }
+  return c;
+}
 void live_tv_draw(Uint32 now) {
   (void)now;
-  film_light_lend(lv_color(lv_color_now()));
+  film_light_lend(pageColor());
   if (!L.l) nothing(anim_smooth(L.kPage));
   else { cards(); over(); }
   film_light_back();
@@ -543,7 +604,7 @@ void live_tv_closing_draw(void) {
   float whole, focus, before = gfx_opacity_group;
   lv_corner(&r, &whole, &focus);
   if (whole <= 0) return;
-  film_light_lend(lv_color(lv_color_now()));
+  film_light_lend(pageColor());
   picture(SCREEN, 0, whole);
   gfx_opacity_group = before * whole;
   if (L.l) over();
@@ -562,7 +623,8 @@ void live_tv_over(Uint32 now) {
   film_light_lend(c);
   lit = film_light(FILM_LIT);
   if (L.tune.state == TN_ON && live_tv_has()) picture(r, 18 / r.h, k);
-  else {
+  if (!(L.tune.state == TN_ON && live_tv_has()) || L.seen < 1) {      // its name, until the picture is there
+    float all = k, k = L.tune.state == TN_ON && live_tv_has() ? all * (1 - anim_smooth(L.seen)) : all;
     TxtLine l = film_line(TXT_DK_WORD, lv_name(L.now), 420);
     gfx_color(r, 18 / r.h, c[0] * .3f, c[1] * .3f, c[2] * .3f, k);
     gfx_rect(r, 0, GFX_LIGHT, 1.1f, .5f, .4f, 18 / r.h, c[0], c[1], c[2], k);

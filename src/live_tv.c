@@ -347,15 +347,15 @@ typedef struct { _Atomic int done; unsigned gen; int source, ok; char kept[1200]
 static Ask *ask;                            // one at a time; the thread frees what nobody waits for
 static int away;                            // another app is in front
 
-enum { CN_NONE, CN_CLOSING, CN_MOVING, CN_IN, CN_COMES, CN_BACK, CN_ENDS };   // the corner, see live_tv_over
+enum { CN_NONE, CN_CLOSING, CN_GOES, CN_MOVING, CN_IN, CN_COMES, CN_BACK, CN_ENDS };   // the corner, see live_tv_over
 static int cn; static float cnK; static Uint32 cnAt;
 static int pageAsked, cnCover_, cnFocused, cnTop = 1;
 static float cnCoverK, cnFocusK;
 static int pageUp;                          // the page is on the screen
 
-static GfxRect corner(void) { return (GfxRect){ 1360, cnTop ? 128.0f : 749.0f, 460, 259 }; }
+static GfxRect corner(void) { return (GfxRect){ 1360, (cn == CN_GOES ? !cnTop : cnTop) ? 128.0f : 749.0f, 460, 259 }; }
 static void place(void) {                   // the TV's picture goes where it belongs
-  GfxRect r = cn == CN_MOVING || cn == CN_IN || cn == CN_COMES || cn == CN_ENDS ? corner() : (GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H };
+  GfxRect r = cn == CN_GOES || cn == CN_MOVING || cn == CN_IN || cn == CN_COMES || cn == CN_ENDS ? corner() : (GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H };
   float a = T.width > 0 && T.height > 0 ? (float)T.width / (float)T.height : r.w / r.h;
   // Broadcasts squeeze 16:9 into narrower frames: 720 x 576, 544 x 576, 1440 x 1080.
   if ((T.height == 576 && T.width <= 720) || (T.height == 480 && T.width <= 720 && T.width != 640) ||
@@ -431,7 +431,8 @@ static void tunerStep(void) {
   if (away) return;
   switch (L.tune.state) {
     case TN_REST:
-      if ((Sint32)(now - T.openAt) >= 0) openIt();
+      // The one that runs stays until the new card has covered it.
+      if ((Sint32)(now - T.openAt) >= 0 && !(L.growing && T.mine)) openIt();
       break;
     case TN_ASK:
       if (ask && atomic_load(&ask->done) == 1) {
@@ -504,7 +505,7 @@ static void tuneTo(int c, int dir, const GfxRect *from, Uint32 wait) {
 // Once the card covers the screen, the channel before is let go.
 static void stripStep(float dt) {
   L.strip = anim_spring2(&L.stripV, L.strip, (float)L.stripTo, dt, 17.0f);
-  if (L.growing) { L.grow = anim_ramp(L.grow, 1, dt, L.growing == 2 ? 200.0f : 380.0f); if (L.grow >= 1) L.growing = 0; }
+  if (L.growing) { L.grow = anim_ramp(L.grow, 1, dt, L.growing == 2 ? 200.0f : 340.0f); if (L.grow >= 1) L.growing = 0; }
   if (L.vidAt != L.stripTo && T.mine && !L.growing && L.tune.state == TN_REST && fabsf(L.strip - (float)L.vidAt) > .98f) hush();
   if (L.vidAt != L.stripTo && !L.growing && fabsf(L.strip - (float)L.stripTo) < .004f) {
     L.strip = (float)L.stripTo;
@@ -1030,17 +1031,19 @@ void live_tv_leave(void) {
   else dropChannel();
   L.menu.on = L.mv.on = 0;
 }
-void live_tv_back(void) { if (cn == CN_IN || cn == CN_COMES || cn == CN_MOVING) { cn = CN_BACK; } }
+void live_tv_back(void) { if (cn == CN_IN || cn == CN_COMES || cn == CN_GOES || cn == CN_MOVING) { cn = CN_BACK; } }
 void live_tv_end(void) { if (cn) cn = CN_ENDS; else dropChannel(); }
 void live_tv_sort(void) { wakeUp(); pageAsked = 2; }
 int  live_tv_asked_page(void) { int p = pageAsked && !pageUp; return p; }
 void live_tv_corner_cover(int yes, int focused, int top) {
   cnCover_ = yes; cnFocused = focused;
-  if (top != cnTop) { cnTop = top; if (cn == CN_IN || cn == CN_COMES) { cn = CN_MOVING; cnK = 0; cnAt = L.now_; place(); } }
+  if (top != cnTop) { cnTop = top; if (cn == CN_IN || cn == CN_COMES) cn = CN_GOES;
+    else if (cn == CN_GOES) cn = CN_COMES;                            // it never left
+    else if (cn == CN_MOVING) { cnAt = L.now_; place(); } }
 }
 int live_tv_corner_event(const SDL_Event *e) {
   int sc = e->key.keysym.scancode;
-  if (e->type != SDL_KEYDOWN || e->key.repeat || (cn != CN_IN && cn != CN_COMES && cn != CN_MOVING) || (sc != NV_SCANCODE_CH_UP && sc != NV_SCANCODE_CH_DOWN)) return 0;
+  if (e->type != SDL_KEYDOWN || e->key.repeat || (cn != CN_IN && cn != CN_COMES && cn != CN_GOES && cn != CN_MOVING) || (sc != NV_SCANCODE_CH_UP && sc != NV_SCANCODE_CH_DOWN)) return 0;
   L.now_ = SDL_GetTicks();
   zap(sc == NV_SCANCODE_CH_UP ? 1 : -1);
   L.strip = (float)L.stripTo; L.stripV = 0; hush(); L.vidAt = L.stripTo; L.seen = 0;
@@ -1080,6 +1083,7 @@ static void cornerStep(float dt) {
   if (anim_policy_reduced) ms = 1000;
   switch (cn) {
     case CN_CLOSING: if ((cnK -= ms / 260.0f) <= 0) { cnK = 0; cn = CN_MOVING; cnAt = L.now_; place(); } break;
+    case CN_GOES:    if ((cnK -= ms / 140.0f) <= 0) { cnK = 0; cn = CN_MOVING; cnAt = L.now_; place(); } break;
     case CN_MOVING:  if (L.now_ - cnAt > 90u) cn = CN_COMES; break;
     case CN_COMES:   if ((cnK += ms / 220.0f) >= 1) { cnK = 1; cn = CN_IN; } break;
     case CN_BACK:    if (cnK > 0) { if ((cnK -= ms / 160.0f) <= 0) { cnK = 0; cnAt = L.now_; place(); } }
@@ -1100,7 +1104,7 @@ static void moveAll(float dt) {
   float t = dt > .05f ? .05f : dt;
   int here = L.l != NULL, calm = !L.menu.on, n, row, c = lv_focus();
 #define TO(name, goal, w) do { if (L.still) { L.name = (goal); L.name##V = 0; } else L.name = anim_spring2(&L.name##V, L.name, (goal), t, w); } while (0)
-  if (L.still) L.rowIn = L.lsIn = L.gdIn = 0;
+  if (L.still) { L.rowIn = L.gdIn = 0; L.lsIn = L.searching && L.keysK > .5f ? 1 : 0; }   // what was found takes the place at once, letter by letter
   L.rowIn = anim_ramp(L.rowIn, 1, dt, 220); L.lsIn = anim_ramp(L.lsIn, 1, dt, 220); L.gdIn = anim_ramp(L.gdIn, 1, dt, 260);
   L.kPage = anim_ramp(L.kPage, 1, dt, 250);
   L.kRow = ramp(L.kRow, L.mode == LV_ROW || !here, dt);
@@ -1124,7 +1128,8 @@ static void moveAll(float dt) {
   { float end = lv_group_y(L.nG - 1) + LV_GRP_H - 900, y = L.lgf < 0 ? 0 : lv_group_y(L.lgf) - 400;
     if (y > end) y = end;
     if (y < 0) y = 0;
-    TO(gsY, y, 16); TO(gsF, lv_group_y(L.lz == LZ_GROUPS ? L.lgf : L.lg), 16); }
+    { int snap = L.still; if (L.kList > .5f) L.still = 0;      // the groups stand there already: the cursor moves
+    TO(gsY, y, 16); TO(gsF, lv_group_y(L.lz == LZ_GROUPS ? L.lgf : L.lg), 16); L.still = snap; } }
   { int off = L.fi - 2;
     time_t base = time(NULL) / 1800 * 1800;
     if (off > n - 6) off = n - 6;
