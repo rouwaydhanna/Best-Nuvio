@@ -139,7 +139,7 @@ cast     | set:playerLookLocal=1 | Down OK expect:open=player expect:pos>1 OK Ri
 sources  | | Down*3 OK expect:open=detail wait:1500 Down*2 Right hold:OK shot:menu Down*3 OK expect:open=stream_sheet shot:sheet Down OK expect:open=player expect:pos>1 shot:play home
 sources2 | set:playerLookLocal=1 | Down OK expect:open=player expect:pos>1 Down Right*3 OK shot:in-player Down OK expect:open=player wait:2500 shot:other home
 # A film with nothing but a cinema recording: Play and the Sources sheet say so.
-nosource | only:2.0 | Up Right OK expect:screen=find Right OK expect:open=field wait:600 type:invite OK expect:!open=field wait:1500 OK expect:open=detail expect:log=1.cinema.recordings wait:1500 shot:title OK wait:2500 shot:play OK expect:open=stream_sheet wait:800 shot:sheet Back*2 home
+nosource | only:2.0 | Up Right OK expect:screen=find Right OK expect:open=field wait:600 type:invite OK expect:!open=field wait:1500 OK expect:open=detail expect:log=6.cinema.recordings,.6.fakes wait:1500 shot:title OK wait:2500 shot:play OK expect:open=stream_sheet wait:800 shot:sheet Back*2 home
 # The best source plays two and a half minutes of something else: the app takes the next one
 # by itself, nothing of it counts as watched, and the next time it is not even listed.
 fakes    | only:2.0 fakes | Down*2 OK expect:open=detail expect:log=0.cinema.recordings,.2.fakes wait:1500 shot:title OK expect:log=is.not.the.title:.150.s.long,.a.fake wait:300 shot:skipped expect:pos>1 wait:600 shot:real expect:file=fake-sources.txt:^[0-9a-f]{16} home again expect:screen=home Down*2 OK expect:open=detail expect:log=0.cinema.recordings,.3.fakes OK expect:open=player expect:pos>1 expect:!log=is.not.the.title home
@@ -187,7 +187,7 @@ droppedcorner | only:2.0 tmdb seen dropped:none | Down OK expect:open=player exp
 removed  | only:2.0 | Down*2 Right*6 OK expect:open=detail expect:title=tt9900009 OK expect:open=player expect:pos>1 fast:Right*10 OK wait:2500 home until:Back:corner=0 Up*3 Down wait:1000 shot:before hold:OK expect:open=ctx Down*5 shot:remove OK wait:1500 shot:after ChUp expect:log=undo..tt9900009 wait:1500 shot:undone hold:OK expect:open=ctx Down*5 OK wait:2000 shot:again wait:9000 shot:later OK expect:!title=tt9900009 home
 # Tonight offers only what has sources: a saved film that is still in cinemas (nothing but a
 # cinema recording) stays out of it, the first time and after the app was closed.
-nosources | only:2.0 early | expect:log=tt9900008:.1.sources,.0.real wait:2500 Right*3 shot:row OK expect:open=detail expect:title=tt9900013 home again expect:screen=home wait:1500 Right*3 shot:later OK expect:open=detail expect:title=tt9900013 home
+nosources | only:2.0 early | expect:log=tt9900008:.18.sources,.0.real wait:2500 Right*3 shot:row OK expect:open=detail expect:title=tt9900013 home again expect:screen=home wait:1500 Right*3 shot:later OK expect:open=detail expect:title=tt9900013 home
 # An episode played again and left after a few seconds: its show stays in the row.
 seconds  | | Down Right*2 shot:before OK expect:open=player expect:title=tt9900015 expect:pos>1 home wait:2500 shot:after OK expect:open=player expect:title=tt9900015 home
 # Every episode says how long it runs, except each season's last: TMDB doesn't know yet.

@@ -87,6 +87,12 @@ static int lure(const char *title, const char *file) {
   snprintf(s.file, sizeof s.file, "%s", file);
   return source_is_lure(&s);
 }
+static int trailer(const char *title) {
+  Stream s;
+  memset(&s, 0, sizeof s);
+  snprintf(s.title_text, sizeof s.title_text, "%s", title);
+  return source_is_trailer(&s);
+}
 static int small(int height, long mb, int minutes) {
   Stream s;
   memset(&s, 0, sizeof s);
@@ -211,9 +217,16 @@ static void fakes(void) {
     film = release("2099-01-01", "", "");         // stays "not yet" whatever today is
     target("tt35514120");
     home_release_ask("tt35514120");
-    listed("only in cinemas", l, 6, 1, 0);
-    reason("only in cinemas", "Still only in cinemas, no real copy is out yet");
-    listed("a leak that everybody has", l, 7, 1, 5); }
+    listed("only in cinemas", l, 7, 1, 0);
+    reason("only in cinemas", "Still only in cinemas, no real copy is out yet"); }
+  { static char names[SOURCE_MIN_EARLY][80];
+    const char *l[SOURCE_MIN_EARLY][2];
+    for (int i = 0; i < SOURCE_MIN_EARLY; i++) {
+      snprintf(names[i], sizeof names[i], "Werwulf.2026.1080p.WEB-DL.%c" "\\n\xf0\x9f\x91\xa4 48 \xf0\x9f\x92\xbe %d.8 GB", 'A' + i, 4 + i);
+      l[i][0] = "Torrentio\\n1080p"; l[i][1] = names[i];
+    }
+    listed("one short of a leak", l, SOURCE_MIN_EARLY - 1, 1, 0);
+    listed("a leak that everybody has", l, SOURCE_MIN_EARLY, 1, SOURCE_MIN_EARLY); }
   film = NULL;
   // Nobody knows, but the list does: recordings, and one that says nothing.
   { const char *l[][2] = {
@@ -224,6 +237,53 @@ static void fakes(void) {
     listed("recordings in disguise", l, 6, 1, 0);
     target("tt5:1:2");
     listed("an episode is not judged so", l, 6, 1, 3); }
+  // "Dune: Part Three" on 2027-01-01, two weeks in cinemas: ten sources on Roro's TV, a
+  // teaser trailer first, and a card in Tonight. Torrentio's own answer of that day, and the
+  // bait again as Comet has it, with the torrent's name for the file's.
+  {
+    #define BAIT(h) "0123456789abcdef0123456789abcdef0123456" h
+    #define AT(h) "\",\"url\":\"https://x.invalid/" BAIT(h) "/a\",\"x\":\""
+    #define COMET(name, h) { "[TB] Comet 1080p", name TORRENT("330", "1.35") NAMED(name) AT(h) }
+    const char *l[][2] = {
+      { "Torrentio\\n4k", "Dune Part 3 (2026) Official Teaser Trailer - Ultra HD [4K] ProRes" TORRENT("3", "9.73")
+        NAMED("Dune Part 3  (2026) Official Teaser Trailer - Ultra HD [4K] ProRes.mov") },
+      { "Torrentio\\n1080p", "Dune: Part Three (2026) (1080P)" TORRENT("765", "4.65") },
+      { "Torrentio\\n1080p", "DUNE: PART THREE (2026) 1080p HC DCPRip AAC5 1 [PT-BR Dub]" TORRENT("423", "8.26") },
+      { "Torrentio\\n1080p", "Dune: Part Three (2026) (1080P) - V2" TORRENT("283", "4.91") },
+      { "Torrentio\\n1080p", "DUNE: PART THREE (2026) 1080p HC DCPRip AAC5 1 [Ukr Dub]" TORRENT("5", "4.56") },
+      { "Torrentio\\n1080p", "Dune Part Three (2026) (1080P)" TORRENT("5", "4.43") },
+      { "Torrentio\\n1080p", "DUNE: PART THREE (2026) 1080p WEB-DL [PT-BR Dub]" TORRENT("0", "8.28") },
+      { "Torrentio\\n1080p", "Dune.Part.Three.2026.1080p.WEB.h264-KOGi\\nreadme/readme.mkv" TORRENT("330", "1.35") NAMED("readme.mkv") AT("1") },
+      { "Torrentio\\n1080p", "Dune.Part.Three.2026.1080p.WEB.h264-FLUX\\nreadme/readme.mkv" TORRENT("105", "1.39") NAMED("readme.mkv") AT("2") },
+      { "Torrentio\\n1080p", "Dune.Part.Three.2026.1080p.WEB.H264-ETHEL\\nreadme/readme.mkv" TORRENT("54", "1.51") NAMED("readme.mkv") AT("3") },
+      COMET("Dune.Part.Three.2026.1080p.WEB.h264-KOGi", "1"), COMET("Dune.Part.Three.2026.1080p.WEB.h264-FLUX", "2"),
+      COMET("Dune.Part.Three.2026.1080p.WEB.H264-ETHEL", "3"),
+      { "Torrentio\\nTeleCine", "Dune.Part.Three.2026.Pm.TELECINE.1080p" TORRENT("217", "7.2") },
+      { "Torrentio\\nCAM", "Dune: Part Three (2026) 1080p CAMRip DUBLADO PT-BR" TORRENT("204", "4.19") },
+      { "Torrentio\\nCAM", "Dune Part Three 2026 1080p CAM x264-DKS" TORRENT("43", "7.65") } };
+    enum { N = sizeof l / sizeof *l };
+    Stream *all = reply(l, N);
+    is("none of Dune's is a real copy", source_home_copies(all, N, N), 0);
+    is("its recordings", source_cams(all, N, N), 3);
+    free(all);
+    film = NULL;
+    target("tt31378509");
+    listed("Dune, nobody could say", l, N, 1, 0);
+    reason("Dune, nobody could say", "Still only in cinemas, no real copy is out yet");
+    film = release("2099-01-01", "", "");
+    target("tt31378510");
+    home_release_ask("tt31378510");
+    listed("Dune, only in cinemas", l, N, 1, 0);
+    film = release("2006-10-20", "", "");
+    target("tt31378511");
+    home_release_ask("tt31378511");
+    listed("Dune, somebody says it is out", l, N, 1, 0);
+    film = NULL; }
+  is("a trailer", trailer("Film (2026) Official Trailer 4K"), 1);
+  is("a teaser behind the year", trailer("Film.2026.Teaser.1080p.mkv"), 1);
+  is("a film with its trailer", trailer("Film (2010) 1080p BluRay + Trailer"), 0);
+  is("a film called so", trailer("Trailer Park Boys The Movie 2006 1080p"), 0);
+  is("any film", trailer("Film.2026.1080p.WEB-DL.mkv"), 0);
   // Three rows, one torrent: the add-ons repeat each other. The hash is in the link of a
   // debrid source (a made-up one), or the file has the same name and size.
   { Stream s[3];

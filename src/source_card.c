@@ -101,13 +101,17 @@ void source_card(const Stream *s, SourceCard *c) {
   source_card_group(name, group, sizeof group);
   add(c->picture, sizeof c->picture, group);
   sound(s, c);
+  if (s->hasSeeders) {
+    snprintf(c->seeds, sizeof c->seeds, s->seeders == 1 ? i18n("%d seeder") : i18n("%d seeders"), s->seeders);
+    c->seedsHealth = s->seeders >= 100 ? 0x4CC97E : s->seeders >= 20 ? 0xA5D65C : s->seeders >= 5 ? 0xF2A93B : 0xE86A5E;
+  }
   if (s->trouble && s->trouble != NOTICE_LOADING) {
     snprintf(c->people, sizeof c->people, "%s", i18n("Didn't open before")); c->health = 0xE86A5E;
   } else if (s->outsideCache) { snprintf(c->people, sizeof c->people, "%s", i18n("Not cached yet")); c->health = 0xF2A93B; }
-  else if (s->hasSeeders) {
-    snprintf(c->people, sizeof c->people, s->seeders == 1 ? i18n("%d seeder") : i18n("%d seeders"), s->seeders);
-    c->health = s->seeders >= 100 ? 0x4CC97E : s->seeders >= 20 ? 0xA5D65C : s->seeders >= 5 ? 0xF2A93B : 0xE86A5E;
-  }
+  else c->health = c->seedsHealth;
+  snprintf(c->state, sizeof c->state, "%.39s", c->people);
+  // What has to be downloaded first is where the number matters most.
+  add(c->people, sizeof c->people, c->seeds);
   snprintf(c->addon, sizeof c->addon, "%.47s", s->provider[0] ? s->provider : s->addonName);
 }
 

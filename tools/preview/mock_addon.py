@@ -139,6 +139,26 @@ FAKES = [("2160p.WEB-DL.DV.HDR.DDP5.1.Atmos.HEVC-FLUX", "", 18.4, 905), ("1080p.
          ("1080p.WEB.h264-KOGi", "readme.mkv", 1.56, 27)]
 
 
+# What "Dune: Part Three" had two weeks after it opened (2027-01-01), none of it the film. The
+# second add-on gives the torrent's name as the file's, so the bait doesn't show there.
+IN_CINEMAS = [("4k", "%s (2026) Official Teaser Trailer - Ultra HD [4K] ProRes", ".mov", 3, 9.73), ("1080p", "%s (2026) (1080P)", ".mkv", 765, 4.65),
+              ("1080p", "%s (2026) 1080p HC DCPRip AAC5 1 [PT-BR Dub]", ".mkv", 423, 8.26), ("1080p", "%s (2026) (1080P) - V2", ".mkv", 283, 4.91),
+              ("1080p", "%s.2026.1080p.WEB.h264-KOGi", "readme.mkv", 330, 1.35), ("1080p", "%s.2026.1080p.WEB.h264-FLUX", "readme.mkv", 105, 1.39),
+              ("TeleCine", "%s.2026.Pm.TELECINE.1080p", ".mkv", 217, 7.2), ("CAM", "%s (2026) 1080p CAMRip DUBLADO PT-BR", ".mkv", 204, 4.19),
+              ("CAM", "%s 2026 1080p CAM x264-DKS", ".mkv", 43, 7.65)]
+
+
+def in_cinemas(n):
+    out = []
+    for k, (kind, t, f, seeds, gb) in enumerate(IN_CINEMAS):
+        t = t % n
+        for addon in ("Torrentio", "Comet"):
+            out.append({"name": "%s\n%s" % (addon, kind), "title": "%s\n\U0001f464 %d \U0001f4be %.2f GB" % (t, seeds, gb),
+                        "behaviorHints": {"filename": t if addon == "Comet" else t + f if f[0] == "." else f},
+                        "url": "%s/%040x/%s.mkv" % (BASE, k + 1, "film" if FILM else "none")})
+    return out
+
+
 def fakes(i, n):
     return [{"name": "Mock\n" + f.split(".")[0], "behaviorHints": {"filename": name or "%s.%s.mkv" % (n, f)},
              "title": "%s.%s.%s%s\n\U0001f464 %d \U0001f4be %.2f GB" % (n, title(i)[2], f, "\nreadme/" + name if name else "", s, gb),
@@ -186,6 +206,8 @@ def streams(kind, ident):
             ["1080p WEB-DL DDP5.1 H.264-NTb", 5.2], ["720p WEB H.264", 1.6]][i % 5 % 2:]
     if i % 9 == 8:
         tags = []
+        if title(i)[2] == "2026":
+            return fake + in_cinemas(n)
     # What "Hide bad sources" keeps out of sight: a cinema recording of every film
     # of the year (some films have nothing else) and a file nobody shares any more.
     bad = [["1080p HDCAM x264", 3.1, 900]] if title(i)[2] == "2026" else []

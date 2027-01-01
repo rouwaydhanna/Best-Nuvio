@@ -32,8 +32,10 @@
 // from two add-ons is one.
 #define SOURCE_MIN_GOOD    3
 // The same for a film with no home release yet. A real leak is copied by everybody
-// within hours; a handful that say WEB-DL are not one.
-#define SOURCE_MIN_EARLY   5
+// within hours; a handful that say WEB-DL are not one. In the lists above, films only in
+// cinemas had up to 5 and films that are out had 18 or more. Was 5 until "Dune: Part
+// Three" (2027-01-01), where an add-on that hides the name readme.mkv adds to them.
+#define SOURCE_MIN_EARLY  10
 // From here on, that many sources that say where they come from are proof enough that
 // the film is out: nobody needs to be asked.
 #define SOURCE_HOME_SURE  10
@@ -68,7 +70,16 @@ int source_is_lure(const Stream *s);
 int source_too_small(const Stream *s, int minutes);
 // Says it was made from a home release: WEB-DL, BluRay, HDTV...
 int source_says_home(const Stream *s);
-// How many of the list do, bait and recordings left out. Stops counting at `enough`.
+// A film's trailer, by its name: "Dune Part 3 (2026) Official Teaser Trailer". Not a film
+// that is called so, and not a copy that has the trailer as an extra ("+ Trailer").
+int source_is_trailer(const Stream *s);
+// How many recordings there are. Stops counting at `enough`.
+int source_cams(const Stream *list, int n, int enough);
+// From this many recordings on, a film may still be in cinemas whatever else is there.
+#define SOURCE_CAM_PILE 3
+// How many of a film's list say so and can be believed: no bait (nor the same torrent from
+// an add-on that hides the bait's name), trailers, recordings or files nobody shares.
+// Stops counting at `enough`.
 int source_home_copies(const Stream *list, int n, int enough);
 // The torrent's hash, from the source or from its link: 40 letters, or "".
 void source_hash(const Stream *s, char dst[41]);

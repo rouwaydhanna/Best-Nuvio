@@ -47,7 +47,8 @@ int main(void) {
   is(c.sound, "English +2", "the language the person listens to stands first");
   lang_local_audio("");
   c = card("[TB download] Torrentio\\n4k", "x\\n" PEOPLE "640", "Film.2024.2160p.BluRay.DTS-HD.MA.5.1.x265-GRP.mkv");
-  is(c.people, "Not cached yet", "what has to be downloaded first says so");
+  is(c.people, "Not cached yet, 640 seeders", "what has to be downloaded first says so, and who has it");
+  is(c.seeds, "640 seeders", "the number alone, for the list");
   is(c.sound, "DTS-HD MA 5.1", "DTS");
   c = card("Torrentio", "x", "The.French.Dispatch.2021.1080p.WEB.h264.mkv");
   is(c.sound, "", "a word of the title is not a language");
@@ -61,6 +62,7 @@ int main(void) {
   c = card("Addon", "Film", "");
   is(c.picture, "", "nothing known: nothing said");
   is(c.people, "", "no seeders named: not 0");
+  is(c.seeds, "", "nor in the list");
 
   source_card_group("Spider-Man.mkv", g, sizeof g);                       is(g, "", "the dash of a title");
   source_card_group("Film.2024.1080p.WEB-DL.mkv", g, sizeof g);           is(g, "", "the dash of WEB-DL");

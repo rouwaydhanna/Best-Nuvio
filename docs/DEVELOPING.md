@@ -438,10 +438,11 @@ Play and the badges on posters know of. The rules are in `src/source_filter.c`, 
 network or screen, and every number there has its reason in `source_filter.h`:
 
 - Out go cinema recordings, sources with fewer than 3 seeders, and fakes: a file called
-  `readme.mkv` and its like, or far too few MB for the film's length.
+  `readme.mkv` and its like (and the same torrent from an add-on that doesn't give that
+  name), a trailer, or far too few MB for the film's length.
 - A film that is only in cinemas (`src/home_release.c` asks TMDB, and only when few sources
-  say WEB-DL, BluRay or the like) shows nothing but sources that say where they come from,
-  and only when there are 5 of them. Any other title needs 3. The same torrent from two
+  say WEB-DL, BluRay or the like, or three are recordings) shows nothing but sources that
+  say where they come from, and only when there are 10 of them. Any other title needs 3. The same torrent from two
   add-ons is one.
 - What gets past all that is found out when it opens: `player_wrong_length()` compares its
   length with the running time. `refuseWrongLength()` in app.c takes the next source, or

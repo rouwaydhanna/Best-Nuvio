@@ -1440,10 +1440,12 @@ static int run_query(const char *id, const char *kind, const char *base, int thr
   pthread_mutex_destroy(&c.lock);
   // Cancelled, the list may be half done: it's not an answer, it's garbage.
   if (cancelled && cancelled(ctx)) { free(found); return -1; }
-  // Few sources that say where they come from: is the film out at all? Asked here, off
-  // the main thread, so that the answer is there when the list is judged (source_filter.h).
+  // Few sources that say where they come from, or a pile of recordings: is the film out at
+  // all? Asked here, off the main thread, so that the answer is there when the list is
+  // judged (source_filter.h).
   if (n > 0 && !strcmp(kind, "movie") && settings_hide_bad_sources() &&
-      source_home_copies(found, n, SOURCE_HOME_SURE) < SOURCE_HOME_SURE)
+      (source_home_copies(found, n, SOURCE_HOME_SURE) < SOURCE_HOME_SURE ||
+       source_cams(found, n, SOURCE_CAM_PILE) >= SOURCE_CAM_PILE))
     home_release_ask(id);
   *out2 = found;
   return n;

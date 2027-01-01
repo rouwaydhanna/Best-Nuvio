@@ -1892,35 +1892,58 @@ static void rowInLight(int i, float y, float h, float f, float dim, float a) {
       gfx_color(dot, .5f, lit[0], lit[1], lit[2], a);
     }
   }
+  // Under the size how many share it: few on a 4K file is what a fake looks like.
+  right = LT_X + LT_W - 28;
+  if (c->seeds[0]) {
+    float base = y + (i == bestVis ? 104 : 95);
+    unsigned h = c->seedsHealth;
+    l = film_line(TXT_DK_SUB, c->seeds, 0);
+    right -= l.w;
+    film_ink_on(l, right, base, 38, FILM_SOFT, a);
+    right -= 26;
+    gfx_color((GfxRect){ right, base - 26, 14, 14 }, .5f, (h >> 16) / 255.0f, (h >> 8 & 255) / 255.0f, (h & 255) / 255.0f, a);
+    right -= 24;
+  }
   if (i == bestVis) {
     for (int k = 0; k < nTicks; k++) {
       float ty = y + 66 + k * LT_TICK;
       gfx_icon((GfxRect){ x + 1, ty + 9, 24, 24 }, "check", lit[0], lit[1], lit[2], a);
-      film_ink_on(film_line(TXT_DK_LABEL, ticks[k], LT_W - 110), x + 42, ty + 38, 38, FILM_WHITE, a * .94f);
+      film_ink_on(film_line(TXT_DK_LABEL, ticks[k], (k ? LT_X + LT_W - 28 : right) - x - 42), x + 42, ty + 38, 38, FILM_WHITE, a * .94f);
     }
   } else {
-    const char *say = differenceOf(i, &warn);
-    if (!say[0]) say = c->sound;       // no best one to compare it with
-    film_ink_on(film_line(TXT_DK_LABEL, say, LT_W - 56), x, y + 95, 38, warn ? AMBER : FILM_SOFT, a);
+    char say[160];
+    snprintf(say, sizeof say, "%s", differenceOf(i, &warn));
+    if (!say[0]) snprintf(say, sizeof say, "%s", c->sound);       // no best one to compare it with
+    // Its last words go before it is cut in the middle of one.
+    while (film_line(TXT_DK_LABEL, say, 0).w > right - x && source_card_shorten(say)) {}
+    film_ink_on(film_line(TXT_DK_LABEL, say, right - x), x, y + 95, 38, warn ? AMBER : FILM_SOFT, a);
   }
   weightBar((GfxRect){ x, y + h - 16, LT_W - 56, 4 }, i, a);
 }
 
-// The release's own name, with spaces where it has dots: "Film.2024.DDP5.1.mkv" is
-// "Film 2024 DDP5.1". Only so can it be broken into lines.
-static void nameRelease(const Stream *s, char *d, size_t size) {
+// THE FILE'S NAME, EXACTLY (Roro, 2027-01-01: "Where is the full file name?"). It stood here
+// with spaces for its dots and without its ending, cut after three lines. A name has hardly
+// any spaces, so the lines are made here: as much as fits, broken behind a dot or a dash.
+static void nameFile(const Stream *s, char *d, size_t size) {
   const char *from = s->file[0] ? s->file : s->title_text[0] ? s->title_text : s->description;
-  size_t k = 0;
+  char line[512];
+  size_t k = 0, n = 0, cut = 0;
   while (*from == '\n' || *from == ' ') from++;
-  for (const char *p = from; *p && *p != '\n' && k + 1 < size; p++) {
-    int number = *p == '.' && p > from && isdigit((unsigned char)p[-1]) && isdigit((unsigned char)p[1]) &&
-                 !(p - from > 1 && isdigit((unsigned char)p[-2])) && !isdigit((unsigned char)p[2]);
-    if (*p == '.' && p > from && (p[-1] == 'H' || p[-1] == 'h') && p[1] == '2') number = 1;     // H.265
-    d[k++] = (*p == '.' && !number) || *p == '_' || (unsigned char)*p < 32 ? ' ' : *p;
+  while (*from && *from != '\n' && k + 2 < size && n + 5 < sizeof line) {
+    do line[n++] = *from++; while (((unsigned char)*from & 0xC0) == 0x80 && n + 5 < sizeof line);
+    line[n] = 0;
+    if (txt_measure_emphasis(TXT_DK_LABEL, line, TXT_FAMILY_INTER, 0) > LT_SIDE_W) {
+      if (!cut) for (cut = n - 1; cut > 1 && ((unsigned char)line[cut] & 0xC0) == 0x80;) cut--;
+      if (k + cut + 2 >= size) break;
+      memcpy(d + k, line, cut); k += cut;
+      while (k && d[k - 1] == ' ') k--;
+      d[k++] = '\n';
+      memmove(line, line + cut, n - cut + 1); n -= cut; cut = 0;
+    }
+    if (n && strchr(" ._-])", line[n - 1])) cut = n;
   }
-  d[k] = 0;
-  { char *e = strrchr(d, ' ');
-    if (e && (!strcasecmp(e, " mkv") || !strcasecmp(e, " mp4") || !strcasecmp(e, " avi") || !strcasecmp(e, " ts"))) *e = 0; }
+  if (k + n + 1 > size) n = size - k - 1;
+  memcpy(d + k, line, n); d[k + n] = 0;
 }
 static float factLight(float y, const char *label, const char *value, float a) {
   float h;
@@ -1940,19 +1963,33 @@ static void sideInLight(int i, float y, float a) {
     film_ink_on(film_line(TXT_DK_CARD, i18n(state), 0), LT_SIDE, y + 44, 44, film_light(FILM_LIT), a);
     y += 60;
   }
-  nameRelease(s, text, sizeof text);
-  y += txt_block(TXT_DK_LABEL, text, 255, 255, 255, LT_SIDE, y, LT_SIDE_W, 40, a, 3) + 20;
+  { static char name[600];              // measured once: this is drawn every frame
+    static unsigned of;
+    static int at = -1;
+    if (at != i || of != listGen) { at = i; of = listGen; nameFile(s, name, sizeof name); }
+    film_ink_on(film_line(TXT_DK_SUB, i18n("File name"), 0), LT_SIDE, y + 34, 34, film_light(FILM_LIT), a);
+    y += 36;
+    for (const char *p = name; *p;) {    // line by line: the name is nobody's to translate
+      char line[512];
+      size_t k = strcspn(p, "\n");
+      snprintf(line, sizeof line, "%.*s", (int)k, p);
+      film_ink_on(film_line(TXT_DK_LABEL, line, 0), LT_SIDE, y + 38, 38, FILM_WHITE, a);
+      y += 40;
+      p += k + (p[k] == '\n');
+    }
+    y += 20; }
   { float x = LT_SIDE;                  // the picture's kind, in its colors
     for (int k = 0; k < nt; k++) {
       if (x + film_line(TXT_DK_SUB, tag[k].txt, 0).w + 30 > LT_SIDE + LT_SIDE_W) break;
       x += tagLight(x, y, &tag[k], a) + 10;
     }
     if (nt) y += 42 + 24; }
-  snprintf(text, sizeof text, "%s", containerDa(s));
+  // "FILE" would only say that nobody knows what kind it is.
+  snprintf(text, sizeof text, "%s", strcmp(containerDa(s), i18n("FILE")) ? containerDa(s) : "");
   for (int k = 0; k < nt; k++)
     if (!strcmp(tag[k].txt, "HEVC") || !strcmp(tag[k].txt, "AV1") || !strcmp(tag[k].txt, "AVC"))
-      snprintf(text + strlen(text), sizeof text - strlen(text), ", %s", tag[k].txt);
-  if (c->size[0]) snprintf(text + strlen(text), sizeof text - strlen(text), ", %s", c->size);
+      snprintf(text + strlen(text), sizeof text - strlen(text), "%s%s", text[0] ? ", " : "", tag[k].txt);
+  if (c->size[0]) snprintf(text + strlen(text), sizeof text - strlen(text), "%s%s", text[0] ? ", " : "", c->size);
   y = factLight(y, "File", text, a);
   y = factLight(y, "Sound", c->sound, a);
   text[0] = 0;
@@ -1960,7 +1997,7 @@ static void sideInLight(int i, float y, float a) {
     snprintf(text + strlen(text), sizeof text - strlen(text), "%s%s", k ? ", " : "", i18n(lang_name(lang[k])));
   if (!nl && many) snprintf(text, sizeof text, "%s", i18n(many == 2 ? "Dual audio" : "Several languages"));
   y = factLight(y, "Languages", text, a);
-  snprintf(text, sizeof text, "%s%s%s", nameAddonSource(s), c->people[0] ? ", " : "", c->people);
+  snprintf(text, sizeof text, "%s%s%s", nameAddonSource(s), c->state[0] ? ", " : "", c->state);
   factLight(y, "Add-on", text, a);
 }
 

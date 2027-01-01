@@ -132,8 +132,9 @@ static void summarize(const char *id, const char *kind, Stream *l, int n, int hi
       } }
   }
   // The same minimum as the list of the title (stream_set_found). The plugins are
-  // not asked here: with them the title may still have enough.
-  if (hides && !source_enough(l, n, &h) && !plugins_active()) {
+  // not asked here: with them the title may still have enough, unless it is a film that
+  // is only in cinemas.
+  if (hides && !source_enough(l, n, &h) && (h.onlyCinema || !plugins_active())) {
     memset(o, 0, sizeof *o);
     nNames = 0;
   }
@@ -171,7 +172,10 @@ static int kept(const Entry *e) {
 
 // --- disk: one line per answer, rewritten after each new one ----------------
 // "<id>\t<estado>\t<altura>\t<dv>\t<hdr>\t<fontes>\t<servico>\t<em>\t<hides>"
-// Lines without the last field are from before "Hide bad sources": asked again.
+// Lines without the last field are from before "Hide bad sources": asked again. Its 2 says
+// the line was judged by the rules of 2.26.3: a film found to have sources before them
+// ("Dune: Part Three", in cinemas) is asked again too.
+#define AVAIL_RULES 2
 static void path_str(char *dst, size_t n) {
   if (!data_path(dst, (unsigned)n, "disponivel.txt")) dst[0] = 0;
 }
@@ -195,6 +199,8 @@ static void load(void) {   // with `trava` held
     e.info.dv = atoi(field[3]); e.info.hdr = atoi(field[4]); e.info.sources = atoi(field[5]);
     snprintf(e.info.service, sizeof e.info.service, "%s", field[6]);
     e.em = atol(field[7]); e.hides = atoi(field[8]);
+    if (!(e.hides & AVAIL_RULES) && e.hides && e.info.state == AVAIL_HAS && !strchr(e.id, ':')) continue;
+    e.hides &= 1;
     e.used = 1; e.h = hashId(e.id);
     if (!e.id[0] || e.info.state < AVAIL_HAS || !kept(&e)) continue;
     e.old = !fresh(&e);
@@ -215,7 +221,7 @@ static void write_out(void) {   // with `trava` held
     const Entry *e = &cache[(next + i) % AVAIL_MAX];   // oldest first
     if (!e->used || e->info.state < AVAIL_HAS || !kept(e)) continue;
     fprintf(f, "%s\t%d\t%d\t%d\t%d\t%d\t%s\t%ld\t%d\n", e->id, e->info.state, e->info.height_px,
-            e->info.dv, e->info.hdr, e->info.sources, e->info.service, e->em, e->hides);
+            e->info.dv, e->info.hdr, e->info.sources, e->info.service, e->em, e->hides | AVAIL_RULES);
   }
   fclose(f);
   rename(tmp, c);

@@ -13,7 +13,10 @@ typedef struct {
   char picture[96];    // "Dolby Vision, Blu-ray remux, FLUX": the light, where it is from, who made it
   char sound[128];     // "Dolby Atmos 7.1, English, Italian"
   char soundShort[96]; // "Dolby Atmos 7.1, English +1", for when that does not fit
-  char people[48];     // "152 seeders", "Not cached yet"
+  char people[64];     // "152 seeders", "Not cached yet, 3 seeders"
+  char state[40];      // "Not cached yet" alone, "" when there is nothing to say
+  char seeds[24];      // "152 seeders" alone, "" when the add-on gives no number
+  unsigned seedsHealth;
   char addon[48];      // "Torrentio TB"
   unsigned health;     // 0xRRGGBB of the dot before `people`
 } SourceCard;

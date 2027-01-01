@@ -121,15 +121,38 @@ int source_is_lure(const Stream *s) {
   return 0;
 }
 
+static int trailerIn(const char *text) {
+  static const char *what[] = { "trailer", "teaser" }, *before[] = { "official", "teaser", "theatrical", "final" };
+  char t[512];
+  const char *year, *p;
+  size_t i, j;
+  snprintf(t, sizeof t, "%.*s", (int)strcspn(text, "\n"), text);
+  year = afterYear(t);
+  for (i = 0; i < sizeof what / sizeof *what; i++)
+    for (p = t; (p = word(p, what[i], 0)) != NULL; p++) {
+      const char *e = p, *b;
+      while (e > t && !isalnum((unsigned char)e[-1]) && e[-1] != '+' && e[-1] != '&') e--;
+      if (e > t && (e[-1] == '+' || e[-1] == '&')) continue;      // comes with the film
+      for (b = e; b > t && isalnum((unsigned char)b[-1]);) b--;
+      for (j = 0; j < sizeof before / sizeof *before; j++)
+        if ((size_t)(e - b) == strlen(before[j]) && !strncasecmp(b, before[j], (size_t)(e - b))) return 1;
+      // Behind the year the film's own name is over.
+      if (year && p > year) return 1;
+    }
+  return 0;
+}
+int source_is_trailer(const Stream *s) {
+  return trailerIn(s->title_text) || trailerIn(s->description) || trailerIn(s->file);
+}
+
 int source_too_small(const Stream *s, int minutes) {
   double least = s->height_px >= 2160 ? 5.0 : s->height_px >= 1080 ? 2.0 : 1.5;
   return minutes > 0 && s->sizeMB > 0 && (double)s->sizeMB / minutes < least;
 }
 
-int source_home_copies(const Stream *list, int n, int enough) {
+int source_cams(const Stream *list, int n, int enough) {
   int i, k = 0;
-  for (i = 0; i < n && k < enough; i++)
-    if (source_says_home(&list[i]) && !source_is_lure(&list[i]) && !source_is_cam(&list[i])) k++;
+  for (i = 0; i < n && k < enough; i++) k += source_is_cam(&list[i]);
   return k;
 }
 
@@ -150,6 +173,43 @@ void source_hash(const Stream *s, char dst[41]) {
   }
 }
 
+// THE BAIT'S TORRENTS. Torrentio says the file is called readme.mkv; Comet gives the
+// torrent's name as the file's ("Dune.Part.Three.2026.1080p.WEB.h264-KOGi"), and the same
+// torrent passes for a real copy there. What one add-on gives away counts for all.
+#define BAIT_MAX 64
+typedef struct { char hash[BAIT_MAX][41]; int n; } Baits;
+static int isBait(const Stream *s, const Baits *b) {
+  char h[41];
+  int i;
+  if (source_is_lure(s)) return 1;
+  if (!b->n) return 0;
+  source_hash(s, h);
+  for (i = 0; h[0] && i < b->n; i++) if (!strcmp(h, b->hash[i])) return 1;
+  return 0;
+}
+static void readBaits(const Stream *list, int n, Baits *b) {
+  int i;
+  b->n = 0;
+  for (i = 0; i < n && b->n < BAIT_MAX; i++) {
+    if (!source_is_lure(&list[i])) continue;
+    source_hash(&list[i], b->hash[b->n]);
+    if (b->hash[b->n][0]) b->n++;
+  }
+}
+
+static int homeCopies(const Stream *list, int n, int enough, const Baits *b) {
+  int i, k = 0;
+  for (i = 0; i < n && k < enough; i++)
+    if (source_says_home(&list[i]) && !source_few_seeders(&list[i]) && !source_is_cam(&list[i]) &&
+        !source_is_trailer(&list[i]) && !isBait(&list[i], b)) k++;
+  return k;
+}
+int source_home_copies(const Stream *list, int n, int enough) {
+  Baits b;
+  readBaits(list, n, &b);
+  return homeCopies(list, n, enough, &b);
+}
+
 // The same file from two add-ons.
 static int sameFile(const Stream *a, const Stream *b) {
   char ha[41], hb[41];
@@ -161,22 +221,27 @@ static int sameFile(const Stream *a, const Stream *b) {
 
 int source_filter(Stream *list, int n, const SourceRules *r, SourceHidden *h) {
   static const SourceRules nothing = { 0, 0, -1, NULL, NULL };
-  int i, k = 0, onlyCinema;
+  Baits baits;
+  int i, k = 0, onlyCinema, quiet;
   if (!r) r = &nothing;
   onlyCinema = r->film && r->onlyCinema == 1;
-  // Nobody could say. Then the list does: a pile of recordings and next to nothing else.
-  if (r->film && r->onlyCinema < 0) {
-    int cams = 0;
-    for (i = 0; i < n; i++) cams += source_is_cam(&list[i]);
-    onlyCinema = cams >= 3 && source_home_copies(list, n, cams) * 3 < cams;
+  readBaits(list, n, &baits);
+  // What the list itself says: a pile of recordings and next to nothing else. When nobody
+  // could say whether the film is out, that is the answer. When it is said to be out, what
+  // does not say where it comes from is still one more recording.
+  quiet = onlyCinema;
+  if (r->film && !onlyCinema) {
+    int cams = source_cams(list, n, n);
+    quiet = cams >= SOURCE_CAM_PILE && homeCopies(list, n, cams, &baits) * 3 < cams;
+    if (r->onlyCinema < 0) onlyCinema = quiet;
   }
   h->onlyCinema = onlyCinema;
   for (i = 0; i < n; i++) {
     const Stream *s = &list[i];
     if (source_is_cam(s)) { h->cam++; continue; }
-    if (source_is_lure(s) || (r->film && source_too_small(s, r->minutes)) ||
+    if (isBait(s, &baits) || (r->film && (source_is_trailer(s) || source_too_small(s, r->minutes))) ||
         (r->known && r->known(s, r->ctx))) { h->fake++; continue; }
-    if (onlyCinema && !source_says_home(s)) { h->early++; continue; }
+    if (quiet && !source_says_home(s)) { h->early++; continue; }
     if (source_few_seeders(s)) { h->seeds++; continue; }
     if (k != i) list[k] = list[i];
     k++;
