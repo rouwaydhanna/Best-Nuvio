@@ -3855,7 +3855,7 @@ void settings_update(float dt, Uint32 now) {
   else {
     int i = focusItem - 1;
     while (i > 0 && !visible(i)) i--;
-    if (SCREEN[i].kind == IT_ROT) top -= AJ_SUB_HEADER;
+    if (i >= 0 && SCREEN[i].kind == IT_ROT) top -= AJ_SUB_HEADER;
   }
   float base = yOfItem(focusItem) + heightFocus(focusItem);
   float target = scrollY;
