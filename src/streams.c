@@ -478,6 +478,7 @@ void stream_weight_played(int kbps) {
   weightWrite();
   rankAgain(0);
 }
+int stream_speed(void) { return atomic_load(&speedKnown); }
 void stream_set_speed(int kbps) {
   char t[16];
   if (kbps <= 0) return;

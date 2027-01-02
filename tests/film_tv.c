@@ -220,6 +220,9 @@ int main(int argc, char **argv) {
     again(); wait_ms(300); video_set_hls(1); play("plain.mkv", 0);
     OK(UNTIL(asked("\nload "), 2000) && asked("\"payload\":{\"mediaTransportType\":\"HLS\",\"option\":{") && !asked("useSeekableRanges") && !asked("bufferControl"), "beside its options, where LG looks for it");
     OK(UNTIL(video_sized(), 3000) && video_width() == 320, "and it told its size");
+    OK(!asked("adaptiveStreaming"), "and nothing of a quality it wasn't told");
+    again(); wait_ms(300); video_set_hls(1); video_set_hls_start(6000); play("plain.mkv", 0);
+    OK(UNTIL(asked("\nload "), 2000) && asked("\"option\":{\"adaptiveStreaming\":{\"maxWidth\":3840,\"maxHeight\":2160,\"bps\":{\"start\":6000000}},\"appId\""), "the quality to open in");
     again(); wait_ms(300); play("plain.mkv", 0);
     OK(!video_sized(), "a guess is not its size");
     OK(UNTIL(asked("\nload "), 2000) && !asked("mediaTransportType") && asked("\"option\":{\"useSeekableRanges\":true,\"appId\"") && asked("\"bufferControl\""), "a film goes as it always did");

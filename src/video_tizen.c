@@ -1346,6 +1346,7 @@ double video_buffer_end(void) { return 0; }
 int    video_moves(void) { return video_pos() > .05; }
 void   video_set_private(int yes) { (void)yes; }
 void   video_set_hls(int yes) { (void)yes; }
+void   video_set_hls_start(int kbps) { (void)kbps; }
 int    video_sized(void) { return video_ready(); }
 // AVPlay does not expose the bufferingStart/End pair; with no signal, it never claims a stall.
 unsigned video_buffering_ms(void) { return 0; }

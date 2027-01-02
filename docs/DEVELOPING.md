@@ -99,6 +99,10 @@ Off until Settings > Live TV turns it on, and then a place of its own in the top
   `live-tv-p1.txt`). On the C4 only SVT played the plain way (2.27.0), and nothing else did from
   127.0.0.1 without `mediaTransportType` (2.27.1). Playing with ffmpeg here proves nothing about LG's.
 - "As HLS" = `video_set_hls`: `"mediaTransportType":"HLS"` in the load's `payload`, BESIDE `option`.
+- LG opens such a playlist in its lowest quality and climbs (5 to 10 s on the C4) unless told where to
+  start: `video_set_hls_start`, a third of the measured speed (`startKbps`). If a server that played
+  before then shows nothing, the channel is tried once more without it. The log has each size:
+  "[live] 1920x1080, N ms after the picture came".
   LG's browser sends it for every .m3u8. Without it uMS can take an address and load nothing,
   with no error.
 - `live_relay.c` reads a channel's playlist 3 s into a first way that brings nothing. It ends the
