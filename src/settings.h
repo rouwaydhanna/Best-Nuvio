@@ -19,6 +19,7 @@ void settings_event(const SDL_Event *e);
 void settings_update(float dt, Uint32 now);
 void settings_draw(Uint32 now);
 int  settings_modal_is_open(void);
+int  settings_behind_changed(void);   // the picture behind a card is out of date. Consumed on read
 void settings_modal_draw(Uint32 now);
 void settings_sheet_leaves(Uint32 now);   // the sheet that was just closed, fading out over the page
 int  settings_wants_quit(void);
@@ -110,6 +111,7 @@ int settings_ep_thin(void);
 int settings_page_tabs(void);
 int settings_subtitle_hdr_smooth(void);   // 1 = dim text subtitles on HDR/DV video
 int settings_subtitle_catch_up(void); // 1 = going back a little turns subtitles on until you catch up
+int settings_nord_all(void);
 int settings_server_check(void);          // only servers that prove who they are (trusted.h)
 int settings_subtitle_normal_case(void); // 1 = English subtitles in all caps are shown in normal letters
 int settings_controls_hdr(void);     // 1 = dim the player controls on HDR/DV video

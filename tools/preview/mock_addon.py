@@ -489,6 +489,12 @@ MIXED = [("SE| " + k, "SE: " + n) for k, ns in (
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
+    # With everything through NordVPN (walk.py, nord:all) whoever comes by another way is written down.
+    def parse_request(self):
+        ok = super().parse_request()
+        if ok and os.environ.get("MOCK_STRAIGHT") and not self.headers.get("X-From"): open(os.environ["MOCK_STRAIGHT"], "a").write(self.path + "\n")
+        return ok
+
     # Where a film was stopped goes to Trakt; nobody outside is asked (net.c, fakeNet).
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))

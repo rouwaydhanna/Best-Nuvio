@@ -140,6 +140,7 @@ class App:
                                                         MOCK_WRONG=only_dub(a, self.tmp) if "wrong" in o else "",
                                                         MOCK_LATE="".join(x[5:] for x in o if x.startswith("late:")),
                                                         MOCK_GRAPH="".join(x[6:] for x in o if x.startswith("graph:")),
+                                                        MOCK_STRAIGHT=self.data + "/straight.txt" if "nord:all" in o else "",
                                                         MOCK_DEVMODE="".join(x[8:] for x in o if x.startswith("devmode:")))))
             wait_port(port)
             if "shady" in o:       # a second add-on, whose server can't prove who it is (tls.py)
@@ -185,11 +186,15 @@ class App:
         dev = [x[8:] for x in o if x.startswith("devmode:")]
         if "tmdb" in o or "seekr" in o or dev: env["NV_FAKE_NET"] = "http://127.0.0.1:%d" % port
         nord = [x[4:].lstrip(":") for x in o if x.split(":")[0] == "nord"]
-        if nord:            # a pretend NordVPN (tests/nord.py); nord:refuses, nord:blocked
+        if nord:            # a pretend NordVPN (tests/nord.py); nord:refuses, nord:blocked; nord:in = logged in already; nord:all = and everything goes through it
             way, api = free_port(), free_port()
+            if nord[0] in ("in", "all"): open(self.data + "/nord.txt", "w").write("abcdefghijklmnopqrstuvwx\nzyxwvutsrqponmlkjihgfedc\n")
             os.makedirs(self.tmp + "/nord")
             self.procs.append(subprocess.Popen([sys.executable, a.src + "/tests/nord.py", self.tmp + "/nord", str(way), str(api)] + nord[:1], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=with_me))
             wait_port(way)
+            if nord[0] == "all":
+                env["NV_WORLD"] = str(port)     # the add-on is out in the world, not at home
+                with open(self.data + "/ajustes.txt", "a") as f: f.write("nordAllLocal 0\n")
             env["NV_FAKE_NORD"] = "%d http://127.0.0.1:%d %s/nord/nord.pem" % (way, api, self.tmp)
         if dev:             # a TV that deletes its apps, refuses them its storage, and has a database that survives
             os.makedirs(self.tmp + "/luna")
@@ -509,6 +514,9 @@ def steps(app, todo):
         elif k == "drops": app.phone_drops(v)
         elif k == "break": app.ask("break"); app.ask("settle 900")
         elif k == "type": app.ask("text " + v); app.ask("settle 900")
+        elif k == "nord":    # nord:shut - its servers answer nobody from now on; nord:open
+            p = app.tmp + "/nord/shut"
+            open(p, "w").close() if v == "shut" else os.path.exists(p) and os.unlink(p)
         elif k == "phone":   # what the phone sends to the page behind the QR code, and what it hears back
             # A pretend Seekr key, put together here: a whole one in the file looks like a leak.
             key = "sk_live_" + "0123456789abcdef" * 4

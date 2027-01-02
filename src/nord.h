@@ -28,6 +28,21 @@ void nord_next(const char *country);
 void nord_direct(void);
 int  nord_has(const char *country);     // Nord has servers there; asks nobody
 
+// ALL OF ROROFLIX (Settings > This TV > NordVPN). On: every request goes through a Swedish
+// server (net_all in net.h), and what the TV's own player would fetch by itself comes through
+// the app (live_relay_way). There is no way back to the normal connection but nord_all_pause:
+// when Nord is not to be had, nothing is sent, and the card in nord_down.c says so.
+enum { NORD_OFF, NORD_LOOKS, NORD_UP, NORD_DOWN };
+enum { NORD_NO_ANSWER = 1, NORD_NO_LOGIN, NORD_REFUSED, NORD_NO_INTERNET, NORD_CANT };
+void nord_all(int on);                  // the setting; at the start before the first request
+void nord_all_pause(void);              // "Continue without Nord", until the next start
+int  nord_all_paused(void);
+void nord_all_again(void);              // "Try again", and after a new login
+int  nord_all_state(int *why);          // why it is down, one of the above
+unsigned nord_all_ups(void);            // how often it came (back) up: what failed meanwhile can be asked for again
+int  nord_all_seen(char *country, unsigned size);   // where the world sees us, "SE"; 0 = not known yet
+int  nord_all_on(void);                 // any thread: everything goes that way now (or nowhere)
+
 // THE TEST (nord_card.c): the login, the country, and whether the BBC lets us in, one after
 // the other. Of each: -1 = not known yet, 0 = no, 1 = yes.
 typedef struct {

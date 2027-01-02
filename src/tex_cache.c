@@ -2754,6 +2754,13 @@ void tex_set_ceiling_hero(int larg) {
 int tex_ceiling_hero(void) { return ceilingOfHero(); }
 int tex_ceiling_hero_profile(void) { return ceilingHeroProfile; }
 
+void tex_retry_failed(void) {
+  if (!mtx) return;
+  SDL_LockMutex(mtx);
+  for (int i = 0; i < nMax; i++) if (items[i].state == FAILED) { items[i].failures = 0; items[i].tryEm = 0; }
+  SDL_UnlockMutex(mtx);
+}
+
 // Forgets ONE ready art: texture, bytes and the failure record. Only from the
 // draw thread (deletes a GL texture). In-flight art stays: the thread would
 // write into the slot.

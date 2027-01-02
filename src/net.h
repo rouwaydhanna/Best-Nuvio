@@ -231,11 +231,13 @@ int net_measure_throughput(const char *url, const char *const *headers, int seco
 //
 // Returns 1 when everything asked for has come. A server that does not know byte ranges
 // (it answers 200 to a `from` above 0) counts as a failure, with status 200.
+// `res` is filled in before the first bytes reach `take`, so that it knows the size.
 typedef struct {
   int status;               // HTTP of the final response; 0 = no response
   int error;                // libcurl (0 = ok)
   long long total;          // size of the whole file, -1 = not said
   long long bytes;          // that came
+  char type[64];            // what the server calls it, "" = it doesn't say
 } NetStream;
 int net_stream(const char *url, const char *const *headers, long long from, long long to,
                unsigned long stallMs, int (*take)(void *u, const char *data, size_t n),
@@ -271,6 +273,22 @@ int  net_refused(const char *url);                   // why the server of `url` 
 typedef struct { char host[96], user[96], word[96], roots[512]; int port; } NetVia;
 void net_via(const NetVia *v);
 int  net_via_status(void);            // what the proxy answered last on this thread: 200, 407; 0 = nothing
+// EVERYTHING ANOTHER WAY (nord_all in nord.h). From net_all() on every request of every thread
+// asks `give` for its proxy. 0 = there is none now, and then nothing is sent: never the
+// straight way instead. `heard` learns how it went, on the same thread: 1 = the proxy let us
+// through, 0 = it did not answer, -1 = it does not take the login. What stays straight: this
+// machine, servers at home (192.168..., asked first where they lead to), a thread that has a
+// net_via() of its own, and net_straight(1), which is for asking Nord which servers it has.
+typedef struct { int (*give)(NetVia *v); void (*heard)(int how); } NetAll;
+void net_all(const NetAll *a);        // NULL = off. `a` has to stay
+void net_straight(int on);            // this thread
+int  net_is_home(const char *url);    // 2 = this machine, 1 = a server at home, 0 = out in the world
+
+// Any request at all, for the plugins (live_relay.h). `method` GET, POST, PUT or DELETE. The
+// answer with its headers, a line each; free both. At most `max` bytes of it.
+typedef struct { int status, error, cut; char *headers, *body; size_t n; char final[4096]; } NetAnswer;
+int  net_ask(const char *method, const char *url, int seconds, const char *const *headers, const char *body, size_t nBody, size_t max, NetAnswer *a);
+
 int  net_via_able(char *what, unsigned size);   // 1 = this TV's libcurl can do it; `what`: its version, for the log
 
 // Registers who LISTENS for 401s. Without this an expired session token was

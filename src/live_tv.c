@@ -7,6 +7,7 @@
 #include "layout.h"
 #include "live_add.h"
 #include "live_relay.h"
+#include "nord.h"
 #include "okkey.h"
 #include "player.h"
 #include "profiles.h"
@@ -362,7 +363,7 @@ static struct {
 enum { WY_HLS, WY_RELAY, WY_PLAIN, WY_FILE, WY_FINAL, WY_N };
 static const char *const WAY[WY_N] = { "as HLS", "through the app", "the plain way", "from a file", "where it leads" };
 static const Uint32 WAY_MS[WY_N] = { 12000u, 10000u, 9000u, 8000u, 8000u };   // with nothing coming at all
-typedef struct { _Atomic int done; int source, ok, look; char kept[2048], head[1200], from[2048], file[500]; LiveLook at; } Ask;
+typedef struct { _Atomic int done; int source, ok, look; char land[3], kept[2048], head[1200], from[2048], file[500]; LiveLook at; } Ask;
 static LiveLook look;
 static Ask *ask;                            // one at a time; the thread frees what nobody waits for
 static int away;                            // another app is in front
@@ -400,6 +401,7 @@ static void hush(void) {                    // lets go of the video, if it is st
 static void *askThread(void *u) {
   Ask *a = u;
   a->ok = a->look ? live_relay_look(a->from, a->head, a->file[0] ? a->file : NULL, &a->at) : live_address(a->source, a->kept, a->from, sizeof a->from);
+  if (a->look && !a->ok && a->at.shut && a->land[0]) a->ok = live_relay_abroad(a->from, a->head, a->land, &a->at);
   if (atomic_exchange(&a->done, 1) == 2) free(a);      // nobody waits any more
   return NULL;
 }
@@ -448,6 +450,8 @@ static int askFor(const LiveStream *st, int lookToo) {
   if (lookToo) { snprintf(ask->from, sizeof ask->from, "%s", T.from); if (!data_path(ask->file, sizeof ask->file, "live-way.m3u8")) ask->file[0] = 0; }
   else snprintf(ask->kept, sizeof ask->kept, "%s", LIVE_TEXT(L.l, st->url));
   headersOf(st, ask->head, sizeof ask->head);
+  { int land = L.l->group[L.l->chan[L.tune.chan].group].country;       // the one it may have to be fetched through
+    if (lookToo && land >= 0 && nord_ready()) snprintf(ask->land, sizeof ask->land, "%s", live_country_code(land)); }
   L.tune.state = TN_ASK; T.since = L.now_;
   if (pthread_create(&t, NULL, askThread, ask)) { free(ask); ask = NULL; return 0; }
   pthread_detach(t);
@@ -484,9 +488,9 @@ static int wayNext(void) {                  // the one to try now, or -1
   if (T.known >= 0 && !(T.ways & 1 << T.known)) return T.known;
   for (int i = 0; i < WY_N; i++) {
     int w = o[i];
-    if (T.ways & 1 << w) continue;
+    if (T.ways & 1 << w || (look.abroad && w != WY_RELAY)) continue;
     if (T.looked && !urlOf(w)[0]) continue;
-    if (T.looked && !look.final[0] && w != WY_PLAIN) continue;       // it is no playlist
+    if (T.looked && !look.final[0] && w != WY_PLAIN && !look.abroad) continue;       // it is no playlist
     return w;
   }
   return -1;
@@ -543,7 +547,7 @@ static void wayFailed(void) {
 }
 static int answered(void) {                 // the thread is back: 0 = there is no such channel
   int ok = ask->ok;
-  if (ask->look) { look = ask->at; T.looked = 1; }
+  if (ask->look) { look = ask->at; T.looked = 1; if (look.shut) L.tune.shut = ask->land[0] ? 2 : 1; }
   else { snprintf(T.from, sizeof T.from, "%s", ask->from); if (ok) waysFresh(); }
   free(ask); ask = NULL;
   return ok;
@@ -559,13 +563,13 @@ static void tunerStep(void) {
     case TN_ASK:
       if (ask && atomic_load(&ask->done) == 1) {
         if (answered()) tryWay(); else failed();
-      } else if (now - T.since > OPEN_MS) { askDrop(); failed(); }
+      } else if (now - T.since > (ask && ask->land[0] ? 28000u : OPEN_MS)) { askDrop(); failed(); }     // abroad it may take a few servers
       break;
     case TN_OPENS:
       // ready = it was loaded; the picture is there once its clock runs.
       // "Ready" alone is a black screen: it can be many seconds ahead of the first frame.
       { int fills = video_buffer_end() > .5 || video_sized(), more = another();
-        Uint32 most = fills ? more ? FILL_MS : LOAD_MS : more ? WAY_MS[T.way] : OPEN_MS;
+        Uint32 most = fills ? more ? FILL_MS : LOAD_MS : look.abroad ? 20000u : more ? WAY_MS[T.way] : OPEN_MS;
         // While nothing comes, the app looks at the channel itself: one that is gone says so here.
         if (!fills && !T.looked && !ask && more && now - T.since > 3000u) {
           int s = live_stream(L.l, L.tune.chan, T.copy);
@@ -633,7 +637,7 @@ static void tuneTo(int c, int dir, const GfxRect *from, Uint32 wait) {
   } else { if (L.growing) { L.growing = 0; L.grow = 1; } L.stripTo += dir; }
   L.slot[L.stripTo & 7] = c;
   askDrop();
-  L.tune.chan = c; L.tune.state = TN_REST;
+  L.tune.chan = c; L.tune.state = TN_REST; L.tune.shut = 0;
   T.openAt = L.now_ + wait; T.copy = T.tried = T.again = 0;
   for (int i = 0; i < K.nOther; i++) if (K.other[i] == keyOf(c)) T.copy = K.otherAt[i] % (L.l->chan[c].nStreams > 0 ? L.l->chan[c].nStreams : 1);
 }

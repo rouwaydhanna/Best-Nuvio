@@ -209,6 +209,8 @@ int  tex_ceiling_hero_profile(void);
 // the diagnostic's retest measures the decode with the new profile. In-flight
 // art is not touched. Returns 1 if it forgot. Only from the draw thread.
 int  tex_forget(const char *path_str);
+// The network was gone and is back: what failed meanwhile may be asked for again at once.
+void tex_retry_failed(void);
 // Occupancy in bytes, one sample per second, from oldest to newest. Returns how
 // many it wrote (up to `max`, at most 120).
 int  tex_history(long *out2, int max);

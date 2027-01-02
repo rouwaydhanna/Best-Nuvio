@@ -5,7 +5,9 @@ N channels in several countries, some of them twice in another quality, and a gu
                           (the ones called "Silent" never answer)"""
 import atexit, http.server, os, random, shutil, subprocess, sys, tempfile, time
 port, n, film = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
-if os.environ.get("NV_TV_TAKES"):           # the walk "livestubborn": playlists, and a piece of one is a .ts
+SHUT = os.environ.get("NV_SHUT")            # the walks "liveabroad", "liveshut": closed to whoever does not come through tests/nord.py
+LISTS = SHUT or os.environ.get("NV_TV_TAKES")
+if LISTS:                                   # also "livestubborn": playlists, and a piece of one is a .ts
     ts = tempfile.mkdtemp() + "/piece.ts"; atexit.register(shutil.rmtree, os.path.dirname(ts), True)
     subprocess.run(["ffmpeg", "-v", "error", "-i", film, "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy", "-c:a", "aac", "-t", "120", ts]); film = ts
 BASE = "http://127.0.0.1:%d" % port
@@ -31,7 +33,7 @@ def playlist():
     for i, (name, land, kind) in enumerate(chans):
         for q in (["HD", "SD"] if i % 5 == 0 else [""]):
             out.append('#EXTINF:-1 tvg-id="ch%d" group-title="%s;%s",%s%s' % (i, land, kind.capitalize(), name, " " + q if q else ""))
-            out.append("%s/%s/%d%s%s" % (BASE, "silent" if name == "Silent" else "live", i, q, ".m3u8" if os.environ.get("NV_TV_TAKES") else ""))
+            out.append("%s/%s/%d%s%s" % (BASE, "silent" if name == "Silent" else "live", i, q, ".m3u8" if LISTS else ""))
     return "\n".join(out) + "\n"
 
 
@@ -61,6 +63,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         p = self.path
         if p.startswith("/silent"): time.sleep(25); return self.send_error(404)
+        if SHUT and p.startswith("/live/") and not self.headers.get("X-From"): return self.send_error(403)
         if p.startswith("/live/") and p.endswith(".m3u8"):      # the walk "livestubborn": a playlist with the film as its one piece
             p = "#EXTM3U\n#EXT-X-TARGETDURATION:600\n#EXTINF:600,\n%s/live/x.ts\n#EXT-X-ENDLIST\n" % BASE
             self.send_response(200); self.send_header("Content-Length", str(len(p))); self.end_headers()

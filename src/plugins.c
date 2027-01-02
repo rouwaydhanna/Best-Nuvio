@@ -4,6 +4,7 @@
 #include "data.h"
 #include "jsw.h"
 #include "net.h"
+#include "live_relay.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -328,6 +329,8 @@ int plugins_query(const char *imdb, const char *kind, Stream **out2) {
   jsw_cb(&w,"groupByRepository",group_up);
   jsw_ci(&w,"season",season?season:1);
   jsw_ci(&w,"episode",episode2?episode2:1);
+  { char ask[120];                     // where its requests go out, when everything goes through Nord
+    live_relay_ask(ask,sizeof ask); jsw_cs(&w,"through",ask); }
   jsw_key(&w,"repositories"); jsw_arr_ini(&w);
   for(i=0;i<n;i++) {
     jsw_obj_ini(&w);

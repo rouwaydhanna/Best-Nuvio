@@ -5,6 +5,7 @@
 #include "backup.h"
 #include "devmode.h"
 #include "trusted.h"
+#include "nord_down.h"
 #include "data.h"
 #include "net.h"
 #include "js.h"
@@ -921,7 +922,9 @@ static void harvestLocal(void) {
     int say = devmode_notice(id, sizeof id, title, sizeof title, text, sizeof text);
     new_ones += about("devmode:", say ? id : NULL, title, text);
     say = trusted_notice(id, sizeof id, title, sizeof title, text, sizeof text);
-    new_ones += about("servers:", say ? id : NULL, title, text); }
+    new_ones += about("servers:", say ? id : NULL, title, text);
+    say = nord_down_notice(id, sizeof id, title, sizeof title, text, sizeof text);
+    new_ones += about("nord:", say ? id : NULL, title, text); }
   if (backup_came_back()) {
     char id[72];
     snprintf(id, sizeof id, "setup:%ld", backup_came_back());
@@ -1199,6 +1202,7 @@ void notices_list_draw(float x, float y0, float w, float a, int focusLine) {
                         action = devmode_busy() ? i18n("Extending…")
                                : devmode_state() == DEVMODE_KNOWN ? i18n("OK tries again") : i18n("OK opens LG's app");
                       else if (!strncmp(av->id, "servers:", 8) && trusted_can_allow()) action = i18n("OK allows it");
+                      else if (!strncmp(av->id, "nord:", 5) && nord_down_action()) action = i18n(nord_down_action());
                       break;
       default: break;
     }
@@ -1234,7 +1238,7 @@ int notices_list_ok(int line) {
         else sendState = 3;
       }
       return 0;
-    case AV_TV: if (!strncmp(a.id, "devmode:", 8)) devmode_extend(); else if (!strncmp(a.id, "servers:", 8)) trusted_allow(); return 0;
+    case AV_TV: if (!strncmp(a.id, "devmode:", 8)) devmode_extend(); else if (!strncmp(a.id, "servers:", 8)) trusted_allow(); else if (!strncmp(a.id, "nord:", 5)) nord_down_act(); return 0;
     default: return 0;
   }
 }
@@ -1266,6 +1270,7 @@ const char *notices_action(const Notice *a) {
     case AV_CRASH:    return sendState == 1 ? i18n("Sending…") : sendState == 2 ? i18n("Sent")
                            : sendState == 3 ? i18n("Try again") : i18n("Send log");
     case AV_TV:       if (!strncmp(a->id, "servers:", 8)) return trusted_can_allow() ? i18n("Allow it") : NULL;
+                      if (!strncmp(a->id, "nord:", 5)) return nord_down_action() ? i18n(nord_down_action()) : NULL;
                       return strncmp(a->id, "devmode:", 8) ? NULL : devmode_busy() ? i18n("Extending…")
                            : devmode_state() == DEVMODE_KNOWN ? i18n("Try again") : i18n("Open LG's app");
     default:          return NULL;

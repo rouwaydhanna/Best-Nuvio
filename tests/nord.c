@@ -1,6 +1,10 @@
 // The way through NordVPN (src/nord.c) against a pretend Nord (nord.py), with the real libcurl.
 #include "nord.h"
 #include "net.h"
+#include "live_relay.h"
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,6 +17,44 @@ char *data_read(const char *n) { (void)n; return has ? strdup(kept) : NULL; }
 int data_erase(const char *n) { (void)n; has = 0; return 1; }
 #define U "abcdefghijklmnopqrstuvwx"
 #define W "zyxwvutsrqponmlkjihgfedc"
+// What the TV hears: the headers into `head`, the size of the body back.
+static char body[4000000], head[2000];
+static int get(const char *relay, const char *name, const char *more) {
+  struct sockaddr_in a = { .sin_family = AF_INET }; int p = atoi(strrchr(relay, ':') + 1), fd = socket(AF_INET, SOCK_STREAM, 0), n = 0; ssize_t k; char *b;
+  const char *path = strchr(relay + 7, '/');
+  a.sin_port = htons((unsigned short)p); a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  body[0] = head[0] = 0;
+  if (connect(fd, (struct sockaddr *)&a, sizeof a)) { close(fd); return -1; }
+  dprintf(fd, "GET %.*s/%s HTTP/1.1\r\nHost: x\r\n%s\r\n", (int)(strrchr(path, '/') - path), path, name, more);
+  while ((k = recv(fd, body + n, sizeof body - 1 - (size_t)n, 0)) > 0) n += (int)k;
+  close(fd); body[n] = 0;
+  if (!(b = strstr(body, "\r\n\r\n"))) return -1;
+  snprintf(head, sizeof head, "%.*s", (int)(b - body), body);
+  n -= (int)(b + 4 - body); memmove(body, b + 4, (size_t)n + 1);
+  return n;
+}
+#define BBC1 "https://vs-cmaf-pushb-uk-live.akamaized.net/x=4/i=urn:bbc:pips:service:bbc_one_hd/iptv_hd_abr_v1.mpd"
+static void channel(void) {
+  LiveLook l;
+  int n;
+  char was[2000];
+  check("a country Nord is not in is no way", !live_relay_abroad(BBC1, "", "XX", &l) && l.shut && !l.relay[0]);
+  check("a shut channel opens through its country", live_relay_abroad(BBC1, "User-Agent: x\n", "UK", &l) && l.abroad && !l.shut && l.relay[0] && !l.final[0]);
+  n = get(l.relay, "0.m3u8", "");
+  check("its main list has our addresses", n > 0 && strstr(body, "\n1.m3u8\n") && strstr(body, "\n2.m3u8\n") && !strstr(body, "http"));
+  n = get(l.relay, "2.m3u8", "");
+  check("so have its pieces and the key", n > 0 && strstr(body, "URI=\"p0.bin\"") && strstr(body, "\np1.ts\n") && strstr(body, "\np2.ts\n") && !strstr(body, "http"));
+  snprintf(was, sizeof was, "%.1999s", body); get(l.relay, "2.m3u8", "");
+  check("they keep their numbers", !strcmp(was, body));
+  n = get(l.relay, "p0.bin", "");
+  check("the key comes", n == 16 && !memcmp(body, "0123456789abcdef", 16) && strstr(head, "200 OK"));
+  n = get(l.relay, "p2.ts", "");
+  check("a piece comes whole, with its size", n == 3000000 && body[2999999] == 'G' && strstr(head, "Content-Length: 3000000\r\n") && strstr(head, "video/mp2t"));
+  n = get(l.relay, "p2.ts", "Range: bytes=100-299\r\n");
+  check("or a part of it", n == 200 && strstr(head, "206 ") && strstr(head, "Content-Range: bytes 100-299/3000000") && strstr(head, "Content-Length: 200\r\n"));
+  check("a piece that is gone says so", get(l.relay, "p1.ts", "") == 0 && strstr(head, "404"));
+  check("and one nobody named", get(l.relay, "p9.ts", "") == 0 && strstr(head, "404"));
+}
 static NordTest run(void) {
   NordTest t;
   nord_test_start();
@@ -52,6 +94,9 @@ int main(int argc, char **argv) {
     check("and after it nothing does any more", !t || st != 200);
     free(t);
   }
+  if (!mode[0]) channel();
+  if (!strcmp(mode, "blocked")) { LiveLook l; check("a channel that knows Nord stays shut", !live_relay_abroad(BBC1, "", "UK", &l) && l.shut && !l.relay[0]); }
+  if (!strcmp(mode, "refuses")) { LiveLook l; check("no login, no channel", !live_relay_abroad(BBC1, "", "UK", &l) && !l.relay[0]); }
   n = run();
   if (!mode[0]) check("the test: all of it works", n.able == 1 && n.reached == 1 && n.login == 1 && n.country == 1 && n.bbc == 1 && n.mbit > 0 && n.fast);
   if (!strcmp(mode, "refuses")) check("the test: the login is refused", n.reached == 1 && n.login == 0 && n.country < 0 && n.bbc < 0);

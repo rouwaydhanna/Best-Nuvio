@@ -20,6 +20,7 @@
 #define SERVERS  5                     // of a country, the ones Nord calls least busy
 #define PLACES   12                    // countries remembered
 #define KEEP_S   3600                  // how long
+#define ALL      "SE"                  // where all of Roroflix goes through
 
 // Nord's own numbers for the countries it has servers in (api.nordvpn.com/v1/servers/countries).
 static const char IDS[] =
@@ -38,6 +39,7 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static Place place[PLACES];
 static char user[64], word[64], roots[512];
 static int loaded;
+static pthread_mutex_t asking = PTHREAD_MUTEX_INITIALIZER;   // one thread asks Nord, the others wait for what it hears
 static _Thread_local int usedAt;          // which one of the country this thread went through
 
 void nord_dir(const char *dirArt) { snprintf(roots, sizeof roots, "%s/net/roots.pem", dirArt); }
@@ -91,6 +93,7 @@ int nord_login(const char *text) {
   pthread_mutex_lock(&lock);
   memcpy(user, u, sizeof user); memcpy(word, w, sizeof word); loaded = 1;
   pthread_mutex_unlock(&lock);
+  nord_all_again();
   return 1;
 }
 
@@ -120,7 +123,9 @@ static int ask(int id, Place *p) {     // the least busy ones of a country
   snprintf(url, sizeof url, "%s/v1/servers/recommendations?filters%%5Bcountry_id%%5D=%d"
            "&filters%%5Bservers_technologies%%5D%%5Bidentifier%%5D=proxy_ssl&limit=%d&fields%%5Bservers.hostname%%5D", base, id, SERVERS);
   net_via(NULL);
+  net_straight(1);                     // which servers there are is asked outside of them
   t = net_download(url, 8);
+  net_straight(0);
   p->n = p->at = 0;
   for (at = t; at && p->n < SERVERS && (at = strstr(at, "\"hostname\"")) != NULL; ) {
     char host[64];
@@ -137,25 +142,41 @@ static Place *placeOf(const char *code) {   // with the lock
   for (int i = 0; i < PLACES; i++) if (place[i].code[0] && !strcasecmp(place[i].code, code)) return &place[i];
   return NULL;
 }
-int nord_through(const char *country) {
-  NetVia v;
-  Place *p, fresh;
-  int ready, id = idOf(country), have;
-  net_via(NULL);
-  if (!id) return 0;
-  memset(&v, 0, sizeof v);
+// What was asked last for all of Roroflix, so that a start doesn't have to wait for it.
+#define KEPT_  "nord-servers.txt"
+static void kept(Place *p) {
+  char *t = data_read(KEPT_), *ctx = NULL;
+  for (char *l = t ? strtok_r(t, "\n", &ctx) : NULL; l && p->n < SERVERS; l = strtok_r(NULL, "\n", &ctx))
+    if (strstr(l, ".proxy.nordvpn.com") && strlen(l) < sizeof p->host[0]) snprintf(p->host[p->n++], sizeof p->host[0], "%s", l);
+  free(t);
+}
+static void keep(const Place *p) {
+  char t[SERVERS * 65 + 1] = "";
+  for (int i = 0; i < p->n; i++) { strcat(t, p->host[i]); strcat(t, "\n"); }
+  data_write(KEPT_, t);
+}
+static int known(const char *country) {
+  const Place *p;
+  int r;
   pthread_mutex_lock(&lock);
-  load();
-  ready = user[0] != 0;
   p = placeOf(country);
-  have = p && p->n && time(NULL) - p->since < KEEP_S;
+  r = p && p->n && time(NULL) - p->since < KEEP_S;
   pthread_mutex_unlock(&lock);
-  if (!ready) return 0;
-  if (!have) {
+  return r;
+}
+// Asks Nord when it has to. Never from inside a request: it is one itself, on the same thread.
+static void servers(const char *country) {
+  Place *p, fresh;
+  int had, id = idOf(country), all = !strcmp(country, ALL);
+  if (!id || !nord_ready() || known(country)) return;
+  pthread_mutex_lock(&asking);
+  if (!known(country)) {
     memset(&fresh, 0, sizeof fresh);
     snprintf(fresh.code, sizeof fresh.code, "%s", country);
+    pthread_mutex_lock(&lock); had = placeOf(country) != NULL; pthread_mutex_unlock(&lock);
+    if (all && !had) kept(&fresh);
+    if (!fresh.n && ask(id, &fresh) && all) keep(&fresh);
     fresh.since = time(NULL);
-    ask(id, &fresh);
     pthread_mutex_lock(&lock);
     p = placeOf(country);
     if (fresh.n) {
@@ -164,21 +185,35 @@ int nord_through(const char *country) {
     }
     pthread_mutex_unlock(&lock);
   }
+  pthread_mutex_unlock(&asking);
+}
+static int viaOf(const char *country, NetVia *v) {      // 0 = no login, or no server known
+  Place *p;
+  int ready;
   pthread_mutex_lock(&lock);
+  load();
   p = placeOf(country);
   ready = p && p->n && user[0];
   if (ready) {
-    snprintf(v.host, sizeof v.host, "%s", p->host[(usedAt = p->at) % p->n]);
-    snprintf(v.user, sizeof v.user, "%s", user); snprintf(v.word, sizeof v.word, "%s", word);
+    snprintf(v->host, sizeof v->host, "%s", p->host[(usedAt = p->at) % p->n]);
+    snprintf(v->user, sizeof v->user, "%s", user); snprintf(v->word, sizeof v->word, "%s", word);
   }
   pthread_mutex_unlock(&lock);
   if (!ready) return 0;
-  v.port = 89;
-  snprintf(v.roots, sizeof v.roots, "%s", roots);
-  if (fake()) { sscanf(fake(), "%d %*s %511s", &v.port, v.roots); snprintf(v.host, sizeof v.host, "localhost"); }
-  net_via(&v);
-  memset(&v, 0, sizeof v);
+  v->port = 89;
+  snprintf(v->roots, sizeof v->roots, "%s", roots);
+  if (fake()) { sscanf(fake(), "%d %*s %511s", &v->port, v->roots); snprintf(v->host, sizeof v->host, "localhost"); }
   return 1;
+}
+int nord_through(const char *country) {
+  NetVia v;
+  int ok;
+  net_via(NULL);
+  memset(&v, 0, sizeof v);
+  servers(country);
+  if ((ok = viaOf(country, &v))) net_via(&v);
+  memset(&v, 0, sizeof v);
+  return ok;
 }
 void nord_next(const char *country) {
   Place *p;
@@ -188,6 +223,164 @@ void nord_next(const char *country) {
   pthread_mutex_unlock(&lock);
 }
 void nord_direct(void) { net_via(NULL); }
+
+// ---------------------------------------------------------- all of Roroflix
+static pthread_mutex_t allLock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t allCall = PTHREAD_COND_INITIALIZER;      // the one that looks is called
+static pthread_cond_t allCame = PTHREAD_COND_INITIALIZER;      // and has servers, or none
+static struct {
+  int want, paused, state, why, fails, refused, looks, called;
+  long long lastOk, firstFail, lastCall;
+  unsigned ups;
+  char seen[4];
+} A;
+
+static long long msNow(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
+static void *lookThread(void *u);
+static void call(void) {                 // with allLock: somebody has to see to it now
+  pthread_t t;
+  A.called = 1; A.lastCall = msNow();
+  if (A.looks) { pthread_cond_signal(&allCall); return; }
+  A.looks = !pthread_create(&t, NULL, lookThread, NULL);
+  if (A.looks) pthread_detach(t);
+}
+static void down(int why) {              // with allLock
+  if (A.state == NORD_OFF || (A.state == NORD_DOWN && A.why == why)) return;
+  A.state = NORD_DOWN; A.why = why;
+  pthread_cond_broadcast(&allCame);
+  printf("[nord] all of it: down, %s\n", why == NORD_REFUSED ? "the login is refused" : why == NORD_NO_LOGIN ? "there is no login" : why == NORD_CANT ? "this TV can't" :
+         why == NORD_NO_INTERNET ? "there is no internet" : "no server answers");
+  fflush(stdout);
+  if (why != NORD_CANT && why != NORD_NO_LOGIN && !A.looks) call();
+}
+static int goes(void) { return A.state == NORD_LOOKS || A.state == NORD_UP; }
+static int allGive(NetVia *v) {
+  struct timespec t;
+  int go;
+  clock_gettime(CLOCK_REALTIME, &t); t.tv_sec += 9;
+  pthread_mutex_lock(&allLock);
+  for (;;) {
+    go = goes();
+    if (go && !known(ALL) && msNow() - A.lastCall > 20000) call();     // old ones do until it has others
+    if (!go || (go = viaOf(ALL, v))) break;
+    if (pthread_cond_timedwait(&allCame, &allLock, &t)) break;         // the first requests wait for the first answer
+  }
+  pthread_mutex_unlock(&allLock);
+  return go;
+}
+static void allHeard(int how) {
+  const long long now = msNow();
+  if (how != 1) nord_next(ALL);
+  pthread_mutex_lock(&allLock);
+  if (A.state != NORD_OFF) {
+    if (how == 1) {
+      A.lastOk = now; A.fails = A.refused = 0; A.firstFail = 0;
+      if (A.state != NORD_UP) { A.state = NORD_UP; A.why = 0; A.ups++; printf("[nord] all of it: up\n"); fflush(stdout); }
+    } else {
+      if (!A.fails++) A.firstFail = now;
+      if (how < 0 && ++A.refused >= 3) down(NORD_REFUSED);
+      // One server that doesn't answer is nothing yet. Several, and nothing that came through meanwhile, is.
+      else if (how == 0 && A.fails >= 3 && now - A.lastOk > 6000) down(NORD_NO_ANSWER);
+    }
+  }
+  pthread_mutex_unlock(&allLock);
+}
+static const NetAll ALLWAY = { allGive, allHeard };
+
+// Looks whether we get through, and where the world sees us then. Once at the start, and again
+// and again while it is down. It is over when there is nothing left to see to.
+static int look(void) {                  // 1 = through, 0 = no, -1 = the login is refused
+  char code[8] = "", *text;
+  int st = 0, via;
+  const char *c;
+  NetVia v;
+  memset(&v, 0, sizeof v);
+  servers(ALL);
+  pthread_mutex_lock(&allLock); pthread_cond_broadcast(&allCame); pthread_mutex_unlock(&allLock);
+  if (!viaOf(ALL, &v)) return 0;
+  net_via(&v); memset(&v, 0, sizeof v);
+  text = net_download_st("https://api.nordvpn.com/v1/helpers/ips/insights", 15, NULL, &st);
+  via = net_via_status();
+  net_via(NULL);
+  if ((c = text ? strstr(text, "\"country_code\"") : NULL)) sscanf(c + 14, " : \"%7[A-Z]\"", code);
+  free(text);
+  printf("[nord] all of it: the proxy says %d, the page %d, seen from %s\n", via, st, code[0] ? code : "?"); fflush(stdout);
+  if (code[0]) { pthread_mutex_lock(&allLock); snprintf(A.seen, sizeof A.seen, "%.3s", code); pthread_mutex_unlock(&allLock); }
+  return via == 407 || via == 401 ? -1 : via == 200 || st == 200;
+}
+static int internet(void) {              // Nord's own page answers outside of its servers
+  Place p;
+  memset(&p, 0, sizeof p);
+  return ask(idOf(ALL), &p) > 0;
+}
+static void *lookThread(void *u) {
+  static const int WAIT[] = { 2, 4, 8, 15, 30 };
+  int turns = 0;
+  (void)u;
+  for (;;) {
+    int r = 0;
+    pthread_mutex_lock(&allLock);
+    if (A.called) { A.called = 0; turns = 0; }
+    if (A.state == NORD_OFF) { A.looks = 0; pthread_mutex_unlock(&allLock); return NULL; }
+    pthread_mutex_unlock(&allLock);
+    for (int i = 0; i < 3 && r != 1; i++) { r = look(); if (r == 1) allHeard(1); else nord_next(ALL); }
+    if (r != 1) { const int net = r < 0 || internet(); pthread_mutex_lock(&allLock); down(r < 0 ? NORD_REFUSED : net ? NORD_NO_ANSWER : NORD_NO_INTERNET); pthread_mutex_unlock(&allLock); }
+    pthread_mutex_lock(&allLock);
+    if (r == 1 && !A.called && A.state != NORD_DOWN) { A.looks = 0; pthread_mutex_unlock(&allLock); return NULL; }
+    if (!A.called) {
+      struct timespec t;
+      clock_gettime(CLOCK_REALTIME, &t);
+      t.tv_sec += WAIT[turns < 4 ? turns : 4]; turns++;
+      pthread_cond_timedwait(&allCall, &allLock, &t);
+    }
+    pthread_mutex_unlock(&allLock);
+  }
+}
+static void begin(void) {                // with allLock
+  A.fails = A.refused = 0; A.lastOk = msNow(); A.seen[0] = 0;
+  A.state = NORD_LOOKS; A.why = 0;
+}
+void nord_all(int on) {
+  char what[120];
+  int can = 1, login = 1;
+  if (on) { can = net_via_able(what, sizeof what); login = nord_ready(); }
+  pthread_mutex_lock(&allLock);
+  if (A.want != on) {
+    A.want = on; A.paused = 0;
+    if (on) {
+      // The door is shut first and the way looked for after: nothing gets out in between.
+      net_all(&ALLWAY);
+      begin();
+      if (!can) down(NORD_CANT); else if (!login) down(NORD_NO_LOGIN); else call();
+      printf("[nord] all of it: on\n");
+    } else { A.state = NORD_OFF; net_all(NULL); pthread_cond_signal(&allCall); pthread_cond_broadcast(&allCame); printf("[nord] all of it: off\n"); }
+    fflush(stdout);
+  }
+  pthread_mutex_unlock(&allLock);
+}
+void nord_all_pause(void) {
+  pthread_mutex_lock(&allLock);
+  if (A.want && !A.paused) {
+    A.paused = 1; A.state = NORD_OFF; A.ups++;
+    net_all(NULL); pthread_cond_signal(&allCall); pthread_cond_broadcast(&allCame);
+    printf("[nord] all of it: left out until the next start, as asked\n"); fflush(stdout);
+  }
+  pthread_mutex_unlock(&allLock);
+}
+void nord_all_again(void) {
+  const int login = nord_ready();
+  pthread_mutex_lock(&allLock);
+  if (A.want && A.why != NORD_CANT && (A.paused || A.state == NORD_DOWN || !login)) {
+    A.paused = 0;
+    net_all(&ALLWAY); begin(); if (login) call(); else down(NORD_NO_LOGIN);
+  }
+  pthread_mutex_unlock(&allLock);
+}
+int nord_all_paused(void) { int r; pthread_mutex_lock(&allLock); r = A.paused; pthread_mutex_unlock(&allLock); return r; }
+int nord_all_state(int *why) { int r; pthread_mutex_lock(&allLock); r = A.state; if (why) *why = A.why; pthread_mutex_unlock(&allLock); return r; }
+unsigned nord_all_ups(void) { unsigned r; pthread_mutex_lock(&allLock); r = A.ups; pthread_mutex_unlock(&allLock); return r; }
+int nord_all_seen(char *country, unsigned size) { int r; pthread_mutex_lock(&allLock); snprintf(country, size, "%s", A.seen); r = A.seen[0] != 0; pthread_mutex_unlock(&allLock); return r; }
+int nord_all_on(void) { int r; pthread_mutex_lock(&allLock); r = A.state != NORD_OFF; pthread_mutex_unlock(&allLock); return r; }
 
 // --------------------------------------------------------------- the test
 // BBC channels as the public lists have them. The same one under two names, and two others,

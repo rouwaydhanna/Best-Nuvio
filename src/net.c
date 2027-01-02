@@ -468,6 +468,14 @@ unsigned net_servers_version(void) { return 0; }
 void net_server_allow(const char *host, int yes) { (void)host; (void)yes; }
 int  net_refused(const char *url) { (void)url; return 0; }
 int  net_via_status(void) { return 0; }
+void net_all(const NetAll *a) { (void)a; }
+void net_straight(int on) { (void)on; }
+int  net_is_home(const char *url) { (void)url; return 0; }
+int  net_ask(const char *method, const char *url, int seconds, const char *const *headers, const char *body, size_t nBody, size_t max, NetAnswer *a) {
+  (void)method; (void)url; (void)seconds; (void)headers; (void)body; (void)nBody; (void)max;
+  memset(a, 0, sizeof *a); a->error = -1;
+  return 0;
+}
 int  net_via_able(char *what, unsigned size) { snprintf(what, size, "a browser"); return 0; }
 
 #else
@@ -503,6 +511,7 @@ static _Thread_local int netPartialOk;
 #define OPT_BUFFERSIZE         98
 #define INFO_URL_FINAL    1048577
 #define OPT_POSTFIELDS      10015
+#define OPT_POSTFIELDSIZE      60
 #define OPT_POST               47
 // CURLOPT_CUSTOMREQUEST. Numeric like the others: this layer opens libcurl by
 // dlopen and never includes curl.h, so the constants are transcribed.
@@ -532,6 +541,7 @@ static _Thread_local int netPartialOk;
 // An HTTPS proxy (7.52+), see net_via. INFO_HTTP_CONNECTCODE = CURLINFO_LONG + 22: what the
 // proxy answered to being asked for the host.
 #define OPT_PROXY           10004
+#define OPT_NOPROXY         10177
 #define OPT_HTTPPROXYTUNNEL    61
 #define OPT_HTTPPROXYPORT      59
 #define OPT_PROXYTYPE         101
@@ -545,6 +555,10 @@ static _Thread_local int netPartialOk;
 #define INFO_SSL_VERIFYRESULT 2097165
 static _Thread_local NetVia netViaLocal;
 static _Thread_local int netViaSaid;
+static const NetAll *volatile netAll;        // everybody's way, or NULL
+static volatile int netAllTurn;              // another number: connections of before are not for now
+static _Thread_local int netStraight, netTurnLocal;
+#define INFO_REDIRECT_URL     1048607
 
 // Single listener for 401s — see net_notify_401 in the header. (The
 // Emscripten branch has its own definition, because the two sides of the #ifdef
@@ -668,12 +682,13 @@ static void *takeHandle(const char *url) {
   if (!curl_reset) return curl_init();     // libcurl without reset: as before
   pthread_once(&handleOne, handleCreateKey);
   c = pthread_getspecific(handleKey);
-  if (c && hostIdle(url, netNowMs())) {
+  if (c && (hostIdle(url, netNowMs()) || netTurnLocal != netAllTurn)) {
     curl_cleanup(c);
     pthread_setspecific(handleKey, NULL);
     hostsForget();
     c = NULL;
   }
+  netTurnLocal = netAllTurn;
   if (c) curl_reset(c);
   else {
     c = curl_init();
@@ -725,6 +740,7 @@ static void viaOptions(void *c) {
   const NetVia *v = &netViaLocal;
   if (!v->host[0]) return;
   curl_setopt(c, OPT_PROXY, v->host);
+  curl_setopt(c, OPT_NOPROXY, "");                  // for every host, whatever the environment says
   curl_setopt(c, OPT_PROXYTYPE, (long)2);          // CURLPROXY_HTTPS
   curl_setopt(c, OPT_HTTPPROXYPORT, (long)v->port);
   curl_setopt(c, OPT_HTTPPROXYTUNNEL, (long)1);    // also for plain http: the proxy only passes bytes on
@@ -848,7 +864,7 @@ static int whyOf(void *c, int r) {
          v == 62 || r == 51 || v <= 1 ? NET_WHY_NAME : NET_WHY_OTHER;
 }
 // Every request goes through here. `get`: it can be asked once more at another address.
-static int perform(void *c, const char *url, int get) {
+static int performOne(void *c, const char *url, int get) {
   static const char *const WHY[] = { "", "its certificate has expired", "its certificate isn't valid yet", "its certificate is for another name", "nobody known vouches for its certificate", "it vouches for itself", "its certificate is no good" };
   char host[96], to[96], *last = NULL;
   long asked = 0;
@@ -919,6 +935,89 @@ static int perform(void *c, const char *url, int get) {
     r = curl_perform(c);
     free(there);
   }
+  return r;
+}
+
+// --- everything another way (net.h)
+void net_all(const NetAll *a) { netAll = a; netAllTurn++; }
+void net_straight(int on) { netStraight = on; }
+int net_is_home(const char *url) {
+  char h[96];
+  unsigned a, b, c, d;
+  char more;
+  serverOf(url, h, sizeof h);
+  if (!h[0]) return 0;
+#ifdef NV_MAC_VIDEO
+  // The world of the tests is on this machine: the ports in NV_WORLD ("8080 8081") are out there.
+  { const char *world = getenv("NV_WORLD"), *port = strrchr(h, ':');
+    char want[16], have[200];
+    if (world && port) {
+      snprintf(want, sizeof want, " %.10s ", port + 1); snprintf(have, sizeof have, " %s ", world);
+      if (strstr(have, want)) return 0;
+    } }
+#endif
+  if (h[0] == '[') return !strncmp(h, "[::1]", 5) ? 2 : !strncmp(h, "[fe80:", 6) || !strncmp(h, "[fd", 3) || !strncmp(h, "[fc", 3);
+  h[strcspn(h, ":")] = 0;
+  if (!strcmp(h, "localhost")) return 2;
+  if (sscanf(h, "%u.%u.%u.%u%c", &a, &b, &c, &d, &more) == 4)
+    return a == 127 ? 2 : a == 10 || (a == 172 && b >= 16 && b < 32) || (a == 192 && b == 168) || (a == 169 && b == 254);
+  { const size_t n = strlen(h);               // "nas", "nas.local": no name of the world
+    return !strchr(h, '.') || (n > 6 && !strcmp(h + n - 6, ".local")) || (n > 4 && !strcmp(h + n - 4, ".lan")); }
+}
+static size_t nothing(void *d, size_t size, size_t count, void *u) { (void)d; (void)u; return size * count; }
+// Where a server at home sends us on to: an add-on there often only knows the way to the file.
+static char *leadsTo(const char *url) {
+  void *c = curl_init();
+  char *to = NULL;
+  if (!c) return NULL;
+  curl_setopt(c, OPT_URL, url);
+  curl_setopt(c, OPT_WRITEFUNCTION, nothing);
+  curl_setopt(c, OPT_NOSIGNAL, (long)1);
+  curl_setopt(c, OPT_TIMEOUT_MS, (long)15000);
+  curl_setopt(c, OPT_RANGE, "0-0");
+  curl_setopt(c, OPT_SSL_VERIFYPEER, (long)0); curl_setopt(c, OPT_SSL_VERIFYHOST, (long)0);
+  curl_setopt(c, OPT_NOPROXY, "*");
+  if (!curl_perform(c) && curl_getinfo && !curl_getinfo(c, INFO_REDIRECT_URL, &to) && to) to = strdup(to); else to = NULL;
+  curl_cleanup(c);
+  return to;
+}
+// The one way out of this file.
+static int perform(void *c, const char *url, int get) {
+  const NetAll *all = netAll;
+  const unsigned long t0 = netNowMs();
+  char *to = NULL;
+  int r = 5, home;                                 // CURLE_COULDNT_RESOLVE_PROXY: nothing was sent
+  if (!all || netViaLocal.host[0] || netStraight) return performOne(c, url, get);
+  home = net_is_home(url);
+  if (home == 2) return performOne(c, url, get);
+  for (int hops = 0; home && get && hops < 4; hops++) {
+    char *next = leadsTo(to ? to : url);
+    if (!next) break;
+    free(to); to = next;
+    home = net_is_home(to);
+  }
+  if (to) { curl_setopt(c, OPT_URL, to); url = to; }
+  if (home) { curl_setopt(c, OPT_FOLLOWLOCATION, (long)0); r = performOne(c, url, get); free(to); return r; }
+  for (int turn = 0; turn < 3; turn++) {
+    NetVia v;
+    long http = 0;
+    memset(&v, 0, sizeof v);
+    if (!all->give(&v)) { r = 5; break; }
+    netViaLocal = v; netViaSaid = 0;
+    viaOptions(c);
+    r = performOne(c, url, get);
+    viaHeard(c);
+    memset(&netViaLocal, 0, sizeof netViaLocal); memset(&v, 0, sizeof v);
+    if (curl_getinfo) curl_getinfo(c, INFO_RESPONSE_CODE, &http);
+    if (netViaSaid == 407 || netViaSaid == 401) all->heard(-1);
+    else if (!r || netViaSaid || http) { all->heard(1); break; }
+    // Without an answer from the proxy nothing of the request has left: it can be asked again.
+    // A kept connection that is dead says 52, 55 or 56, and a cut of our own 23 or 42: not its fault.
+    else if (r == 5 || r == 7 || r == 28 || r == 35 || r == 60 || r == 77 || r == 97) all->heard(0);
+    else break;
+    if (r == 28 || netNowMs() - t0 > 12000) break;
+  }
+  free(to);
   return r;
 }
 
@@ -1798,6 +1897,7 @@ typedef struct {
   int (*stop)(void *);
   void *u;
   int stopped, stalled, noRange;
+  NetStream *out;                   // the caller's: told before the first bytes, so `take` knows the size
 } Stream;
 
 // The lines of every answer on the way (a 302, then the 206): the last ones count.
@@ -1807,7 +1907,12 @@ static size_t streamLine(void *data, size_t size, size_t count, void *u) {
   const size_t n = size * count;
   if (n > 9 && !strncmp(l, "HTTP/", 5)) {
     const char *p = memchr(l, ' ', n);
-    if (p) { s->r.status = atoi(p + 1); s->r.total = -1; }
+    if (p) { s->r.status = atoi(p + 1); s->r.total = -1; s->r.type[0] = 0; }
+  } else if (n > 13 && !strncasecmp(l, "content-type:", 13)) {
+    size_t k = 13, e = n;
+    while (k < n && l[k] == ' ') k++;
+    while (e > k && (l[e - 1] == '\r' || l[e - 1] == '\n' || l[e - 1] == ' ')) e--;
+    if (e - k < sizeof s->r.type) { memcpy(s->r.type, l + k, e - k); s->r.type[e - k] = 0; }
   } else if (n > 14 && !strncasecmp(l, "content-range:", 14)) {
     const char *bar = memchr(l, '/', n);
     if (bar && bar[1] >= '0' && bar[1] <= '9') s->r.total = strtoll(bar + 1, NULL, 10);
@@ -1820,6 +1925,7 @@ static size_t streamBody(void *data, size_t size, size_t count, void *u) {
   const size_t n = size * count;
   if (s->r.status < 200 || s->r.status >= 300) return 0;
   if (s->from > 0 && s->r.status != 206) { s->noRange = 1; return 0; }
+  if (s->out && !s->r.bytes) *s->out = s->r;
   if (!s->take(s->u, data, n)) { s->stopped = 1; return 0; }
   s->r.bytes += (long long)n;
   s->last = netNowMs();
@@ -1837,7 +1943,7 @@ int net_stream(const char *url, const char *const *cab, long long from, long lon
                unsigned long stallMs, int (*take)(void *, const char *, size_t),
                int (*stop)(void *), void *u, NetStream *res, char *final, unsigned sizeFinal) {
   Stream s = { .r = { .total = -1 }, .from = from, .stallMs = stallMs, .last = netNowMs(),
-               .take = take, .stop = stop, .u = u };
+               .take = take, .stop = stop, .u = u, .out = res };
   char range[64];
   void *c, *list = NULL;
   int r;
@@ -1885,6 +1991,63 @@ int net_stream(const char *url, const char *const *cab, long long from, long lon
     fflush(stdout);
   }
   return r == 0 && s.r.status >= 200 && s.r.status < 300;
+}
+
+typedef struct { NetAnswer *a; size_t nHead, max; } Asked;
+static size_t askedLine(void *data, size_t size, size_t count, void *u) {
+  Asked *s = u;
+  const size_t n = size * count;
+  char *p;
+  if (n > 5 && !strncmp(data, "HTTP/", 5)) { s->nHead = 0; return n; }      // of the last answer only
+  if (n < 3 || s->nHead + n > 65536 || !(p = realloc(s->a->headers, s->nHead + n + 1))) return n;
+  s->a->headers = p;
+  for (size_t i = 0; i < n; i++) if (((char *)data)[i] != '\r') p[s->nHead++] = ((char *)data)[i];
+  p[s->nHead] = 0;
+  return n;
+}
+static size_t askedBody(void *data, size_t size, size_t count, void *u) {
+  Asked *s = u;
+  size_t n = size * count, take = s->a->n + n > s->max ? s->max - s->a->n : n;
+  char *p = realloc(s->a->body, s->a->n + take + 1);
+  if (!p) return 0;
+  memcpy(p + s->a->n, data, take);
+  s->a->body = p; s->a->n += take; p[s->a->n] = 0;
+  if (take < n) { s->a->cut = 1; return 0; }
+  return n;
+}
+int net_ask(const char *method, const char *url, int seconds, const char *const *headers, const char *body, size_t nBody, size_t max, NetAnswer *a) {
+  Asked s = { a, 0, max };
+  void *c, *list = NULL;
+  char *end = NULL;
+  long http = 0;
+  const int get = !strcmp(method, "GET");
+  memset(a, 0, sizeof *a);
+  a->error = 2;
+  if ((strncmp(url, "https://", 8) && strncmp(url, "http://", 7)) || !open_() || !(c = takeHandle(url))) return 0;
+  curl_setopt(c, OPT_URL, url);
+  curl_setopt(c, OPT_WRITEFUNCTION, askedBody); curl_setopt(c, OPT_WRITEDATA, &s);
+  curl_setopt(c, OPT_HEADERFUNCTION, askedLine); curl_setopt(c, OPT_HEADERDATA, &s);
+  curl_setopt(c, OPT_FOLLOWLOCATION, (long)1);
+  optionsCommon(c, (unsigned long)(seconds > 0 ? seconds : 15) * 1000UL);
+  curl_setopt(c, OPT_ACCEPT_ENCODING, "");
+  if (!strcmp(method, "POST") || !strcmp(method, "PUT")) {
+    curl_setopt(c, OPT_POST, (long)1);
+    curl_setopt(c, OPT_POSTFIELDS, body ? body : "");
+    curl_setopt(c, OPT_POSTFIELDSIZE, (long)nBody);
+  }
+  if (!get && strcmp(method, "POST")) curl_setopt(c, OPT_CUSTOMREQUEST, method);
+  if (slist_append) {
+    for (int k = 0; headers && headers[k]; k++) list = slist_append(list, headers[k]);
+    if (list) curl_setopt(c, OPT_HTTPHEADER, list);
+  }
+  a->error = perform(c, url, get);
+  if (curl_getinfo) { curl_getinfo(c, INFO_RESPONSE_CODE, &http); curl_getinfo(c, INFO_URL_FINAL, &end); }
+  a->status = (int)http;
+  snprintf(a->final, sizeof a->final, "%s", end ? end : url);
+  if (list) { curl_setopt(c, OPT_HTTPHEADER, (void *)0); if (slist_free) slist_free(list); }
+  releaseHandleR(c, a->error, url);
+  if (a->cut) a->error = 0;
+  return !a->error && a->status > 0;
 }
 
 #endif  /* __EMSCRIPTEN__ */
