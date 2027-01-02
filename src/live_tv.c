@@ -559,7 +559,7 @@ static void wayFailed(void) {
   fflush(stdout);
   hush();
   // This way has played here before, so it may be the quality it was asked to open in.
-  if (T.sharp && T.way == T.known) { T.blunt = 1; T.ways &= ~(1 << T.way); }
+  if (T.sharp && T.way == T.known && !look.abroad) { T.blunt = 1; T.ways &= ~(1 << T.way); }
   tryWay();
 }
 static int answered(void) {                 // the thread is back: 0 = there is no such channel
