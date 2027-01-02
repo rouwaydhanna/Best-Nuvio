@@ -26,7 +26,7 @@ sessao.txt sessao-viva.txt cliente.txt perfil.txt perfis.txt setup-of.txt setup-
 progresso.txt watch-progress-v3.json recomendacoes.txt recomendacoes-eu.txt recomendacoes-cursor.txt recomendacoes-cartao.txt  # the account, Trakt or the friends service has them
 home-catalog-settings-p1.json agenda.txt agenda-p1.txt addons-recomendados.txt  # asked for again
 title-about.txt origlang.txt noticias-1-1.txt frases-1.txt imdb-notas.bin vitrine-imdb.txt explorar-mapa.txt disponivel.txt guia-cache.bin guia-cache-p1.bin home-estado-v1.txt home-estado-1-p1.txt corviva.txt home-releases.txt  # caches
-live-list-1.txt live-list-new.txt live-guide.bin live-guide-text.txt  # the channels and what is on: read again from the sources
+nord-servers.txt live-list-1.txt live-list-new.txt live-guide.bin live-guide-text.txt  # the channels and what is on, and where NordVPN is: read again from the sources
 face-photos.txt face-looks.txt film-colors-1.txt scene-books.txt scene-book-1.txt  # learned from the pictures, and learned again
 fake-sources.txt  # found out by playing them, and found out again
 screensaver-seen.txt  # which titles the screensaver showed last: written at every picture, and only an order

@@ -6,6 +6,8 @@ void milestone(const char *text) { printf("[m] %s\n", text); }
 const char *i18n(const char *text) { return text; }
 static int wantsOwn = 1;
 int settings_own_player(void) { return wantsOwn; }
+// Nothing goes through NordVPN here: the address stays as it is.
+int live_relay_way(const char *url, const char *headers, char *dst, unsigned size) { (void)headers; snprintf(dst, size, "%s", url); return 1; }
 
 // --- LG's film player and the bus it answers on ---
 typedef struct { gint64 due; Filter cb; void *ctx; char text[1400]; } Letter;
