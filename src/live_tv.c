@@ -1132,6 +1132,12 @@ static void sortNow(void) {
 static void wakeUp(void) {
   if (!running) { running = 1; keepRead(); L.now = L.prev = L.tune.chan = -1; for (int i = 0; i < 8; i++) L.slot[i] = -1; }
   live_guide_own(settings_live_guide());
+  { LiveKey k[1 + RECENTS + FAVS];
+    int n = 0;
+    if (K.last) k[n++] = K.last;
+    for (int i = 0; i < K.nRecent; i++) k[n++] = K.recent[i];
+    for (int i = 0; i < K.nFav; i++) k[n++] = K.fav[i];
+    live_guide_first(k, n); }
   live_store_start(); live_guide_start();
 }
 void live_tv_start(void) {

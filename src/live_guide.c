@@ -25,7 +25,7 @@
 #define MAGIC       0x31474c52u          // RLG1
 
 typedef struct { LiveKey key; int first, n; } Entry;
-struct LiveGuide { Entry *ent; int nEnt; LiveProg *prog; int nProg; char *text; unsigned used; long long at; unsigned sources; };
+struct LiveGuide { int early; Entry *ent; int nEnt; LiveProg *prog; int nProg; char *text; unsigned used; long long at; unsigned sources; };
 typedef struct { unsigned magic, size; int nEnt, nProg; unsigned used, sources; long long at; } Head;
 
 static void freeGuide(LiveGuide *g) { if (g) { free(g->ent); free(g->prog); free(g->text); free(g); } }
@@ -41,7 +41,8 @@ typedef struct { unsigned long long id; int chan[6]; int n; } Known;     // a ch
 typedef struct {
   const LiveList *l;
   Word *word; int nWord, roomWord; int *bucket; unsigned mask;
-  Known *known; int nKnown, roomKnown; int *kBucket; unsigned kMask;
+  Known *known; int nKnown, roomKnown;
+  unsigned long long lastId; int last, lastOf;   // the last one that was looked for, found or not
   unsigned char *owned;                  // by our channel: which source gave it its programs, +1
   LiveProg *prog; int *of; int nProg, roomProg;
   char *text; unsigned used, room;
@@ -87,17 +88,16 @@ static int ready(Reading *r, const LiveList *l) {
   memset(r, 0, sizeof *r);
   r->l = l;
   while (size < (unsigned)l->n * 4) size *= 2;
-  r->roomWord = l->n * 7 + 8; r->mask = size - 1; r->kMask = 8191; r->roomKnown = 512;
+  r->roomWord = l->n * 7 + 8; r->mask = size - 1; r->roomKnown = 512;
   r->word = malloc(sizeof *r->word * (size_t)r->roomWord); r->bucket = malloc(sizeof(int) * size);
-  r->known = malloc(sizeof *r->known * (size_t)r->roomKnown); r->kBucket = malloc(sizeof(int) * (r->kMask + 1));
+  r->known = malloc(sizeof *r->known * (size_t)r->roomKnown);
   r->owned = calloc((size_t)l->n + 1, 1);
   r->roomProg = 8192; r->prog = malloc(sizeof *r->prog * (size_t)r->roomProg); r->of = malloc(sizeof(int) * (size_t)r->roomProg);
   r->room = 1u << 18; r->text = malloc(r->room); r->used = 1;
   r->size = ELEMENT_MAX * 3; r->buf = malloc(r->size);
-  if (!r->word || !r->bucket || !r->known || !r->kBucket || !r->owned || !r->prog || !r->of || !r->text || !r->buf) return 0;
+  if (!r->word || !r->bucket || !r->known || !r->owned || !r->prog || !r->of || !r->text || !r->buf) return 0;
   r->text[0] = 0;
   for (unsigned i = 0; i < size; i++) r->bucket[i] = -1;
-  for (unsigned i = 0; i <= r->kMask; i++) r->kBucket[i] = -1;
   for (int i = 0; i < l->n; i++) {
     const LiveChan *c = &l->chan[i];
     const char *gid = LIVE_TEXT(l, c->gid), *url = LIVE_TEXT(l, c->hint), *plu;
@@ -123,7 +123,7 @@ static int ready(Reading *r, const LiveList *l) {
   return 1;
 }
 static void finished(Reading *r) {
-  free(r->word); free(r->bucket); free(r->known); free(r->kBucket); free(r->owned); free(r->buf);
+  free(r->word); free(r->bucket); free(r->known); free(r->owned); free(r->buf);
   if (r->gz == 1) inflateEnd(&r->z);
 }
 
@@ -214,12 +214,53 @@ static void match(Reading *r, unsigned long long h, Known *k) {
     if (j == k->n && k->n < 6) { k->chan[k->n++] = c; r->owned[c] = (unsigned char)(r->source + 1); }
   }
 }
-static void matchName(Reading *r, const char *name, Known *k) {
-  char key[200];
-  live_name_key(name, key, sizeof key);
+// Public guides shorten names, and some put the country in: "BBC One N West HD", "SkySp F1",
+// "NRK1 Norway (NO,nb-NO)". What the name is when that is written out, "" = the same.
+static void longName(const char *name, int country, char *dst, size_t size) {
+  static const char *const UK[][2] = {
+    { " lon ", " " }, { " yorks ", " yorkshire " }, { " n west ", " north west " }, { " s west ", " south west " }, { " s east ", " south east " },
+    { " e mid ", " east midlands " }, { " wm ", " west midlands " }, { " ni ", " northern ireland " }, { " scot ", " scotland " }, { " wal ", " wales " },
+    { " ci ", " channel islands " }, { " sth ", " south " }, { " ne and c ", " north east cumbria " }, { " rb ", " red button " },
+    { " sky sp ", " sky sports " }, { " fball ", " football " }, { " pl ", " premier league " }, { " main ev ", " main event " }, { " u and ", " u " } };
+  char t[310], p[300], land[60];
+  const char *o = strstr(name, " (");
+  size_t w = 0, n = o && o > name ? (size_t)(o - name) : strlen(name);
+  dst[0] = 0;
+  t[w++] = ' ';
+  for (size_t i = 0; i < n && w < sizeof p - 3; i++) {       // "EastHD" is two words
+    if (i && isupper((unsigned char)name[i]) && islower((unsigned char)name[i - 1])) t[w++] = ' ';
+    t[w++] = name[i];
+  }
+  t[w] = 0;
+  live_plain(t, p, sizeof p);
+  snprintf(t, sizeof t, " %s ", p);
+  snprintf(land, sizeof land, " %s ", country >= 0 ? live_country_name(country) : "?");
+  for (char *c = land; *c; c++) *c = (char)tolower((unsigned char)*c);
+  w = strlen(t); n = strlen(land);
+  if (w > n + 1 && !strcmp(t + w - n, land)) t[w - n + 1] = 0;
+  if (country >= 0 && !strcmp(live_country_code(country), "UK"))
+    for (unsigned i = 0; i < sizeof UK / sizeof UK[0]; i++) {
+      char *at = strstr(t, UK[i][0]);
+      size_t from = strlen(UK[i][0]), to = strlen(UK[i][1]);
+      if (!at || strlen(t) - from + to >= sizeof t) continue;
+      memmove(at + to, at + from, strlen(at + from) + 1);
+      memcpy(at, UK[i][1], to);
+    }
+  snprintf(dst, size, "%s", t);
+}
+static void matchKey(Reading *r, const char *key, Known *k) {
   if (!key[0]) return;
   if (r->country >= 0) { match(r, nameWord(live_country_code(r->country), key), k); match(r, nameWord("?", key), k); }
   else match(r, nameWord("*", key), k);
+}
+static void matchName(Reading *r, const char *name, Known *k) {
+  char key[200], other[200], t[310];
+  live_name_key(name, key, sizeof key);
+  matchKey(r, key, k);
+  if (k->n) return;
+  longName(name, r->country, t, sizeof t);
+  live_name_key(t, other, sizeof other);
+  if (strcmp(other, key)) matchKey(r, other, k);
 }
 static void channel(Reading *r, const char *s, const char *end) {
   char id[200], key[200], name[200], land[3];
@@ -247,10 +288,10 @@ static void channel(Reading *r, const char *s, const char *end) {
 }
 static int knownBy(Reading *r, unsigned long long id) {
   // A few hundred at the most, and the programs come channel by channel.
-  static _Thread_local int last;
-  if (last < r->nKnown && r->known[last].id == id) return last;
-  for (int i = 0; i < r->nKnown; i++) if (r->known[i].id == id) return last = i;
-  return -1;
+  if (r->lastId == id && r->lastOf == r->nKnown) return r->last;
+  r->lastId = id; r->lastOf = r->nKnown; r->last = -1;
+  for (int i = 0; i < r->nKnown; i++) if (r->known[i].id == id) { r->last = i; break; }
+  return r->last;
 }
 static unsigned keepText(Reading *r, const char *s) {
   size_t n = strlen(s) + 1;
@@ -318,10 +359,10 @@ static void programme(Reading *r, const char *s, const char *end) {
   q.kind = (unsigned char)live_cat_kind(&cats);
   for (int i = 0; i < r->known[k].n; i++) {
     if (r->nProg == r->roomProg) {
-      int room = r->roomProg * 2;
+      int room = r->roomProg * 2 > PROGS_MAX ? PROGS_MAX : r->roomProg * 2;
       LiveProg *m;
       int *o;
-      if (room > PROGS_MAX) return;
+      if (room == r->roomProg) return;
       if (!(m = realloc(r->prog, sizeof *m * (size_t)room))) return;
       r->prog = m;
       if (!(o = realloc(r->of, sizeof *o * (size_t)room))) return;
@@ -396,7 +437,7 @@ static int takeRaw(void *u, const char *d, size_t n) {
 }
 static void begin(Reading *r, int source, int country) {
   if (r->gz == 1) inflateEnd(&r->z);
-  r->gz = r->dead = 0; r->seen = 0; r->len = 0; r->nKnown = 0;
+  r->gz = r->dead = 0; r->seen = 0; r->len = 0; r->nKnown = 0; r->lastId = 0;
   r->source = source; r->country = country;
 }
 // Channels this source knew by name but had nothing for stay open for the next one.
@@ -419,7 +460,7 @@ static int byChannel(const void *a, const void *b) {
 }
 static int byKey(const void *a, const void *b) { LiveKey x = ((const Entry *)a)->key, y = ((const Entry *)b)->key; return x < y ? -1 : x > y; }
 
-static LiveGuide *made(Reading *r) {
+static LiveGuide *made(Reading *r, int onTheWay) {
   LiveGuide *g = calloc(1, sizeof *g);
   int *order = malloc(sizeof(int) * (size_t)(r->nProg + 1)), last = -1;
   if (g) { g->prog = malloc(sizeof *g->prog * (size_t)(r->nProg + 1)); g->ent = malloc(sizeof *g->ent * (size_t)(r->l->n + 1)); }
@@ -443,7 +484,10 @@ static LiveGuide *made(Reading *r) {
   }
   free(order);
   qsort(g->ent, (size_t)g->nEnt, sizeof *g->ent, byKey);
-  g->text = r->text; g->used = r->used; r->text = NULL;
+  g->used = r->used;
+  if (!onTheWay) { g->text = r->text; r->text = NULL; }
+  else if ((g->text = malloc(r->used))) memcpy(g->text, r->text, r->used);
+  else { freeGuide(g); return NULL; }
   g->at = (long long)r->now;
   return g;
 }
@@ -464,7 +508,7 @@ LiveGuide *live_guide_read(const LiveList *l, const char *const *files, const in
     endSource(&r);
   }
   if (r.out) fclose(r.out);
-  g = made(&r);
+  g = made(&r, 0);
   finished(&r); free(r.prog); free(r.of); free(r.text);
   return g;
 }
@@ -523,8 +567,17 @@ static char own[768];
 static unsigned tried; static time_t triedAt;
 
 typedef struct { char url[900]; int country; } From;
-#define FROM_MAX 48
-static struct { LiveList *l; From from[FROM_MAX]; int n; unsigned sources; int disk, net; LiveGuide *out; } job;
+#define FROM_MAX 128
+static struct { LiveList *l; From from[FROM_MAX]; int n; unsigned sources; int disk, net, early; LiveGuide *out; } job;
+// With many countries the whole takes minutes on a TV. Somebody without any guide gets what there
+// is so far now and then; its texts are still in the file that is being written (`early`).
+#ifndef EARLY_MS
+#define EARLY_MS 6000u
+#endif
+static LiveGuide *_Atomic onTheWay;
+#define FIRSTS 64
+static LiveKey firstKey[FIRSTS]; static int nFirst;       // whose countries are read before the others
+void live_guide_first(const LiveKey *k, int n) { nFirst = n < FIRSTS ? n : FIRSTS; if (nFirst > 0) memcpy(firstKey, k, sizeof *k * (size_t)nFirst); }
 static atomic_int running, done;
 static volatile int cancel;
 static pthread_t thread;
@@ -543,11 +596,13 @@ static void useIt(LiveGuide *g, const LiveList *l) {
 }
 void live_guide_use(LiveGuide *g, const LiveList *l) { if (guide != g) freeGuide(guide); useIt(g, l); readyNow = 1; }
 
+static unsigned msNow(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (unsigned)((unsigned long long)t.tv_sec * 1000ull + (unsigned long long)t.tv_nsec / 1000000ull); }
 static int stopNow(void *u) { (void)u; return cancel; }
 static void *work(void *u) {
   Reading r;
   char path[512] = "", tmp[540];
   int got = 0;
+  unsigned handed = msNow();
   (void)u;
 #ifdef __linux__
   setpriority(PRIO_PROCESS, 0, 12);
@@ -568,13 +623,20 @@ static void *work(void *u) {
     static const char *const head[] = { "Accept: */*", NULL };
     NetStream s = { 0 };
     int before = r.nProg, open = 0;
+    unsigned since = msNow();
     for (int c = 0; c < job.l->n; c++) open += !r.owned[c] && (job.from[i].country < 0 || job.l->group[job.l->chan[c].group].country == job.from[i].country);
     if (!open) continue;                   // the ones before had all of them
     begin(&r, i, job.from[i].country);
     if (!net_stream(job.from[i].url, head, 0, 0, 30000, takeRaw, stopNow, &r, &s, NULL, 0) && !r.seen) continue;
     endSource(&r);
     got += r.nProg - before;
-    printf("[live] guide %d of %d: %d program(s)\n", i + 1, job.n, r.nProg - before);
+    if (job.early && got && !cancel && i < job.n - 1 && msNow() - handed > EARLY_MS) {
+      LiveGuide *g, *old;
+      if (r.out) fflush(r.out);
+      if ((g = made(&r, 1))) { g->early = 1; g->sources = 0; old = atomic_exchange(&onTheWay, g); freeGuide(old); }
+      handed = msNow();
+    }
+    printf("[live] guide %d of %d: %d program(s), %.1f MB read in %u ms\n", i + 1, job.n, r.nProg - before, (double)r.seen / 1e6, msNow() - since);
     fflush(stdout);
   }
   if (r.out) {
@@ -585,12 +647,13 @@ static void *work(void *u) {
     data_fs_free();
     if (bad) got = 0;
   }
-  if (got && !cancel && (job.out = made(&r))) { job.out->sources = job.sources; store(job.out); }
+  if (got && !cancel && (job.out = made(&r, 0))) { job.out->sources = job.sources; store(job.out); }
   finished(&r); free(r.prog); free(r.of); free(r.text);
   atomic_store(&done, 1);
   return NULL;
 }
 static int launch(void) {
+  freeGuide(atomic_exchange(&onTheWay, NULL));
   cancel = 0; atomic_store(&done, 0); atomic_store(&running, 1);
   if (!pthread_create(&thread, NULL, work, NULL)) return 1;
   atomic_store(&running, 0); live_list_release(job.l); job.l = NULL;
@@ -611,9 +674,11 @@ static void choose(const LiveList *l) {
     int only = getenv("NV_LIVE_ONE_GUIDE") != NULL;   // the walks: the list's own, and nothing from the net
     unsigned char pluto[256] = { 0 };
     for (int i = 0; i < l->n; i++) { const char *h = LIVE_TEXT(l, l->chan[i].hint); int c = l->group[l->chan[i].group].country; if (c >= 0 && c < 256 && (strstr(h, "/plu-") || strstr(h, "pluto.tv"))) pluto[c] = 1; }
-    for (int g = 0; g < l->nGroups; g++) {
-      int c = l->group[g].country;
-      if (c < 0 || only) continue;
+    for (int k = -nFirst; k < l->nGroups; k++) {
+      int at = k < 0 ? live_find(l, firstKey[k + nFirst]) : k, c;
+      if (at < 0 || only) continue;
+      c = l->group[k < 0 ? l->chan[at].group : at].country;
+      if (c < 0) continue;
       if (pluto[c]) {
         char low[3] = { (char)tolower(live_country_code(c)[0]), (char)tolower(live_country_code(c)[1]), 0 };
         snprintf(u, sizeof u, "https://i.mjh.nz/PlutoTV/%s.xml.gz", !strcmp(low, "uk") ? "gb" : low); from(u, c);
@@ -626,7 +691,7 @@ static void choose(const LiveList *l) {
       else if (s->kind == LS_LOGIN && live_login_guide(i, u, sizeof u)) from(u, -1);
     }
   }
-  { unsigned long long h = FNV0; for (int i = 0; i < job.n; i++) h = fnv(job.from[i].url, h); job.sources = (unsigned)(h ^ (h >> 32)); }
+  { unsigned long long h = 0; for (int i = 0; i < job.n; i++) h += fnv(job.from[i].url, FNV0); job.sources = (unsigned)(h ^ (h >> 32)); }
 }
 
 void live_guide_start(void) {
@@ -642,6 +707,9 @@ void live_guide_own(const char *url) { snprintf(own, sizeof own, "%s", url ? url
 void live_guide_pump(void) {
   const LiveList *l;
   if (atomic_load(&running)) {
+    LiveGuide *g = atomic_exchange(&onTheWay, NULL);
+    if (g && (!on || cancel)) freeGuide(g);
+    else if (g) { freeGuide(guide); useIt(g, live_list()); mappedSerial = live_list_serial(); printf("[live] guide so far: %d program(s), %d channel(s)\n", g->nProg, covered); fflush(stdout); }
     if (!atomic_load(&done)) goto map;
     pthread_join(thread, NULL);
     atomic_store(&running, 0);
@@ -662,6 +730,7 @@ void live_guide_pump(void) {
     triedAt = time(NULL); tried = live_list_serial();
     memset(&job, 0, sizeof job);
     choose(l);
+    job.early = !covered;
     // Old, or made for other channels.
     if (job.n && (!guide || job.sources != guide->sources || (long long)time(NULL) - guide->at > OLD_S)) {
       static time_t asked; static unsigned askedFor;
@@ -693,7 +762,7 @@ int live_prog_text(const LiveProg *p, char *dst, unsigned size) {
   size_t n;
   dst[0] = 0;
   if (!p || !p->text) return 0;
-  if (!textFile && !(textFile = data_path(path, sizeof path, FILE_TEXT) ? fopen(path, "rb") : NULL)) return 0;
+  if (!textFile && !(textFile = data_path(path, sizeof path - 4, FILE_TEXT) ? fopen(guide->early ? strcat(path, ".tmp") : path, "rb") : NULL)) return 0;
   if (fseek(textFile, (long)p->text, SEEK_SET)) return 0;
   n = fread(dst, 1, size - 1, textFile);
   dst[n] = 0;

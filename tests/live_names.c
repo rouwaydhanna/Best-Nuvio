@@ -24,6 +24,10 @@ int main(void) {
   name("SE | TV3 \xe1\xb4\xb4\xe1\xb4\xb0", "TV3", 3);
   name("SWE - Kanal 5 4K HEVC", "Kanal 5", 5);
   name("Aryen TV (1080p) [Not 24/7]", "Aryen TV", 3);
+  name("Star Vijay UK (396p)", "Star Vijay UK", 0);
+  name("TCM Latin America  Brazil (1306p)", "TCM Latin America Brazil", 4);
+  name("Radio 538 (270p)", "Radio 538", 0);
+  name("Kanal (12p)", "Kanal (12p)", 2);
   name("Auction Hunters (Sweden)", "Auction Hunters", 2);
   name("Anand TV (United Kingdom)", "Anand TV", 2);
   name("IT Crowd", "IT Crowd", 2);

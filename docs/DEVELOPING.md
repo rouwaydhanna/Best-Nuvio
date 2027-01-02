@@ -106,6 +106,11 @@ Off until Settings > Live TV turns it on, and then a place of its own in the top
   subtitles, and a main list on the disk. Picture and sound go straight from the server to the TV.
 - In the TV's log: `[live] tried ...`, `no picture ... visits N` (how often the TV came to our
   address), `on ... after N ms`, and `[relay] visit N`.
+- The guide (`live_guide.c`): one public file a country, Pluto's own before it. The whole world is
+  some 80 files and 1.3 GB unpacked: 6 s of one core here, read on a thread of low priority. Who
+  has no programs yet gets what was read so far every 6 s (`onTheWay`), and the countries of the
+  last channel, the recent ones and the favorites come first (`live_guide_first`). Names that a
+  guide shortens ("BBC One N West", "NRK1 Norway (NO,nb-NO)") are written out in `longName`.
 - Addresses carry logins: neither they nor the channels' names go to the log.
 - Addresses that end like a film file (.mkv, .mp4) are films of the provider, and left out.
 - Walks: option `live:N` is a pretend list of N channels with a guide (`tools/walk/live.py`),
