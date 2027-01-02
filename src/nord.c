@@ -109,7 +109,7 @@ static int idOf(const char *code) {
 }
 int nord_has(const char *country) { return idOf(country) > 0; }
 
-static const char *fake(void) {        // a pretend Nord, for tests and walks: "PORT API ROOTS". Never on the TV
+static const char *fake(void) {        // a pretend Nord, for tests and walks: "PORT API ROOTS", and maybe PORT of the Swedish servers. Never on the TV
 #ifdef NV_MAC_VIDEO
   const char *f = getenv("NV_FAKE_NORD");
   return f && f[0] ? f : NULL;
@@ -202,7 +202,7 @@ static int viaOf(const char *country, NetVia *v) {      // 0 = no login, or no s
   if (!ready) return 0;
   v->port = 89;
   snprintf(v->roots, sizeof v->roots, "%s", roots);
-  if (fake()) { sscanf(fake(), "%d %*s %511s", &v->port, v->roots); snprintf(v->host, sizeof v->host, "localhost"); }
+  if (fake()) { int se = 0; sscanf(fake(), "%d %*s %511s %d", &v->port, v->roots, &se); if (se && !strcasecmp(country, "SE")) v->port = se; snprintf(v->host, sizeof v->host, "localhost"); }
   return 1;
 }
 int nord_through(const char *country) {
@@ -245,7 +245,8 @@ static void call(void) {                 // with allLock: somebody has to see to
   if (A.looks) pthread_detach(t);
 }
 static void down(int why) {              // with allLock
-  if (A.state == NORD_OFF || (A.state == NORD_DOWN && A.why == why)) return;
+  // Without a login only a login helps (begin): whoever was still asking with the old one has no say.
+  if (A.state == NORD_OFF || (A.state == NORD_DOWN && (A.why == why || A.why == NORD_NO_LOGIN))) return;
   A.state = NORD_DOWN; A.why = why;
   pthread_cond_broadcast(&allCame);
   printf("[nord] all of it: down, %s\n", why == NORD_REFUSED ? "the login is refused" : why == NORD_NO_LOGIN ? "there is no login" : why == NORD_CANT ? "this TV can't" :
@@ -272,7 +273,7 @@ static void allHeard(int how) {
   const long long now = msNow();
   if (how != 1) nord_next(ALL);
   pthread_mutex_lock(&allLock);
-  if (A.state != NORD_OFF) {
+  if (A.state != NORD_OFF && !(A.state == NORD_DOWN && A.why == NORD_NO_LOGIN)) {
     if (how == 1) {
       A.lastOk = now; A.fails = A.refused = 0; A.firstFail = 0;
       if (A.state != NORD_UP) { A.state = NORD_UP; A.why = 0; A.ups++; printf("[nord] all of it: up\n"); fflush(stdout); }

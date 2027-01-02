@@ -98,6 +98,12 @@ static void works(void) {
   st = live_relay_look(at("/main.m3u8"), "", "/tmp/nord-all-look.m3u8", &l); wentIn("a channel", st && l.relay[0] && !l.file[0]);
   n = tv(l.relay, ""); st = tv(beside(l.relay, "2.m3u8"), ""); wentIn("has its pieces through the app too", n > 0 && st > 0 && !strstr(body, "http"));
 
+  // Closed to everybody but the UK, while everything goes through Sweden.
+  st = live_relay_look(at("/uk.m3u8"), "", NULL, &l); wentIn("a channel of the UK turns Sweden away", !st && l.shut && live_relay_was_shut(at("/other")) && !live_relay_was_shut("http://a.b/uk"));
+  st = live_relay_abroad(at("/uk.m3u8"), "", "UK", &l); wentIn("and comes through the UK", st && l.relay[0]);
+  n = tv(l.relay, ""); st = tv(beside(l.relay, "p0.ts"), ""); wentIn("with its pieces", n > 0 && st == 1000 && body[0] == 'B' && !strstr(body, "http"));
+  t = net_download(at("/uk.m3u8"), 5); wentIn("and everything else still goes through Sweden", !t); free(t);
+
   live_relay_ask(way, sizeof way); setenv("THROUGH", way, 1); setenv("WORLD", world, 1);
   st = system("node tests/nord_all.cjs"); wentIn("the plugin service asks the app", st == 0);
 }
@@ -108,7 +114,7 @@ static void home(void) {
 }
 static pid_t nord(void) {
   pid_t p = fork();
-  if (!p) { char *a[] = { "python3", "tests/nord.py", getenv("NORD_DIR"), getenv("NORD_PORT"), getenv("NORD_API"), NULL }; execvp(a[0], a); _exit(1); }
+  if (!p) { char *a[] = { "python3", "tests/nord.py", getenv("NORD_DIR"), getenv("NORD_PORT"), getenv("NORD_API"), "", getenv("NORD_SE"), NULL }; execvp(a[0], a); _exit(1); }
   return p;
 }
 static void gone(void) {

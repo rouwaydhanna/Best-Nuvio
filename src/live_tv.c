@@ -400,8 +400,11 @@ static void hush(void) {                    // lets go of the video, if it is st
 }
 static void *askThread(void *u) {
   Ask *a = u;
-  a->ok = a->look ? live_relay_look(a->from, a->head, a->file[0] ? a->file : NULL, &a->at) : live_address(a->source, a->kept, a->from, sizeof a->from);
-  if (a->look && !a->ok && a->at.shut && a->land[0]) a->ok = live_relay_abroad(a->from, a->head, a->land, &a->at);
+  // A server that turned us away before is asked through the channel's country at once.
+  const int first = a->look && a->land[0] && live_relay_was_shut(a->from);
+  if (first) a->ok = live_relay_abroad(a->from, a->head, a->land, &a->at);
+  if (!a->ok) a->ok = a->look ? live_relay_look(a->from, a->head, a->file[0] ? a->file : NULL, &a->at) : live_address(a->source, a->kept, a->from, sizeof a->from);
+  if (!first && a->look && !a->ok && a->at.shut && a->land[0]) a->ok = live_relay_abroad(a->from, a->head, a->land, &a->at);
   if (atomic_exchange(&a->done, 1) == 2) free(a);      // nobody waits any more
   return NULL;
 }
