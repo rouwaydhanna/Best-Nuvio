@@ -467,13 +467,13 @@ static void photosOfCast(CatItem *d, const char *imdbSeries, int series2) {
     }
   } else photosSoByName(d, imdbSeries, series2, idTmdb);   // photos even without the Cast option
 
-  // Where to watch, in the country picked in Find, else Sweden (Roro's).
+  // Where to watch, in the country picked in Find, else the US (Roro watches mostly American titles).
   snprintf(url, sizeof url, "%s/%s/%ld/watch/providers?api_key=%s",
            TMDB, series2 ? "tv" : "movie", idTmdb, key2);
   body_text = net_download(url, 20);
   if (body_text) {
     char country[3];
-    if (!showcase_region_chosen(country)) snprintf(country, sizeof country, "SE");
+    if (!showcase_region_chosen(country)) snprintf(country, sizeof country, "US");
     providersOf(d, body_text, country);
     free(body_text);
   }
