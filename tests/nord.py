@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """A pretend NordVPN, for tests/nord.sh and the walks (option nord).
 
-  nord.py DIR PORT API_PORT [refuses|blocked]
+  nord.py DIR PORT API_PORT [MODE [SWEDEN]]
 
 PORT is the secure proxy: it takes the login below, and answers for whatever it is asked to
 reach (the page that says where one is, the BBC's playlists and pieces), like the real one would
 from the UK. What is on 127.0.0.1 (live.py of the walks) is really fetched, with "X-From: GB". API_PORT says which servers there are. DIR gets the certificate to check it with.
 "refuses": the login is never right. "blocked": the BBC turns everybody away. "all": the world sees
-us in Sweden. While there is a file DIR/shut, the proxy answers nobody."""
+us in Sweden. SWEDEN is a second
+port, for the Swedish servers ("X-From: SE"). While there is a file DIR/shut, the proxy answers nobody."""
 import base64, http.client, http.server, json, os, re, socketserver, ssl, subprocess, sys, threading
 USER, WORD = "abcdefghijklmnopqrstuvwx", "zyxwvutsrqponmlkjihgfedc"
 where, port, api = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+sweden = int(sys.argv[5]) if len(sys.argv) > 5 else 0
 mode = sys.argv[4] if len(sys.argv) > 4 else ""
 cert, key = where + "/nord.pem", where + "/nord.key"
 if not os.path.exists(cert):
@@ -85,7 +87,7 @@ class Proxy(socketserver.BaseRequestHandler):
                         d = s.recv(65536)
                         if not d: return
                         rest += d
-                    c = http.client.HTTPConnection(host, int(to), 20); c.request(ask.split()[0].decode(), path, rest[:size] or None, dict(given, **{"X-From": "GB"}))
+                    c = http.client.HTTPConnection(host, int(to), 20); c.request(ask.split()[0].decode(), path, rest[:size] or None, dict(given, **{"X-From": "SE" if self.server.server_address[1] == sweden else "GB"}))
                     r = c.getresponse(); s.sendall(b"HTTP/1.1 %d X\r\n" % r.status + b"".join(b"%s: %s\r\n" % (k.encode(), v.encode()) for k, v in r.getheaders()) + b"\r\n")
                     while True:
                         d = r.read(1 << 16)
@@ -115,4 +117,5 @@ class Many(socketserver.ThreadingTCPServer): allow_reuse_address = daemon_thread
 
 
 threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", api), Api).serve_forever, daemon=True).start()
+if sweden: threading.Thread(target=Many(("127.0.0.1", sweden), Proxy).serve_forever, daemon=True).start()
 Many(("127.0.0.1", port), Proxy).serve_forever()

@@ -367,6 +367,7 @@ double video_buffer_end(void) { return 0; }
 int    video_moves(void) { return video_pos() > .05; }
 void   video_set_private(int yes) { (void)yes; }
 void   video_set_hls(int yes) { hlsAsk = yes; }
+void   video_set_hls_start(int kbps) { (void)kbps; }
 int    video_sized(void) { return video_ready(); }
 void video_set_dv(int dv) { (void)dv; }
 void video_set_film(int may) { (void)may; }
@@ -730,7 +731,7 @@ static int       vidW = 1920, vidH = 1080, vidRate = 30;
 static double    heardAt;                     // the last position the TV told, -1 = none yet
 static int       moves;                       // and it was another one than before
 static int       privateAsk, isPrivate;       // see video_set_private
-static int       hlsAsk, isHls;               // see video_set_hls
+static int       hlsAsk, isHls, hlsStartAsk, hlsStart;               // see video_set_hls
 static int       vidRateReceived;
 static long      vidBits;
 static char      vidScan[24] = "progressive";
@@ -2201,6 +2202,7 @@ int video_play(const char *url) {
   keepPaused = 0;
   isPrivate = privateAsk; privateAsk = 0;
   isHls = hlsAsk; hlsAsk = 0;
+  hlsStart = hlsStartAsk; hlsStartAsk = 0;
   filmMay = filmAsk; filmAsk = 0;   // a trailer after a film is none
   tvMuteWants = 0;   // a new source plays with sound unless the trailer asks again
   startLoad = startRequest; startRequest = 0.0; startRetainedEm = 0;
@@ -2533,6 +2535,9 @@ static int playInner(const char *url, int withDV) {
   }
   { char hh[768];
     buildHttpHeader(hh, sizeof hh);
+    // 1920x1080 is the most it takes when no size is named.
+    char sharp[120] = "";
+    if (isHls && hlsStart > 0) snprintf(sharp, sizeof sharp, "\"adaptiveStreaming\":{\"maxWidth\":3840,\"maxHeight\":2160,\"bps\":{\"start\":%lld}},", (long long)hlsStart * 1000);
   snprintf(load, sizeof load,
       "{\"payload\":{%s\"option\":{%s"
       "\"appId\":\"" NV_APP_ID "\","
@@ -2541,7 +2546,7 @@ static int playInner(const char *url, int withDV) {
       "\"uri\":\"%s\",\"type\":\"media\"}",
       // BESIDE "option", not in it: LG's media server reads payload.mediaTransportType. What a
       // film needs to jump in its file means nothing to a channel, and LG's browser leaves it out.
-      isHls ? "\"mediaTransportType\":\"HLS\"," : "", isHls ? "" : "\"useSeekableRanges\":true,",
+      isHls ? "\"mediaTransportType\":\"HLS\"," : "", isHls ? sharp : "\"useSeekableRanges\":true,",
       dolby, hh, isHls ? "" : "\"bufferControl\":{\"userBufferCtrl\":false},",
       // On the ACB path the id is any marker (it just can't be empty, see
       // above); on webOS 5's it's the REAL address of the exported plane and a
@@ -3068,6 +3073,7 @@ double video_buffer_end(void) { return bufferSec; }
 int    video_moves(void) { return moves; }
 void   video_set_private(int yes) { privateAsk = yes; }
 void   video_set_hls(int yes) { hlsAsk = yes; }
+void   video_set_hls_start(int kbps) { hlsStartAsk = kbps; }
 int    video_sized(void) { return sawVideo; }
 int    video_playing(void)  { return is_playing; }
 int    video_ready(void)   { return ready; }

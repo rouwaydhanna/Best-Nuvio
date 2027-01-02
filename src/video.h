@@ -150,6 +150,10 @@ void   video_set_private(int yes);
 // beside "option" in the load, as LG's own browser does. Without it uMS takes the address and
 // loads nothing, with no error (seen on the C4, 2.27.1). Call BEFORE video_play; it counts once.
 void   video_set_hls(int yes);
+// The quality such a playlist opens in: the best one that needs no more than this. LG's player
+// starts low and climbs when nobody says (option.adaptiveStreaming.bps.start, webOS 3 and on).
+// It goes down by itself when the connection can't keep up. Counts once, like the one above.
+void   video_set_hls_start(int kbps);
 int    video_sized(void);      // 1 once this source told its size: video_width is not a guess any more
 double video_buffer_end(void); // how far the buffer covers (s); 0 if unknown
 // How long (ms) the pipeline has been stopped waiting for data, from uMS's

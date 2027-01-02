@@ -233,6 +233,7 @@ long stream_points(const Stream *s);
 // The most the speed test found this connection carries. Kept on the disk: a source that
 // needs more is not the best one.
 void stream_set_speed(int kbps);
+int  stream_speed(void);               // 0 = never measured
 // What films have shown since: one of this weight kept stopping to load, or played for ten
 // minutes without a stop (stall_watch.h). Kept as well.
 void stream_weight_stopped(int kbps);
