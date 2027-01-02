@@ -1490,6 +1490,10 @@ static void summaryDaList(Summary *rs) {
 // reads as if the channel didn't exist in the addon; what FrostView says with
 // {"streams":[]} is that there's no link for it RIGHT NOW — the same channels
 // get sources again later.
+static int refused(const char *name) {      // net.c talks to its server no more (trusted.h)
+  for (int i = 0; i < addons_n(); i++) if (!strcmp(addons_name(i), name)) return net_refused(addons_base(i)) != 0;
+  return 0;
+}
 int addons_reason_empty(char *dst, unsigned n) {
   const Summary *r = &summary;
   int channel = !strcmp(targetKind, "tv") || !strcmp(targetKind, "channel");
@@ -1511,7 +1515,9 @@ int addons_reason_empty(char *dst, unsigned n) {
       ? snprintf(dst, n, i18n("%s answered: it doesn't have this title"), r->empty)
       : snprintf(dst, n, i18n("%d add-ons answered: none has this title"), r->replied);
   else if (!r->replied)
-    r->noReply == 1
+    r->noReply == 1 && refused(r->mute)
+      ? snprintf(dst, n, i18n("%s is blocked, because it can't prove who it is (Settings, This TV)"), r->mute)
+    : r->noReply == 1
       ? snprintf(dst, n, i18n("%s didn't answer"), r->mute)
       : snprintf(dst, n, i18n("%d add-ons didn't answer"), r->noReply);
   else

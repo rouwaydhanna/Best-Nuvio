@@ -242,6 +242,28 @@ int net_stream(const char *url, const char *const *headers, long long from, long
                unsigned long stallMs, int (*take)(void *u, const char *data, size_t n),
                int (*stop)(void *u), void *u, NetStream *res, char *final, unsigned sizeFinal);
 
+// WHO IS AT THE OTHER END. Every https server has to show a certificate for its name from
+// somebody on the app's own list (art/net/roots.pem; the TV's is from the factory). One that
+// can't is refused before anything of the request is sent: logins go along with many of them.
+// What keeps the app alive when it is the TV that is wrong, and not the servers:
+//   NET_CHECK_NO_LIST  the list is missing or can't be read: not checked
+//   NET_CHECK_CLOCK    the TV's clock is behind this version of the app: not checked until it is right
+//   NET_CHECK_CANT     on this TV no server has ever passed and several in a row did not: not
+//                      checked until the next start. Once one has passed (net_check_proven) that
+//                      way is closed, or whoever sits in between could use it.
+// Until net_check_start() nothing is checked (the tests).
+enum { NET_CHECK_ON, NET_CHECK_OFF, NET_CHECK_NO_LIST, NET_CHECK_CLOCK, NET_CHECK_CANT };
+void net_check_start(const char *roots, int proven);
+void net_check(int on);              // the person's choice
+int  net_check_state(void);          // one of the above
+int  net_check_proven(void);
+enum { NET_WHY_EXPIRED = 1, NET_WHY_EARLY, NET_WHY_NAME, NET_WHY_ISSUER, NET_WHY_SELF, NET_WHY_OTHER };
+typedef struct { char host[96], from[96]; int why, allowed; } NetServer;   // from: who led there, often itself; why 0: allowed, and not seen yet
+int  net_servers(NetServer *out, int max);           // refused or allowed, any thread
+unsigned net_servers_version(void);                  // another number when one of these changed
+void net_server_allow(const char *host, int yes);    // from now on without a check
+int  net_refused(const char *url);                   // why the server of `url` is refused now, 0 = it is not
+
 // THROUGH ANOTHER COUNTRY: from here on the requests OF THIS THREAD go through the HTTPS proxy
 // `v`, until net_via(NULL). Everybody else's keep the normal connection. Only the address's
 // host is told to the proxy; what is asked there stays between us and that host (on https).

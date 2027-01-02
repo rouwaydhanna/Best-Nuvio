@@ -64,6 +64,7 @@
 #include "dolby_card.h"
 #include "nord.h"
 #include "nord_card.h"
+#include "trusted.h"
 #include "yours.h"
 #include "keyboard.h"
 #include "library.h"
@@ -596,6 +597,7 @@ static void swapScreen(Screen_ new2) {
   truehd_card_dismiss();
   dolby_card_dismiss();
   nord_card_dismiss();
+  trusted_card_dismiss();
   // Only between screens that actually draw something under the bar: login
   // and profile pick have their own entrances.
   swapWas = swapPhase == 2 ? anim_smooth(1.0f - swapT) : 0.0f;
@@ -3586,6 +3588,7 @@ void app_update(float dt, Uint32 now) {
   alerts_update(dt, now);
   island_update(dt, now);
   devmode_step(now);
+  trusted_step();
   if (backup_step(now)) setupBack();
   // Program reminders: only with someone inside the app (not on login nor the
   // profile picker), at most one check per second.

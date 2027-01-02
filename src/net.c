@@ -459,6 +459,14 @@ int net_stream(const char *url, const char *const *cab, long long from, long lon
   return 0;
 }
 void net_via(const NetVia *v) { (void)v; }
+void net_check_start(const char *roots, int proven) { (void)roots; (void)proven; }   // the browser checks
+void net_check(int on) { (void)on; }
+int  net_check_state(void) { return NET_CHECK_ON; }
+int  net_check_proven(void) { return 1; }
+int  net_servers(NetServer *out, int max) { (void)out; (void)max; return 0; }
+unsigned net_servers_version(void) { return 0; }
+void net_server_allow(const char *host, int yes) { (void)host; (void)yes; }
+int  net_refused(const char *url) { (void)url; return 0; }
 int  net_via_status(void) { return 0; }
 int  net_via_able(char *what, unsigned size) { snprintf(what, size, "a browser"); return 0; }
 
@@ -534,6 +542,8 @@ static _Thread_local int netPartialOk;
 #define OPT_PROXY_VERIFYPEER  248
 #define OPT_PROXY_VERIFYHOST  249
 #define INFO_HTTP_CONNECTCODE 2097174
+#define OPT_CAINFO          10065
+#define INFO_SSL_VERIFYRESULT 2097165
 static _Thread_local NetVia netViaLocal;
 static _Thread_local int netViaSaid;
 
@@ -733,6 +743,187 @@ static void viaHeard(void *c) {
   if (curl_getinfo) curl_getinfo(c, INFO_HTTP_CONNECTCODE, &code);
   if (code) netViaSaid = (int)code;                // a kept connection is not asked for again
 }
+// --- who is at the other end (net.h)
+#define SERVERS 32
+#ifndef NOT_BEFORE
+#define NOT_BEFORE 1798675200L     // 2026-12-31: a clock before this version was made is wrong
+#endif
+#define CANT_AFTER 4               // servers that fail before one ever passed
+static pthread_mutex_t whoLock = PTHREAD_MUTEX_INITIALIZER;
+static NetServer who[SERVERS];
+static int nWho;
+static unsigned whoVersion = 1;
+static char whoRoots[512];
+static int whoOff, whoProven, whoCant, whoStarted, whoNoList;
+
+// "a.b:8443" of "https://x:y@a.b:8443/c", in small letters; "" without one.
+static void serverOf(const char *url, char *dst, size_t size) {
+  const char *h = url ? strstr(url, "://") : NULL, *e, *at;
+  size_t n;
+  dst[0] = 0;
+  if (!h) return;
+  h += 3; e = h + strcspn(h, "/?#");
+  for (at = h; at < e; at++) if (*at == '@') h = at + 1;
+  n = (size_t)(e - h);
+  if (n >= size) n = size - 1;
+  for (size_t i = 0; i < n; i++) dst[i] = (char)(h[i] >= 'A' && h[i] <= 'Z' ? h[i] + 32 : h[i]);
+  dst[n] = 0;
+  if (n > 4 && !strcmp(dst + n - 4, ":443")) dst[n - 4] = 0;
+}
+static int whoAt(const char *host) {          // with the lock
+  for (int i = 0; i < nWho; i++) if (!strcmp(who[i].host, host)) return i;
+  return -1;
+}
+static void whoDrop(int i) { memmove(&who[i], &who[i + 1], (size_t)(--nWho - i) * sizeof who[0]); whoVersion++; }
+static int whoState(void) {                   // with the lock
+  if (whoOff) return NET_CHECK_OFF;
+  if (!whoStarted || whoNoList) return NET_CHECK_NO_LIST;
+  if (time(NULL) < NOT_BEFORE) return NET_CHECK_CLOCK;
+  return whoCant ? NET_CHECK_CANT : NET_CHECK_ON;
+}
+void net_check_start(const char *roots, int proven) {
+  FILE *f = fopen(roots, "r");
+  long n = 0;
+  if (f) { fseek(f, 0, SEEK_END); n = ftell(f); fclose(f); }
+  pthread_mutex_lock(&whoLock);
+  snprintf(whoRoots, sizeof whoRoots, "%s", roots);
+  whoStarted = 1; whoNoList = n < 20000; whoProven = proven; whoCant = 0;
+  n = whoState();
+  pthread_mutex_unlock(&whoLock);
+  printf("[net] servers are %s\n", n == NET_CHECK_ON ? "checked" : n == NET_CHECK_CLOCK ? "not checked: the clock is wrong" : n == NET_CHECK_OFF ? "not checked: turned off" : "not checked: no list to check with");
+  fflush(stdout);
+}
+void net_check(int on) {
+  pthread_mutex_lock(&whoLock);
+  if (whoOff == on) { whoOff = !on; whoVersion++; if (!on) for (int i = nWho - 1; i >= 0; i--) if (!who[i].allowed) whoDrop(i); }
+  pthread_mutex_unlock(&whoLock);
+}
+int net_check_state(void)  { int n; pthread_mutex_lock(&whoLock); n = whoState(); pthread_mutex_unlock(&whoLock); return n; }
+int net_check_proven(void) { int n; pthread_mutex_lock(&whoLock); n = whoProven; pthread_mutex_unlock(&whoLock); return n; }
+unsigned net_servers_version(void) { unsigned n; pthread_mutex_lock(&whoLock); n = whoVersion; pthread_mutex_unlock(&whoLock); return n; }
+int net_servers(NetServer *out, int max) {
+  int n;
+  pthread_mutex_lock(&whoLock);
+  n = nWho < max ? nWho : max;
+  memcpy(out, who, (size_t)n * sizeof *out);
+  pthread_mutex_unlock(&whoLock);
+  return n;
+}
+int net_refused(const char *url) {
+  char h[96];
+  int i, why;
+  serverOf(url, h, sizeof h);
+  pthread_mutex_lock(&whoLock);
+  i = whoAt(h);
+  // Or it led to one that is.
+  for (int k = 0; i < 0 && k < nWho; k++) if (!strcmp(who[k].from, h)) i = k;
+  why = i >= 0 && !who[i].allowed ? who[i].why : 0;
+  pthread_mutex_unlock(&whoLock);
+  return why;
+}
+static int whoAdd(const char *host) {         // with the lock
+  int i = whoAt(host);
+  if (i >= 0) return i;
+  if (nWho == SERVERS) {                      // the oldest one that nobody allowed
+    for (i = 0; i < nWho && who[i].allowed; i++) {}
+    if (i == nWho) return -1;
+    whoDrop(i);
+  }
+  memset(&who[nWho], 0, sizeof who[0]);
+  snprintf(who[nWho].host, sizeof who[0].host, "%s", host); snprintf(who[nWho].from, sizeof who[0].from, "%s", host);
+  return nWho++;
+}
+void net_server_allow(const char *host, int yes) {
+  int i;
+  pthread_mutex_lock(&whoLock);
+  i = yes ? whoAdd(host) : whoAt(host);
+  if (i >= 0 && who[i].allowed != !!yes) {
+    who[i].allowed = !!yes; whoVersion++;
+    if (!yes && !who[i].why) whoDrop(i);
+  }
+  pthread_mutex_unlock(&whoLock);
+}
+static int whyOf(void *c, int r) {
+  long v = 0;
+  if (curl_getinfo) curl_getinfo(c, INFO_SSL_VERIFYRESULT, &v);      // OpenSSL's X509_V_ERR_*
+  return v == 10 ? NET_WHY_EXPIRED : v == 9 ? NET_WHY_EARLY : v == 18 || v == 19 ? NET_WHY_SELF : v == 2 || v == 20 || v == 21 ? NET_WHY_ISSUER :
+         v == 62 || r == 51 || v <= 1 ? NET_WHY_NAME : NET_WHY_OTHER;
+}
+// Every request goes through here. `get`: it can be asked once more at another address.
+static int perform(void *c, const char *url, int get) {
+  static const char *const WHY[] = { "", "its certificate has expired", "its certificate isn't valid yet", "its certificate is for another name", "nobody known vouches for its certificate", "it vouches for itself", "its certificate is no good" };
+  char host[96], to[96], *last = NULL;
+  long asked = 0;
+  int i, r, on, why, isHttps;
+  serverOf(url, host, sizeof host);
+  pthread_mutex_lock(&whoLock);
+  i = whoAt(host);
+  on = whoState() == NET_CHECK_ON && !(i >= 0 && who[i].allowed);
+  pthread_mutex_unlock(&whoLock);
+#ifdef NV_MAC_VIDEO
+  if (getenv("NV_FAKE_NORD") && netViaLocal.host[0]) on = 0;         // the pretend Nord answers for everybody
+#endif
+  if (on) {
+    curl_setopt(c, OPT_CAINFO, whoRoots);
+    curl_setopt(c, OPT_SSL_VERIFYPEER, (long)1);
+    curl_setopt(c, OPT_SSL_VERIFYHOST, (long)2);
+  }
+  r = curl_perform(c);
+  if (!on) return r;
+  if (curl_getinfo) curl_getinfo(c, INFO_URL_FINAL, &last);
+  serverOf(last && last[0] ? last : url, to, sizeof to);
+  isHttps = !strncasecmp(last && last[0] ? last : url, "https:", 6);
+  if (!r) {
+    if (!isHttps) return r;
+    pthread_mutex_lock(&whoLock);
+    if (!whoProven) { whoProven = 1; whoVersion++; }
+    i = whoAt(to);                            // it has put its certificate in order
+    if (i >= 0 && !who[i].allowed) whoDrop(i);
+    pthread_mutex_unlock(&whoLock);
+    return r;
+  }
+  if (r == 77) {                              // the list itself can't be read
+    pthread_mutex_lock(&whoLock); whoNoList = 1; whoVersion++; pthread_mutex_unlock(&whoLock);
+    printf("[net] the list to check servers with can't be read: not checked\n"); fflush(stdout);
+    curl_setopt(c, OPT_CAINFO, (char *)NULL);
+    curl_setopt(c, OPT_SSL_VERIFYPEER, (long)0); curl_setopt(c, OPT_SSL_VERIFYHOST, (long)0);
+    return curl_perform(c);
+  }
+  if (r != 60 && r != 51) return r;
+  if (netViaLocal.host[0]) {                  // it was the proxy that failed, and nord.c says so
+    if (curl_getinfo) curl_getinfo(c, INFO_HTTP_CONNECTCODE, &asked);
+    if (!asked) return r;
+  }
+  why = whyOf(c, r);
+  pthread_mutex_lock(&whoLock);
+  i = whoAdd(to);
+  on = i >= 0 && who[i].allowed;
+  if (i >= 0) {
+    if (!who[i].why || who[i].why != why || strcmp(who[i].from, host)) whoVersion++;
+    who[i].why = why; snprintf(who[i].from, sizeof who[i].from, "%s", host);
+  }
+  if (!whoProven && !whoCant && nWho >= CANT_AFTER) {
+    int n = 0;
+    for (int k = 0; k < nWho; k++) n += !who[k].allowed && who[k].why != NET_WHY_NAME;
+    if (n >= CANT_AFTER) {
+      whoCant = on = 1; whoVersion++;
+      for (int k = nWho - 1; k >= 0; k--) if (!who[k].allowed) whoDrop(k);
+      printf("[net] no server has ever passed on this TV: not checked until the next start\n");
+    }
+  }
+  pthread_mutex_unlock(&whoLock);
+  if (!on) printf("[net] %s is refused: %s\n", to, WHY[why]);
+  fflush(stdout);
+  if (on && get) {                            // allowed, but an honest one led there
+    char *there = last ? strdup(last) : NULL;
+    if (there) curl_setopt(c, OPT_URL, there);
+    curl_setopt(c, OPT_SSL_VERIFYPEER, (long)0); curl_setopt(c, OPT_SSL_VERIFYHOST, (long)0);
+    r = curl_perform(c);
+    free(there);
+  }
+  return r;
+}
+
 static unsigned long connectionMs(unsigned long deadlineMs) {
   unsigned long m = deadlineMs / 2;
   if (m < 2000) m = 2000;
@@ -748,11 +939,7 @@ static void optionsCommon(void *c, unsigned long deadlineMs) {
   curl_setopt(c, OPT_TCP_KEEPALIVE, (long)1);
   curl_setopt(c, OPT_TCP_KEEPIDLE, (long)15);
   curl_setopt(c, OPT_TCP_KEEPINTVL, (long)5);
-  // The addons are served by hosts with chains that this 2019 device does not
-  // know; its CA bundle is factory-made and is not updated. Verifying would
-  // refuse the owner's legitimate sources. The content is public media and the
-  // choice is written here on purpose.
-  curl_setopt(c, OPT_SSL_VERIFYPEER, (long)0);
+  curl_setopt(c, OPT_SSL_VERIFYPEER, (long)0);     // perform() says otherwise
   curl_setopt(c, OPT_SSL_VERIFYHOST, (long)0);
   curl_setopt(c, OPT_USERAGENT, "Nuvio/1.0 (webOS)");
   viaOptions(c);
@@ -1230,7 +1417,7 @@ static char *net_download_inner2(const char *url, int seconds, long *size,
       for (k = 0; cab[k]; k++) list = slist_append(list, cab[k]);
       if (list) curl_setopt(c, OPT_HTTPHEADER, list);
     }
-    r = curl_perform(c);
+    r = perform(c, url, 1);
     viaHeard(c);
     { long fresh_ones = -1;
       if (curl_getinfo) curl_getinfo(c, INFO_NUM_CONNECTS, &fresh_ones);
@@ -1357,7 +1544,7 @@ int net_url_final_cancel(const char *url, int seconds, char *dst, unsigned size,
     v.stoppedMs = 0;
     netCancelLocal = cancelled;
   }
-  r = curl_perform(c);
+  r = perform(c, url, 1);
   if (cancelled) { netCancelLocal = NULL; netCancelledLocal = 0; }
   if (!r) curl_getinfo(c, INFO_URL_FINAL, &end_pos);
   if (!r && end_pos) snprintf(dst, size, "%s", end_pos);
@@ -1409,7 +1596,7 @@ char *net_erase(const char *url, int seconds, const char *const *cab,
     for (k = 0; cab && cab[k]; k++) list = slist_append(list, cab[k]);
     if (list) curl_setopt(c, OPT_HTTPHEADER, list);
   }
-  r = curl_perform(c);
+  r = perform(c, url, 0);
   { long h = 0;
     if (!r && curl_getinfo) curl_getinfo(c, INFO_RESPONSE_CODE, &h);
     if (status) *status = (int)h;
@@ -1453,7 +1640,7 @@ char *net_post_st(const char *url, int seconds, const char *const *cab,
     for (k = 0; cab && cab[k]; k++) list = slist_append(list, cab[k]);
     if (list) curl_setopt(c, OPT_HTTPHEADER, list);
   }
-  r = curl_perform(c);
+  r = perform(c, url, 0);
   // The code comes out BEFORE the cleanup: after it the handle no longer exists.
   { long code = 0;
     if (!r && curl_getinfo) curl_getinfo(c, INFO_RESPONSE_CODE, &code);
@@ -1567,7 +1754,7 @@ int net_measure_throughput(const char *url, const char *const *cab, int seconds,
     for (k = 0; cab[k]; k++) list = slist_append(list, cab[k]);
     if (list) curl_setopt(c, OPT_HTTPHEADER, list);
   }
-  r = curl_perform(c);
+  r = perform(c, url, 1);
   { long http = 0;
     if (curl_getinfo) curl_getinfo(c, INFO_RESPONSE_CODE, &http);
     if (http > 0) ct.status = (int)http; }
@@ -1680,7 +1867,7 @@ int net_stream(const char *url, const char *const *cab, long long from, long lon
     for (int k = 0; cab[k]; k++) list = slist_append(list, cab[k]);
     if (list) curl_setopt(c, OPT_HTTPHEADER, list);
   }
-  r = curl_perform(c);
+  r = perform(c, url, 1);
   viaHeard(c);
   { long http = 0;
     if (curl_getinfo) curl_getinfo(c, INFO_RESPONSE_CODE, &http);
