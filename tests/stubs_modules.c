@@ -147,6 +147,9 @@ W int  about_get(const char *imdb, TitleAbout *out) { (void)imdb; (void)out; ret
 W void about_ask(const char *imdb, const char *kind, int synopsis, int first) { (void)imdb; (void)kind; (void)synopsis; (void)first; }
 W unsigned about_gen(void) { return 0; }
 
+/* showcase.c: no country was picked in Find. */
+W int showcase_region_chosen(char out[3]) { (void)out; return 0; }
+
 /* dropped.c: no show was given up on. */
 W int dropped_has(const char *id) { (void)id; return 0; }
 W void dropped_add(const char *id) { (void)id; }

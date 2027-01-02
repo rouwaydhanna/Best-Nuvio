@@ -2066,11 +2066,8 @@ static void drawRating(const CatItem *ci, float xDir, float yCenter,
 //                        every other wall (card_label.h). Not on the list's lines.
 //   SEASONS              refused: it already lives in `meta`, and goes into the meta line
 //                        when the field exists. The same thing twice.
-//   AGE RATING           REFUSED AND IT IS THE MOST IMPORTANT CASE: trakt.c writes
-//                        `classificacao = "14"` FIXED on every list item. It is a
-//                        constant disguised as data, the defect that
-//                        PRODUCT.md forbids and that discovery.c already fixed on
-//                        its side. It does not go to the screen.
+//   AGE RATING           refused: a list item from Trakt has none, and the title page
+//                        says it.
 //   SOURCE ADDON         refused: it does not travel with the item, and it is provenance of the
 //                        CATALOG, not of the title. Repeated on every row it becomes
 //                        noise, for the same reason that took the wordmark off the

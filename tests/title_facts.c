@@ -26,9 +26,9 @@ int main(void) {
   is(f.director, "Lana Wachowski, Lilly Wachowski", "a film's two directors");
   is(f.music, "Don Davis", "who wrote the music");
   is(f.genres, "Action, Science Fiction", "genres");
-  is(f.age, "16", "the country's own age rating");
+  is(f.age, "R", "the American age rating, whatever the country");
   title_facts_read(film, 0, "SE", &f);
-  is(f.age, "R", "the American one where the country has none");
+  is(f.age, "R", "the American one from Sweden");
   title_facts_read(show, 1, "SE", &f);
   is(f.director, "Geneva Robertson-Dworet, Graham Wagner", "who created a series");
   is(f.age, "TV-MA", "a series' age rating");

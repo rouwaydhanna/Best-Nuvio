@@ -152,17 +152,21 @@ static const char *nameRegion(const char *cod) {
   return cod;
 }
 
-void showcase_region_read(char region[3]) {
-  region[0] = 'U'; region[1] = 'S'; region[2] = 0;
+int showcase_region_chosen(char out[3]) {
   char *s = data_read("vitrine-regiao.txt");
-  if (s && isalpha((unsigned char)s[0]) && isalpha((unsigned char)s[1])) {
-    region[0] = (char)toupper((unsigned char)s[0]);
-    region[1] = (char)toupper((unsigned char)s[1]);
-    region[2] = 0;
-    free(s);
-    return;
+  int ok = s && isalpha((unsigned char)s[0]) && isalpha((unsigned char)s[1]);
+  if (ok) {
+    out[0] = (char)toupper((unsigned char)s[0]);
+    out[1] = (char)toupper((unsigned char)s[1]);
+    out[2] = 0;
   }
   free(s);
+  return ok;
+}
+
+void showcase_region_read(char region[3]) {
+  if (showcase_region_chosen(region)) return;
+  region[0] = 'U'; region[1] = 'S'; region[2] = 0;
   // Override for testing: NV_REGIAO=SE.
   const char *env = getenv("NV_REGIAO");
   if (env && strlen(env) == 2) {
@@ -1951,14 +1955,14 @@ int showcase_details_read(const char *body_text, int shows, const char *country,
   if ((o = insideOf(body_text, NULL, "credits", &of)) != NULL)
     for (k = 0, p = js_array(o, of, "cast"); p && p < of && k < 4; p = js_next(js_end(p)), k++)
       if (js_text(p, js_end(p), "name", s, sizeof s)) join(d->cast, sizeof d->cast, s);
-  // Age rating: the country's own, or the American one.
+  // Age rating: the American one, as on the title page, or the country's own.
   if ((o = insideOf(body_text, NULL, shows ? "content_ratings" : "release_dates", &of)) != NULL)
     for (int pass = 0; pass < 2 && !d->age[0]; pass++)
       for (p = js_array(o, of, "results"); p && p < of && !d->age[0]; p = js_next(js_end(p))) {
         char c[8] = "";
         const char *e = js_end(p), *r;
         js_text(p, e, "iso_3166_1", c, sizeof c);
-        if (strcmp(c, pass ? "US" : country)) continue;
+        if (strcmp(c, pass ? country : "US")) continue;
         if (shows) js_text(p, e, "rating", d->age, sizeof d->age);
         else for (r = js_array(p, e, "release_dates"); r && r < e && !d->age[0]; r = js_next(js_end(r)))
           js_text(r, js_end(r), "certification", d->age, sizeof d->age);

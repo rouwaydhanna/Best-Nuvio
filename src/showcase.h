@@ -25,6 +25,8 @@ void showcase_region_of_locale(const char *loc, char out[3]);
 // The region the Discover tab uses (saved choice, NV_REGIAO, system locale),
 // read fresh. Writes "US" when it can't tell. Main thread (SDL locale).
 void showcase_region_read(char out[3]);
+// Only the saved choice: 0, with `out` untouched, when none was made.
+int showcase_region_chosen(char out[3]);
 
 // ---------------------------------------------------------------------------
 // THE WALL — what the 2.0 "Find" page (find.c) shows when nothing is typed: ONE

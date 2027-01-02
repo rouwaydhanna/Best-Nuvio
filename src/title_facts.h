@@ -21,8 +21,8 @@ void title_facts_request(const char *imdb, long tmdb, int series2);
 // 1 when `out` holds the answer for exactly that title, -1 while it is on its way, 0 when
 // there is none. Any thread.
 int  title_facts_copy(const char *imdb, TitleFacts *out);
-// TMDB's /movie or /tv answer. `country` is where the age rating should come from; the
-// American one is taken when that country has none. Pure, for tests.
+// TMDB's /movie or /tv answer. The age rating is the American one, or
+// `country`'s when there is none. Pure, for tests.
 int  title_facts_read(const char *json, int series2, const char *country, TitleFacts *out);
 // The catalog's "Movie  ·  Drama  ·  Crime" as "Drama, Crime": at most `max` genres.
 void title_facts_genres(const char *catalog, int max, char *dst, unsigned size);

@@ -468,6 +468,26 @@ int main(void) {
   }
   puts("ok  series with its own ID gets episodes from the addon's meta");
 
+  // WHERE TO WATCH is one country's answer, and only that one's.
+  {
+    static const char *body = "{\"id\":1,\"results\":{"
+      "\"BR\":{\"link\":\"x\",\"flatrate\":[{\"provider_name\":\"Globoplay\",\"logo_path\":\"/g.jpg\"}]},"
+      "\"NO\":{\"rent\":[{\"provider_name\":\"Shop\",\"logo_path\":\"/s.jpg\"}]},"
+      "\"SE\":{\"flatrate\":[{\"provider_name\":\"Netflix\",\"logo_path\":\"/n.jpg\"}],\"buy\":[{\"provider_name\":\"Store\"}]}}}";
+    CatItem w;
+    memset(&w, 0, sizeof w);
+    providersOf(&w, body, "SE");
+    assert(!strcmp(w.provName, "Netflix") && strstr(w.provLogo, "/n.jpg") && !w.rentName[0] && !strcmp(w.compName, "Store"));
+    providersOf(&w, body, "NO");        // the country was changed: nothing of Sweden's stays
+    assert(!w.provName[0] && !w.provLogo[0] && !strcmp(w.rentName, "Shop") && !w.compName[0]);
+    providersOf(&w, body, "FI");
+    assert(!w.provName[0] && !w.rentName[0]);
+    snprintf(w.provName, sizeof w.provName, "watched");   // the friends' row keeps its word
+    providersOf(&w, body, "FI");
+    assert(!strcmp(w.provName, "watched"));
+  }
+  puts("ok  where to watch is the chosen country's");
+
   puts("cateps: tudo ok");
   return 0;
 }

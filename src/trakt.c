@@ -419,7 +419,7 @@ static void ofBlockTrakt(CatItem *d, const char *block, const char *end_pos,
   }
   snprintf(d->genre_name, sizeof d->genre_name, "%s",
            i18n((kind && !strcmp(kind, "series")) ? "TV Show" : "Movie"));
-  if (!d->age_rating[0]) snprintf(d->age_rating, sizeof d->age_rating, "14");
+  if (!d->age_rating[0]) js_text(block, end_pos, "certification", d->age_rating, sizeof d->age_rating);
 }
 
 // Artwork and synopsis by IMDb id. Trakt only returns identifiers and
@@ -2186,7 +2186,7 @@ static int tkRowItem(const char *p, const char *f, const char *kindDefault,
     return 0;
   snprintf(d->imdb, sizeof d->imdb, "%s", imdb);
   snprintf(d->kind, sizeof d->kind, "%s", kind);
-  // The real age rating when Trakt has one; ofBlockTrakt only fills a default.
+  // From the root of the answer; ofBlockTrakt would take the first one it meets.
   js_text_root_em(b, fb, "certification", d->age_rating, sizeof d->age_rating);
   ofBlockTrakt(d, b, fb, kind);
   // Same art rule as everywhere else on the Home: metahub when Trakt sent none.
@@ -2275,7 +2275,6 @@ int trakt_list(const char *which, CatItem *out2, int max) {
     art_metahub_fill(d);
     snprintf(d->genre_name, sizeof d->genre_name, "%s",
              i18n(series2 ? "TV Show" : "Movie"));
-    snprintf(d->age_rating, sizeof d->age_rating, "14");
     about_fill(d);
   }
   if (isWl) about_save();

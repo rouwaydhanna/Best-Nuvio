@@ -62,7 +62,7 @@ typedef struct {
   char country[64];
   char provLogo[512];
   char provName[64];
-  // Where to watch besides subscription: rent and buy in TMDB's BR region.
+  // Where to watch besides subscription: rent and buy, in the same country.
   // Empty = the service doesn't offer the title that way here. The detail page
   // shrinks the section accordingly — a card with no data is worse than none.
   char rentLogo[512];

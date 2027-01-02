@@ -7495,7 +7495,7 @@ static void drawDetail(Uint32 now) {
 int detail_index(void) { return idx; }
 // AGE-RATING LIMIT (restriction.c): a play request for a title above the active
 // profile's limit is swallowed here and a banner explains why. Same rating the
-// sheet shows: TMDB's for the viewer's country, else the catalog's.
+// sheet shows: TMDB's (the American one first), else the catalog's.
 static Uint32 blockUntil;
 static int blocked(void) {
   const CatItem *ci = cat_item(idx);

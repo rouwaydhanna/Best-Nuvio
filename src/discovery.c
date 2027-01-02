@@ -24,6 +24,7 @@
 #include "progress.h"
 #include "art_fallback.h"
 #include "art_metahub.h"
+#include "showcase.h"
 #include <stdint.h>   /* uintptr_t: a geracao viaja no argumento do fio */
 #include <stdio.h>
 #include <string.h>
@@ -134,9 +135,9 @@ const char *desc_key_tmdb(void) {
 // not through the setting.
 const char *desc_key_tmdb_fallback(void) { return tmdbKey; }
 
-// strstr that does NOT go past `fim`. The BR region object ends before the
-// other regions in TMDB's answer; looking for rent/buy in the whole body would
-// pick another region's provider when BR had none.
+// strstr that does NOT go past `fim`. A country's object ends before the next
+// one's in TMDB's answer; looking for rent/buy in the whole body would pick another
+// country's provider when this one had none.
 static const char *until(const char *ini, const char *end_pos, const char *needle) {
   size_t n = strlen(needle);
   for (; ini && ini + n <= end_pos; ini++)
@@ -168,6 +169,28 @@ static int providerBetween(const char *ini, const char *end_pos, const char *key
       path_str[0] == '/' && !ehSvg(path_str))
     snprintf(logo, nLogo, "https://image.tmdb.org/t/p/w92%s", path_str);
   return 1;
+}
+
+// A /watch/providers answer, for one country ("SE"). flatrate = included in the
+// subscription; rent = rental; buy = purchase. If the title isn't streaming there, the
+// badge stays empty ON PURPOSE, instead of advertising rental as if it were catalog.
+static void providersOf(CatItem *d, const char *body_text, const char *country) {
+  char key[8];
+  const char *results = strstr(body_text, "\"results\""), *obj = results ? strchr(results, '{') : NULL;
+  const char *end = obj ? js_end(obj) : NULL, *c, *cEnd;
+  if (!obj || !end) return;
+  // What another country's answer left (the title was opened before the country was
+  // changed). A name without a logo is not ours: the friends' row keeps its word there.
+  if (d->provLogo[0]) d->provName[0] = d->provLogo[0] = 0;
+  d->rentName[0] = d->rentLogo[0] = d->compName[0] = d->compLogo[0] = 0;
+  snprintf(key, sizeof key, "\"%.2s\"", country);
+  c = until(obj, end, key);
+  c = c ? strchr(c, '{') : NULL;
+  cEnd = c && c < end ? js_end(c) : NULL;
+  if (!cEnd) return;
+  providerBetween(c, cEnd, "\"flatrate\"", d->provName, sizeof d->provName, d->provLogo, sizeof d->provLogo);
+  providerBetween(c, cEnd, "\"rent\"", d->rentName, sizeof d->rentName, d->rentLogo, sizeof d->rentLogo);
+  providerBetween(c, cEnd, "\"buy\"", d->compName, sizeof d->compName, d->compLogo, sizeof d->compLogo);
 }
 
 // CAST PHOTOS ARE ART, NOT ENRICHMENT (Roro, 2026-12-08: no cast pictures on
@@ -444,32 +467,14 @@ static void photosOfCast(CatItem *d, const char *imdbSeries, int series2) {
     }
   } else photosSoByName(d, imdbSeries, series2, idTmdb);   // photos even without the Cast option
 
-  // Where to watch. The provLogo/provName fields existed in CatItem and were
-  // NEVER filled on the dynamic path — the streaming badge was empty on every
-  // title. TMDB answers per region; BR is the owner's.
+  // Where to watch, in the country picked in Find, else Sweden (Roro's).
   snprintf(url, sizeof url, "%s/%s/%ld/watch/providers?api_key=%s",
            TMDB, series2 ? "tv" : "movie", idTmdb, key2);
   body_text = net_download(url, 20);
   if (body_text) {
-    const char *br = strstr(body_text, "\"BR\"");
-    if (br) {
-      const char *brObj = strchr(br, '{');
-      const char *brEnd = brObj ? js_end(brObj) : NULL;
-      if (brObj && brEnd && brEnd > brObj) {
-        // flatrate = included in the subscription; rent = rental; buy =
-        // purchase. If the title isn't streaming here, the badge stays empty ON
-        // PURPOSE, instead of advertising rental as if it were catalog.
-        providerBetween(brObj, brEnd, "\"flatrate\"",
-                      d->provName, sizeof d->provName,
-                      d->provLogo, sizeof d->provLogo);
-        providerBetween(brObj, brEnd, "\"rent\"",
-                      d->rentName, sizeof d->rentName,
-                      d->rentLogo, sizeof d->rentLogo);
-        providerBetween(brObj, brEnd, "\"buy\"",
-                      d->compName, sizeof d->compName,
-                      d->compLogo, sizeof d->compLogo);
-      }
-    }
+    char country[3];
+    if (!showcase_region_chosen(country)) snprintf(country, sizeof country, "SE");
+    providersOf(d, body_text, country);
     free(body_text);
   }
 }

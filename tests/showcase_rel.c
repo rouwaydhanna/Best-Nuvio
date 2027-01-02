@@ -97,11 +97,12 @@ int main(void) {
       "\"watch/providers\":{\"results\":{\"CA\":{\"flatrate\":[{\"provider_id\":8,\"provider_name\":\"Netflix\",\"logo_path\":\"/n.jpg\"},"
       "{\"provider_id\":9,\"provider_name\":\"Netflix Standard with Ads\"}],\"rent\":[{\"provider_id\":3,\"provider_name\":\"Shop\"}]},"
       "\"US\":{\"rent\":[{\"provider_id\":3,\"provider_name\":\"Shop\"}]}}}}";
-    CHECK(showcase_details_read(film, 0, "CA", &d) && d.minutes == 124 && !strcmp(d.age, "14A"), "details: %d %s", d.minutes, d.age);
+    CHECK(showcase_details_read(film, 0, "CA", &d) && d.minutes == 124 && !strcmp(d.age, "R"), "details: %d %s", d.minutes, d.age);
     CHECK(!strcmp(d.genres, "Drama, Thriller") && !strcmp(d.cast, "A One, B Two"), "lists: %s / %s", d.genres, d.cast);
     CHECK(d.nServices == 1 && !strcmp(d.service[0], "Netflix") && strstr(d.logo[0], "/n.jpg"), "services: %d %s", d.nServices, d.service[0]);
     CHECK(showcase_details_read(film, 0, "US", &d) && !strcmp(d.age, "R") && d.nServices == 0, "only for rent there: %d", d.nServices);
-    CHECK(showcase_details_read(film, 0, "BR", &d) && !strcmp(d.age, "R") && d.nServices == 0, "the American age: %s", d.age);
+    CHECK(showcase_details_read("{\"release_dates\":{\"results\":[{\"iso_3166_1\":\"DE\",\"release_dates\":[{\"certification\":\"16\"}]},"
+      "{\"iso_3166_1\":\"SE\",\"release_dates\":[{\"certification\":\"11\"}]}]}}", 0, "SE", &d) && !strcmp(d.age, "11"), "no American age, the country's own: %s", d.age);
     CHECK(showcase_details_read("{\"number_of_seasons\": 3, \"credits\": {\"cast\": [{\"name\": \"C\"}]},"
                                 " \"content_ratings\": {\"results\": [{\"iso_3166_1\": \"US\", \"rating\": \"TV-MA\"}]}}", 1, "US", &d) &&
           d.seasons == 3 && !strcmp(d.cast, "C") && !strcmp(d.age, "TV-MA"), "a show: %d %s %s", d.seasons, d.cast, d.age);
