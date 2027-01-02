@@ -547,7 +547,10 @@ def picks(app, what):
     """What the page for choosing channels does on the phone (src/live_pick.js): picks:Sweden,United.Kingdom/-Kids,one-show,+Arena.1/keep
     = these countries; without a kind, with the one-show channels, with this one; and then Keep. "here" takes the choice back from the TV."""
     net = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    url = app.ask("phone").strip()
+    for _ in range(200 if what == "ready" else 1):       # from My channels the page comes once the list is read
+        url = app.ask("phone").strip()
+        if url: break
+        app.ask("wait 100")
     if not url: raise Broken("no page for the phone")
     def get(name):
         with net.open(url + "/" + name, timeout=10) as r: return r.read()
@@ -556,11 +559,12 @@ def picks(app, what):
             if r.status != 204: raise Broken("the phone heard %d for its choice" % r.status)
         app.ask("settle 600")
     def at(want):
-        for _ in range(60):
+        for _ in range(200):
             s = json.loads(get("s"))
             if s["at"] == want: return s["id"]
             app.ask("wait 100")
         raise Broken("the phone's page is at %s, not %s" % (s["at"], want))
+    if what == "ready": at("pick"); app.ask("settle 600"); return      # the list is read and the TV shows it
     if what == "here": post(id=at("tv"), do="here"); at("pick"); return
     groups, _, more = what.replace(".", " ").partition("/")
     more, _, do = more.partition("/")
