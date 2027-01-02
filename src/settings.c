@@ -2954,8 +2954,8 @@ static const char *helpOption(int op) {
     case AJ_M_HDR: return "On HDR or Dolby Vision video, pure white glares on an OLED TV. This makes the subtitles, the player controls or both a little darker, on those videos only.";
     case AJ_M_TRAILERS: return "Where a title's trailer starts by itself, muted, a few seconds after you stop on it. Browsing is Home, Find and Yours. Moving on brings the picture back.";
     case AJ_LIVE: return "Watch channels like on a TV, with a guide and your favorites. It gets its own place in the top bar, between Find and Yours. Off, nothing of it runs and nothing of it shows.";
-    case AJ_LIVE_SOURCES: return "The links and logins you added. Choose again which countries you want from each, read them again, or remove one.";
-    case AJ_LIVE_ADD: return "Scan a code and paste on your phone what you were given: a link, or an address with a username and password. Roroflix works out which it is, and you choose the countries you want here.";
+    case AJ_LIVE_SOURCES: return "The links and logins you added. Change which channels you want from each, read them again, or remove one.";
+    case AJ_LIVE_ADD: return "Scan a code and paste on your phone what you were given: a link, or an address with a username and password. Roroflix works out which it is, and you choose the channels you want on your phone or here.";
     case AJ_LIVE_SORT: return "Put your favorite channels in the order you want to zap through them.";
     case AJ_LIVE_GUIDE: return "What is on now and later. The guide for the countries you chose is found by itself. If your service gave you a guide link of its own, you can add it here.";
     case AJ_LIVE_NORD: return "For channels that only open in their own country. Add your NordVPN login, and see whether UK channels open on this TV with it. Everything else keeps your normal connection.";

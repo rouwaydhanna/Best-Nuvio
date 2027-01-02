@@ -117,6 +117,31 @@ int main(void) {
   snprintf(at, sizeof at, "/%s?", path);
   CHECK(!strncmp(asks("GET", at), "HTTP/1.1 200", 12) && strstr(got, "<form"));
   phone_link_stop();
+  // More than a form: parts under the address, and what is posted to them, however long.
+  { PhoneWords more = WORDS; char *b = NULL, *c, whole[80]; size_t n = 300000;
+    more.next = "pick"; CHECK(phone_link_start(&more));
+    CHECK(sscanf(phone_link_address(), "http://%63[0-9.]:%d/%31s", host, &port, path) == 3);
+    snprintf(whole, sizeof whole, "/%s/pick", path);
+    CHECK(!strncmp(asks("GET", whole), "HTTP/1.1 404", 12)); CHECK(!phone_link_near());
+    phone_link_part("pick", "text/html", strdup("<p>one"), 6); phone_link_part("pick", "text/html", strdup("<p>two"), 6);
+    CHECK(!strncmp(asks("GET", whole), "HTTP/1.1 200", 12) && strstr(got, "text/html") && strstr(got, "<p>two") && strstr(got, "script-src 'self'")); CHECK(phone_link_near());
+    CHECK(!strncmp(asks("HEAD", whole), "HTTP/1.1 200", 12) && !strstr(got, "<p>"));
+    snprintf(whole, sizeof whole, "/%s/pic", path); CHECK(!strncmp(asks("GET", whole), "HTTP/1.1 404", 12));
+    snprintf(whole, sizeof whole, "/%s/", path); CHECK(!strncmp(asks("GET", whole), "HTTP/1.1 404", 12));
+    a = sends("k=first"); takes("first", 1);
+    snprintf(whole, sizeof whole, "Location: /%s/pick\r\n", path); CHECK(strstr(hears(a), "303 See Other") && strstr(got, whole));
+    CHECK(!phone_link_sent(&b));
+    c = malloc(n + 200); a = dial();
+    for (int round = 0; round < 2; round++) {            // the newest one counts
+      int h = snprintf(c, 200, "POST /%s/f HTTP/1.1\r\nContent-Length: %zu\r\n\r\n", path, n), k;
+      memset(c + h, round ? 'b' : 'a', n); c[(size_t)h + n] = 0;
+      if (round) a = dial();
+      for (size_t at_ = 0, all = (size_t)h + n; at_ < all; at_ += (size_t)k) { k = (int)send(a, c + at_, all - at_, MSG_NOSIGNAL); CHECK(k > 0); }
+      CHECK(!strncmp(hears(a), "HTTP/1.1 204", 12)); }
+    CHECK(phone_link_sent(&b) && strlen(b) == n && b[0] == 'b' && b[n - 1] == 'b'); free(b); CHECK(!phone_link_sent(&b));
+    a = dial(); snprintf(c, 200, "POST /%s/f HTTP/1.1\r\nContent-Length: 9000000\r\n\r\nx", path); says(a, c); CHECK(!*hears(a));
+    a = dial(); snprintf(c, 200, "POST /%s HTTP/1.1\r\nContent-Length: 300000\r\n\r\nk=x", path); says(a, c); CHECK(!*hears(a));
+    free(c); phone_link_stop(); CHECK(!phone_link_near()); }
   puts("phone link: ok");
   return 0;
 }

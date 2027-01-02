@@ -27,6 +27,15 @@ const char *live_country_guide(int i);           // "SE1": its file in the publi
 int live_country_n(void);
 
 int live_kind(const char *groupTitle, const char *name);   // LK_*, from words
+// The same question for choosing channels, in finer words and with a place for everybody: lists
+// write "Classic;Series", "UK| KIDS", "Religious". One answer, the word that says most.
+enum { LT_OTHER = 0, LT_NEWS, LT_SPORTS, LT_FILMS, LT_SERIES, LT_SHOWS, LT_KIDS, LT_MUSIC, LT_DOCS, LT_LIFE, LT_FAITH, LT_SHOP, LT_N };
+int live_topic(const char *groupTitle, const char *name);
+const char *live_topic_name(int t);              // "Entertainment"
+const char *live_topic_word(int t);              // "shows": what is written on the disk
+int live_topic_of_word(const char *w);           // -1
+int live_one_show(const char *name);             // it runs one show all day (live_once.c)
+
 // From a program's own categories, each added with live_kind_add and then asked once.
 typedef struct { unsigned seen; } LiveCats;
 void live_cat_add(LiveCats *c, const char *category);

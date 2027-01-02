@@ -24,6 +24,7 @@ typedef struct {
   const char *saved, *savedMore;            // the end
   const char *gone;                         // an address that is not this page's
   const char *again;                        // under "saved": back to the form. NULL = it ends there
+  const char *next;                         // instead of "saved": this part. NULL = none
 } PhoneWords;
 
 int  phone_link_start(const PhoneWords *w);   // 1 = the page is up; 0 = no network, or no permission
@@ -32,5 +33,15 @@ int  phone_link_visited(void);                // a phone has opened the page
 // A text the phone sent, once. The phone waits for what the app made of it.
 int  phone_link_take(char *dst, size_t size);
 void phone_link_answer(int accepted);
+
+// MORE THAN A FORM. A part is served under the page's address ("http://.../k7f3qatz/pick"), as
+// the app left it there last; `body` is malloc'ed and belongs to the page from then on. What
+// the phone posts to a part comes back from phone_link_sent: the newest only, so a phone
+// always sends the whole of what it means. PhoneWords.next: the part that opens by itself
+// after a text that was accepted.
+#define PHONE_PARTS 6
+void phone_link_part(const char *name, const char *type, char *body, size_t n);
+int  phone_link_sent(char **body);            // to be freed
+int  phone_link_near(void);                   // a phone asked for a part in the last seconds
 void phone_link_stop(void);
 #endif

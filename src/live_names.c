@@ -411,6 +411,38 @@ int live_kind(const char *groupTitle, const char *name) {
   return kindOfText(p);
 }
 
+static const struct { const char *name, *word, *words; } TOPIC[LT_N] = {
+  { "Everything else", "other", "" },
+  { "News", "news", "news nyhet noticias nachrichten nieuws uutiset =cnn =cnbc bloomberg svt24 business weather legislative parliament" },
+  { "Sports", "sports", "sport football fotball futbol soccer hockey golf tennis racing eurosport espn =f1 =nfl =nba =nhl =ufc boxing cricket snooker bein =atg" },
+  { "Films", "films", "movie film cinema cine kino" },
+  { "Series", "series", "series =serie serier sitcom drama telenovela" },
+  { "Entertainment", "shows", "entertainment comedy reality classic underhallning general-entertainment show =mtv game" },
+  { "Kids", "kids", "kids child barn kinder junior =jr cartoon nickelodeon nicktoon disney enfant infantil bambini lasten animation family" },
+  { "Music", "music", "music musik musique musica =hits radio =pop =rock" },
+  { "Documentaries", "docs", "documentary dokumentar documentaire documental docu education science culture nature history discovery" },
+  { "Home and travel", "life", "lifestyle cooking travel outdoor =auto motor relax food home garden" },
+  { "Religion", "faith", "religious religion religio christian church bible gospel quran islam catholic" },
+  { "Shopping", "shop", "shop shopping teleshopping" },
+};
+// The surest first: "Animation;Religious" is religion, "Classic;Series" is a series.
+static const unsigned char TOPIC_ORDER[] = { LT_FAITH, LT_SHOP, LT_KIDS, LT_NEWS, LT_SPORTS, LT_MUSIC, LT_FILMS, LT_SERIES, LT_DOCS, LT_LIFE, LT_SHOWS };
+static int topicOfText(const char *plain) {
+  for (unsigned i = 0; i < sizeof TOPIC_ORDER; i++) if (has(plain, TOPIC[TOPIC_ORDER[i]].words)) return TOPIC_ORDER[i];
+  return LT_OTHER;
+}
+int live_topic(const char *groupTitle, const char *name) {
+  char p[200];
+  int t;
+  live_plain(groupTitle, p, sizeof p);
+  if ((t = topicOfText(p))) return t;
+  live_plain(name, p, sizeof p);
+  return topicOfText(p);
+}
+const char *live_topic_name(int t) { return t >= 0 && t < LT_N ? TOPIC[t].name : ""; }
+const char *live_topic_word(int t) { return t >= 0 && t < LT_N ? TOPIC[t].word : ""; }
+int live_topic_of_word(const char *w) { for (int t = 0; t < LT_N; t++) if (!strcmp(TOPIC[t].word, w)) return t; return -1; }
+
 enum { C_NEWS = 1, C_SPORT = 2, C_KIDS = 4, C_FILM = 8, C_SERIES = 16, C_STORY = 32, C_TALK = 64, C_TALKSPORT = 128 };
 void live_cat_add(LiveCats *c, const char *category) {
   char p[80];

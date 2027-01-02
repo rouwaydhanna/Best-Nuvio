@@ -2,12 +2,17 @@
 #define _GNU_SOURCE
 #include "phone_link.h"
 
+#include <stdlib.h>
+
 #ifdef __EMSCRIPTEN__   // a page in a browser cannot listen for anybody
 int  phone_link_start(const PhoneWords *w) { (void)w; return 0; }
 const char *phone_link_address(void) { return ""; }
 int  phone_link_visited(void) { return 0; }
 int  phone_link_take(char *dst, size_t size) { (void)dst; (void)size; return 0; }
 void phone_link_answer(int accepted) { (void)accepted; }
+void phone_link_part(const char *name, const char *type, char *body, size_t n) { (void)name; (void)type; (void)n; free(body); }
+int  phone_link_sent(char **body) { (void)body; return 0; }
+int  phone_link_near(void) { return 0; }
 void phone_link_stop(void) {}
 #else
 #include <arpa/inet.h>
@@ -19,7 +24,6 @@ void phone_link_stop(void) {}
 #include <poll.h>
 #include <pthread.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <sys/socket.h>
@@ -33,20 +37,26 @@ void phone_link_stop(void) {}
 
 #define GUESTS       8        // connections at once: a browser opens spare ones and says nothing on them
 #define REQUEST_MAX  16384    // the headers of a phone's browser plus the text, with its % codes
+#define POST_MAX     (512 << 10)   // what is posted to a part: thousands of channels, one by one
+#define NEAR_MS      5000
 #define SILENT_MS    15000    // a connection that never finished its request
 #define VERDICT_MS   10000    // the app did not answer: the phone is told to try again
 
-typedef struct { int fd, len, waiting; long long since; char buf[REQUEST_MAX + 1]; } Guest;
+typedef struct { int fd, len, waiting; long long since; int room; char *buf; } Guest;
+typedef struct { char name[16], type[48], *body; size_t n; } Part;
 enum { V_NONE, V_SENT, V_TAKEN, V_YES, V_NO };
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_t thread;
-enum { W_TITLE, W_HOW, W_PLACE, W_SEND, W_WRONG, W_SAVED, W_MORE, W_GONE, W_AGAIN, WORDS };
+enum { W_TITLE, W_HOW, W_PLACE, W_SEND, W_WRONG, W_SAVED, W_MORE, W_GONE, W_AGAIN, W_NEXT, WORDS };
 static int   is_up, fdListen = -1, fdWake[2] = { -1, -1 };
 static char  address[96], path[16];
 static char *words[WORDS];                      // copies, in the order of PhoneWords
 static int   leaving, visited, verdict;     // under the lock, like `sent`
 static char  sent[PHONE_TEXT_MAX];
+static Part  parts[PHONE_PARTS];            // under the lock, all three
+static char *posted;
+static long long askedAt;
 
 static long long now_ms(void) {
   struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
@@ -106,11 +116,29 @@ static void page(Out *o, int kind) {
   }
   put(o, "</main></body></html>");
 }
-static void part(Guest *g) { if (g->fd >= 0) close(g->fd); memset(g, 0, sizeof *g); g->fd = -1; }
+static void part(Guest *g) { if (g->fd >= 0) close(g->fd); free(g->buf); memset(g, 0, sizeof *g); g->fd = -1; }
+static void answer(Guest *g, const char *head, int n, const char *body, size_t size) {
+  struct timeval two = { 2, 0 };
+  fcntl(g->fd, F_SETFL, fcntl(g->fd, F_GETFL, 0) & ~O_NONBLOCK);
+  setsockopt(g->fd, SOL_SOCKET, SO_SNDTIMEO, &two, sizeof two);
+  if (send(g->fd, head, (size_t)n, MSG_NOSIGNAL) == n) {
+    size_t done = 0;
+    while (done < size) {
+      ssize_t k = send(g->fd, body + done, size - done, MSG_NOSIGNAL);
+      if (k <= 0) break;
+      done += (size_t)k;
+    }
+  }
+  shutdown(g->fd, SHUT_WR);
+  part(g);
+}
 static void reply(Guest *g, int kind, int headOnly) {
   static char body[8192];
   char head[420]; Out o = { body, 0, sizeof body };
-  struct timeval two = { 2, 0 };
+  if (kind == P_SAVED && words[W_NEXT][0]) {
+    answer(g, head, snprintf(head, sizeof head, "HTTP/1.1 303 See Other\r\nLocation: /%s/%s\r\nCache-Control: no-store\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", path, words[W_NEXT]), "", 0);
+    return;
+  }
   body[0] = 0; page(&o, kind);
   int n = snprintf(head, sizeof head,
     "HTTP/1.1 %s\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %zu\r\n"
@@ -118,18 +146,31 @@ static void reply(Guest *g, int kind, int headOnly) {
     "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'\r\n"
     "Connection: close\r\n\r\n",
     kind == P_GONE ? "404 Not Found" : kind == P_WRONG ? "422 Unprocessable Entity" : "200 OK", o.n);
-  fcntl(g->fd, F_SETFL, fcntl(g->fd, F_GETFL, 0) & ~O_NONBLOCK);
-  setsockopt(g->fd, SOL_SOCKET, SO_SNDTIMEO, &two, sizeof two);
-  if (send(g->fd, head, (size_t)n, MSG_NOSIGNAL) == n && !headOnly) {
-    size_t done = 0;
-    while (done < o.n) {
-      ssize_t k = send(g->fd, body + done, o.n - done, MSG_NOSIGNAL);
-      if (k <= 0) break;
-      done += (size_t)k;
+  answer(g, head, n, body, headOnly ? 0 : o.n);
+}
+// A part: whole, as it is at this moment. 0 = there is none of that name.
+static int replyPart(Guest *g, const char *name, size_t len, int headOnly) {
+  char head[520], type[48] = "", *copy = NULL;
+  size_t n = 0;
+  int n_, found = 0;
+  pthread_mutex_lock(&lock);
+  for (int i = 0; i < PHONE_PARTS && !found; i++)
+    if (parts[i].body && strlen(parts[i].name) == len && !strncmp(parts[i].name, name, len)) {
+      found = 1; n = parts[i].n; snprintf(type, sizeof type, "%s", parts[i].type);
+      if ((copy = malloc(n + 1))) memcpy(copy, parts[i].body, n);
     }
-  }
-  shutdown(g->fd, SHUT_WR);
-  part(g);
+  if (found) { visited = 1; askedAt = now_ms(); }
+  pthread_mutex_unlock(&lock);
+  if (!found) return 0;
+  if (!copy) { part(g); return 1; }
+  n_ = snprintf(head, sizeof head,
+    "HTTP/1.1 200 OK\r\nContent-Type: %s; charset=utf-8\r\nContent-Length: %zu\r\n"
+    "Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\nX-Content-Type-Options: nosniff\r\n"
+    "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src data:; form-action 'self'\r\n"
+    "Connection: close\r\n\r\n", type, n);
+  answer(g, head, n_, copy, headOnly ? 0 : n);
+  free(copy);
+  return 1;
 }
 
 // ------------------------------------------------------------- the request
@@ -148,6 +189,10 @@ static void formText(const char *b, char *dst, size_t size) {
   dst[n] = 0;
 }
 // 1 = the whole request is here; *body is where its text begins. -1 = never will be.
+static int toPart(const Guest *g) {          // it is posted to a part: that one may be long
+  size_t n = strlen(path);
+  return !strncmp(g->buf, "POST /", 6) && !strncmp(g->buf + 6, path, n) && g->buf[6 + n] == '/';
+}
 static int complete(Guest *g, char **body) {
   char *end = strstr(g->buf, "\r\n\r\n"), *l;
   long want = 0;
@@ -155,7 +200,15 @@ static int complete(Guest *g, char **body) {
   for (l = strstr(g->buf, "\r\n"); l && l < end; l = strstr(l + 2, "\r\n"))
     if (!strncasecmp(l + 2, "Content-Length:", 15)) want = strtol(l + 17, NULL, 10);
   *body = end + 4;
-  if (want < 0 || want > REQUEST_MAX || (*body - g->buf) + want > REQUEST_MAX) return -1;
+  { long max = toPart(g) ? POST_MAX : REQUEST_MAX, all = (long)(*body - g->buf);
+    if (want < 0 || want > max || all + want > max) return -1;
+    all += want;
+    if (all > g->room) {
+      long off = (long)(*body - g->buf);
+      char *m = realloc(g->buf, (size_t)all + 1);
+      if (!m) return -1;
+      g->buf = m; g->room = (int)all; *body = m + off;
+    } }
   return g->len - (int)(*body - g->buf) >= want;
 }
 static void serve(Guest *g, int anyWaiting) {
@@ -165,7 +218,18 @@ static void serve(Guest *g, int anyWaiting) {
   if (r < 0) { part(g); return; }
   at = strchr(g->buf, ' ');
   if ((!post && !head && strncmp(g->buf, "GET ", 4)) || !at || at[1] != '/' ||
-      strncmp(at + 2, path, n) || (at[2 + n] != ' ' && at[2 + n] != '?')) { reply(g, P_GONE, head); return; }
+      strncmp(at + 2, path, n) || (at[2 + n] != ' ' && at[2 + n] != '?' && at[2 + n] != '/')) { reply(g, P_GONE, head); return; }
+  if (at[2 + n] == '/') {
+    const char *name = at + 3 + n;
+    if (post) {
+      static const char ok[] = "HTTP/1.1 204 No Content\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
+      pthread_mutex_lock(&lock);
+      free(posted); posted = strdup(body); askedAt = now_ms();
+      pthread_mutex_unlock(&lock);
+      answer(g, ok, (int)sizeof ok - 1, "", 0);
+    } else if (!replyPart(g, name, strcspn(name, " ?"), head)) reply(g, P_GONE, head);
+    return;
+  }
   if (!post) {
     if (!head) { pthread_mutex_lock(&lock); visited = 1; pthread_mutex_unlock(&lock); }
     reply(g, P_FORM, head);
@@ -177,7 +241,7 @@ static void serve(Guest *g, int anyWaiting) {
   formText(body, sent, sizeof sent);
   verdict = V_SENT;
   pthread_mutex_unlock(&lock);
-  memset(g->buf, 0, sizeof g->buf);
+  memset(g->buf, 0, (size_t)g->room);
   g->len = 0; g->waiting = 1; g->since = now_ms();
 }
 
@@ -200,7 +264,7 @@ static void *work(void *unused) {
         if (!r || (r < 0 && errno != EAGAIN && errno != EINTR)) part(g);
         continue;
       }
-      r = g->len < REQUEST_MAX ? recv(g->fd, g->buf + g->len, (size_t)(REQUEST_MAX - g->len), 0) : 0;
+      r = g->len < g->room ? recv(g->fd, g->buf + g->len, (size_t)(g->room - g->len), 0) : 0;
       if (r > 0) { g->len += (int)r; g->buf[g->len] = 0; }
       else if (!r || (errno != EAGAIN && errno != EINTR)) part(g);
     }
@@ -221,6 +285,8 @@ static void *work(void *unused) {
         for (int i = 0; i < GUESTS && (old < 0 || guest[old].fd >= 0); i++)
           if (!guest[i].waiting && (old < 0 || guest[i].since < guest[old].since)) old = i;
         part(&guest[old]);
+        guest[old].buf = calloc(1, REQUEST_MAX + 1); guest[old].room = REQUEST_MAX;
+        if (!guest[old].buf) { close(fd); continue; }
         guest[old].fd = fd; guest[old].since = now_ms();
       }
     }
@@ -284,11 +350,13 @@ static void letGo(void) {
   if (fdListen >= 0) close(fdListen);
   for (int i = 0; i < 2; i++) { if (fdWake[i] >= 0) close(fdWake[i]); fdWake[i] = -1; }
   for (int i = 0; i < WORDS; i++) { free(words[i]); words[i] = NULL; }
+  for (int i = 0; i < PHONE_PARTS; i++) { free(parts[i].body); memset(&parts[i], 0, sizeof parts[i]); }
+  free(posted); posted = NULL; askedAt = 0;
   fdListen = -1; address[0] = 0;
 }
 int phone_link_start(const PhoneWords *w) {
   static const int PORTS[] = { 8410, 18410, 0 };   // 0: whichever is free
-  const char *const all[WORDS] = { w->title, w->how, w->place, w->send, w->wrong, w->saved, w->savedMore, w->gone, w->again };
+  const char *const all[WORDS] = { w->title, w->how, w->place, w->send, w->wrong, w->saved, w->savedMore, w->gone, w->again, w->next };
   struct sockaddr_in a; socklen_t len = sizeof a; char ip[INET_ADDRSTRLEN];
   if (is_up) return 1;
   if (!ownAddress(ip, sizeof ip) || !randomPath()) { printf("[phone] no network address\n"); fflush(stdout); return 0; }
@@ -324,6 +392,31 @@ void phone_link_answer(int accepted) {
   if (verdict == V_TAKEN) verdict = accepted ? V_YES : V_NO;
   pthread_mutex_unlock(&lock);
   wake();
+}
+void phone_link_part(const char *name, const char *type, char *body, size_t n) {
+  int to = -1;
+  if (!is_up || !body) { free(body); return; }
+  pthread_mutex_lock(&lock);
+  for (int i = 0; i < PHONE_PARTS; i++) {
+    if (parts[i].body && !strcmp(parts[i].name, name)) { to = i; break; }
+    if (!parts[i].body && to < 0) to = i;
+  }
+  if (to >= 0) {
+    free(parts[to].body);
+    snprintf(parts[to].name, sizeof parts[to].name, "%s", name); snprintf(parts[to].type, sizeof parts[to].type, "%s", type);
+    parts[to].body = body; parts[to].n = n;
+  } else free(body);
+  pthread_mutex_unlock(&lock);
+}
+int phone_link_sent(char **body) {
+  pthread_mutex_lock(&lock);
+  *body = posted; posted = NULL;
+  pthread_mutex_unlock(&lock);
+  return *body != NULL;
+}
+int phone_link_near(void) {
+  pthread_mutex_lock(&lock); int v = askedAt && now_ms() - askedAt < NEAR_MS; pthread_mutex_unlock(&lock);
+  return v;
 }
 void phone_link_stop(void) {
   if (!is_up) return;

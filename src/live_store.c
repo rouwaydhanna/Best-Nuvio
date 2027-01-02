@@ -321,6 +321,7 @@ static LiveKey fnv(const char *s, LiveKey h) { for (; *s; s++) h = (h ^ (unsigne
 
 typedef struct {
   LiveList *l;
+  LiveFilter but;                    // of this source
   size_t used, room;
   int chanRoom, streamRoom, groupRoom;
   int *slot; unsigned mask;          // channel by its key
@@ -395,10 +396,10 @@ static void grow(Build *b) {
 }
 static void addLine(Build *b, int source, const LiveSource *s, const Line *ln, int linkCountry) {
   static _Thread_local char lastTitle[200];
-  static _Thread_local int lastCountry, lastKind, lastGroup, lastSource = -1;
+  static _Thread_local int lastCountry, lastTopic, lastKind, lastGroup, lastSource = -1;
   LiveList *l = b->l;
   char name[160], plain[160], key[200];
-  int quality = 2, country, g, at, c;
+  int quality = 2, country, g, at, c, topic, once;
   LiveKey k;
   if (lastSource != source || b->used == 1) { lastSource = source; lastTitle[0] = 1; lastTitle[1] = 0; lastGroup = -1; }
   if (!live_name_clean(ln->name, name, sizeof name, &quality)) return;
@@ -406,6 +407,7 @@ static void addLine(Build *b, int source, const LiveSource *s, const Line *ln, i
     snprintf(lastTitle, sizeof lastTitle, "%s", ln->group);
     lastCountry = live_country(NULL, ln->group, NULL);
     lastKind = live_kind(ln->group, "");
+    lastTopic = live_topic(ln->group, "");
   }
   country = live_country(NULL, NULL, ln->name);
   if (country < 0) country = lastCountry;
@@ -418,13 +420,18 @@ static void addLine(Build *b, int source, const LiveSource *s, const Line *ln, i
     snprintf(w, sizeof w, "\n%s\n", l->group[g].key);
     b->kept[g] = !s->keep || strstr(s->keep, w) ? 1 : -1;
   }
-  if (b->kept[g] < 0) return;
+  if (b->kept[g] < 0 && !b->but.nIn) return;
   live_name_key(name, key, sizeof key);
   k = fnv(country >= 0 ? live_country_code(country) : "?", fnv("|", fnv(key, FNV0)));
   if (!k) k = 1;
+  topic = lastTopic ? lastTopic : live_topic("", name);
+  once = live_one_show(name);
   if (!b->mask || (unsigned)l->n * 2 > b->mask) { grow(b); if (b->failed) return; }
   at = slotOf(b, k);
   c = b->slot[at];
+  // Copies of one channel can stand in groups of other kinds: the first of this source speaks for them.
+  if (c >= 0 && l->chan[c].from == source) { topic = l->chan[c].topic; once = l->chan[c].once; }
+  if (!live_filter_takes(&b->but, b->kept[g] > 0, k, topic, once)) return;
   if (c < 0) {
     LiveChan *ch;
     if (l->n == b->chanRoom) {
@@ -440,6 +447,7 @@ static void addLine(Build *b, int source, const LiveSource *s, const Line *ln, i
     ch->name = add(b, name); ch->plain = add(b, plain); ch->logo = add(b, ln->logo); ch->gid = add(b, ln->gid);
     ch->kind = (unsigned char)(lastKind ? lastKind : live_kind("", name));
     ch->tone = (unsigned char)((k >> 20) % 10);
+    ch->topic = (unsigned char)topic; ch->once = (unsigned char)once; ch->from = (short)source;
     c = b->slot[at] = l->n++;
   }
   { LiveChan *ch = &l->chan[c];
@@ -512,8 +520,10 @@ static LiveList *buildFrom(const LiveSource *s, int nSources, int fileOf0) {
     int link = s[i].kind == LS_LINK ? live_country_of_link(s[i].url) : -1;
     if (!f) continue;
     if (b.kept) memset(b.kept, 0, (size_t)b.groupRoom);
+    live_filter_read(s[i].but, &b.but);
     while (fgets(line, LINE_MAX_, f) && !b.failed) { Line l; if (cutLine(line, &l)) addLine(&b, i, &s[i], &l, link); }
     fclose(f);
+    live_filter_free(&b.but);
   }
   free(b.slot); free(b.kept); free(line);
   if (b.failed || !settle(b.l)) { live_free(b.l); return NULL; }
@@ -559,6 +569,7 @@ static pthread_t thread;
 
 static int scanState, scanOf = -1, nScan, scanChannels, scanCopies;
 static LiveSource scanSrc;
+static LiveList *scanList;           // what is being chosen from
 static ScanGroup *scanG;
 
 static const char *sourcesFile(void) { static char f[48]; snprintf(f, sizeof f, "live-sources-p%d.txt", profile); return f; }
@@ -567,7 +578,7 @@ static char *keepCopy(const char *k) { return k ? strdup(k) : NULL; }
 static void save(void) {
   size_t room = 4096, used = 0;
   char *t;
-  for (int i = 0; i < nSrc; i++) room += 2600 + (src[i].keep ? strlen(src[i].keep) + 4096 * 8 : 0);
+  for (int i = 0; i < nSrc; i++) room += 2600 + (src[i].keep ? strlen(src[i].keep) + 4096 * 8 : 0) + (src[i].but ? strlen(src[i].but) * 2 + 400 : 0);
   if (!(t = malloc(room))) return;
   used += (size_t)snprintf(t, room, "# The logins are in here: never share this file.\n");
   for (int i = 0; i < nSrc; i++) {
@@ -583,11 +594,20 @@ static void save(void) {
       used += (size_t)snprintf(t + used, room - used, "keep\t%d\t%.*s\n", s->id, n, k);
       k += n;
     }
+    for (const char *k = s->but; k && *k; ) {
+      int n;
+      while (*k == '\n') k++;
+      n = (int)strcspn(k, "\n");
+      if (!n) break;
+      if (used + (size_t)n + 32 > room) { size_t r = room * 2 + (size_t)n; char *m = realloc(t, r); if (!m) break; t = m; room = r; }
+      used += (size_t)snprintf(t + used, room - used, "but\t%d\t%.*s\n", s->id, n, k);
+      k += n;
+    }
   }
   data_write(sourcesFile(), t);
   free(t);
 }
-static void forget(LiveSource *s) { free(s->keep); memset(s, 0, sizeof *s); }
+static void forget(LiveSource *s) { free(s->keep); free(s->but); memset(s, 0, sizeof *s); }
 
 static char *field(char **p) {
   char *s = *p, *e = s ? strchr(s, '\t') : NULL;
@@ -597,6 +617,7 @@ static char *field(char **p) {
 }
 static void load(void) {
   char *b, *l, *end;
+  size_t used[LIVE_SOURCES][2] = { { 0 } };     // thousands of single channels: no strlen for each
   pthread_mutex_lock(&lock);
   while (nSrc) forget(&src[--nSrc]);
   profile = profiles_active();
@@ -617,15 +638,16 @@ static void load(void) {
       snprintf(s->guide, sizeof s->guide, "%s", field(&p));
       s->at = atoll(field(&p)); s->streams = atoi(field(&p));
       if (s->id > 0 && s->kind > LS_NONE && s->kind <= LS_PORTAL && s->url[0]) nSrc++;
-    } else if (!strcmp(what, "keep")) {
+    } else if (!strcmp(what, "keep") || !strcmp(what, "but")) {
       int id = atoi(field(&p));
       const char *k = field(&p);
       for (int i = 0; i < nSrc; i++) if (src[i].id == id && k[0]) {
-        size_t n = src[i].keep ? strlen(src[i].keep) : 0;
-        char *m = realloc(src[i].keep, n + strlen(k) + 3);
+        char **to = what[0] == 'k' ? &src[i].keep : &src[i].but;
+        size_t n = used[i][what[0] != 'k'];
+        char *m = realloc(*to, n + strlen(k) + 3);
         if (!m) break;
-        src[i].keep = m;
-        sprintf(m + n, n ? "%s\n" : "\n%s\n", k);
+        *to = m;
+        used[i][what[0] != 'k'] = n + (size_t)sprintf(m + n, n ? "%s\n" : "\n%s\n", k);
       }
     }
     if (!end) break;
@@ -644,7 +666,7 @@ static void *work(void *u) {
     job.state = listFile(0, path, sizeof path) ? readSource(&job.s[0], path, &soFar, &cancel) : SCAN_NO_ROOM;
     if (job.state == SCAN_READY) job.out = buildFrom(job.s, 1, 1);
   } else if (job.kind == J_GROUPS) {
-    free(job.s[0].keep); job.s[0].keep = NULL;
+    free(job.s[0].keep); free(job.s[0].but); job.s[0].keep = job.s[0].but = NULL;
     job.out = live_build(job.s, 1);
     job.state = job.out && job.out->n ? SCAN_READY : SCAN_EMPTY;
   } else {
@@ -659,14 +681,14 @@ static void *work(void *u) {
 static void startJob(int kind, const LiveSource *s, int n) {
   memset(&job, 0, sizeof job);
   job.kind = kind; job.n = n;
-  for (int i = 0; i < n; i++) { job.s[i] = s[i]; job.s[i].keep = keepCopy(s[i].keep); }
+  for (int i = 0; i < n; i++) { job.s[i] = s[i]; job.s[i].keep = keepCopy(s[i].keep); job.s[i].but = keepCopy(s[i].but); }
   cancel = 0;
   atomic_store(&done, 0);
   atomic_store(&running, 1);
-  if (pthread_create(&thread, NULL, work, NULL)) { atomic_store(&running, 0); for (int i = 0; i < n; i++) free(job.s[i].keep); if (kind >= J_SCAN) scanState = SCAN_SILENT; }
+  if (pthread_create(&thread, NULL, work, NULL)) { atomic_store(&running, 0); for (int i = 0; i < n; i++) { free(job.s[i].keep); free(job.s[i].but); } if (kind >= J_SCAN) scanState = SCAN_SILENT; }
 }
 
-static void scanClear(void) { free(scanG); scanG = NULL; nScan = 0; forget(&scanSrc); scanOf = -1; }
+static void scanClear(void) { live_free(scanList); scanList = NULL; free(scanG); scanG = NULL; nScan = 0; forget(&scanSrc); scanOf = -1; }
 
 static void finish(void) {
   pthread_join(thread, NULL);
@@ -690,7 +712,7 @@ static void finish(void) {
     } else loaded = 1;
   } else if (scanState == SCAN_RUNS) {
     LiveList *l = job.out;
-    if (job.kind == J_SCAN) { char *k = scanSrc.keep; scanSrc = job.s[0]; scanSrc.keep = k; }
+    if (job.kind == J_SCAN) { char *k = scanSrc.keep, *out = scanSrc.but; scanSrc = job.s[0]; scanSrc.keep = k; scanSrc.but = out; }
     scanState = job.state;
     if (l && scanState == SCAN_READY && (scanG = calloc((size_t)l->nGroups + 1, sizeof *scanG))) {
       nScan = l->nGroups; scanChannels = l->n; scanCopies = l->nStreams - l->n;
@@ -701,9 +723,9 @@ static void finish(void) {
         else scanG[i].on = scanOf >= 0;
       }
     }
-    live_free(l);
+    if (nScan) scanList = l; else live_free(l);
   } else live_free(job.out);
-  for (int i = 0; i < job.n; i++) free(job.s[i].keep);
+  for (int i = 0; i < job.n; i++) { free(job.s[i].keep); free(job.s[i].but); }
   memset(&job, 0, sizeof job);
 }
 
@@ -770,7 +792,7 @@ int live_address(int source, const char *kept, char *url, unsigned size) {
   if (strncmp(kept, "login:", 6)) { snprintf(url, size, "%s", kept); return url[0] != 0; }
   pthread_mutex_lock(&lock);
   if (source < 0 || source >= nSrc) { pthread_mutex_unlock(&lock); return 0; }
-  s = src[source]; s.keep = NULL;
+  s = src[source]; s.keep = s.but = NULL;
   pthread_mutex_unlock(&lock);
   encode(s.user, u, sizeof u); encode(s.password, p, sizeof p);
   // .m3u8 and not .ts: see xtream_url.
@@ -800,7 +822,7 @@ int live_scan(const LivePaste *w) {
 int live_scan_source(int i) {
   if (!on || i < 0 || i >= nSrc) return 0;
   scanClear();
-  scanSrc = src[i]; scanSrc.keep = keepCopy(src[i].keep);
+  scanSrc = src[i]; scanSrc.keep = keepCopy(src[i].keep); scanSrc.but = keepCopy(src[i].but);
   scanOf = src[i].id; scanState = SCAN_RUNS; wantGroups = i;
   return 1;
 }
@@ -811,22 +833,25 @@ int live_scan_groups(ScanGroup **g, int *channels, int *copies) {
   if (copies) *copies = scanCopies;
   return nScan;
 }
-void live_scan_keep(void) {
-  size_t room = 2;
-  char *k;
+const LiveList *live_scan_list(void) { return scanState == SCAN_READY ? scanList : NULL; }
+const char *live_scan_but(void) { return scanSrc.but; }
+void live_scan_keep(const LiveFilter *f) {
+  size_t room = 4;
+  char *k, *but = f ? live_filter_write(f) : NULL;
   int all = 1, i;
-  if (scanState != SCAN_READY) return;
+  if (scanState != SCAN_READY) { free(but); return; }
   for (i = 0; i < nScan; i++) { all &= scanG[i].on; room += strlen(scanG[i].key) + 1; }
   if ((k = malloc(room))) {
     size_t n = 0;
     k[n++] = '\n';
     for (i = 0; i < nScan; i++) if (scanG[i].on) n += (size_t)sprintf(k + n, "%s\n", scanG[i].key);
+    if (n == 1) { k[n++] = '-'; k[n++] = '\n'; }       // no group at all, only single channels
     k[n] = 0;
   }
   if (all) { free(k); k = NULL; }        // and what the list grows later
   pthread_mutex_lock(&lock);
   for (i = 0; i < nSrc && src[i].id != scanOf; i++) {}
-  if (scanOf >= 0 && i < nSrc) { free(src[i].keep); src[i].keep = k; }
+  if (scanOf >= 0 && i < nSrc) { free(src[i].keep); free(src[i].but); src[i].keep = k; src[i].but = but; }
   else if (nSrc < LIVE_SOURCES) {
     char a[512], b[512];
     int id = 1;
@@ -836,9 +861,9 @@ void live_scan_keep(void) {
       forget(&src[j]); memmove(&src[j], &src[j + 1], sizeof src[0] * (size_t)(nSrc - j - 1)); nSrc--; j--;
     }
     if (listFile(0, a, sizeof a) && listFile(id, b, sizeof b)) { data_fs_lock(); rename(a, b); data_mark_dirty(0); data_fs_free(); }
-    src[nSrc] = scanSrc; src[nSrc].id = id; src[nSrc].keep = k; nSrc++;
-    scanSrc.keep = NULL;
-  } else free(k);
+    src[nSrc] = scanSrc; src[nSrc].id = id; src[nSrc].keep = k; src[nSrc].but = but; nSrc++;
+    scanSrc.keep = scanSrc.but = NULL;
+  } else { free(k); free(but); }
   pthread_mutex_unlock(&lock);
   save();
   scanClear(); scanState = SCAN_NONE; wantBuild = 1;

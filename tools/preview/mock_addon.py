@@ -479,6 +479,12 @@ LIVE = [("us", "United States", 1184), ("se", "Sweden", 96), ("no", "Norway", 73
         ("de", "Germany", 262), ("es", "Spain", 301), ("it", "Italy", 338), ("fr", "France", 204), ("pl", "Poland", 109), ("nl", "Netherlands", 88),
         ("pt", "Portugal", 64), ("br", "Brazil", 210), ("jp", "Japan", 77), ("in", "India", 412), ("is", "Iceland", 9), ("at", "Austria", 55)]
 
+# For live/mixed.m3u: the ordinary ones are made up, the one-show ones have to be names of src/live_once_tab.h.
+MIXED = [("SE| " + k, "SE: " + n) for k, ns in (
+    ("ALLMÄNT", "Kanal Ett,Kanal Två,Norrsken TV,Västkusten,Skärgård"), ("NYHETER", "Nyhetskanalen,Morgonrapporten"), ("SPORT", "Arena 1,Arena 2,Vinterstudion"),
+    ("FILM", "Filmklubben,Matinébion"), ("KIDS", "Lilla Kanalen,Bullerplanet"), ("MUSIK", "Spellistan"), ("SERIER", "Frasier,MacGyver,South Park,Star Trek,Storage Wars,Top Gear")) for n in ns.split(",")] + \
+  [("UK| " + k, "UK: " + n) for k, ns in (("ENTERTAINMENT", "North Channel,Harbour TV,Two Rivers"), ("NEWS", "Round The Clock"), ("KIDS", "Tiny Treehouse"), ("SERIES", "Doctor Who Classic,Baywatch")) for n in ns.split(",")]
+
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -503,6 +509,10 @@ class H(BaseHTTPRequestHandler):
             else: r = [{"num": i, "name": "Channel %d" % i, "stream_id": i, "category_id": str(1 + i % 2)} for i in range(1, 41)]
             return self.out(json.dumps(r).encode(), "application/json")
         if what == "page": return self.out(b"<html><body>Nothing to watch here</body></html>", "text/html")
+        if what == "mixed":     # kinds in the groups, and channels that run one show all day
+            lines = ["#EXTM3U"]
+            for i, (group, name) in enumerate(MIXED): lines += ['#EXTINF:-1 group-title="%s",%s' % (group, name), me + "?m%d" % i]
+            return self.out("\n".join(lines).encode(), "audio/x-mpegurl")
         if what not in ("se", "world", "slow"): return self.send_error(404)
         lines = ["#EXTM3U"]
         for code, country, n in LIVE[1:2] if what == "se" else LIVE:

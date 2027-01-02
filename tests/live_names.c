@@ -62,6 +62,12 @@ int main(void) {
   num("c5", CATS("Sports", "Soccer"), LK_SPORT); num("c6", CATS("News"), LK_NEWS);
   num("c7", CATS("Series", "Reality"), LK_OTHER); num("c8", CATS("News & Documentary"), LK_OTHER);
   num("c9", CATS("Sports talk"), LK_SPORT);
+  // The kinds to choose by, and the channels that run one show all day.
+  num("t1", live_topic("Classic;Series", "X"), LT_SERIES); num("t2", live_topic("UK| KIDS", "X"), LT_KIDS); num("t3", live_topic("Religious", "X"), LT_FAITH);
+  num("t4", live_topic("Sverige", "SVT24"), LT_NEWS); num("t5", live_topic("", "SVT1"), LT_OTHER); num("t6", live_topic("SE| ALLT", "V Sport Golf"), LT_SPORTS);
+  for (int i = 0; i < LT_N; i++) { num(live_topic_name(i), live_topic_of_word(live_topic_word(i)), i); }
+  num("no kind", live_topic_of_word("nothing"), -1);
+  num("o1", live_one_show("South Park"), 1); num("o2", live_one_show("SVT1"), 0); num("o3", live_one_show("BBC News"), 0); num("o4", live_one_show(""), 0);
   for (int i = 0; i < live_country_n(); i++) {          // no country answers to another one's name
     num(live_country_name(i), live_country("", live_country_name(i), ""), i);
     num(live_country_code(i), live_country_of_code(live_country_code(i)), i);

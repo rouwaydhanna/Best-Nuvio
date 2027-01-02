@@ -123,16 +123,32 @@ Off until Settings > Live TV turns it on, and then a place of its own in the top
 
 Settings > Live TV has the switch for the whole feature (`liveTvLocal`, off at first) and,
 once it is on, its other rows. Off, the channel store is not even opened:
-`settings_live_wants()` says when it may run. `src/live_add.c` is the two full pages behind
+`settings_live_wants()` says when it may run. `src/live_add.c` is the full pages behind
 "Add channels" and "My channels": the code for the phone, reading, what went wrong, the
-countries, and the sources. `live_paste.c` works out what was pasted and `live_store.c`
-reads it. Closing the phone's page early loses nothing, as the source is then already on the TV.
+choice, and the sources. `live_paste.c` works out what was pasted and `live_store.c`
+reads it.
+
+**Which channels to keep** is chosen on the phone, or on the TV: one state, `live_pick.c`, that
+both work on, so either can go on where the other stopped. Countries (or the list's own groups),
+kinds (`live_topic()` in `live_names.c`), the channels that run one show all day, and on the phone
+also single ones. A list already added opens the same choice under My channels > Change.
+
+- The phone's page is `src/live_pick.html` and `src/live_pick.js`. After changing one:
+  `python3 tools/live-pick-page.py` (the test `live_pick` notices when it was forgotten). It asks
+  `s` (where the TV is) every 1.5 seconds, reads `d` (the channels) once per choice, and posts the
+  whole choice to `f` after each tick. `phone_link.c` serves them as parts of its one address.
+- What stays away is saved with the source (`LiveFilter`, `live_filter.c`): lines `but` in
+  `live-sources-pN.txt`, which older versions skip.
+- One-show channels are known by name: `src/live_once_tab.h`, made by `tools/live-once.py` from
+  the guides of Pluto, Samsung, Plex and Roku, with words by hand for what the guides miss. Run it
+  again now and then. Nothing is looked up on the TV.
 
 - A login is never drawn or logged: a source shows as its host (`live_add_name()`).
 - The app suggests no lists.
-- In a journey, `phone:se`, `world` and `slow` are lists of the pretend server, `page`, `gone`
-  and `words` are what goes wrong, `login` and `wrong-login` are a service with a password.
-  Walks: `livesettings`, `liveadd`. Tests: `live_add`, `live_store`, `phone_link`.
+- In a journey, `phone:se`, `world`, `slow` and `mixed` are lists of the pretend server, `page`, `gone`
+  and `words` are what goes wrong, `login` and `wrong-login` are a service with a password;
+  `picks:` is what is ticked on the phone's page.
+  Walks: `livesettings`, `liveadd`, `livepick`, `livekinds`. Tests: `live_add`, `live_pick`, `live_store`, `phone_link`.
 
 ## Channels of another country (NordVPN)
 

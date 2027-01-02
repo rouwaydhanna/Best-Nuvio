@@ -515,7 +515,7 @@ def steps(app, todo):
             at = "http://127.0.0.1:%d" % app.port
             text, status = {"whole": ('Key: "%s".' % key, 200), "cut": (key[:31], 422), "words": ("see you at eight", 422),
                             "login": ("Host: %s\nUsername: anna\nPassword: secret1" % at, 200), "wrong-login": (at + " anna secret2", 200),
-                            "nord": ("Username\nabcdefghijklmnopqrstuvwx\nPassword\nzyxwvutsrqponmlkjihgfedc", 200)}.get(v) or (at + "/live/%s.m3u" % v, 200)
+                            "nord": ("Username\nabcdefghijklmnopqrstuvwx\nPassword\nzyxwvutsrqponmlkjihgfedc", 200)}.get(v) or (v if "://" in v else at + "/live/%s.m3u" % v, 200)
             url = app.ask("phone").strip()
             if not url: raise Broken("no page for the phone")
             net = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -526,12 +526,48 @@ def steps(app, todo):
             except urllib.error.HTTPError as e: heard = e.code
             except OSError as e: raise Broken("the phone's page did not answer: %s" % e)
             if heard != status: raise Broken("the phone heard %s, expected %s" % (heard, status))
+        elif k == "picks": picks(app, v)
         elif k == "keyboard-cut":   # the same key pasted into LG's keyboard: SDL delivers 31 characters of it
             app.ask("text sk_live_" + "0123456789abcdef" * 4); app.ask("settle 900")
         elif k == "shot":
             if app.shot(v) < 24: raise Broken("the screen is black at '%s'" % v)
         elif k == "home": go_home(app)
         else: raise SystemExit("journeys.txt: unknown step " + st)
+
+
+def picks(app, what):
+    """What the page for choosing channels does on the phone (src/live_pick.js): picks:Sweden,United.Kingdom/-Kids,one-show,+Arena.1/keep
+    = these countries; without a kind, with the one-show channels, with this one; and then Keep. "here" takes the choice back from the TV."""
+    net = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    url = app.ask("phone").strip()
+    if not url: raise Broken("no page for the phone")
+    def get(name):
+        with net.open(url + "/" + name, timeout=10) as r: return r.read()
+    def post(**f):
+        with net.open(url + "/f", urllib.parse.urlencode(f, safe=",").encode(), timeout=10) as r:
+            if r.status != 204: raise Broken("the phone heard %d for its choice" % r.status)
+        app.ask("settle 600")
+    def at(want):
+        for _ in range(60):
+            s = json.loads(get("s"))
+            if s["at"] == want: return s["id"]
+            app.ask("wait 100")
+        raise Broken("the phone's page is at %s, not %s" % (s["at"], want))
+    if what == "here": post(id=at("tv"), do="here"); at("pick"); return
+    groups, _, more = what.replace(".", " ").partition("/")
+    more, _, do = more.partition("/")
+    if b"pick.js" not in get("pick") or b"XMLHttpRequest" not in get("pick.js"): raise Broken("the phone's page is not whole")
+    d, ways = (at("pick"), json.loads(get("d")))[1], [x for x in more.split(",") if x]
+    def those(rows, names):      # the numbers of what is called so
+        known = {r[1]: r[0] for r in rows}
+        for x in names:
+            if x not in known: raise Broken("the phone has no %s, only %s" % (x, ", ".join(known)))
+        return [known[x] for x in names]
+    kinds, singles = [k[1] for k in d["kinds"]], [(i, c[0]) for i, c in enumerate(d["c"])]
+    away = sum(1 << t for t in those(d["kinds"], [x[1:] for x in ways if x[0] == "-" and x[1:] in kinds]))
+    post(id=d["id"], g=",".join(map(str, those(d["groups"], [g for g in groups.split(",") if g]))), t=away, o=0 if "one-show" in ways else 1,
+         **{"in": ",".join(map(str, those(singles, [x[1:] for x in ways if x[0] == "+"])))},
+         out=",".join(map(str, those(singles, [x[1:] for x in ways if x[0] == "-" and x[1:] not in kinds]))), **({"do": do} if do else {}))
 
 
 # What a thumb does: mostly arrows and OK, some Back, the odd colour key, and

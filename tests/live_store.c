@@ -74,7 +74,7 @@ int main(int argc, char **argv) {
     if (piece < 300) live_scan_drop();
   }
   group("SE")->on = group("DK")->on = 1;
-  live_scan_keep(); wait_();
+  live_scan_keep(NULL); wait_();
   l = live_list();
   OK(l && l->n == 3 && l->nGroups == 2 && live_sources() == 1);
   OK(!strcmp(l->group[0].name, "Sweden") && !strcmp(l->group[1].name, "Denmark"));
@@ -98,7 +98,7 @@ int main(int argc, char **argv) {
   // The same link again opens its groups.
   live_paste_read("https://example.com/all.m3u", &p); OK(live_scan(&p)); wait_();
   OK(live_scan_state(NULL) == SCAN_READY && group("SE")->on && !group("UK")->on);
-  group("UK")->on = 1; live_scan_keep(); wait_(); OK(live_sources() == 1 && live_list()->n == 4 && live_list()->chan[3].kind == LK_FILM);
+  group("UK")->on = 1; live_scan_keep(NULL); wait_(); OK(live_sources() == 1 && live_list()->n == 4 && live_list()->chan[3].kind == LK_FILM);
 
   // A login, and its copies fold into the channels of the link.
   page = "[{\"num\":1,\"name\":\"SE: SVT1 4K\",\"stream_id\":77,\"stream_icon\":\"\",\"epg_channel_id\":null,\"category_id\":\"5\"},"
@@ -107,16 +107,40 @@ int main(int argc, char **argv) {
   live_paste_read("http://tv.example.com:80/get.php?username=an%20na&password=p%26w&type=m3u_plus", &p);
   refused = 1; OK(live_scan(&p)); wait_(); OK(live_scan_state(NULL) == SCAN_REFUSED);
   refused = 0; OK(live_scan(&p)); wait_(); OK(live_scan_state(NULL) == SCAN_READY);
-  group("SE")->on = 1; live_scan_keep(); wait_(); l = live_list();
+  group("SE")->on = 1; live_scan_keep(NULL); wait_(); l = live_list();
   OK(live_sources() == 2 && l->n == 5 && l->chan[chan("SVT1")].nStreams == 4);
   s = live_stream(l, chan("SVT1"), 0);
   OK(live_address(l->stream[s].source, LIVE_TEXT(l, l->stream[s].url), url, sizeof url) && !strcmp(url, "http://tv.example.com:80/live/an%20na/p%26w/77.m3u8"));
   OK(!strcmp(live_source_name(1, url, sizeof url), "tv.example.com"));
   live_paste_read("http://portal.example.com/c 00:1a:79:aa:bb:cc", &p); OK(live_scan(&p)); wait_();
-  group("SE")->on = 1; live_scan_keep(); wait_(); l = live_list(); s = live_stream(l, chan("TV4"), 0);
+  group("SE")->on = 1; live_scan_keep(NULL); wait_(); l = live_list(); s = live_stream(l, chan("TV4"), 0);
   OK(s >= 0 && live_address(l->stream[s].source, LIVE_TEXT(l, l->stream[s].url), url, sizeof url) && !strcmp(url, "http://made/ffrt 1"));
   live_source_remove(0); wait_(); OK(live_sources() == 2 && live_list()->n == 3 && chan("Film4") < 0);
   live_source_remove(0); live_source_remove(0); wait_(); OK(live_sources() == 0 && live_list()->n == 0);
+
+  // What stays away of a group: a kind, the one-show channels, single ones, and single ones that
+  // come although their group does not. The same after a day and after closing.
+  page = "#EXTM3U\n#EXTINF:-1 group-title=\"SE| NYHETER\",SE: Ettan\nhttp://h/1\n#EXTINF:-1 group-title=\"SE| KIDS\",SE: Barn\nhttp://h/2\n"
+         "#EXTINF:-1 group-title=\"SE| ALLT\",SE: South Park\nhttp://h/3\n#EXTINF:-1 group-title=\"SE| ALLT\",SE: Trean\nhttp://h/4\n"
+         "#EXTINF:-1 group-title=\"SE| ALLT\",SE: Fyran\nhttp://h/5\n#EXTINF:-1 group-title=\"UK| KIDS\",UK: Tiny\nhttp://h/6\n#EXTINF:-1 group-title=\"UK| KIDS\",UK: Other\nhttp://h/7\n";
+  live_paste_read("https://example.com/filter.m3u", &p); OK(live_scan(&p)); wait_();
+  { const LiveList *a = live_scan_list(); LiveKey in, out; LiveFilter f = { 1u << LT_KIDS, 1, &in, &out, 1, 1 }, g; char *t;
+    OK(a && a->n == 7 && !live_scan_but());
+    for (int i = 0; i < a->n; i++) { const char *m = LIVE_TEXT(a, a->chan[i].name); if (!strcmp(m, "Tiny")) in = a->chan[i].key; if (!strcmp(m, "Fyran")) out = a->chan[i].key; if (!strcmp(m, "South Park")) OK(a->chan[i].once); }
+    group("SE")->on = 1; live_scan_keep(&f); wait_(); OK(!live_scan_list());
+    #define RIGHT() (live_list() && live_list()->n == 3 && chan("Ettan") >= 0 && chan("Trean") >= 0 && chan("Tiny") >= 0)
+    OK(RIGHT());
+    live_store_refresh(1); wait_(); OK(RIGHT());
+    live_store_stop(); live_store_start(); wait_(); OK(RIGHT() && live_source(0)->but);
+    t = live_filter_write(&f); live_filter_read(t, &g); free(t);
+    OK(g.topics == f.topics && g.once && g.nIn == 1 && g.nOut == 1 && g.in[0] == in && g.out[0] == out); live_filter_free(&g);
+    // Opened again it is as it was; only single channels; and then everything of one country.
+    OK(live_scan_source(0)); wait_(); OK(live_scan_but() && group("SE")->on && !group("UK")->on);
+    group("SE")->on = 0; f.nOut = 0; live_scan_keep(&f); wait_(); OK(live_list()->n == 1 && chan("Tiny") == 0);
+    live_store_stop(); live_store_start(); wait_(); OK(live_list()->n == 1);
+    OK(live_scan_source(0)); wait_(); OK(!group("SE")->on && !group("UK")->on);
+    group("UK")->on = 1; live_scan_keep(NULL); wait_(); OK(live_list()->n == 2 && !live_source(0)->but); }
+  live_source_remove(0); wait_();
 
   // A page that is a channel by itself.
   page = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow.m3u8\n"; piece = 50;

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Your channels</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#0d0d12;color:#f4f2ee;font:16px/1.4 -apple-system,system-ui,Roboto,sans-serif}
+main{max-width:620px;margin:0 auto;padding:28px 18px 120px}
+h1{font-size:27px;line-height:1.2;margin:0 0 4px}
+h2{font-size:15px;font-weight:600;margin:30px 0 12px;display:flex;justify-content:space-between;align-items:baseline}
+p{margin:0;color:#b4b2ba}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid #ffc46b;outline-offset:2px}
+.link{color:#ffc46b;font-weight:400;font-size:15px;padding:6px 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:#1b1b22;color:#b4b2ba;border-radius:22px;padding:10px 15px;min-height:44px}
+.chip i{font-style:normal;opacity:.7;margin-left:7px;font-variant-numeric:tabular-nums}
+.chip[aria-pressed=true]{background:#f4f2ee;color:#0d0d12}
+.once{display:flex;gap:14px;align-items:center;width:100%;text-align:left;background:#1b1b22;border-radius:16px;padding:16px;margin-top:22px}
+.once span:first-child{flex:1}.once b{display:block;font-weight:600}.once small{color:#b4b2ba;font-size:14px}
+.sw{flex:none;width:50px;height:30px;border-radius:15px;background:#3a3944;position:relative;transition:background .18s}
+.sw:after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:12px;background:#f4f2ee;transition:transform .18s}
+[aria-checked=true] .sw{background:#c8941d}[aria-checked=true] .sw:after{transform:translateX(20px)}
+input{width:100%;padding:13px 15px;border:1px solid #4a4954;border-radius:12px;background:#191920;font-size:16px}
+input::placeholder{color:#8f8d97}
+.tabs{display:flex;gap:18px;margin:14px 0 4px}
+.tabs button{padding:8px 0;color:#9b99a3;border-bottom:2px solid transparent}
+.tabs [aria-pressed=true]{color:#f4f2ee;border-color:#ffc46b}
+.row{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:11px 0;border-bottom:1px solid #1f1f27;min-height:58px}
+.row span:first-child{flex:1;min-width:0}.row b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row small{color:#8f8d97;font-size:14px}
+.row[aria-checked=false] b{color:#8f8d97}
+.tick{flex:none;width:26px;height:26px;border-radius:13px;border:2px solid #4a4954}
+[aria-checked=true]>.tick{border-color:#54d68c;background:#54d68c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230d0d12' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center/20px no-repeat}
+footer{position:fixed;left:0;right:0;bottom:0;padding:14px 18px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(#0d0d1200,#0d0d12 30%)}
+footer button,.big{display:block;width:100%;max-width:584px;margin:0 auto;padding:16px;border-radius:14px;background:#f4f2ee;color:#0d0d12;font-size:18px;font-weight:600;text-align:center}
+footer button:disabled{background:#3a3944;color:#9b99a3}
+#say{padding-top:60px}#say p{margin:10px 0 26px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<main id="say"><h1></h1><p role="status"></p><button class="big" hidden></button></main>
+<main id="pick" hidden>
+<h1 id="sum" aria-live="polite"></h1><p id="of"></p>
+<button class="once" id="once" role="switch"><span><b>Leave out one-show channels</b><small></small></span><span class="sw"></span></button>
+<h2><span id="gh"></span><button class="link" id="gall"></button></h2>
+<input id="gq" type="search" placeholder="Find a country" aria-label="Find a country" hidden style="margin-bottom:12px">
+<div class="chips" id="g"></div><button class="link" id="gmore" hidden></button>
+<h2 id="kh"><span>Kinds</span><button class="link" id="kall"></button></h2><div class="chips" id="k"></div>
+<h2><span>Channels, one by one</span><button class="link" id="reset" hidden></button></h2>
+<input id="q" type="search" placeholder="Find a channel" aria-label="Find a channel">
+<div class="tabs" id="tabs"></div><button class="link" id="bulk" hidden></button><div id="c"></div><button class="link" id="more" hidden></button>
+</main>
+<footer hidden><button id="keep"></button></footer>
+<script src="pick.js"></script></body></html>
