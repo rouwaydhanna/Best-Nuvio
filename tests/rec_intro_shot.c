@@ -97,7 +97,7 @@ int main(int argc, char **argv) {
     snprintf(path_str, sizeof path_str, "%s/ajustes.txt", data_dir());
     f = fopen(path_str, "w");
     assert(f);
-    fprintf(f, "idioma 0\nselected_theme 2\n");
+    fprintf(f, "selected_theme 2\n");
     fclose(f);
     settings_dir(data_dir()); }
 

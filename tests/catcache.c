@@ -29,11 +29,9 @@
 
 // The cache writes the language in the header (already-built text can't be
 // read back in the wrong language). 0 = Portuguese, which is the default.
-int settings_lang_english(void) { return 0; }
 // cat_load translates the package catalog's type label through here.
 // Returning the input is what i18n does in Portuguese, the language of this
 // test.
-const char *i18n(const char *s) { return s; }
 
 // --- DOUBLES -----------------------------------------------------------------
 // The writable folder and the identity are test inputs, not environment: it is
@@ -46,7 +44,6 @@ const char *data_dir(void)     { return dirData; }
 const char *session_user(void){ return userCurrent; }
 int         profiles_active(void)  { return profileCurrent; }
 
-const char *desc_genre_pt(const char *g) { return g; }
 int prog_read(ProgLog *out2, int max) { (void)out2; (void)max; return 0; }
 int prog_write_local(const char *imdb, int t, int e, double p, double d) {
   (void)imdb; (void)t; (void)e; (void)p; (void)d; return 0;
@@ -218,6 +215,22 @@ int main(void) {
     f = fopen(c, "r+b"); assert(f);
     fseek(f, (long)sizeof(unsigned), SEEK_SET); fwrite(&v5, sizeof v5, 1, f); fclose(f);
     check("profile 1's v5 is still accepted", cat_read_cache(dirPackage) == 1); }
+
+  // (b6) UP TO VERSION 6 the friends' row kept words in Portuguese: they come back
+  // in English, and a title spelled the same way is left alone.
+  printf("\n==> version 6 cache: the friends' words come back in English\n");
+  { char c[700]; FILE *f; unsigned v6 = 6;
+    snprintf(c, sizeof c, "%s/catalogo-rede.bin", dirData);
+    seedCatalog("Filme");
+    { CatItem *m = (CatItem *)cat_item(0);
+      snprintf(m->socialAction, sizeof m->socialAction, "assistiu");
+      snprintf(m->title_text, sizeof m->title_text, "Filme"); }
+    check("wrote",                          cat_write_cache(dirPackage));
+    f = fopen(c, "r+b"); assert(f);
+    fseek(f, (long)sizeof(unsigned), SEEK_SET); fwrite(&v6, sizeof v6, 1, f); fclose(f);
+    check("version 6 is still accepted",    cat_read_cache(dirPackage) == 1);
+    check("\"assistiu\" is \"watched\"",    !strcmp(cat_item(0)->socialAction, "watched"));
+    check("the title keeps its name",       !strcmp(cat_item(0)->title_text, "Filme")); }
 
 #ifndef NV_CACHE_NO_ERASE
   // cat_erase_cache: the half of logout that lives here. Compile with

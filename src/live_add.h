@@ -22,7 +22,7 @@ void live_add_dismiss(void);           // the page behind it is going away
 int  live_add_kept(void);
 
 // Pure, for tests/live_add.c.
-const char *live_add_number(int n, int english, char *dst, unsigned size);   // 5,633 / 5.633
+const char *live_add_number(int n, char *dst, unsigned size);   // 5,633
 // What a source is called on screen: its host, and the file of a public list. Never a login.
 void live_add_name(const char *url, int kind, char *dst, unsigned size);
 #endif

@@ -35,7 +35,6 @@ const char *cloud_simkl_client(void) { return "cid-teste"; }
 const char *cloud_simkl_app(void) { return "nuvio"; }
 const char *cloud_trakt_client(void) { return "cli-trakt"; }
 void cloud_url_escape(const char *v, char *dst, unsigned size) { snprintf(dst, size, "%s", v); }
-const char *i18n(const char *s) { return s; }
 int session_logged_in(void) { return logged_in; }
 int profiles_active(void) { return 2; }
 const char *data_client_id(void) { return "cliente-teste"; }

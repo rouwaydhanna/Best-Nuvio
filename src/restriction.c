@@ -6,7 +6,7 @@
 #include <string.h>
 #include <strings.h>
 
-// Labels are the Portuguese keys of the i18n table, translated where drawn.
+// Labels as the screen shows them.
 const char *RESTRICTION_LABELS[RESTRICTION_N] = {
   "No limit", "All ages", "Up to 10", "Up to 12", "Up to 14", "Up to 16"
 };

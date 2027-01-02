@@ -243,11 +243,10 @@ static void pictureShown(const Slide *s) {
 }
 
 // "2019 · Drama" is the year and this: the first genre, without the type word
-// ("Programa de TV · Drama · ..." / "Movie · Drama").
+// ("TV Show · Drama · ..." / "Movie · Drama").
 static void firstGenre(const CatItem *c, char *g, size_t size) {
   const char *ini = c->genre_name, *sep = strstr(ini, " · ");
-  if (sep && (!strncmp(ini, "Programa", 8) || !strncmp(ini, "Filme", 5) ||
-              !strncmp(ini, "Movie", 5) || !strncmp(ini, "TV", 2) || !strncmp(ini, "Series", 6)))
+  if (sep && (!strncmp(ini, "Movie", 5) || !strncmp(ini, "TV", 2) || !strncmp(ini, "Series", 6)))
     ini = sep + 3;
   sep = strstr(ini, " · ");
   snprintf(g, size, "%.*s", sep ? (int)(sep - ini) : (int)strlen(ini), ini);
@@ -608,24 +607,17 @@ static int drawSlide(const Slide *s, double start, double nowMs, int swapMs, flo
   return 1;
 }
 
-static const char *WEEK_EN[] = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
-static const char *MONTH_EN[] = { "January", "February", "March", "April", "May", "June", "July",
+static const char *WEEK[] = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
+static const char *MONTH[] = { "January", "February", "March", "April", "May", "June", "July",
                                 "August", "September", "October", "November", "December" };
-static const char *WEEK_PT[] = { "domingo", "segunda-feira", "terça-feira", "quarta-feira",
-                                   "quinta-feira", "sexta-feira", "sábado" };
-static const char *MONTH_PT[] = { "janeiro", "fevereiro", "March", "abril", "maio", "junho", "julho",
-                                "agosto", "setembro", "outubro", "novembro", "dezembro" };
 
-// European order: "Sunday 6 December" / "domingo, 6 de dezembro"; 24-hour clock.
+// European order: "Sunday 6 December"; 24-hour clock.
 static void hourData(char *hour, size_t nh, char *data, size_t nd) {
   time_t t = time(NULL);
   struct tm lt;
   localtime_r(&t, &lt);
   strftime(hour, nh, "%H:%M", &lt);
-  if (settings_lang_english())
-    snprintf(data, nd, "%s %d %s", WEEK_EN[lt.tm_wday % 7], lt.tm_mday, MONTH_EN[lt.tm_mon % 12]);
-  else
-    snprintf(data, nd, "%s, %d de %s", WEEK_PT[lt.tm_wday % 7], lt.tm_mday, MONTH_PT[lt.tm_mon % 12]);
+  snprintf(data, nd, "%s %d %s", WEEK[lt.tm_wday % 7], lt.tm_mday, MONTH[lt.tm_mon % 12]);
 }
 
 static int minuteCurrent(void) {

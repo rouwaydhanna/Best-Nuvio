@@ -94,7 +94,7 @@ int  debrid_refuses(char *dst, unsigned n);
 //   debrid_no_plan_new  — the same mask, but only for those not yet
 //                            warned about; marks them as warned (one warning
 //                            per session)
-//   debrid_no_plan_phrase — the short phrase in Portuguese (i18n key) for
+//   debrid_no_plan_phrase — the short phrase for
 //                            the mask, or NULL if it is 0
 int  debrid_eh_no_plan(int st, const char *body_text);
 int  debrid_no_plan(void);

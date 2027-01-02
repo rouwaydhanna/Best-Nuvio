@@ -302,64 +302,60 @@ int map_read_credits(const char *json, int direction, MapCredits *c) {
 }
 
 // ---------------------------------------------------------------------------
-// THEMES. TMDB keywords have no translation in the API (they come in English with
-// any `language`). The table covers the ones that most often appear in popular movies and
-// series; outside it the word does not become a theme — the genre (which is
-// translated by TMDB) covers the gap. In English the name comes back through the language table
-// (lang_tab.h), like any other text.
+// THEMES. TMDB keywords worth a theme: the ones that most often appear in popular
+// movies and series, and the name each one has on screen. Outside the table the word
+// does not become a theme — the genre covers the gap.
 static const char *const THEMES[][2] = {
   { "alien", "alien" }, { "alien invasion", "alien invasion" },
   { "alternate history", "alternate history" }, { "amnesia", "amnesia" },
-  { "android", "androides" }, { "apocalypse", "apocalipse" },
+  { "android", "android" }, { "apocalypse", "apocalypse" },
   { "artificial intelligence (a.i.)", "artificial intelligence (a.i.)" },
-  { "assassin", "assassinos" }, { "based on comic", "based on comic" },
+  { "assassin", "assassin" }, { "based on comic", "based on comic" },
   { "based on novel or book", "based on novel or book" },
-  { "based on true story", "based on true story" }, { "biography", "biografia" },
+  { "based on true story", "based on true story" }, { "biography", "biography" },
   { "black hole", "black hole" }, { "brother brother relationship", "brother brother relationship" },
-  { "coming of age", "amadurecimento" }, { "conspiracy", "conspiracy" },
+  { "coming of age", "coming of age" }, { "conspiracy", "conspiracy" },
   { "corruption", "corruption" }, { "cyberpunk", "cyberpunk" },
-  { "dark comedy", "dark comedy" }, { "detective", "detetives" },
-  { "drug cartel", "cartel" }, { "drugs", "drogas" }, { "dystopia", "distopia" },
-  { "espionage", "espionagem" }, { "extraterrestrial technology", "extraterrestrial technology" },
+  { "dark comedy", "dark comedy" }, { "detective", "detective" },
+  { "drug cartel", "drug cartel" }, { "drugs", "drugs" }, { "dystopia", "dystopia" },
+  { "espionage", "espionage" }, { "extraterrestrial technology", "extraterrestrial technology" },
   { "family", "family" }, { "father daughter relationship", "father daughter relationship" },
-  { "father son relationship", "father son relationship" }, { "friendship", "amizade" },
-  { "future", "futuro" }, { "gangster", "gangster" }, { "ghost", "fantasmas" },
-  { "heist", "assalto" }, { "hitman", "hitman" },
-  { "haunted house", "haunted house" }, { "hacker", "hackers" },
+  { "father son relationship", "father son relationship" }, { "friendship", "friendship" },
+  { "future", "future" }, { "gangster", "gangster" }, { "ghost", "ghost" },
+  { "heist", "heist" }, { "hitman", "hitman" },
+  { "haunted house", "haunted house" }, { "hacker", "hacker" },
   { "high school", "high school" }, { "investigation", "investigation" },
-  { "kidnapping", "sequestro" }, { "loneliness", "loneliness" }, { "love", "amor" },
-  { "mafia", "mafia" }, { "magic", "magia" }, { "martial arts", "martial arts" },
+  { "kidnapping", "kidnapping" }, { "loneliness", "loneliness" }, { "love", "love" },
+  { "mafia", "mafia" }, { "magic", "magic" }, { "martial arts", "martial arts" },
   { "memory", "memory" }, { "mental illness", "mental illness" },
-  { "mind control", "mind control" }, { "monster", "monstros" },
-  { "mother daughter relationship", "mother daughter relationship" }, { "multiverse", "multiverso" },
-  { "murder", "assassinato" }, { "mystery", "mystery" }, { "mythology", "mitologia" },
-  { "nightmare", "pesadelo" }, { "nuclear war", "nuclear war" },
+  { "mind control", "mind control" }, { "monster", "monster" },
+  { "mother daughter relationship", "mother daughter relationship" }, { "multiverse", "multiverse" },
+  { "murder", "murder" }, { "mystery", "mystery" }, { "mythology", "mythology" },
+  { "nightmare", "nightmare" }, { "nuclear war", "nuclear war" },
   { "obsession", "obsession" }, { "parallel world", "parallel world" },
   { "police", "police" }, { "politics", "politics" }, { "post-apocalyptic future", "post-apocalyptic future" },
-  { "prison", "prison" }, { "psychopath", "psicopatas" }, { "psychological thriller", "psychological thriller" },
+  { "prison", "prison" }, { "psychopath", "psychopath" }, { "psychological thriller", "psychological thriller" },
   { "revenge", "revenge" }, { "robot", "robot" }, { "romance", "romance" },
   { "sci-fi", "sci-fi" }, { "secret identity", "secret identity" },
   { "serial killer", "serial killer" }, { "small town", "small town" },
   { "space", "space" }, { "space travel", "space travel" }, { "spy", "spy" },
-  { "superhero", "superhero" }, { "supernatural", "sobrenatural" },
+  { "superhero", "superhero" }, { "supernatural", "supernatural" },
   { "survival", "survival" }, { "teenager", "teenager" },
   { "time loop", "time loop" }, { "time travel", "time travel" },
-  { "twist ending", "twist ending" }, { "vampire", "vampiros" },
-  { "virtual reality", "virtual reality" }, { "war", "guerra" },
-  { "witch", "bruxas" }, { "world war ii", "world war ii" },
-  { "zombie", "zumbis" }, { "zombie apocalypse", "zombie apocalypse" },
-  { "dream", "sonhos" }, { "grief", "luto" }, { "hope", "hope" },
-  { "sibling relationship", "brother brother relationship" }, { "cult", "seitas" },
+  { "twist ending", "twist ending" }, { "vampire", "vampire" },
+  { "virtual reality", "virtual reality" }, { "war", "war" },
+  { "witch", "witch" }, { "world war ii", "world war ii" },
+  { "zombie", "zombie" }, { "zombie apocalypse", "zombie apocalypse" },
+  { "dream", "dream" }, { "grief", "grief" }, { "hope", "hope" },
+  { "sibling relationship", "brother brother relationship" }, { "cult", "cult" },
   { "anime", "anime" }, { "based on manga", "based on manga" },
-  { "desert", "deserto" }, { "ocean", "oceano" }, { "island", "ilha" },
+  { "desert", "desert" }, { "ocean", "ocean" }, { "island", "island" },
   { "road trip", "road trip" }, { "chosen one", "chosen one" },
 };
 
 const char *map_theme_name(const char *kw) {
   size_t i;
   if (!kw || !kw[0]) return NULL;
-  // Always Portuguese: the language table's key IS Portuguese, and whoever
-  // draws goes through i18n() like all of the app's text (lang.h).
   for (i = 0; i < sizeof THEMES / sizeof THEMES[0]; i++)
     if (!strcmp(THEMES[i][0], kw)) return THEMES[i][1];
   return NULL;

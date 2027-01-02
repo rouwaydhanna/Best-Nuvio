@@ -30,10 +30,8 @@
 // --- DOUBLES: none takes part in the rule, they only make discovery.c link ---
 // (the set is that of tests/colfileiras.c, minus the cat_* — which catalog.c
 // already brings — and plus the ones this test already had)
-int         settings_lang_english(void) { return 0; }
 int   settings_cw_order(void)               { return 0; }   // Padrao (issue #127)
 int   settings_cw_show_not_shown(void) { return 1; }
-const char *i18n(const char *s)         { return s; }
 const char *data_dir(void)             { return ""; }
 const char *session_user(void)        { return ""; }
 int         profiles_active(void)          { return 1; }

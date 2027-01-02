@@ -246,7 +246,7 @@ static void figNeighbors(float x, float y, float a, Uint32 now) {
 // recommended section with "Instalar" (Install).
 //
 // The names are the figure's DATA, like page 0's channels: addon proper
-// names are not translated, and passing them through i18n() would only put garbage in the table.
+// names.
 static const char *ADDONS_FIG[3] = { "FrostView TV", "Akashi TV", "Meu Futebol" };
 static const char *RECOMMENDED_FIG = "IMDB Catalogs";
 static void figAddons(float x, float y, float a) {

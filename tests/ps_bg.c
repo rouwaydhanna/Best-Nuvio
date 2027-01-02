@@ -20,12 +20,9 @@
 // --- DOUBLES -----------------------------------------------------------------
 // catalog.c asks for identity and a writable folder for the disk cache. Here
 // nothing is written: the catalog comes in through cat_set_all, in memory.
-int settings_lang_english(void) { return 0; }
-const char *i18n(const char *s) { return s; }
 const char *data_dir(void)      { return ""; }
 const char *session_user(void) { return ""; }
 int         profiles_active(void)   { return 1; }
-const char *desc_genre_pt(const char *g) { return g; }
 int prog_read(ProgLog *out2, int max) { (void)out2; (void)max; return 0; }
 int prog_write_local(const char *imdb, int t, int e, double p, double d) {
   (void)imdb; (void)t; (void)e; (void)p; (void)d; return 0;

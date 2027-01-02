@@ -59,12 +59,12 @@ static ScanGroup *group;
 static int   *order, nGroup, nChannels, nCopies;
 static float *tileA;
 
-const char *live_add_number(int n, int english, char *dst, unsigned size) {
+const char *live_add_number(int n, char *dst, unsigned size) {
   char raw[16];
   unsigned w = 0;
   int len = snprintf(raw, sizeof raw, "%d", n < 0 ? 0 : n);
   for (int i = 0; i < len && w + 2 < size; i++) {
-    if (i && (len - i) % 3 == 0) dst[w++] = english ? ',' : '.';
+    if (i && (len - i) % 3 == 0) dst[w++] = ',';
     dst[w++] = raw[i];
   }
   dst[w] = 0;
@@ -73,7 +73,7 @@ const char *live_add_number(int n, int english, char *dst, unsigned size) {
 static const char *number(int n) {
   static char b[4][20]; static int i;
   i = (i + 1) & 3;
-  return live_add_number(n, settings_lang_english(), b[i], sizeof b[i]);
+  return live_add_number(n, b[i], sizeof b[i]);
 }
 
 void live_add_name(const char *url, int kind, char *dst, unsigned size) {

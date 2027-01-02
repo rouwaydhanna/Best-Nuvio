@@ -63,7 +63,7 @@ static unsigned versionList;   // ver addons_version
 // the sources sheet uses it as the filter key.
 static void updateNames(void) {
   for (int i = 0; i < nAddon; i++) {
-    const char *base = addon[i].nameBase[0] ? addon[i].nameBase : "Addon";
+    const char *base = addon[i].nameBase[0] ? addon[i].nameBase : "Add-on";
     int total = 0, order = 0;
     for (int j = 0; j < nAddon; j++)
       if (!strcmp(addon[j].nameBase, base)) {
@@ -276,7 +276,7 @@ int addons_set_list(const AddonRemote *new2, int n) {
     // (collections.c): the folder opened another addon's catalog, or none.
     memset(&addon[accepted], 0, sizeof addon[accepted]);
     snprintf(addon[accepted].nameBase, sizeof addon[accepted].nameBase, "%s",
-             new2[i].name_str[0] ? new2[i].name_str : "Addon");
+             new2[i].name_str[0] ? new2[i].name_str : "Add-on");
     baseNormalized(new2[i].url, addon[accepted].base, sizeof addon[accepted].base);
     queryDaUrl(new2[i].url, addon[accepted].query, sizeof addon[accepted].query);
     // The account doesn't say what each addon provides; the manifest would, and
@@ -740,7 +740,7 @@ static void *fetchSubtitles(void *u) {
         if(d->fps<=0)d->fps=js_num(q,f,"fpsMilli",0)/1000.0;
         if(d->fps<15 || d->fps>120)d->fps=0;
         snprintf(d->provider,sizeof d->provider,"%s",addon[c.indices[i]].name_str);
-        snprintf(d->label2,sizeof d->label2,"%s",lang_name(d->lang)); // i18n-ok: fetch thread, i18n() isn't safe here; tracks.c translates when drawing
+        snprintf(d->label2,sizeof d->label2,"%s",lang_name(d->lang));
         int duplicate=0;
         for(int j=0;j<count[i];j++)if(!strcmp(d->url,byAddon[i][j].url) && !strcasecmp(d->lang,byAddon[i][j].lang)){duplicate=1;break;}
         if(!duplicate)count[i]++;
@@ -900,7 +900,7 @@ static void capabilitiesOfManifest(int i, const char *body_text) {
       // Original language" and "AIOStreams | PT-BR". The manifest's short name
       // must not erase that. Generic or wrong names, like the old "search", are
       // corrected by the manifest.
-      if (!addon[i].nameBase[0] || !strcmp(addon[i].nameBase, "Addon") ||
+      if (!addon[i].nameBase[0] || !strcmp(addon[i].nameBase, "Add-on") ||
           !strcmp(addon[i].nameBase, "search") ||
           strncmp(addon[i].nameBase, name_str, size) ||
           (addon[i].nameBase[size] && addon[i].nameBase[size] != ' ' &&

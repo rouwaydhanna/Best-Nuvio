@@ -239,7 +239,7 @@ static void buildGroups(void) {
       if (nGroups >= FX_MAX_GROUPS) continue;
       snprintf(groups[g].code, sizeof groups[g].code, "%s", cod);
       snprintf(groups[g].name_str, sizeof groups[g].name_str, "%s",
-               !strcmp(cod, "und") ? i18n("Idioma desconhecido") : i18n(lang_name(cod)));
+               !strcmp(cod, "und") ? i18n("Unknown language") : i18n(lang_name(cod)));
       nGroups++;
     }
     groups[g].total++;

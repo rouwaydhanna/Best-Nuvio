@@ -77,7 +77,6 @@ int settings_hide_bad_sources(void);
 // to a live channel, which has its own watchdog in app.c.
 int settings_source_refill(void);
 
-int settings_lang_english(void);
 // SCREENSAVER (screensaver.h). Minutes of idle before it starts (0 = off), what
 // it shows, seconds per picture, clock style, title name on/off.
 #define SCREENSAVER_MIX     0
@@ -341,7 +340,7 @@ int settings_apply_blob(const char *json);
 // so the TV would erase from the account everything that only the web app uses.
 //
 // The DEVICE settings do not go up (4K surface, image memory ceiling,
-// art quality, interface language, reduced animations, log
+// art quality, reduced animations, log
 // sending, row limit/order, focus reset, focus border, manual
 // source, saved-items destination): they describe this TV, not the person's taste, and
 // the account is only one for the living-room TV and the bedroom one. See onlyOfThisDevice.

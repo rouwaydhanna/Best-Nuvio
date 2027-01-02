@@ -184,15 +184,7 @@ static void test(void) {
   assert(episodes_chose(&t,&e) && t==2 && e==5);
   assert(!episodes_chose(&t,&e));
   player_open(0,NULL);player_set_episode(2,4);
-  // THE ABBREVIATION FOLLOWS THE LANGUAGE: T for Temporada in Portuguese, S for Season in
-  // English. It was the fix for issue #12 — the sentence is built with snprintf, and
-  // i18n now wraps the FORMAT, so "T%dE%d" has a pair in the table.
-  //
-  // This line demanded a fixed "T2E4", and so it depended on the MACHINE'S LANGUAGE:
-  // settings.c reads the real ajustes.txt, and on this bench it is in English
-  // (ingles=1), so the label came out "S2E4" and the test died here. Asking
-  // ajustes itself takes the machine out of the equation.
-  assert(strstr(player_line_episode(), settings_lang_english() ? "S2E4" : "T2E4"));
+  assert(strstr(player_line_episode(), "S2E4"));
   assert(strstr(player_line_episode(),"Episode 24"));
   assert(player_next_episode()&&player_next_episode()->season==2&&player_next_episode()->episode2==5);
   // 1.6 row: DOWN on the row opens "Audio and subtitles" on the subtitles column.

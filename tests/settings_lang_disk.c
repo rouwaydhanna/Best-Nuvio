@@ -33,7 +33,7 @@ int main(void) {
   snprintf(path_str, sizeof path_str, "%s/ajustes.txt", dir);
   f = fopen(path_str, "w");
   assert(f);
-  fprintf(f, "legendaIdioma %d\naudioIdioma %d\nlegendaFavoritos 1\n", en, es);
+  fprintf(f, "idioma 0\nlegendaIdioma %d\naudioIdioma %d\nlegendaFavoritos 1\n", en, es);
   fclose(f);
 
   settings_dir(dir);
@@ -80,6 +80,7 @@ int main(void) {
     assert(f);
     while (fgets(line, sizeof line, f)) {
       int v;
+      assert(strncmp(line, "idioma ", 7));   // the app's own language, until 2.27.4: ignored and gone
       if (sscanf(line, "legendaIdioma %d", &v) == 1) { assert(v == en); foundSub = 1; }
       if (sscanf(line, "legendaFavoritos %d", &v) == 1) { assert(v == 3); foundFav = 1; }
     }

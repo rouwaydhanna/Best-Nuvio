@@ -284,9 +284,6 @@ int main(int argc, char **argv) {
   }
   printf("gravando em %s\n", data_dir());
 
-  // The interface in PORTUGUESE, which is the language these screens are written and
-  // reviewed in. Without settings_start, `valor[AJ_LANG]` stays at the static default
-  // and the capture comes out in English with the new keys raw in the middle.
   settings_start();
   populate();
   library_start();

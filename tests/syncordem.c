@@ -240,7 +240,6 @@ int  addons_export(AddonRemote *s, int m) {
 void schedule_forget(void) {}
 void reminder_forget_all(void) {}
 int  settings_apply_blob(const char *j) { (void)j; return 0; }
-int  settings_lang_english(void) { return 1; }
 void settings_set_hide_not_released(int l) { (void)l; }
 int  settings_merge_blob(const char *b, char **s) { (void)b; *s = NULL; return 0; }
 void recent_searches_forget(void) {}

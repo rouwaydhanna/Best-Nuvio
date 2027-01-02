@@ -302,7 +302,7 @@ int main(int argc, char **argv) {
     fprintf(f, "idioma %d\nselected_theme %d\n", english, theme);
     fclose(f);
     settings_dir(data_dir());
-    printf("idioma: %s, acento: %d\n", settings_lang_english() ? "en" : "pt", theme); }
+    printf("acento: %d\n", theme); }
 
   SDL_SetHint("SDL_MAC_BACKGROUND_APP", "1");
   assert(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) == 0);

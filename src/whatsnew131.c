@@ -108,7 +108,7 @@ static void figMeasurements(float x, float y, float a) {
   y = measurement(x, y, N131_FIG_W, "Shrinking an image from 2560 to 1920",
               "1.212 ms", "12 ms", 12.0f / 1212.0f, a);
   y = measurement(x, y, N131_FIG_W, "Decodes over 250 ms on one pass through Home",
-              i18n("dezenas"), i18n("zero"), 0.0f, a);
+              i18n("dozens"), i18n("zero"), 0.0f, a);
   y = measurement(x, y, N131_FIG_W, "Downloads when opening a title",
               "1", "0", 0.0f, a);
   (void)y;

@@ -101,7 +101,7 @@ static void theme(int t) {
   a = fopen(cam, "w");
   assert(a);
   // 12 Dinâmica, 13 stylized, 14 gradient, 15 immersive; language 0 = pt.
-  fprintf(a, "idioma 0\nselected_theme %d\ntrailerHero 1\ncorDaLogoLocal %d\n", t, colorDaLogo);
+  fprintf(a, "selected_theme %d\ntrailerHero 1\ncorDaLogoLocal %d\n", t, colorDaLogo);
   fclose(a);
   settings_dir(dirData);
 }
@@ -241,7 +241,7 @@ int main(int argc, char **argv) {
   keycode(SDLK_ESCAPE);                       // coluna de secoes
   for (i = 0; i < 5; i++) keycode(SDLK_DOWN); // "Interface e conta"
   keycode(SDLK_RETURN);
-  for (i = 0; i < 3; i++) keycode(SDLK_DOWN); // idioma, animacoes, resolucao -> tema
+  for (i = 0; i < 2; i++) keycode(SDLK_DOWN); // animacoes, resolucao -> tema
   frames(90, NULL);
   snprintf(bmp, sizeof bmp, "%s-8-ajustes-estilizada.bmp", out2);
   frames(1, bmp);

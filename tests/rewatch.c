@@ -131,7 +131,6 @@ const char *cloud_trakt_client(void) { return "client"; }
 const char *cloud_simkl_client(void) { return ""; }
 const char *cloud_simkl_app(void) { return ""; }
 void cloud_url_escape(const char *v, char *dst, unsigned size) { snprintf(dst, size, "%s", v); }
-const char *i18n(const char *s) { return s; }
 int profiles_active(void) { return 1; }
 char *net_post(const char *u, int s, const char *const *c, const char *b) { (void)u; (void)s; (void)c; (void)b; return NULL; }
 char *net_post_st(const char *u, int s, const char *const *c, const char *b, int *st) { *st = 0; return net_post(u, s, c, b); }

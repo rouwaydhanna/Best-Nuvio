@@ -17,7 +17,6 @@ TxtLine txt_line_cut(TxtStyle t, const char *s, int r, int g, int b, int a, floa
 void txt_draw_alpha(TxtLine l, float x, float y, float a) { (void)l; (void)x; (void)y; (void)a; }
 float txt_block(TxtStyle t, const char *s, int r, int g, int b, float x, float y, float w, float h, float a, int n) { (void)t; (void)s; (void)r; (void)g; (void)b; (void)x; (void)y; (void)w; (void)h; (void)a; (void)n; return 0; }
 int settings_animations_reduced(void) { return 1; }
-const char *i18n(const char *s) { return s; }
 
 // The TV's keyboard: up or not. The real one also takes the remote while it is up.
 static SDL_bool up;

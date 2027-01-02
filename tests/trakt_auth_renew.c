@@ -70,7 +70,6 @@ int  sync_push_credential(const char *p, const char *j) {
   (void)p; (void)j; return 0;
 }
 void desc_repeat(void)         { nRepeat++; }
-const char *i18n(const char *s) { return s; }
 
 // ---- cenario ----------------------------------------------------------------
 

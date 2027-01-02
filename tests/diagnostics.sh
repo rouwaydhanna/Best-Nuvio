@@ -1,12 +1,10 @@
 #!/bin/bash
 # DIAGNOSTICS AND OPTIMIZATION: per-device table, restore rule, automatic
-# application flow against the real tex_cache and the screen's translation keys.
+# application flow against the real tex_cache, and no Portuguese on the screen.
 #
 # The third part exists because tests/i18n.sh doesn't see this screen's
-# phrases: they reach i18n() through variables (painelTitulo, metrica,
-# BOTAO_ROTULO...), and the sweep only reads literals inside txt_*. That's how
-# "Modo", "Artes" and "Resultado geral" showed up in Portuguese with the app in
-# English (C9, 22/09).
+# phrases: they reach the drawing through variables, and the sweep only reads
+# literals inside txt_*.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -34,8 +32,7 @@ python3 - <<'EOF'
 import re, importlib.util, sys
 spec = importlib.util.spec_from_file_location('v', 'tools/i18n-scan.py')
 v = importlib.util.module_from_spec(spec); spec.loader.exec_module(v)
-chaves = v.keys_da_table()
-# Iguais nos dois idiomas: unidade, sigla, nome proprio.
+# Unidade, sigla, nome proprio.
 IGUAIS = {"MB", "px", "TMDB", "Trakt", "Metahub", "Logo", "dev", "manifest.json"}
 faltam = []
 for arq in ("src/diagnostics.c", "src/tv_profile.c"):
@@ -49,7 +46,7 @@ for arq in ("src/diagnostics.c", "src/tv_profile.c"):
             continue
         for m in re.finditer(r'"((?:[^"\\]|\\.)*)"', linha):
             s = v.decode_(m.group(1))
-            if s in IGUAIS or s in chaves: continue
+            if s in IGUAIS: continue
             if re.fullmatch(r"[a-z0-9_.:]*", s): continue          # identificador
             if not re.search(r"[A-Za-zÀ-ú]{2}", s): continue       # so formato
             if re.fullmatch(r"[%\d. →×·a-z/MB]*", s): continue      # "%ld / %ld MB"

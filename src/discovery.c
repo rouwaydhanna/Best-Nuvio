@@ -59,8 +59,8 @@ void desc_release(const char *imdb, char *dst, size_t size) {
 
 void desc_data_long(const char *iso, char *dst, size_t size) {
   static const char *MONTH[12] = {
-    "janeiro", "fevereiro", "mar\xc3\xa7o", "abril", "maio", "junho",
-    "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December"
   };
   if (!iso || !dst || size == 0) { if (dst && size) dst[0] = 0; return; }
   if (strlen(iso) >= 10 && iso[4] == '-') {
@@ -137,44 +137,6 @@ const char *desc_key_tmdb_fallback(void) { return tmdbKey; }
 // strstr that does NOT go past `fim`. The BR region object ends before the
 // other regions in TMDB's answer; looking for rent/buy in the whole body would
 // pick another region's provider when BR had none.
-// Genre name in Portuguese. Cinemeta ALWAYS returns genres in English, and they
-// showed raw in a Portuguese UI — "Filme · Action · Adventure" next to a
-// translated "Programa de TV". It's not taste: it's an i18n bug visible on
-// every row and every detail page.
-//
-// A table and not a lookup: Stremio's genre set is closed and small, and a
-// network trip per title to translate two words would be absurd. A genre
-// outside the table comes out as it came — English is better than a hole.
-const char *desc_genre_pt(const char *g) {
-  // English UI: Cinemeta's genre IS already English, and translating to
-  // Portuguese only to have no way back would be the bug in reverse.
-  if (settings_lang_english()) return g;
-  static const struct { const char *en, *pt; } T[] = {
-    { "Action",      "Action" },          { "Adventure",   "Adventure" },
-    { "Animation",   "Animation" },      { "Biography",   "Biography" },
-    { "Comedy",      "Comedy" },       { "Crime",       "Crime" },
-    { "Documentary", "Documentary" },  { "Drama",       "Drama" },
-    { "Family",      "Family" },       { "Fantasy",     "Fantasy" },
-    { "Film-Noir",   "Noir" },          { "Game-Show",   "Game show" },
-    { "History",     "History" },      { "Horror",      "Horror" },
-    { "Music",       "Music" },        { "Musical",     "Musical" },
-    { "Mystery",     "Mystery" },      { "News",        "News" },
-    { "Reality-TV",  "Reality" },       { "Romance",     "Romance" },
-    { "Sci-Fi",      "Science Fiction" },
-    { "Science Fiction", "Science Fiction" },
-    { "Short",       "Short" },         { "Sport",       "Sport" },
-    { "Talk-Show",   "Talk show" },     { "Thriller",    "Thriller" },
-    { "War",         "War" },        { "Western",     "Western" },
-    { "Kids",        "Kids" },      { "Soap",        "Novela" },
-    { "Adult",       "Adulto" },
-  };
-  size_t i;
-  if (!g || !*g) return "";
-  for (i = 0; i < sizeof T / sizeof *T; i++)
-    if (!strcasecmp(g, T[i].en)) return T[i].pt;
-  return g;
-}
-
 static const char *until(const char *ini, const char *end_pos, const char *needle) {
   size_t n = strlen(needle);
   for (; ini && ini + n <= end_pos; ini++)
@@ -959,7 +921,7 @@ static int ehChannel(const char *kind) {
 }
 static const char *labelKindSing(const char *kind) {
   if (ehChannel(kind)) return "Channel";
-  return strcmp(kind, "series") ? "Filme" : "TV Show";
+  return strcmp(kind, "series") ? "Movie" : "TV Show";
 }
 
 static int ofMeta(const char *ini, const char *end_pos, const char *kind, CatItem *d) {
@@ -1062,11 +1024,8 @@ static int ofMeta(const char *ini, const char *end_pos, const char *kind, CatIte
           p++;
           while (*p && *p != '"' && n + 1 < sizeof tmp) tmp[n++] = *p++;
           tmp[n] = 0;
-          // Translate HERE, on input: CatItem's `genero` field is used by
-          // several screens and all would show English if translation stayed in
-          // drawing.
-          if (k == 0) snprintf(g1, sizeof g1, "%s", desc_genre_pt(tmp));
-          else        snprintf(g2, sizeof g2, "%s", desc_genre_pt(tmp));
+          if (k == 0) snprintf(g1, sizeof g1, "%s", tmp);
+          else        snprintf(g2, sizeof g2, "%s", tmp);
           k++;
           p++;
           while (*p == ' ') p++;
@@ -1389,7 +1348,7 @@ static int off(const Decl *d) {
 // <type>". That's why Home shows "For You - Movie" and not "for you".
 static void formatTitle(const char *name_str, const char *kind, char *dst, size_t size) {
   const char *label2 = i18n(ehChannel(kind) ? "Channels"
-                            : strcmp(kind, "series") ? "Filme" : "S\xc3\xa9rie");
+                            : strcmp(kind, "series") ? "Movie" : "TV Show");
   const char *raw    = ehChannel(kind) ? "Channels"
                      : strcmp(kind, "series") ? "Movie" : "Series";
   size_t ln = strlen(name_str), lr = strlen(label2), lc = strlen(raw);

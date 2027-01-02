@@ -771,7 +771,7 @@ static void drawPin(void) {
   { char t[128];
     TxtLine l;
     if (!pinOp)
-      snprintf(t, sizeof t, i18n("PIN for %s"), p->name_str[0] ? p->name_str : i18n("perfil"));
+      snprintf(t, sizeof t, i18n("PIN for %s"), p->name_str[0] ? p->name_str : i18n("profile"));
     else if (pinOp >= 2 && !pinPrev[0])
       snprintf(t, sizeof t, "%s", i18n("Enter the current PIN"));
     else if (pinOp == 3)

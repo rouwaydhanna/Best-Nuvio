@@ -155,9 +155,8 @@ int  map_read_credits(const char *json, int direction, MapCredits *c);
 void map_cross(const MapSeed *s, int n, const MapCredits *cred,
                  int nCred, const unsigned *watched2, int nWatched, Map *m);
 unsigned map_hash_title(const char *title_text);
-// TMDB keyword (always in English) in Portuguese, which is the i18n()
-// key. NULL when the word is not in the table: better not to show it than to
-// mix raw English into a Portuguese sentence.
+// TMDB keyword in the words the screen uses. NULL when the word is not in the
+// table: better not to show it.
 const char *map_theme_name(const char *kw);
 
 // Only for screenshots (tests/explore_shot.c): publishes a ready crossing, without

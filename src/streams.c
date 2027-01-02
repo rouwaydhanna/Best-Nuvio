@@ -229,12 +229,6 @@ static const char *containerDa(const Stream *s) {
   if (s->mp4 || strstr(s->url, ".mp4") || strstr(s->label2, ".mp4")) return "MP4";
   if (strstr(s->url, ".mkv") || strstr(s->file, ".mkv") || strstr(s->description, ".mkv")) return "MKV";
   if (strstr(s->url, ".m3u8") || strstr(s->label2, "HLS")) return "HLS";
-  // THE KEY GOES THROUGH i18n HERE, and not in the caller. The other three
-  // returns are acronyms equal in both languages (MP4, MKV, HLS) and have
-  // nothing to translate; only this one is a word. It stayed raw because the
-  // caller builds the line with snprintf and the i18n sweep doesn't cover
-  // function return values — it showed in the album photo in English, with
-  // "ARQUIVO" in the middle of "Sources", "Reload" and "Automatic pick".
   return i18n("FILE");
 }
 
@@ -550,14 +544,14 @@ static void rankAgain(int anyway) {
 // WHY THE BEST ONE IS THE BEST, and what is against the others: worked out when the
 // list, what it is judged by or the source asked about changes, not in every frame.
 static const char *aboutSource(int i, int best) {
-  static struct { unsigned list, wish; int i, best, out, english; char text[160]; } kept[2];
-  int k = i == best, out, english = settings_lang_english();
+  static struct { unsigned list, wish; int i, best, out; char text[160]; } kept[2];
+  int k = i == best, out;
   pthread_mutex_lock(&autoExclLock); out = nAutoDeleted; pthread_mutex_unlock(&autoExclLock);
   if (i < 0 || i >= n) return "";
   if (kept[k].list == listGen && kept[k].wish == wishGen && kept[k].i == i && kept[k].best == best &&
-      kept[k].out == out && kept[k].english == english) return kept[k].text;
+      kept[k].out == out) return kept[k].text;
   kept[k].list = listGen; kept[k].wish = wishGen; kept[k].i = i; kept[k].best = best;
-  kept[k].out = out; kept[k].english = english;
+  kept[k].out = out;
   if (i == best) {
     unsigned char *failed = calloc((size_t)n, 1);
     for (int j = 0; failed && j < n; j++) failed[j] = (unsigned char)autoDeleted(j);
@@ -1338,12 +1332,12 @@ static char ticks[4][SOURCE_TICK];
 static int  nTicks;
 static void readTicks(int best) {
   static unsigned forList, forWish;
-  static int forBest = -2, forOut, english;
-  int out, en = settings_lang_english();
+  static int forBest = -2, forOut;
+  int out;
   unsigned char *failed;
   pthread_mutex_lock(&autoExclLock); out = nAutoDeleted; pthread_mutex_unlock(&autoExclLock);
-  if (forList == listGen && forWish == wishGen && forBest == best && forOut == out && english == en) return;
-  forList = listGen; forWish = wishGen; forBest = best; forOut = out; english = en;
+  if (forList == listGen && forWish == wishGen && forBest == best && forOut == out) return;
+  forList = listGen; forWish = wishGen; forBest = best; forOut = out;
   failed = calloc((size_t)(n > 0 ? n : 1), 1);
   for (int j = 0; failed && j < n; j++) failed[j] = (unsigned char)autoDeleted(j);
   nTicks = source_ticks(list, n, best, failed, &wish, ticks, 4);
@@ -1855,10 +1849,10 @@ static void weightBar(GfxRect r, int i, float a) {
   gfx_color((GfxRect){ r.x + r.w / 1.4f - 1.5f, r.y - 5, 3, r.h + 10 }, 0, 1, 1, 1, .62f * a);
 }
 static const char *differenceOf(int i, int *warn) {
-  static struct { unsigned list, wish; int i, best, english, warn; char text[160]; } kept[16];
-  int k = i % 16, en = settings_lang_english();
-  if (kept[k].list != listGen || kept[k].wish != wishGen || kept[k].i != i || kept[k].best != bestVis || kept[k].english != en) {
-    kept[k].list = listGen; kept[k].wish = wishGen; kept[k].i = i; kept[k].best = bestVis; kept[k].english = en;
+  static struct { unsigned list, wish; int i, best, warn; char text[160]; } kept[16];
+  int k = i % 16;
+  if (kept[k].list != listGen || kept[k].wish != wishGen || kept[k].i != i || kept[k].best != bestVis) {
+    kept[k].list = listGen; kept[k].wish = wishGen; kept[k].i = i; kept[k].best = bestVis;
     kept[k].warn = source_difference(&list[i], bestVis >= 0 ? &list[bestVis] : NULL, &wish, kept[k].text, sizeof kept[k].text);
   }
   *warn = kept[k].warn;

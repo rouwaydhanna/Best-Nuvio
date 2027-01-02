@@ -21,17 +21,6 @@ static int  ready, failed, threadLive;
 static pthread_t thread;
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 
-// known_for_department comes in English from TMDB even with language=pt-BR.
-static const char *translatesArea(const char *s) {
-  if (!strcmp(s, "Acting"))    return "Atua\xc3\xa7\xc3\xa3" "o";
-  if (!strcmp(s, "Directing")) return "Dire\xc3\xa7\xc3\xa3" "o";
-  if (!strcmp(s, "Writing"))   return "Roteiro";
-  if (!strcmp(s, "Production"))return "Produ\xc3\xa7\xc3\xa3" "o";
-  if (!strcmp(s, "Sound"))     return "Som";
-  if (!strcmp(s, "Camera"))    return "Fotografia";
-  return s;
-}
-
 int person_role_eh_si_same(const char *role) {
   static const char *const T[] = { "Self", "Himself", "Herself", "Themselves", "Host",
                                    "Narrator (voice)", "Guest", NULL };
@@ -143,7 +132,7 @@ static int publish(long id, const char *body_text) {
     snprintf(name_str, sizeof name_str, "%s", n[0] ? n : nameSeed);
     snprintf(photo, sizeof photo, "%s", f[0] ? f : photoSeed);
     snprintf(bio,  sizeof bio,  "%s", b);
-    snprintf(area, sizeof area, "%s", a[0] ? translatesArea(a) : "");
+    snprintf(area, sizeof area, "%s", a);
     memcpy(cred, ach, sizeof *ach * (size_t)k);
     nCred = k;
     ready = 1; failed = 0;

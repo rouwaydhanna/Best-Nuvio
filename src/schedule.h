@@ -248,10 +248,8 @@ int schedule_month(const char *iso);      // 1..12; 0 = invalida
 int schedule_year(const char *iso);      // 2026; 0 = invalida
 // 0 = Sunday ... 6 = Saturday. -1 when the input is not a date.
 int schedule_week(const char *iso);
-// Month name and abbreviation of the day of the week, already as a translation
-// KEY — whoever draws passes it straight to txt_line, which translates (see
-// lang.h). The month names are the SAME as desc_data_long, on purpose: two
-// month tables diverge on the first translation review.
+// Month name and abbreviation of the day of the week, as drawn. The month names
+// are the SAME as desc_data_long.
 const char *schedule_month_name(int month);
 const char *schedule_week_name(int day);
 

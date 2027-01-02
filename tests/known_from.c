@@ -19,7 +19,6 @@ static int nFilms, nWhole, on = 1, requests, credits;
 static unsigned changes;
 const char *desc_key_tmdb_fallback(void) { return "k"; }
 const char *desc_tmdb_lang(void) { return "en-US"; }
-const char *i18n(const char *s) { return s; }
 int settings_known_from(void) { return on; }
 unsigned cat_history_revision(void) { return __atomic_load_n(&changes, __ATOMIC_ACQUIRE); }
 int cat_history_state_id(const char *id, const char *kind) {

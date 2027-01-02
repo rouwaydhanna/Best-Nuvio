@@ -8,8 +8,6 @@
 char *net_download(const char *url, int seconds) { (void)url; (void)seconds; return NULL; }
 char *data_read(const char *name_str) { (void)name_str; return NULL; }
 int   data_write_light(const char *name_str, const char *content) { (void)name_str; (void)content; return 1; }
-const char *i18n(const char *s) { return s; }
-const char *desc_genre_pt(const char *g) { return g; }
 
 static int failures;
 static void is(const char *meta, int minutes) {

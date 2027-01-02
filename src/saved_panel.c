@@ -1127,8 +1127,7 @@ static void badge_imdb_focus_transition(float x, float y, int rating,
   TxtLine rest, focus, brand;
   GfxRect p;
   if (rating <= 0) return;
-  snprintf(text, sizeof text, settings_lang_english() ? "%d.%d" : "%d,%d",
-           rating / 10, rating % 10);
+  snprintf(text, sizeof text, "%d.%d", rating / 10, rating % 10);
   rest = txt_line(TXT_CAPTION2, text, 235, 235, 235, 255);
   focus = txt_line(TXT_CAPTION2, text, inkFocus, inkFocus, inkFocus, 255);
   p.x = x; p.y = y; p.w = BADGE_IMDB_W; p.h = BADGE_H;
@@ -1217,7 +1216,7 @@ static void drawLine(int i, float dx, float y, float a) {
     // duplicated the IMDb when the mark was drawn beside it.
     { float bx = tx, by = y + 42.0f;
       float w;
-      w = badge_focus_transition(bx, by, i18n(l->series2 ? "TV Show" : "Filme"), v, a);
+      w = badge_focus_transition(bx, by, i18n(l->series2 ? "TV Show" : "Movie"), v, a);
       bx += w + BADGE_GAP;
       if (l->meta[0]) {
         w = badge_focus_transition(bx, by, l->meta, v, a);
@@ -2011,7 +2010,7 @@ void spanel_draw(Uint32 now) {
   else if (tab == SP_TAB_NOTICES) {
     int n = notices_list_n(), nv = notices_n_new();
     if (nv > 0) snprintf(buf, sizeof buf, i18n("%d notices · %d new"), n, nv);
-    else snprintf(buf, sizeof buf, "%d %s", n, i18n(n == 1 ? "aviso" : "avisos"));
+    else snprintf(buf, sizeof buf, "%d %s", n, i18n(n == 1 ? "notice" : "notices"));
   }
   else {
     snprintf(buf, sizeof buf, "%d %s   ·   %d %s", nLines,

@@ -363,15 +363,10 @@ static int baseOn(const char *base) {
 // there would be made-up data.
 //
 // Format of addons-recomendados.txt, one line per addon:
-//     <name>\t<manifest url>\t<description in Portuguese>\t<description in English>
-// The fourth column is optional: without it, the English screen shows the
-// Portuguese one — better than showing nothing. A missing or empty file = the
-// section does not appear.
-//
-// TWO COLUMNS AND NOT i18n(): a description is free text, not a table key. The
-// lang_tab.h table is for what the app says about itself; what the addon
-// says about itself lives in the curated file, in both languages.
-typedef struct { char name_str[64]; char url[600]; char desc[200]; char descEn[200]; } GRec;
+//     <name>\t<manifest url>\t<description>
+// A missing or empty file = the section does not appear. Files from when the app
+// had two languages carry the English text in a fourth column: it wins.
+typedef struct { char name_str[64]; char url[600]; char desc[200]; } GRec;
 static GRec rec[G_MAX_REC]; static int nRec;
 
 // WHERE THE art/ FOLDER IS. This module does not receive dirArt (only main.c
@@ -416,8 +411,7 @@ static void recRead(void) {
     if (!*a || !*b) continue;
     snprintf(rec[nRec].name_str,   sizeof rec[nRec].name_str,   "%s", a);
     snprintf(rec[nRec].url,    sizeof rec[nRec].url,    "%s", b);
-    snprintf(rec[nRec].desc,   sizeof rec[nRec].desc,   "%s", c ? c : "");
-    snprintf(rec[nRec].descEn, sizeof rec[nRec].descEn, "%s", d ? d : ""); }
+    snprintf(rec[nRec].desc,   sizeof rec[nRec].desc,   "%s", d && *d ? d : c ? c : ""); }
     nRec++;
   }
   fclose(f);
@@ -514,7 +508,7 @@ static void discoverSources(void) {
 // on a weak guess. THE TABLE ORDER MATTERS: "BandSports" must fall into
 // Esportes before "Band" falls into Abertos, "TNT Sports" before "TNT".
 //
-// The sections are lang_tab.h keys — lineName passes cats[] through i18n().
+// lineName is what draws them.
 static int containsNoBox(const char *text, const char *key2) {
   size_t n = strlen(key2);
   for (; *text; text++)
@@ -2732,11 +2726,8 @@ static void drawPanelCategories(float a) {
 
 // WHERE CHANNELS COME FROM: the two doors, drawn in code.
 //
-// IN CODE AND NOT IN A PNG, and the reason is one: a label inside an image
-// does not go through i18n. The first version of this was an entire rasterized
-// diagram, and in order not to lie in English it had to be MUTE — two
-// pictograms and an arrow, saying what neither one was. Drawn here, each card
-// has a title and explanation in the person's language, gets the theme's
+// IN CODE AND NOT IN A PNG, so each card
+// has a title and explanation, gets the theme's
 // highlight color and stays sharp at any interface resolution.
 //
 // The icons remain files (addon.png, portal.png, menu_guide.png): the shape
@@ -3220,9 +3211,7 @@ static void drawPanelAddons(float a) {
         TxtLine t = txt_line_cut(TXT_CAPTION, m, 237, 77, 77, 255, txtW);
         txt_draw_alpha(t, x + 24.0f, yi + 48.0f, a);
       } else if (rc->desc[0]) {
-        // In English it uses the fourth column if it exists; otherwise the Portuguese
-        // one, which is better than an empty line.
-        const char *desc = (settings_lang_english() && rc->descEn[0]) ? rc->descEn : rc->desc;
+        const char *desc = rc->desc;
         if (f) txt_block(TXT_CAPTION, desc, 60, 62, 70,     x + 24.0f, yi + 46.0f, txtW, 27.0f, a, 2);
         else   txt_block(TXT_CAPTION, desc, 150, 153, 162,  x + 24.0f, yi + 46.0f, txtW, 27.0f, a, 2);
       }
@@ -3613,11 +3602,11 @@ void guide_draw(Uint32 now) {
   // segmented control is the path that is seen, and the bar is already long.
   { const char *hint = modeList
       ? (overlay
-         ? i18n("OK troca de canal  ·  segure OK = favorito  ·  \xe2\x86\x90\xe2\x86\x92 adianta a grade  ·  segure \xe2\x86\x91\xe2\x86\x93 pula seção  ·  Voltar ou Azul fecha")
-         : i18n("OK assiste  ·  segure OK = favorito  ·  \xe2\x86\x90\xe2\x86\x92 adianta a grade  ·  segure \xe2\x86\x91\xe2\x86\x93 pula seção  ·  Voltar sai"))
+         ? i18n("OK switches channel  ·  hold OK = favorite  ·  ←→ moves the grid ahead  ·  hold ↑↓ jumps sections  ·  Back or Blue closes")
+         : i18n("OK watches  ·  hold OK = favorite  ·  ←→ moves the grid ahead  ·  hold ↑↓ jumps sections  ·  Back exits"))
       : (overlay
-         ? i18n("OK troca de canal  ·  segure OK = favorito  ·  segure \xe2\x86\x91\xe2\x86\x93 pula seção  ·  Voltar ou Azul fecha")
-         : i18n("OK assiste  ·  segure OK = favorito  ·  segure \xe2\x86\x91\xe2\x86\x93 pula seção  ·  Voltar sai"));
+         ? i18n("OK switches channel  ·  hold OK = favorite  ·  hold ↑↓ jumps sections  ·  Back or Blue closes")
+         : i18n("OK plays  ·  hold OK = favorite  ·  hold ↑↓ jumps sections  ·  Back exits"));
     TxtLine t = txt_line_cut(TXT_CAPTION, hint, 128, 130, 138, 255,
                                  G_AREA_W);
     txt_draw_alpha(t, G_AREA_X, NV_SCREEN_H - 48.0f, a); }

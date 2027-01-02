@@ -87,17 +87,14 @@ int main(void) {
   // C9 (1792569600000), with "now" at 24/09/2026.
   { char b[32];
     const long long brothers = 1792569600000LL, now = 1790290800000LL;
-    assert(cwo_data_short(brothers, now, 0, 0, b, sizeof b) && !strcmp(b, "21 out"));
-    assert(cwo_data_short(brothers, now, 1, 0, b, sizeof b) && !strcmp(b, "Oct 21"));
-    assert(cwo_data_short(brothers, now, 0, 1, b, sizeof b) && !strcmp(b, "21 OUT"));
-    assert(cwo_data_short(brothers, now, 1, 1, b, sizeof b) && !strcmp(b, "OCT 21"));
+    assert(cwo_data_short(brothers, now, 0, b, sizeof b) && !strcmp(b, "Oct 21"));
+    assert(cwo_data_short(brothers, now, 1, b, sizeof b) && !strcmp(b, "OCT 21"));
     // Outro ano leva o ano; 2027-01-05T00:00Z.
-    assert(cwo_data_short(1799107200000LL, now, 0, 0, b, sizeof b) && !strcmp(b, "5 jan 2027"));
-    assert(cwo_data_short(1799107200000LL, now, 1, 0, b, sizeof b) && !strcmp(b, "Jan 5, 2027"));
+    assert(cwo_data_short(1799107200000LL, now, 0, b, sizeof b) && !strcmp(b, "Jan 5, 2027"));
     // Day by UTC: 23:30Z on 20/10 is day 20, whatever the TV's timezone.
-    assert(cwo_data_short(1792539000000LL, now, 0, 0, b, sizeof b) && !strcmp(b, "20 out"));
-    assert(!cwo_data_short(CWO_NO_DATA, now, 0, 0, b, sizeof b) && !b[0]); }
-  puts("ok  upcoming label: 21 out / Oct 21, year only when different, UTC");
+    assert(cwo_data_short(1792539000000LL, now, 0, b, sizeof b) && !strcmp(b, "Oct 20"));
+    assert(!cwo_data_short(CWO_NO_DATA, now, 0, b, sizeof b) && !b[0]); }
+  puts("ok  upcoming label: Oct 21, year only when different, UTC");
   { CwoItem many[137];int order[137],seen[137]={0};
     for(i=0;i<137;i++)many[i]=(CwoItem){i%2,NOW+(137-i)*DAY};
     assert(cwo_sort(many,137,CWO_STREAMING,NOW,order)==69);

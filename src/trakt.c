@@ -417,12 +417,8 @@ static void ofBlockTrakt(CatItem *d, const char *block, const char *end_pos,
     else if (d->progress == 0)
       d->remainingMin = minutes;
   }
-  // THE TYPE LABEL GOES THROUGH THE TABLE. This field goes straight to the screen (the
-  // "Programa de TV · 2025 · 51 min" line of the highlight), and once composed it never
-  // matches a key — the same reason already written in account_lib.c, which
-  // fixed half of it. With the app in English the line came out in Portuguese.
   snprintf(d->genre_name, sizeof d->genre_name, "%s",
-           i18n((kind && !strcmp(kind, "series")) ? "TV Show" : "Filme"));
+           i18n((kind && !strcmp(kind, "series")) ? "TV Show" : "Movie"));
   if (!d->age_rating[0]) snprintf(d->age_rating, sizeof d->age_rating, "14");
 }
 
@@ -614,7 +610,7 @@ static int decorate(CatItem *d, const char *kind) {
   }
   if (!d->genre_name[0])
     snprintf(d->genre_name, sizeof d->genre_name, "%s",
-             i18n(strcmp(kind, "series") ? "Filme" : "TV Show"));
+             i18n(strcmp(kind, "series") ? "Movie" : "TV Show"));
   // THE RATING COMES FROM THE ROOT: in a series the meta has videos[] below, but imdbRating
   // only exists on the outer object (same field as the catalog). x10, issue #87.
   if (d->rating <= 0) {
@@ -1549,12 +1545,12 @@ int trakt_social(CatItem *out2, int max) {
     if (avatar && avatar < fb) js_text(avatar, fb, "full", d->socialAvatar, sizeof d->socialAvatar);
     snprintf(d->socialName, sizeof d->socialName, "%s", person[0] ? person : "Friend");
     js_text(p, f, "action", action, sizeof action);
-    snprintf(d->country, sizeof d->country, "%s", person[0] ? person : "Amigo");
+    snprintf(d->country, sizeof d->country, "%s", person[0] ? person : "Friend");
     snprintf(d->provName, sizeof d->provName, "%s",
              !strcmp(action,"watching") ? "watching now" :
-             !strcmp(action, "watch") || !strcmp(action, "scrobble") ? "assistiu" :
+             !strcmp(action, "watch") || !strcmp(action, "scrobble") ? "watched" :
              !strcmp(action, "checkin") ? "checked in" :
-             !strcmp(action, "rating") ? "avaliou" : "recent activity");
+             !strcmp(action, "rating") ? "rated" : "recent activity");
     snprintf(d->socialAction, sizeof d->socialAction, "%s", d->provName);
     if (bs && bs < f) {
       fb = js_end(strchr(bs, '{'));
@@ -1567,10 +1563,6 @@ int trakt_social(CatItem *out2, int max) {
         d->season = (int)js_num(be, fe, "season", 0);
         d->episode2 = (int)js_num(be, fe, "number", 0);
         js_text(be, fe, "title", d->nameEpisode, sizeof d->nameEpisode);
-        // i18n here, on a worker thread: it is safe. The table is const and
-        // lang_register returns on the first line when NUVIO_TEXTO_DUMP is not
-        // on. The label is KEPT in the item, so changing the language
-        // requires a rebuild — and settings.c already calls desc_repeat() on that change.
         snprintf(d->direction, sizeof d->direction, i18n("S%dE%d%s%s"), d->season,
                  d->episode2, d->nameEpisode[0] ? "  \xc2\xb7  " : "",
                  d->nameEpisode);
@@ -1581,7 +1573,7 @@ int trakt_social(CatItem *out2, int max) {
       js_text(bm, fb, "imdb", imdb, sizeof imdb);
       snprintf(d->kind, sizeof d->kind, "movie");
       ofBlockTrakt(d, bm, fb, "movie");
-      snprintf(d->direction, sizeof d->direction, "Filme");
+      snprintf(d->direction, sizeof d->direction, "Movie");
     }
     if (!imdb[0]) { p = js_next(f); continue; }
     snprintf(d->imdb, sizeof d->imdb, "%s", imdb);
@@ -1703,7 +1695,7 @@ int trakt_profile(ProfileData *d) {
       for(int i=0;i<nRanking;i++)if(imdb[0]&&!strcmp(ranking[i].id,imdb)){hi=i;break;}
       if(hi<0&&imdb[0]&&nRanking<100){hi=nRanking++;ProfileHighlight *h=&ranking[hi];
         snprintf(h->id,sizeof h->id,"%s",imdb);snprintf(h->title_text,sizeof h->title_text,"%s",title_text);
-        if(t>0&&e>0)snprintf(h->detail,sizeof h->detail,i18n("S%dE%d"),t,e);else snprintf(h->detail,sizeof h->detail,"Filme");
+        if(t>0&&e>0)snprintf(h->detail,sizeof h->detail,i18n("S%dE%d"),t,e);else snprintf(h->detail,sizeof h->detail,"Movie");
         if(imdb[0]){snprintf(h->poster,sizeof h->poster,"https://images.metahub.space/poster/medium/%s/img",imdb);
           snprintf(h->backdrop,sizeof h->backdrop,"https://images.metahub.space/background/medium/%s/img",imdb);}}
       if(hi>=0){ranking[hi].plays++;if(runtime>0)ranking[hi].minutes+=runtime;}
@@ -2282,7 +2274,7 @@ int trakt_list(const char *which, CatItem *out2, int max) {
     // art_metahub.h). One query per item limited the list to ten.
     art_metahub_fill(d);
     snprintf(d->genre_name, sizeof d->genre_name, "%s",
-             i18n(series2 ? "TV Show" : "Filme"));
+             i18n(series2 ? "TV Show" : "Movie"));
     snprintf(d->age_rating, sizeof d->age_rating, "14");
     about_fill(d);
   }

@@ -71,8 +71,7 @@ static unsigned revision;
 // reordered in the middle of a scan would return the same row twice.
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 
-// Labels in Portuguese. They go through i18n in text.c like every on-screen text; the
-// en pairs are in lang_tab.h.
+// Labels as the screen shows them.
 static const char *KIND_ROT[ROW_KIND_N] = {
   "Automatic", "Portrait poster", "Wide feature", "Collection", "Service", "Top 10",
   "4:3 spotlight"

@@ -234,7 +234,6 @@ int   row_merge(const char *const *c, int n, int *s, int m) {
 static volatile int layouts;
 void  milestone(const char *n)                 { if (!strcmp(n, "montar: inicio")) layouts++; }
 void  SDL_Delay(Uint32 ms)                 { usleep(ms * 1000); }
-int   settings_lang_english(void)          { return 0; }
 int   settings_cw_order(void)               { return 0; }   // Padrao (issue #127)
 int   settings_cw_show_not_shown(void) { return 1; }
 int   settings_cw_style(void)              { return 0; }
@@ -247,7 +246,6 @@ int   settings_tmdb_basic(void)            { return 0; }
 int   settings_tmdb_art(void)              { return 0; }
 const char *settings_tmdb_lang(void)      { return "pt-BR"; }
 const char *settings_tmdb_key(void)       { return ""; }
-const char *i18n(const char *s)            { return s; }
 int   simkl_active(void)                    { return 0; }
 int   simkl_resume(CatItem *s, int m)   { (void)s; (void)m; return 0; }
 int   simkl_e_a_follow(const char *id)     { (void)id; return 0; }

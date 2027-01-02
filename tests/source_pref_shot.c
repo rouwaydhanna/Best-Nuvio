@@ -98,7 +98,7 @@ int main(int argc, char **argv) {
       if (theme < 0 || theme >= 12) theme = 2;
       snprintf(path_str, sizeof path_str, "%s/ajustes.txt", dir);
       f = fopen(path_str, "w"); assert(f);
-      fprintf(f, "idioma 0\nselected_theme %d\n", theme);
+      fprintf(f, "selected_theme %d\n", theme);
       fclose(f);
       settings_dir(dir);
     } }

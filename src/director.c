@@ -53,9 +53,7 @@ static int sameName(const char *a, const char *b) {
 
 static int eDirection(const char *department) {
   return department && (!strcasecmp(department, "Directing") ||
-          !strcasecmp(department, "Director") ||
-          !strcasecmp(department, "Direção") ||
-          !strcasecmp(department, "Direccíon"));
+          !strcasecmp(department, "Director"));
 }
 
 static void failed(Sheet *f) {

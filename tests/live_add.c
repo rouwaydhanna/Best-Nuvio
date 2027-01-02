@@ -5,9 +5,9 @@
 #include <stdio.h>
 #include <string.h>
 static int bad;
-static void num(int n, int english, const char *want) {
+static void num(int n, const char *want) {
   char b[20];
-  if (strcmp(live_add_number(n, english, b, sizeof b), want)) { printf("FAIL %d: %s, not %s\n", n, b, want); bad++; }
+  if (strcmp(live_add_number(n, b, sizeof b), want)) { printf("FAIL %d: %s, not %s\n", n, b, want); bad++; }
 }
 static void name(const char *url, int kind, const char *want) {
   char b[128];
@@ -16,8 +16,8 @@ static void name(const char *url, int kind, const char *want) {
 }
 int main(void) {
   char tiny[5];
-  num(0, 1, "0"); num(96, 1, "96"); num(999, 1, "999"); num(1000, 1, "1,000"); num(5633, 0, "5.633"); num(1234567, 1, "1,234,567"); num(-4, 1, "0");
-  live_add_number(1234567, 1, tiny, sizeof tiny); if (strlen(tiny) >= sizeof tiny) bad++;
+  num(0, "0"); num(96, "96"); num(999, "999"); num(1000, "1,000"); num(5633, "5,633"); num(1234567, "1,234,567"); num(-4, "0");
+  live_add_number(1234567, tiny, sizeof tiny); if (strlen(tiny) >= sizeof tiny) bad++;
   name("https://iptv-org.github.io/iptv/countries/se.m3u", LS_LINK, "iptv-org.github.io \xC2\xB7 se");
   name("https://www.example.com/list.M3U8?token=secret", LS_LINK, "example.com \xC2\xB7 list");
   name("http://example.com:8080/playlist/anna/secret1/m3u_plus", LS_LINK, "example.com");

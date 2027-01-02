@@ -607,8 +607,8 @@ static void labelSpaced(const char *s, float x, float y, float a) {
 static void metaWork(const MapWork *o, char *dst, size_t n) {
   char rating[24] = "";
   if (o->rating > 0) snprintf(rating, sizeof rating, "   ·   TMDB %d.%d", o->rating / 10, o->rating % 10);
-  if (o->year) snprintf(dst, n, "%s   ·   %d%s", i18n(!strcmp(o->kind, "series") ? "TV Show" : "Filme"), o->year, rating);
-  else snprintf(dst, n, "%s%s", i18n(!strcmp(o->kind, "series") ? "TV Show" : "Filme"), rating);
+  if (o->year) snprintf(dst, n, "%s   ·   %d%s", i18n(!strcmp(o->kind, "series") ? "TV Show" : "Movie"), o->year, rating);
+  else snprintf(dst, n, "%s%s", i18n(!strcmp(o->kind, "series") ? "TV Show" : "Movie"), rating);
 }
 
 static void phraseBridge(const MapBridge *p, char *dst, size_t n) {
@@ -745,7 +745,7 @@ static void drawPanel(void) {
     labelSpaced(i18n("ONE PERSON'S THREAD"), x, y, a);
     y += 42.0f;
     y += txt_block(TXT_TITLE3, f->name_str, 246, 246, 248, x, y, EX_PANEL_W, 56.0f, a, 2) + 6.0f;
-    { TxtLine l = txt_line(TXT_HERO_META, i18n(f->direction ? (series2 ? "Created by" : "Direção") : "Acting"),
+    { TxtLine l = txt_line(TXT_HERO_META, i18n(f->direction ? (series2 ? "Created by" : "Directed by") : "Acting"),
                              186, 190, 202, 255);
       txt_draw_alpha(l, x, y, a); }
     y += 52.0f;

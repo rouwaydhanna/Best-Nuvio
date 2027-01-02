@@ -58,24 +58,13 @@ static long long daysCivil(int a, int m, int d) {
 }
 
 long long next_data_ms(const char *data) {
-  static const char *MONTH[12] = {
-    "janeiro", "fevereiro", "mar\xc3\xa7o", "abril", "maio", "junho",
-    "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"
-  };
-  int a = 0, m = 0, d = 0, i;
-  char name_str[24];
+  int a = 0, m = 0, d = 0;
   if (!data || !data[0]) return NEXT_NO_DATA;
-  // ISO, from the case where the date passed straight through unformatted.
-  if (sscanf(data, "%4d-%2d-%2d", &a, &m, &d) == 3 && data[4] == '-') {
-    if (m < 1 || m > 12 || d < 1 || d > 31) return NEXT_NO_DATA;
-    return daysCivil(a, m, d) * 86400000LL;
-  }
-  // In long form, as desc_data_long writes it: "27 de janeiro de 2023".
-  if (sscanf(data, "%d de %23s de %d", &d, name_str, &a) != 3) return NEXT_NO_DATA;
-  for (i = 0; i < 12; i++) if (!strcmp(name_str, MONTH[i])) m = i + 1;
-  // Only the year ("2026", what's left of a short ISO) lands here and comes out
-  // as no date: an unknown month doesn't become a guessed January 1st.
-  if (!m || d < 1 || d > 31) return NEXT_NO_DATA;
+  // ISO only. The long form of desc_data_long ("27 January 2023") has not been read
+  // since the app is in English: those episodes have no date here, and with no date
+  // next_to_item offers nothing.
+  if (sscanf(data, "%4d-%2d-%2d", &a, &m, &d) != 3 || data[4] != '-') return NEXT_NO_DATA;
+  if (m < 1 || m > 12 || d < 1 || d > 31) return NEXT_NO_DATA;
   return daysCivil(a, m, d) * 86400000LL;
 }
 

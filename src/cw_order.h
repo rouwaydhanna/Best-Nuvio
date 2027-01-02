@@ -104,11 +104,10 @@ unsigned cwo_revision(void);
 // --- The future card's label ------------------------------------------------
 // The "Proximos episodios" card said "A seguir", just like the episode that has already
 // aired and can play now — and the hero, "A SEGUIR" (owner's C9, Brothers
-// S1E6, 24/09). The future one says WHEN: "Estreia 21 out" / "Airs Oct 21".
-// This is only the date: "21 out" (PT) / "Oct 21" (EN), with the year when it is not
-// `nowMs`'s ("21 out 2027" / "Oct 21, 2027"); `maiusc` for the hero
-// ("21 OUT"). Day by UTC calendar. Returns 0, with dst empty, without a date.
-int cwo_data_short(long long premiereMs, long long nowMs, int english, int upper,
+// S1E6, 24/09). The future one says WHEN: "Airs Oct 21".
+// This is only the date: "Oct 21", with the year when it is not `nowMs`'s
+// ("Oct 21, 2027"); `upper` for the hero ("OCT 21"). Day by UTC calendar. Returns 0, with dst empty, without a date.
+int cwo_data_short(long long premiereMs, long long nowMs, int upper,
                    char *dst, size_t cap);
 
 #endif

@@ -1013,7 +1013,7 @@ int showcase_item_index(const ShowcaseItem *v) {
   snprintf(c.meta, sizeof c.meta, "%s", v->year);
   snprintf(c.synopsis, sizeof c.synopsis, "%s", v->synopsis);
   snprintf(c.genre_name, sizeof c.genre_name, "%s%s%s",
-           i18n(!strcmp(v->kind, "series") ? "TV Show" : "Filme"),
+           i18n(!strcmp(v->kind, "series") ? "TV Show" : "Movie"),
            v->genre_name[0] ? " \xc2\xb7 " : "", v->genre_name);
   c.rating = v->rating;
   int idx = cat_index_by_imdb(c.imdb);
@@ -1269,7 +1269,7 @@ static void drawBg(const char *url, float dt) {
 }
 
 static const char *labelKind(const char *t) {
-  return !strcmp(t, "series") ? "TV Show" : "Filme";
+  return !strcmp(t, "series") ? "TV Show" : "Movie";
 }
 
 static void drawInfo(const VPage *pg, float a) {

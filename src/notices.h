@@ -36,7 +36,7 @@
 // `ate_versao` lets you warn only those still on a version with the defect.
 //
 // DISCIPLINE: network on its own thread, state behind a mutex, the drawing loop
-// only reads. Screen keys in lang_tab.h.
+// only reads.
 #ifndef NV_NOTICES_H
 #define NV_NOTICES_H
 #include <SDL2/SDL.h>

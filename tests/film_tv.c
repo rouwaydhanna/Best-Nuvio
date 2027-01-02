@@ -3,7 +3,6 @@
 #include "film_pretend.h"
 
 void milestone(const char *text) { printf("[m] %s\n", text); }
-const char *i18n(const char *text) { return text; }
 static int wantsOwn = 1;
 int settings_own_player(void) { return wantsOwn; }
 

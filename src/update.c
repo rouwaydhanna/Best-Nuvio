@@ -291,7 +291,7 @@ static void clearRatings(const char *md, char *dst, size_t size) {
       while (*t == '#') t++;
       while (*t == ' ') t++;
       // "Notes" is the fixed footer of every release: install, sign.
-      if (!strncmp(t, "Notes", 5) || !strncmp(t, "Notas", 5)) break;
+      if (!strncmp(t, "Notes", 5)) break;
       // `t` points inside `linha`: snprintf on the same area has undefined
       // behavior and could corrupt the section title.
       { char title_text[sizeof line];

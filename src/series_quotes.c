@@ -45,7 +45,7 @@
 #define SF_TEXT 260
 #define SF_WHO   56
 #define SF_VALIDITY_DAYS 30
-#define SF_FILE_V "# nuvio seriefrases v1"
+#define SF_FILE_V "# nuvio seriefrases v2"   // v1 held Portuguese pages and names
 
 typedef struct { char who[SF_WHO]; char text[SF_TEXT]; } SfPhrase;
 typedef struct { char label2[40]; char value[200]; } SfFact;
@@ -54,7 +54,6 @@ static SfPhrase phrases[SF_PHRASE_MAX];
 static SfFact  facts[SF_FACT_MAX];
 static int     nPhrases, nFacts, selected;
 static char    pageWq[200];
-static int     emPortuguese;
 static char    imdbCurrent[24];
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
@@ -443,8 +442,8 @@ static void writeCache(void) {
   buf = (char *)malloc(cap);
   if (!buf) return;
   nameFile(name_str, sizeof name_str, imdbCurrent);
-  k += (size_t)snprintf(buf + k, cap - k, "%s\n%lld\t%s\t%d\n", SF_FILE_V,
-                        (long long)time(NULL), pageWq, emPortuguese);
+  k += (size_t)snprintf(buf + k, cap - k, "%s\n%lld\t%s\n", SF_FILE_V,
+                        (long long)time(NULL), pageWq);
   for (i = 0; i < nFacts && k + 1 < cap; i++)
     k += (size_t)snprintf(buf + k, cap - k, "F\t%s\t%s\n", facts[i].label2,
                           facts[i].value);
@@ -471,16 +470,13 @@ static int applyCache(char *b, const char *imdb) {
   if (!p) return 0;
   p++;
   pageWq[0] = 0;
-  emPortuguese = 0;
   if (sscanf(p, "%lld", &when) != 1) return 0;
   if ((long long)time(NULL) - when > (long long)SF_VALIDITY_DAYS * 86400)
     return 0;
   { const char *t1 = strchr(p, '\t');
     if (t1) {
-      const char *t2 = strchr(t1 + 1, '\t');
-      size_t n = t2 ? (size_t)(t2 - t1 - 1) : 0;
+      size_t n = strcspn(t1 + 1, "\n");
       if (n && n < sizeof pageWq) { memcpy(pageWq, t1 + 1, n); pageWq[n] = 0; }
-      if (t2) emPortuguese = atoi(t2 + 1);
     } }
   p = strchr(p, '\n');
   nPhrases = nFacts = 0;
@@ -527,7 +523,7 @@ static int applyCache(char *b, const char *imdb) {
 // title; if one day they aren't, the worst case is the wrong symbol, and that is why
 // currency() only accepts three known Q-ids and omits the rest.
 static const char *QUERY =
-  "SELECT (SAMPLE(?wqE) AS ?qe)(SAMPLE(?wqP) AS ?qp)(MAX(?orc) AS ?o)"
+  "SELECT (SAMPLE(?wqE) AS ?qe)(MAX(?orc) AS ?o)"
   "(SAMPLE(?orcU) AS ?ou)(MAX(?bil) AS ?b)(SAMPLE(?bilU) AS ?bu)"
   "(SAMPLE(?nEp) AS ?n)(SAMPLE(?dur) AS ?d)"
   "(GROUP_CONCAT(DISTINCT ?locL;separator=\" \xc2\xb7 \") AS ?loc)"
@@ -535,14 +531,13 @@ static const char *QUERY =
   "(SAMPLE(?emiL) AS ?em)(SAMPLE(?basL) AS ?ba) WHERE {"
   "?f wdt:P345 \"%s\"."
   "OPTIONAL{?wqE schema:about ?f;schema:isPartOf <https://en.wikiquote.org/>}"
-  "OPTIONAL{?wqP schema:about ?f;schema:isPartOf <https://pt.wikiquote.org/>}"
   "OPTIONAL{?f p:P2130/psv:P2130 [wikibase:quantityAmount ?orc;wikibase:quantityUnit ?orcU]}"
   "OPTIONAL{?f p:P2142/psv:P2142 [wikibase:quantityAmount ?bil;wikibase:quantityUnit ?bilU]}"
   "OPTIONAL{?f wdt:P1113 ?nEp}OPTIONAL{?f wdt:P2047 ?dur}"
-  "OPTIONAL{?f wdt:P915 ?lo. ?lo rdfs:label ?locL FILTER(lang(?locL)=\"pt\")}"
-  "OPTIONAL{?f wdt:P166 ?pre. ?pre rdfs:label ?preL FILTER(lang(?preL)=\"pt\")}"
-  "OPTIONAL{?f wdt:P449 ?emi. ?emi rdfs:label ?emiL FILTER(lang(?emiL)=\"pt\")}"
-  "OPTIONAL{?f wdt:P144 ?bas. ?bas rdfs:label ?basL FILTER(lang(?basL)=\"pt\")}}";
+  "OPTIONAL{?f wdt:P915 ?lo. ?lo rdfs:label ?locL FILTER(lang(?locL)=\"en\")}"
+  "OPTIONAL{?f wdt:P166 ?pre. ?pre rdfs:label ?preL FILTER(lang(?preL)=\"en\")}"
+  "OPTIONAL{?f wdt:P449 ?emi. ?emi rdfs:label ?emiL FILTER(lang(?emiL)=\"en\")}"
+  "OPTIONAL{?f wdt:P144 ?bas. ?bas rdfs:label ?basL FILTER(lang(?basL)=\"en\")}}";
 
 // The User-Agent is not a courtesy: Wikimedia refuses an unidentified client, and
 // a 403 here would arrive as "the title has nothing". It stays IN ENGLISH on
@@ -612,7 +607,7 @@ static void titleDaUrl(const char *url, char *dst, size_t size) {
 static void *fetch(void *arg) {
   char imdb[24], query[2200], cod[6000], url[6400];
   char *body_text;
-  char wqE[300] = "", wqP[300] = "";
+  char wqE[300] = "";
   int answered = 0;
   (void)arg;
 
@@ -672,15 +667,14 @@ static void *fetch(void *arg) {
         addFact(i18n("In total"), d);
       }
       // AWARDS ARE LISTED, NEVER COUNTED. MEASURED: the query only sees
-      // the award that has a Portuguese name in Wikidata, so "3" in the Dark Knight's
-      // awards would be "3 awards with a pt label", and writing "won 3
+      // the award that has a name in the language asked for, so "3" in the Dark Knight's
+      // awards would be "3 awards with a label", and writing "won 3
       // awards" would be false. The list doesn't promise completeness; a number
       // would.
       if (sparqlField(body_text, "pr", v, sizeof v)) {
         firstItems(v, 3);
         addFact(i18n("Awards"), v);
       }
-      if (sparqlField(body_text, "qp", wqP, sizeof wqP)) { /* prefere o portugues */ }
       sparqlField(body_text, "qe", wqE, sizeof wqE);
     }
     pthread_mutex_unlock(&lock);
@@ -688,14 +682,13 @@ static void *fetch(void *arg) {
   }
 
   // 3. WIKIQUOTE, only if there is a page.
-  if (!shouldStop() && (wqP[0] || wqE[0])) {
+  if (!shouldStop() && wqE[0]) {
     char page[220], cod2[700];
-    int pt = wqP[0] != 0;
-    titleDaUrl(pt ? wqP : wqE, page, sizeof page);
+    titleDaUrl(wqE, page, sizeof page);
     urlenc(cod2, sizeof cod2, page);
     snprintf(url, sizeof url,
-             "https://%s.wikiquote.org/w/api.php?action=parse&format=json"
-             "&prop=wikitext&page=%s", pt ? "pt" : "en", cod2);
+             "https://en.wikiquote.org/w/api.php?action=parse&format=json"
+             "&prop=wikitext&page=%s", cod2);
     body_text = net_download_with(url, 20, CAB_WQ);
     if (body_text) {
       // The wikitext comes as ONE giant JSON string in parse.wikitext.*. It doesn't
@@ -720,7 +713,6 @@ static void *fetch(void *arg) {
             phrases[nPhrases++] = cand[idx];
           }
           snprintf(pageWq, sizeof pageWq, "%s", page);
-          emPortuguese = pt;
         }
         pthread_mutex_unlock(&lock);
       }
@@ -758,7 +750,6 @@ void series_quotes_open(const char *imdb) {
   if (!strcmp(id, imdbCurrent)) { pthread_mutex_unlock(&lock); return; }
   nPhrases = nFacts = selected = 0;
   pageWq[0] = 0;
-  emPortuguese = 0;
   snprintf(imdbCurrent, sizeof imdbCurrent, "%s", id);
   snprintf(imdbRequest, sizeof imdbRequest, "%s", id);
   abandon = 0;
@@ -797,7 +788,6 @@ const char *series_quotes_text(int i) {
   return (i >= 0 && i < nPhrases) ? phrases[i].text : "";
 }
 const char *series_quotes_page(void) { return pageWq; }
-int series_quotes_em_portuguese(void) { return emPortuguese; }
 int series_quotes_n_facts(void) { return nFacts; }
 const char *series_quotes_fact_label(int i) {
   return (i >= 0 && i < nFacts) ? facts[i].label2 : "";
@@ -927,17 +917,11 @@ int series_quotes_selected(void) { return selected; }
 // so it didn't diverge. Keeping that property is the only way for the focus
 // surface to never be off by one line: two implementations of the same break
 // diverge, and diverge silently.
-//
-// TRANSLATES BEFORE BREAKING, for the same reason written in txt_block and in
-// txt_line_cut: the break happens on the FINAL text. If the sentence were split
-// in Portuguese and each piece handed to txt_line, no piece would match a
-// table key and the empty state would stay in Portuguese under the app in English.
 static float sfBlock(TxtStyle est, const char *s, int r, int g, int b,
                      float x, float y, float larg, float lead,
                      int maxLines, int draw) {
   const char *p;
   int line = 0;
-  s = i18n(s);
   if (!s || !s[0] || larg <= 0.0f || maxLines <= 0) return 0.0f;
   p = s;
   while (*p && line < maxLines) {
@@ -1036,13 +1020,11 @@ float series_quotes_draw(GfxRect r) {
   char source2[300];
   float y;
   int i;
-  // THE PROVENANCE AND THE LANGUAGE go in the header. An English line under an app in
-  // Portuguese without a notice looks like a translation defect; and Wikiquote is transcribed
-  // by people, so "may be trimmed" is not modesty, it is the state of the source.
+  // THE PROVENANCE goes in the header. Wikiquote is transcribed by people, so
+  // "may be trimmed" is not modesty, it is the state of the source.
   if (pageWq[0])
     snprintf(source2, sizeof source2,
-             i18n("Wikiquote (%s) · “%s” — transcribed by contributors, may be trimmed"),
-             emPortuguese ? "pt" : "en", pageWq);
+             i18n("Wikiquote (en) · “%s” — transcribed by contributors, may be trimmed"), pageWq);
   else
     snprintf(source2, sizeof source2, "%s", i18n("Wikiquote"));
   y = r.y + header(r, "Quotes", source2);

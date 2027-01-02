@@ -713,11 +713,11 @@ static void openSourcesOfTitle(void) {
   if(player_is_open()) {
     stream_sheet_context(player_line_episode());
   } else if(item && !strcmp(item->kind,"series") && detail_ep_focus(&t,&e) && t>0 && e>0) {
-    snprintf(line,sizeof line,settings_lang_english()?"S%dE%d":"T%dE%d",t,e);
+    snprintf(line,sizeof line,"S%dE%d",t,e);
     for(int i=0;i<cat_n_episodes(idx);i++) {
       const CatEp *ep=cat_episode(idx,i);
       if(ep && ep->season==t && ep->episode2==e && ep->name_str[0]) {
-        snprintf(line,sizeof line,settings_lang_english()?"S%dE%d · %s":"T%dE%d · %s",t,e,ep->name_str);
+        snprintf(line,sizeof line,"S%dE%d · %s",t,e,ep->name_str);
         break;
       }
     }

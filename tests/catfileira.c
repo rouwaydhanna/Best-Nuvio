@@ -25,12 +25,9 @@
 // --- DOUBLES -----------------------------------------------------------------
 // None of them takes part in the rule: they are here only so catalog.c links
 // without dragging SDL, network and discovery along.
-int         settings_lang_english(void) { return 0; }
-const char *i18n(const char *s)         { return s; }
 const char *data_dir(void)             { return ""; }
 const char *session_user(void)        { return ""; }
 int         profiles_active(void)          { return 1; }
-const char *desc_genre_pt(const char *g) { return g; }
 int prog_read(ProgLog *out2, int max) { (void)out2; (void)max; return 0; }
 int prog_write_local(const char *imdb, int t, int e, double p, double d) {
   (void)imdb; (void)t; (void)e; (void)p; (void)d; return 0;

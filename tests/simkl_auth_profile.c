@@ -57,7 +57,6 @@ const char *cloud_simkl_client(void) { return "cliente-teste"; }
 const char *cloud_simkl_app(void)     { return "nuvio"; }
 void cloud_url_escape(const char *v, char *d, unsigned t) { snprintf(d, t, "%s", v); }
 int  sync_push_credential(const char *p, const char *j) { (void)p; (void)j; return 0; }
-const char *i18n(const char *s) { return s; }
 static int polls;
 char *net_post_st(const char *url, int sec, const char *const *cab,
                      const char *body_text, int *st) {

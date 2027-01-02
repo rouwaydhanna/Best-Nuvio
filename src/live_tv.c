@@ -831,7 +831,7 @@ static void noteStep(void) {
   time_t t = time(NULL);
   if (ready && !live_store_busy()) {
     char line[80], n[24];
-    snprintf(line, sizeof line, i18n(ready == 1 ? "%s channel is ready" : "%s channels are ready"), live_add_number(ready, 1, n, sizeof n));
+    snprintf(line, sizeof line, i18n(ready == 1 ? "%s channel is ready" : "%s channels are ready"), live_add_number(ready, n, sizeof n));
     ready = 0;
     if (!pageUp && !cn) say(NT_OPEN, i18n("Live TV"), line, i18n("Watch"), "aj_tv", 0, 9000);
   }

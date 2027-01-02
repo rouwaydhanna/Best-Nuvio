@@ -190,8 +190,8 @@ static void apply(void) {
     return;
   }
   if (page == RE_PAGE_MODELS) {
-    // THE TEMPLATE INDEX IS WHAT TRAVELS, not the phrase: that way the same
-    // recommendation arrives in Portuguese on one TV and in English on the other.
+    // THE TEMPLATE INDEX IS WHAT TRAVELS, not the phrase: the other device
+    // writes it in its own words.
     if (recommend_send(&item, targetId, focus, "")) {
       snprintf(notice, sizeof notice, i18n("Sending to %s..."), targetName);
     } else {

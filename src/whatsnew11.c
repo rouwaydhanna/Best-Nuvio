@@ -317,7 +317,7 @@ static void figSchedule(float x, float y, float a, Uint32 now) {
       txt_draw_alpha(t, axisX - 30.0f - (float)t.w, ny - (float)t.h * 0.5f,
                          a); }
     if (focus) {
-      TxtLine t = txt_line(TXT_MINI, i18n("hoje"),
+      TxtLine t = txt_line(TXT_MINI, i18n("today"),
                              (int)(cr * 255.0f), (int)(cg * 255.0f),
                              (int)(cb * 255.0f), 255);
       txt_draw_alpha(t, axisX - 30.0f - (float)t.w, ny + 20.0f, a * 0.95f);

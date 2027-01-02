@@ -114,24 +114,23 @@ static const char *field(const char *of, const char *end_pos, const char *tag, c
   return b;
 }
 
-// "Sat, 20 Sep 2026 12:00:00 GMT" -> "20 Sep" / "20 set".
+// "Sat, 20 Sep 2026 12:00:00 GMT" -> "20 Sep".
 static long dataShort(const char *rfc, char *dst, size_t cap) {
   static const char *EN[] = { "Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec" };
-  static const char *PT[] = { "jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez" };
   int d = 0, m = -1, i, year = 0;
   char month[8] = "";
   dst[0] = 0;
   if (sscanf(rfc, "%*[^,], %d %7s %d", &d, month, &year) < 2) return 0;
   for (i = 0; i < 12; i++) if (!strncmp(month, EN[i], 3)) m = i;
   if (m < 0) return 0;
-  // The YEAR only when it is not the current one: "25 set 2025" next to "19 set" says
+  // The YEAR only when it is not the current one: "25 Sep 2025" next to "19 Sep" says
   // that one is old without spending the line's width on the new ones.
   { time_t now = time(NULL); struct tm *tmp = gmtime(&now);
     int yearCurrent = tmp ? tmp->tm_year + 1900 : 0;
     if (year && year != yearCurrent)
-      snprintf(dst, cap, "%d %s %d", d, settings_lang_english() ? EN[m] : PT[m], year);
+      snprintf(dst, cap, "%d %s %d", d, EN[m], year);
     else
-      snprintf(dst, cap, "%d %s", d, settings_lang_english() ? EN[m] : PT[m]); }
+      snprintf(dst, cap, "%d %s", d, EN[m]); }
   return (long)year * 10000L + (long)(m + 1) * 100L + d;
 }
 
@@ -174,7 +173,7 @@ static void interpret(Entry *e, const char *xml) {
 // --- disco -------------------------------------------------------------------
 
 static void nameDisk(const char *imdb, char *dst, size_t cap) {
-  snprintf(dst, cap, "noticias-%s-%s.txt", imdb, settings_lang_english() ? "en" : "pt");
+  snprintf(dst, cap, "noticias-%s-en.txt", imdb);
 }
 static void write_out(const Entry *e) {
   char name_str[80], *txt;
@@ -228,14 +227,13 @@ static void *fetch(void *arg) {
   Request *p = arg;
   char q[700], url[900], *xml;
   Entry *e;
-  int en = settings_lang_english();
   // Title in quotes plus the support word: "Silo" serie finds the series and
   // not the warehouse.
   // The NETWORK goes in quotes when known ("Foundation" "Apple TV+"): without
   // it, searching "Foundation" brought up the Wikimedia Foundation.
   if (p->net[0]) snprintf(q, sizeof q, "\"%s\" \"%s\"", p->title_text, p->net);
   else snprintf(q, sizeof q, "\"%s\" %s", p->title_text,
-                p->series2 ? (en ? "series" : "s\xc3\xa9rie") : (en ? "movie" : "filme"));
+                p->series2 ? "series" : "movie");
   { char qc[900]; encode(q, qc, sizeof qc);
 #if defined(__EMSCRIPTEN__)
     // SAMSUNG: Google News sends no CORS and the wgt's fetch dies (12 of 12
@@ -245,11 +243,11 @@ static void *fetch(void *arg) {
     if (!NV_REC_URL[0]) { pthread_mutex_lock(&lock); e = find(p->imdb);
       if (e) { e->n = 0; e->when = (long)time(NULL); e->answered = 1; e->emFlight = 0; }
       pthread_mutex_unlock(&lock); free(p); return NULL; }
-    snprintf(url, sizeof url, "%s/v1/noticias?q=%s&hl=%s&gl=%s&ceid=%s", NV_REC_URL,
-             qc, en ? "en-US" : "pt-BR", en ? "US" : "BR", en ? "US:en" : "BR:pt-419");
+    snprintf(url, sizeof url, "%s/v1/noticias?q=%s&hl=en-US&gl=US&ceid=US:en", NV_REC_URL,
+             qc);
 #else
-    snprintf(url, sizeof url, "https://news.google.com/rss/search?q=%s&hl=%s&gl=%s&ceid=%s",
-             qc, en ? "en-US" : "pt-BR", en ? "US" : "BR", en ? "US:en" : "BR:pt-419");
+    snprintf(url, sizeof url, "https://news.google.com/rss/search?q=%s&hl=en-US&gl=US&ceid=US:en",
+             qc);
 #endif
   }
   xml = net_download(url, 12);

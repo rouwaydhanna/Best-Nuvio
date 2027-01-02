@@ -194,7 +194,7 @@ static char pst[MAX_ART][512];   int nPst = 0;   // posters 2:3
 // progress.c, the account or Trakt — in montarContinuar (discovery.c).
 static Row rows[MAX_ROW] = {
   { .title_text="Popular - Movies", .kind=ROW_NORMAL, .n=8, .ini=0 },
-  { .title_text="Popular - S\xc3\xa9rie", .kind=ROW_NORMAL, .n=8, .ini=8 },
+  { .title_text="Popular - TV", .kind=ROW_NORMAL, .n=8, .ini=8 },
   { .title_text="Trending", .kind=ROW_NORMAL, .n=8, .ini=16 },
 };
 static int nRows = 3;
@@ -2846,7 +2846,7 @@ static void syncRows(void) {
       u.listContinues=2;u.total=nNextHome;
       u.n=nNextHome<CW_PAGE?nNextHome:CW_PAGE;
       u.seeAll = 0;
-      snprintf(u.title_text, sizeof u.title_text, "%s", "Pr\xc3\xb3ximos epis\xc3\xb3""dios");
+      snprintf(u.title_text, sizeof u.title_text, "%s", "Upcoming");
       snprintf(u.key2, sizeof u.key2, "upcoming_section");
       if (rows[c].n < 1) rows[c] = u;
       else if (dest < MAX_ROW) {
@@ -3410,8 +3410,7 @@ static void drawCopyOne(const CatItem *ci, const char *titleLocal, const char *m
   } else if (follows) {
     char when[32];
     if (cwo_e_future(ci->imdb) &&
-        cwo_data_short(cwo_premiere(ci->imdb), (long long)time(NULL) * 1000LL,
-                       settings_lang_english(), 0, when, sizeof when))
+        cwo_data_short(cwo_premiere(ci->imdb), (long long)time(NULL) * 1000LL, 0, when, sizeof when))
       snprintf(c.why, sizeof c.why, i18n("Airs %s"), when);
     else snprintf(c.why, sizeof c.why, "%s", i18n("Up next"));
   }
@@ -3574,14 +3573,9 @@ static void drawHero(Uint32 now, float out2) {
         gfx_rect(r,ta,modeHero,0,0,0,0,0,0,0,aArt);gfx_tex_aspect_current=0;}
       else if (!art_img) drawArtMissing(r, 0.0f, p, aArt);
 
-      const char *name_str=p->socialName[0]&&strcmp(p->socialName,"Amigo")&&strcmp(p->socialName,"Friend")?p->socialName:NULL;
+      const char *name_str=p->socialName[0]&&strcmp(p->socialName,"Friend")?p->socialName:NULL;
       char authorship[240];
-      // THE ACTION COMES IN PORTUGUESE FROM trakt.c ("assistiu", "assistindo
-      // agora") and is built here into a single sentence: without i18n() on the
-      // piece, txt_line translated the whole sentence — which isn't a key — and
-      // "Pedro · assistiu" came out in Portuguese on an English Home (C9,
-      // 22/09). The same bug social.c had already fixed on the card.
-      const char *actionTr=p->socialAction[0]?i18n(p->socialAction):"";
+      const char *actionTr=p->socialAction;
       if(name_str&&actionTr[0])snprintf(authorship,sizeof authorship,"%s  ·  %s",name_str,actionTr);
       else if(name_str)snprintf(authorship,sizeof authorship,"%s",name_str);
       else snprintf(authorship,sizeof authorship,"%s",actionTr);
@@ -3634,11 +3628,11 @@ static void drawHero(Uint32 now, float out2) {
         if(art)gfx_rect(header,art,folder->editorial==2?GFX_EDITORIAL:GFX_TEXT,0,0,0,0,1,1,1,a);
         heroArtRect=header;
         int director=!strcasecmp(folder->group,"Directors");
-        const char *section=director?"DIRECTORS":!strcmp(folder->group,"Streaming")?"STREAMING":!strcmp(folder->group,"Themes")?"THEMES":!strcmp(folder->group,"Genres")?"GÊNEROS":"COLLECTIONS";
+        const char *section=director?"DIRECTORS":!strcmp(folder->group,"Streaming")?"STREAMING":!strcmp(folder->group,"Themes")?"THEMES":!strcmp(folder->group,"Genres")?"GENRES":"COLLECTIONS";
         txt_draw_alpha(txt_line(TXT_COND_HERO_META,section,190,193,200,255),x,122,a);
         txt_block(TXT_COND_TITLE1,folder->title,244,243,247,x,183,860,72,a,2);
         char caption[160];
-        snprintf(caption,sizeof caption,"%s  ·  %d %s",i18n(director?"Filmography":"A selection of film and TV"),folder->nSources,i18n(folder->nSources==1?"lista":"listas"));
+        snprintf(caption,sizeof caption,"%s  ·  %d %s",i18n(director?"Filmography":"A selection of film and TV"),folder->nSources,i18n(folder->nSources==1?"list":"lists"));
         txt_draw_alpha(txt_line_cut(TXT_COND_HERO_META,caption,190,193,200,255,860),x,358,a);
         txt_draw_alpha(txt_line(TXT_COND_HERO_META,"OK to explore",224,225,230,255),x,406,a);
         return;
@@ -3688,7 +3682,7 @@ static void drawHero(Uint32 now, float out2) {
         }
         char caption[96];
         snprintf(caption, sizeof caption, i18n("%d %s · OK to explore"),
-                 folder->nSources, i18n(folder->nSources == 1 ? "lista" : "listas"));
+                 folder->nSources, i18n(folder->nSources == 1 ? "list" : "lists"));
         txt_draw_alpha(txt_line_cut(TXT_COND_HERO_SIN, caption,
                                            205, 210, 221, 255, 780),
                            x, NV_COLLECTION_HERO_CAPTION_Y, a);
@@ -3714,7 +3708,7 @@ static void drawHero(Uint32 now, float out2) {
         txt_draw_alpha(name,x,NV_COLLECTION_HERO_LOGO_Y,a);
         endTitle=NV_COLLECTION_HERO_LOGO_Y+name.h;
       }
-      char caption[96];snprintf(caption,sizeof caption,i18n("%d %s · OK to explore"),folder->nSources,i18n(folder->nSources==1?"lista":"listas"));
+      char caption[96];snprintf(caption,sizeof caption,i18n("%d %s · OK to explore"),folder->nSources,i18n(folder->nSources==1?"list":"lists"));
       float yCap=NV_COLLECTION_HERO_CAPTION_Y;
       if(ehDirector) {
         // TMDB info below the name: who they are, when and where they were
@@ -3980,11 +3974,10 @@ static void drawHero(Uint32 now, float out2) {
   char highlight[64];
   highlight[0] = 0;
   if (contHero && ci->remainingMin > 0)
-    snprintf(highlight, sizeof highlight, i18n("CONTINUAR DE ONDE PAROU  \xc2\xb7  %d MIN"),
+    snprintf(highlight, sizeof highlight, i18n("CONTINUE WHERE YOU LEFT OFF  ·  %d MIN"),
              ci->remainingMin);
   else if (contHero)
-    snprintf(highlight, sizeof highlight, "%s  \xc2\xb7  %d:%02d",
-             !settings_lang_english() ? "CONTINUE WHERE YOU LEFT OFF" : "RESUME PLAYBACK",
+    snprintf(highlight, sizeof highlight, "RESUME PLAYBACK  \xc2\xb7  %d:%02d",
              (int)ci->posSec / 60, (int)ci->posSec % 60);
   else if (followHero) {
     // THE UPCOMING ONE SAYS WHEN (issue #127): "PREMIERES OCT 21", not the "UP
@@ -3992,8 +3985,7 @@ static void drawHero(Uint32 now, float out2) {
     // the card (resume.c), so the two don't disagree.
     char when[32];
     if (cwo_e_future(ci->imdb) &&
-        cwo_data_short(cwo_premiere(ci->imdb), (long long)time(NULL) * 1000LL,
-                       settings_lang_english(), 1, when, sizeof when))
+        cwo_data_short(cwo_premiere(ci->imdb), (long long)time(NULL) * 1000LL, 1, when, sizeof when))
       snprintf(highlight, sizeof highlight, i18n("AIRS %s"), when);
     else snprintf(highlight, sizeof highlight, "%s", i18n("UP NEXT"));
   }
@@ -4384,7 +4376,7 @@ static int agLabelDay(const Row *f, int c, char *dst, size_t size) {
     return 0;
   }
   if (d == 0) { agUpper(dst, size, i18n("TODAY")); return 1; }
-  if (d == 1) { agUpper(dst, size, i18n("amanh\xc3\xa3")); return 0; }
+  if (d == 1) { agUpper(dst, size, i18n("tomorrow")); return 0; }
   if (d == -1) { agUpper(dst, size, i18n("Yesterday")); return 0; }
   agUpper(no, sizeof no, i18n(schedule_week_name(schedule_week(iso))));
   if (d >= 7 || d <= -7) {
@@ -4481,7 +4473,7 @@ static void drawTrackSchedule(int r, float top, float lw, float step) {
       const char *l = f->agLanc[c] == AG_LANC_CINEMA ? "Theaters"
                     : f->agLanc[c] == AG_LANC_DIGITAL ? "Streaming"
                     : f->agLanc[c] == AG_LANC_EM_POSTER ? "Streaming TBA"
-                    : f->agSit[c] == AG_PRODUCTION ? "In production" : "Filme";
+                    : f->agSit[c] == AG_PRODUCTION ? "In production" : "Movie";
       snprintf(ep, sizeof ep, "%s", i18n(l));
     } else if (f->agT[c] > 0 && f->agE[c] > 0)
       snprintf(ep, sizeof ep, i18n("S%dE%d"), f->agT[c], f->agE[c]);
@@ -5369,8 +5361,7 @@ static Uint32 titleRowEm[MAX_ROW];   // ... and when it was last drawn
 
 // Splits "Name - Type" when the last piece is a catalog type. 1 when it did.
 static int splitRowKind(const char *title, char *name, size_t nn, char *kindOut, size_t nk) {
-  static const char *const KINDS[] = { "Filme", "Filmes", "S\xc3\xa9rie", "S\xc3\xa9ries",
-                                       "Movie", "Movies", "Series", "TV Show", "TV Shows", "TV" };
+  static const char *const KINDS[] = { "Movie", "Movies", "Series", "TV Show", "TV Shows", "TV" };
   const char *last = NULL;
   for (const char *p = title ? strstr(title, " - ") : NULL; p; p = strstr(p + 3, " - ")) last = p;
   if (!last || last == title) return 0;
@@ -5557,8 +5548,7 @@ void home_draw(Uint32 now) {
         const char *cut = strstr(rotRow, " - ");
         const char *last = NULL;
         while (cut) { last = cut; cut = strstr(cut + 3, " - "); }
-        if (last && (!strcmp(last + 3, "Filme") || !strcmp(last + 3, "S\xc3\xa9rie")
-                       || !strcmp(last + 3, i18n("Filme")) || !strcmp(last + 3, i18n("S\xc3\xa9rie")))) {
+        if (last && (!strcmp(last + 3, "Movie") || !strcmp(last + 3, "TV Show"))) {
           size_t n = (size_t)(last - rotRow);
           if (n >= sizeof noSuffix) n = sizeof noSuffix - 1;
           memcpy(noSuffix, rotRow, n);
@@ -5811,7 +5801,7 @@ void home_draw(Uint32 now) {
             txt_draw(action,tx,contentTop+38.0f);
             TxtLine title_text=txt_line_cut(TXT_COND_CW_META,cItem->title_text,228,231,239,255,tw);
             txt_draw(title_text,tx,contentTop+92.0f);
-            TxtLine ep=txt_line_cut(TXT_MINI,cItem->season?cItem->direction:i18n("Filme"),181,185,196,255,tw);
+            TxtLine ep=txt_line_cut(TXT_MINI,cItem->season?cItem->direction:i18n("Movie"),181,185,196,255,tw);
             txt_draw(ep,tx,contentTop+130.0f);
             TxtLine source2=txt_line_cut(TXT_MINI,cItem->provName[0]?cItem->provName:"Trakt",155,161,174,255,tw);
             txt_draw(source2,tx,contentBase-14.0f);
@@ -6192,7 +6182,7 @@ void home_draw(Uint32 now) {
             // another title's name and genre on the card.
             const char *name_str   = (ci && ci->title_text[0]) ? ci->title_text : NULL;
             const char *genre_name = (ci && ci->genre_name[0]) ? ci->genre_name
-                                : ci ? i18n(!strcmp(ci->kind, "series") ? "TV Show" : "Filme") : NULL;
+                                : ci ? i18n(!strcmp(ci->kind, "series") ? "TV Show" : "Movie") : NULL;
             TxtLine tg = genre_name
                         ? txt_line_cut(TXT_COND_HERO_META, genre_name, 226, 228, 233, 255, w - 64)
                         : (TxtLine){ 0, 0, 0 };

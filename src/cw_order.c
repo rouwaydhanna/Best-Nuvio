@@ -124,10 +124,9 @@ int cwo_e_future(const char *id) {
 }
 
 // --- Premiere label ----------------------------------------------------------
-int cwo_data_short(long long premiereMs, long long nowMs, int english, int upper,
+int cwo_data_short(long long premiereMs, long long nowMs, int upper,
                    char *dst, size_t cap) {
   static const char *EN[] = { "Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec" };
-  static const char *PT[] = { "jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez" };
   struct tm e, a;
   time_t te, ta;
   char month[4];
@@ -142,16 +141,11 @@ int cwo_data_short(long long premiereMs, long long nowMs, int english, int upper
   ta = (time_t)(nowMs / 1000LL);
   if (!gmtime_r(&te, &e) || !gmtime_r(&ta, &a)) return 0;
   if (e.tm_mon < 0 || e.tm_mon > 11) return 0;
-  snprintf(month, sizeof month, "%s", english ? EN[e.tm_mon] : PT[e.tm_mon]);
+  snprintf(month, sizeof month, "%s", EN[e.tm_mon]);
   if (upper)
     for (i = 0; month[i]; i++) if (month[i] >= 'a' && month[i] <= 'z') month[i] = (char)(month[i] - 32);
   // The year only when it's not the current one, like news.c's short dates.
-  if (e.tm_year != a.tm_year) {
-    if (english) snprintf(dst, cap, "%s %d, %d", month, e.tm_mday, e.tm_year + 1900);
-    else        snprintf(dst, cap, "%d %s %d", e.tm_mday, month, e.tm_year + 1900);
-  } else {
-    if (english) snprintf(dst, cap, "%s %d", month, e.tm_mday);
-    else        snprintf(dst, cap, "%d %s", e.tm_mday, month);
-  }
+  if (e.tm_year != a.tm_year) snprintf(dst, cap, "%s %d, %d", month, e.tm_mday, e.tm_year + 1900);
+  else snprintf(dst, cap, "%s %d", month, e.tm_mday);
   return 1;
 }

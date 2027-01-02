@@ -287,8 +287,8 @@ int about_fill(CatItem *c) {
       snprintf(one[i], sizeof one[i], "%.*s", (int)z, p);
       p += z; p += strspn(p, ", ");
     }
-    snprintf(c->genre_name, sizeof c->genre_name, "%s  \xc2\xb7  %s%s%s", i18n(!strcmp(c->kind, "series") ? "TV Show" : "Filme"),
-             desc_genre_pt(one[0]), one[1][0] ? "  \xc2\xb7  " : "", one[1][0] ? desc_genre_pt(one[1]) : "");
+    snprintf(c->genre_name, sizeof c->genre_name, "%s  \xc2\xb7  %s%s%s", i18n(!strcmp(c->kind, "series") ? "TV Show" : "Movie"),
+             one[0], one[1][0] ? "  \xc2\xb7  " : "", one[1]);
     did = 1;
   }
   // "2024" alone, or nothing: a line that already says more is the catalog's own.

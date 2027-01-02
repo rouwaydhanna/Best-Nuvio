@@ -1922,7 +1922,7 @@ static void linesOfProfile(GfxRect r, float y, float step, const PtvProfile *a,
   char v[96];
   beforeAfter(v, sizeof v, a->texMb, b->texMb, "MB");
   metric(r, y, "Memory for images", v, 220, 226, 236);
-  beforeAfter(v, sizeof v, a->threadsNet, b->threadsNet, "fios");
+  beforeAfter(v, sizeof v, a->threadsNet, b->threadsNet, "threads");
   metric(r, y + step, "Artwork network threads", v, 220, 226, 236);
   beforeAfter(v, sizeof v, a->heroLarg, b->heroLarg, "px");
   metric(r, y + 2.0f * step, "Full-screen backdrop width", v, 220, 226, 236);
@@ -2016,7 +2016,7 @@ static void drawSources(GfxRect r, float ar, float ag, float ab) {
       gfx_color((GfxRect){ bx, y + 8.0f, bw * (float)ms / (float)bigger, 12.0f }, 0.5f,
               highlight ? 0.95f : ar, highlight ? 0.62f : ag, highlight ? 0.36f : ab, 0.95f);
     if (!s->ok && !s->failures) snprintf(v, sizeof v, "%s", i18n("not measured"));
-    else if (ms < 0) snprintf(v, sizeof v, "%s", i18n("falhou"));
+    else if (ms < 0) snprintf(v, sizeof v, "%s", i18n("failed"));
     else if (s->equal > 0 && f <= PTV_SOURCE_BG_MAX)
       snprintf(v, sizeof v, i18n("%d ms · same as the card"), ms);
     else if (s->width > 0)
@@ -2064,8 +2064,6 @@ static void drawSources(GfxRect r, float ar, float ag, float ab) {
 // optimal, maximum, tip), on the right where it came from (each addon's time
 // and each source's throughput).
 
-static char sepDecimal(void) { return settings_lang_english() ? '.' : ','; }
-
 static const char *textCrashThroughput(EmptyResult r, const char **detail) {
   *detail = NULL;
   switch (r) {
@@ -2089,7 +2087,7 @@ static const char *textCrashThroughput(EmptyResult r, const char **detail) {
 // "up to 12 GB per 2 h movie · 4.5 GB per episode", for `kbps`.
 static void lineSize(char *dst, size_t n, const char *formatTranslated, int kbps) {
   char movie[16], ep[16];
-  char sep = sepDecimal();
+  char sep = '.';
   throughput_fmt_gb(movie, sizeof movie, throughput_gb(kbps, THROUGHPUT_MOVIE_S), sep);
   throughput_fmt_gb(ep, sizeof ep, throughput_gb(kbps, THROUGHPUT_EPISODE_S), sep);
   snprintf(dst, n, formatTranslated, movie, ep);
@@ -2163,8 +2161,8 @@ static void drawThroughputSummary(GfxRect r, float ar, float ag, float ab, Uint3
   txt_draw(txt_line(TXT_BODY, i18n("Speed test"), 238, 242, 248, 255), r.x, r.y);
   txt_draw(txt_line_cut(TXT_CAPTION, i18n("File size that plays without stopping on this TV"),
                                160, 170, 182, 255, lw), r.x, r.y + 43.0f);
-  throughput_fmt_mbps(b, sizeof b, vz.summary.medianKbps, sepDecimal());
-  throughput_fmt_mbps(c, sizeof c, vz.summary.p20Kbps, sepDecimal());
+  throughput_fmt_mbps(b, sizeof b, vz.summary.medianKbps, '.');
+  throughput_fmt_mbps(c, sizeof c, vz.summary.p20Kbps, '.');
   snprintf(a, sizeof a, i18n("Speed: %s Mbps (worst stretch %s Mbps)"), b, c);
   txt_draw(txt_line_cut(TXT_BODY, a, 238, 242, 248, 255, lw), r.x, r.y + 98.0f);
   gfx_color((GfxRect){ r.x, r.y + 155.0f, r.w, 1.0f }, 1.0f,
@@ -2172,7 +2170,7 @@ static void drawThroughputSummary(GfxRect r, float ar, float ag, float ab, Uint3
 
   lineSize(a, sizeof a, i18n("Optimal: up to %s GB per 2 h movie · %s GB per episode"), vz.summary.greatKbps);
   txt_draw(txt_line_cut(TXT_BODY, a, 170, 222, 190, 255, lw), r.x, r.y + 189.0f);
-  throughput_fmt_mbps(b, sizeof b, vz.summary.greatKbps, sepDecimal());
+  throughput_fmt_mbps(b, sizeof b, vz.summary.greatKbps, '.');
   snprintf(a, sizeof a, i18n("Files up to %s Mbps play without stopping, even on the worst stretches."), b);
   txt_draw(txt_line_cut(TXT_CAPTION, a, 170, 178, 190, 255, lw), r.x, r.y + 229.0f);
   gfx_color((GfxRect){ r.x, r.y + 283.0f, r.w, 1.0f }, 1.0f,
@@ -2180,7 +2178,7 @@ static void drawThroughputSummary(GfxRect r, float ar, float ag, float ab, Uint3
 
   lineSize(a, sizeof a, i18n("Maximum: up to %s GB per 2 h movie · %s GB per episode"), vz.summary.maxKbps);
   txt_draw(txt_line_cut(TXT_BODY, a, 244, 214, 150, 255, lw), r.x, r.y + 314.0f);
-  throughput_fmt_mbps(b, sizeof b, vz.summary.maxKbps, sepDecimal());
+  throughput_fmt_mbps(b, sizeof b, vz.summary.maxKbps, '.');
   snprintf(a, sizeof a, i18n("Up to %s Mbps plays, but may pause when the network dips."), b);
   txt_draw(txt_line_cut(TXT_CAPTION, a, 170, 178, 190, 255, lw), r.x, r.y + 354.0f);
 
@@ -2226,7 +2224,7 @@ static void drawThroughputOrigin(GfxRect r, float ar, float ag, float ab) {
               ar, ag, ab, 0.95f);
     if (a->ok) snprintf(val, sizeof val, i18n("%d ms · %d sources"), a->ms, a->sources);
     else if (a->http) snprintf(val, sizeof val, i18n("HTTP %d"), a->http);
-    else snprintf(val, sizeof val, "%s", i18n("falhou"));
+    else snprintf(val, sizeof val, "%s", i18n("failed"));
     t = txt_line_cut(TXT_CAPTION, val, 210, 216, 226, 255,
                         r.w - (bx - r.x) - bw - 12.0f);
     txt_draw(t, r.x + r.w - t.w, y + 2.0f);
@@ -2257,7 +2255,7 @@ static void drawThroughputOrigin(GfxRect r, float ar, float ag, float ab) {
           gfx_color((GfxRect){ barX, rowY,
                              barW * (float)vz.source2[i].r.medianKbps / (float)bigger, 8.0f },
                   0.5f, ar, ag, ab, i ? 0.62f : 0.98f);
-        throughput_fmt_mbps(b, sizeof b, vz.source2[i].r.medianKbps, sepDecimal());
+        throughput_fmt_mbps(b, sizeof b, vz.source2[i].r.medianKbps, '.');
         snprintf(val, sizeof val, "%s Mbps", b);
         value = txt_line_cut(TXT_CAPTION, val, 218, 224, 234, 255, 128.0f);
         txt_draw(value, r.x + r.w - value.w, rowY - 8.0f);

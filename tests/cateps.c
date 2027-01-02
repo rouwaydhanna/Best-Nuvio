@@ -36,10 +36,8 @@
 // --- DOUBLES: none takes part in the rule, they only make discovery.c link ---------
 // (the set is the one in tests/colfileiras.c, minus the cat_* — which catalog.c already
 // brings — plus the ones this test already had)
-int         settings_lang_english(void) { return 0; }
 int   settings_cw_order(void)               { return 0; }   // Padrao (issue #127)
 int   settings_cw_show_not_shown(void) { return 1; }
-const char *i18n(const char *s)         { return s; }
 const char *data_dir(void)             { return ""; }
 const char *session_user(void)        { return ""; }
 int         profiles_active(void)          { return 1; }
@@ -373,8 +371,8 @@ int main(void) {
     snprintf(hp.imdb, sizeof hp.imdb, "tt13918446"); snprintf(hp.kind, sizeof hp.kind, "series");
     int at = cat_append(&hp);
     assert(at >= 0 && publishEpisodes(body, at, "Harry Potter", 0) == 2);
-    assert(!strcmp(cat_episode(at, 0)->data, "25 dezembro 2026"));
-    assert(!strcmp(cat_episode(at, 1)->data, "3 janeiro 2027"));
+    assert(!strcmp(cat_episode(at, 0)->data, "25 December 2026"));
+    assert(!strcmp(cat_episode(at, 1)->data, "3 January 2027"));
 
     // TMDB's exact day settles one day, fills an empty date, and leaves another episode's.
     CatEp e[3];
@@ -385,8 +383,8 @@ int main(void) {
     assert(desc_tmdb_enrich_season("{\"episodes\":[{\"episode_number\":1,\"air_date\":\"2025-01-17\"},"
       "{\"episode_number\":2,\"air_date\":\"2025-01-24\"},{\"episode_number\":3,\"air_date\":\"2019-03-01\"}]}",
       e, 3, 2, 1, 1) == 2);
-    assert(!strcmp(e[0].data, "17 janeiro 2025") && !strcmp(e[1].data, "24 janeiro 2025") &&
-           !strcmp(e[2].data, "24 janeiro 2025")); }
+    assert(!strcmp(e[0].data, "17 January 2025") && !strcmp(e[1].data, "24 January 2025") &&
+           !strcmp(e[2].data, "24 January 2025")); }
   puts("ok  episodes carry the day they aired, not the day after");
 
   // G) The account's addon can offer translated names without a TMDB key.
