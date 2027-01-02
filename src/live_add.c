@@ -65,6 +65,7 @@ static int    byPhone;                  // the link came from there, so the choi
 static int    pickId, nearNow;          // the choice as the phone knows it; whether a phone is looking
 static Uint32 stale;                    // it was changed there: a page opened again must find it so
 static float  nearA;
+static int    warming;                  // frames a new page has waited, unseen, for its words to be made; 0 = it may show
 static char   told[600];                // what the phone was told last
 
 const char *live_add_number(int n, char *dst, unsigned size) {
@@ -467,8 +468,7 @@ void live_add_update(float dt) {
     }
     // Signed: a page that opened during this frame did so after `now`.
     if ((Sint32)(now - openedAt) > (Sint32)(page == P_ONPHONE ? LA_PICK_MS : LA_OPEN_MS) && !field_is_open()) close_();
-    nearNow = phone_link_near();
-    if (is_open) tellPhone();
+    if (is_open) { nearNow = phone_link_near(); tellPhone(); }      // closed: it fades as it was
   }
   if (is_open) field_update(dt);
   anim = anim_policy_reduced ? (float)is_open : anim_ramp(anim, is_open ? 1.0f : 0.0f, dt, 260.0f);
@@ -478,11 +478,12 @@ void live_add_update(float dt) {
   if (is_open && page != shown) {
     pageA = anim_policy_reduced || shown == P_NONE ? 0.0f : anim_ramp(pageA, 0.0f, dt, 130.0f);
     if (pageA <= 0.0f) {
-      shown = page; scroll = scrollV = 0.0f; g = grid(shown);
+      shown = page; scroll = scrollV = 0.0f; g = grid(shown); warming = 1;
+      if (shown == P_ONPHONE) nearA = nearNow ? 1.0f : 0.0f;
       for (int i = 0; i < BUTTONS; i++) btnA[i] = !inList && i == btn ? 1.0f : 0.0f;
       if (TILED(shown)) for (int i = 0; i < nTiles(shown); i++) tileA[i] = inList && i == at ? 1.0f : 0.0f;
     }
-  } else if (is_open) pageA = anim_policy_reduced ? 1.0f : anim_ramp(pageA, 1.0f, dt, 220.0f);
+  } else if (is_open && !warming) pageA = anim_policy_reduced ? 1.0f : anim_ramp(pageA, 1.0f, dt, 220.0f);
   sayA = anim_ramp(sayA, said == saying ? 1.0f : 0.0f, dt, 160.0f);
   if (said != saying && (sayA <= 0.0f || anim_policy_reduced)) saying = said;
   for (int i = 0; i < BUTTONS; i++) btnA[i] = anim_spring(btnA[i], !inList && i == btn ? 1.0f : 0.0f, dt, NV_SPRING_FOCUS);
@@ -508,6 +509,12 @@ void live_add_update(float dt) {
 static void pointList(int i, int a) { inList = 1; at = i; act = a; }
 static void pointButton(int i, int unused) { (void)unused; inList = 0; btn = i; }
 
+// Words with a number in them change while they are on screen, and new ones can take a frame to
+// be made: until then the ones before stay. `was` is theirs, one for each place.
+static const char *steady(TxtStyle style, const char *s, char *was, size_t size) {
+  if (strcmp(s, was) && (warming || !was[0] || txt_line(style, s, 221, 220, 225, 255).w)) snprintf(was, size, "%s", s);
+  return was;
+}
 // A word that turns from light to dark as its button lights up.
 static float pill(float x, float y, float h, const char *s, float f, float a) {
   TxtLine rest = txt_line(TXT_TW_WORD, i18n(s), 236, 237, 241, 255), on = txt_line(TXT_TW_WORD, i18n(s), 20, 20, 24, 255);
@@ -616,7 +623,8 @@ static void drawChoose(float a) {
   snprintf(s, sizeof s, live_pick_all() == 1 ? "%s channel" : "%s channels", number(live_pick_all()));
   title(s, a);
   chooseLead(s, sizeof s);
-  txt_draw_alpha(txt_line_cut(TXT_DK_LABEL, s, 221, 220, 225, 255, LA_W), LA_X, LA_LEAD_Y, a);
+  { static char was[400];
+    txt_draw_alpha(txt_line_cut(TXT_DK_LABEL, steady(TXT_DK_LABEL, s, was, sizeof was), 221, 220, 225, 255, LA_W), LA_X, LA_LEAD_Y, a); }
   if (!tileA) return;
   crop(g);
   for (int i = 0; i < all; i++) {
@@ -647,7 +655,8 @@ static void drawOnPhone(float a) {
   title("Choose on your phone", a);
   if (!shownAddress[0]) { lead("This TV isn't on a network that your phone could reach. Choose here instead.", 860.0f, a); return; }
   snprintf(s, sizeof s, "%s of %s from %s", number(live_pick_n()), number(live_pick_all()), host);
-  lead(s, LA_W, a);
+  { static char was[200];
+    txt_draw_alpha(txt_line_cut(TXT_DK_LABEL, steady(TXT_DK_LABEL, s, was, sizeof was), 221, 220, 225, 255, LA_W), LA_X, LA_LEAD_Y, a); }
   if (here > 0.01f) {
     float y = 330.0f;
     y += txt_block(TXT_DK_LABEL, "Your phone has the list. Tick countries and kinds there, or look for single channels.", 236, 237, 241, LA_X, y, 860.0f, 42.0f, a * here, 3) + 24.0f;
@@ -735,11 +744,14 @@ static void drawSources(float a) {
 void live_add_draw(Uint32 now) {
   const float a = anim_smooth(anim), p = a * anim_smooth(pageA);
   const char *w[BUTTONS];
+  const unsigned long refused = txt_refused;
+  static char word[BUTTONS][80];          // on each button now, see steady()
   float x = LA_X;
   int n;
   if (anim < 0.01f) return;
   gfx_color((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0, 0.024f, 0.023f, 0.035f, a);
-  if (p > 0.01f) {
+  if (p > 0.01f || warming) {
+    if (warming) txt_boost(8);
     switch (shown) {
       case P_PHONE:   drawPhone(p); break;
       case P_READING: drawReading(p, now); break;
@@ -751,8 +763,12 @@ void live_add_draw(Uint32 now) {
     }
     n = buttons(w);
     if (shown == P_READING) x = (NV_SCREEN_W - txt_line(TXT_TW_WORD, i18n(w[0]), 236, 237, 241, 255).w - 72.0f) * 0.5f;
+    for (int i = n; i < BUTTONS; i++) word[i][0] = 0;
     for (int i = 0; i < n; i++) {
-      float k = pill(x, LA_BTN_Y, LA_BTN_H, w[i], btnA[i], p);
+      float k;
+      if (strcmp(w[i], word[i]) && (warming || !word[i][0] || (txt_line(TXT_TW_WORD, w[i], 236, 237, 241, 255).w && txt_line(TXT_TW_WORD, w[i], 20, 20, 24, 255).w)))
+        snprintf(word[i], sizeof word[i], "%s", w[i]);
+      k = pill(x, LA_BTN_Y, LA_BTN_H, word[i], btnA[i], p);
       if (is_open && page == shown) pointer_target(x, LA_BTN_Y, k, LA_BTN_H, pointButton, NULL, i, 0);
       x += k + 16.0f;
     }
@@ -761,5 +777,6 @@ void live_add_draw(Uint32 now) {
       txt_draw_alpha(l, x + 16.0f, LA_BTN_Y + (LA_BTN_H - l.h) * 0.5f, p);
     }
   }
+  if (warming && (txt_refused == refused || ++warming > 20)) warming = 0;
   field_draw(now);
 }
