@@ -8,6 +8,8 @@
 #include <string.h>
 #include <stdio.h>
 #include <math.h>
+// All of Roroflix through NordVPN is off here: every address goes as it is.
+int live_relay_way(const char *url, const char *headers, char *dst, unsigned size) { (void)headers; snprintf(dst, size, "%s", url); return 1; }
 static const char *source;
 float gfx_tex_aspect_current;
 void gfx_rect(GfxRect r,GLuint t,GfxMode m,float f,float x,float y,float rad,float cr,float cg,float cb,float ca){(void)r;(void)t;(void)m;(void)f;(void)x;(void)y;(void)rad;(void)cr;(void)cg;(void)cb;(void)ca;}
