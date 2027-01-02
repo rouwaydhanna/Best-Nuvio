@@ -588,13 +588,16 @@ static void tunerStep(void) {
       { int fills = video_buffer_end() > .5 || video_sized(), more = another();
         Uint32 most = fills ? more ? FILL_MS : LOAD_MS : look.abroad ? 20000u : more ? WAY_MS[T.way] : OPEN_MS;
         // While nothing comes, the app looks at the channel itself: one that is gone says so here.
-        if (!fills && !T.looked && !ask && more && now - T.since > 3000u) {
+        // Sooner when there is a way into its country, as LG's player needn't say that it was refused.
+        if (!fills && !T.looked && !ask && more && now - T.since > (nord_ready() ? 1000u : 3000u)) {
           int s = live_stream(L.l, L.tune.chan, T.copy);
           Uint32 since = T.since;
           if (s >= 0) askFor(&L.l->stream[s], 1);
           L.tune.state = TN_OPENS; T.since = since;
         }
         if (ask && atomic_load(&ask->done) == 1 && !answered() && !fills) { failed(); break; }
+        // It comes through its country: nothing will come this way.
+        if (look.abroad && T.way != WY_RELAY && !fills) { wayFailed(); break; }
         // It never came for our address: no use in waiting for the rest.
         if (T.way == WY_RELAY && !fills && !live_relay_asked() && most > 5000u) most = 5000u;
         if (!T.mine || video_failed() || now - T.since > most) {
