@@ -149,17 +149,25 @@ static void cards(void) {
 }
 
 // --- the words about what the cursor is on ------------------------------------------------
-static struct { int chan, mode, moving, far; unsigned start, serial; char text[700]; } W;
-static float wordsK;
+static struct { int chan, mode, moving; unsigned start, next, serial; char text[700]; } W;
+static float wordsK, progK;                 // progK: the first programs of all come in softly
 static void wordsStep(void) {
   static Uint32 last;
   float dt = last && L.now_ - last < 200u ? (float)(L.now_ - last) / 1000.0f : .016f;
   int c = lv_focus();
   const LiveProg *p = c < 0 ? NULL : L.mode == LV_GUIDE ? lv_guide_prog(c) : lv_prog(c, time(NULL));
-  int same = W.chan == c && W.mode == L.mode && W.start == (p ? p->start : 0) && W.moving == L.mv.on && W.serial == L.guideSerial && L.l;
+  const LiveProg *n = c < 0 ? NULL : lv_prog_after(c, p ? (time_t)p->stop - 1 : time(NULL));
+  unsigned next = n ? n->start : 0;
+  int same = W.chan == c && W.mode == L.mode && W.start == (p ? p->start : 0) && W.next == next && W.moving == L.mv.on && L.l;
+  if (same && W.serial != L.guideSerial) {  // the guide was read again: nothing moves if it says the same
+    char now_[sizeof W.text] = "";
+    if (p) live_prog_text(p, now_, sizeof now_);
+    if (strcmp(now_, W.text)) same = 0; else W.serial = L.guideSerial;
+  }
+  progK = live_guide_channels() ? anim_ramp(progK, 1, dt, 300.0f) : 0;
   last = L.now_;
   if (!same && wordsK <= 0) {
-    W.chan = c; W.mode = L.mode; W.start = p ? p->start : 0; W.moving = L.mv.on; W.serial = L.guideSerial;
+    W.chan = c; W.mode = L.mode; W.start = p ? p->start : 0; W.next = next; W.moving = L.mv.on; W.serial = L.guideSerial;
     W.text[0] = 0;
     if (p) live_prog_text(p, W.text, sizeof W.text);
     same = 1;
@@ -184,7 +192,7 @@ static void words(float x, float y, float w, int anchorLow, TxtStyle big, float 
   titleH = bigLines > 1 ? txt_block(big, title(c, p), 255, 255, 255, -1, 0, w, bigH, 0, bigLines) : bigH;
   textH = W.text[0] && lines ? txt_block(TXT_DK_SUB, W.text, 222, 221, 226, -1, 0, w < 980 ? w : 980, 40, 0, lines) + 10 : 0;
   n = lv_prog_after(c, p ? (time_t)p->stop - 1 : t);
-  if (W.mode == LV_GUIDE) n = NULL;
+  if (W.mode == LV_GUIDE || !W.next || (n && n->start != W.next)) n = NULL;   // what just came waits for its turn to come in
   all = titleH + (p ? 48 : 0) + textH + (n ? 46 : 0);
   if (anchorLow) y -= all;
   if (bigLines > 1) txt_block(big, title(c, p), 255, 255, 255, x, y, w, bigH, a, bigLines);
@@ -310,8 +318,8 @@ static void row(float a) {
     if (on) room -= 44;
     tx = x + 22;
     word(TXT_DK_TIME, now_ ? live_prog_title(p) : lv_name(c), tx, y + 40, room, FILM_WHITE, ca);
-    if (now_ || p) word(TXT_DK_SUB, now_ ? lv_name(c) : live_prog_title(p), tx, y + 101, LV_CARD_W - 42, FILM_WHITE, .86f * ca);
-    if (p) bar(tx, y + LV_CARD_H - 26, LV_CARD_W - 44, played(p, t), FILM_WHITE, ca);
+    if (now_ || p) word(TXT_DK_SUB, now_ ? lv_name(c) : live_prog_title(p), tx, y + 101, LV_CARD_W - 42, FILM_WHITE, .86f * ca * progK);
+    if (p) bar(tx, y + LV_CARD_H - 26, LV_CARD_W - 44, played(p, t), FILM_WHITE, ca * progK);
   }
 }
 
@@ -396,12 +404,12 @@ static void lines(float a) {               // its channels
       snprintf(s, sizeof s, i18n("%d min in"), (int)((t - (time_t)p->start) / 60));
       { char u[300]; snprintf(u, sizeof u, "%s  \xc2\xb7  %s", lv_name(c), s); word(TXT_DK_SUB, u, x + 128, y + 64, 464, c2, in); }
     } else {
-      word(TXT_ROW_TITLE, lv_name(c), x + 128, y + (p ? 27 : 45), 464, c1, in);
-      if (p) word(TXT_DK_SUB, live_prog_title(p), x + 128, y + 64, 464, c2, in);
+      word(TXT_ROW_TITLE, lv_name(c), x + 128, y + (p ? anim_mix(45, 27, anim_smooth(progK)) : 45), 464, c1, in);
+      if (p) word(TXT_DK_SUB, live_prog_title(p), x + 128, y + 64, 464, c2, in * progK);
     }
     if (c == L.now) gfx_icon((GfxRect){ x + 618, y + 30, 30, 30 }, "plr_play_fill", anim_mix(lit[0], .04f, k), anim_mix(lit[1], .04f, k), anim_mix(lit[2], .04f, k), in);
     else if (lv_favorite(c) >= 0) gfx_icon((GfxRect){ x + 618, y + 30, 30, 30 }, "aj_star", anim_mix(lit[0], .04f, k), anim_mix(lit[1], .04f, k), anim_mix(lit[2], .04f, k), in);
-    if (p) bar(x + 668, y + 42, 120, played(p, t), c1, in);
+    if (p) bar(x + 668, y + 42, 120, played(p, t), c1, in * progK);
   }
   gfx_no_crop();
 }
