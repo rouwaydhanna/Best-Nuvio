@@ -8,6 +8,7 @@
 #include "jsw.h"
 #include "pgs.h"
 #include "imgsub.h"
+#include "live_relay.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -135,7 +136,8 @@ static void *loadWindow(void *arg) {
   Jsw w; jsw_start(&w); jsw_obj_ini(&w);
   /* trackNumber first: the service counts trackOrdinal among TEXT tracks
    * only, while the TV's ordinal also counts image tracks before them. */
-  jsw_cs(&w,"url",q->url); jsw_ci(&w,"trackOrdinal",q->ordinal);
+  { char way[4400]; jsw_cs(&w,"url",live_relay_way(q->url,q->headers,way,sizeof way)?way:""); }
+  jsw_ci(&w,"trackOrdinal",q->ordinal);
   if(q->trackNumber>0)jsw_ci(&w,"trackNumber",q->trackNumber);
   jsw_ci(&w,"startSeconds",(long long)q->start);
   jsw_ci(&w,"endSeconds",(long long)(q->start+WINDOW_SECONDS));

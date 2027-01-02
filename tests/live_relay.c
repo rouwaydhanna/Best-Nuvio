@@ -48,6 +48,9 @@ char *net_download_page(const char *url, int seconds, const char *const *headers
   return r;
 }
 // Nobody goes abroad here: that is tests/nord.c, with the real requests.
+int nord_all_on(void) { return 0; }
+int net_is_home(const char *u) { (void)u; return 0; }
+int net_ask(const char *m, const char *u, int s, const char *const *h, const char *b, size_t nb, size_t max, NetAnswer *a) { (void)m; (void)u; (void)s; (void)h; (void)b; (void)nb; (void)max; (void)a; return 0; }
 int nord_has(const char *c) { (void)c; return 0; }
 int nord_through(const char *c) { (void)c; return 0; }
 void nord_next(const char *c) { (void)c; }
@@ -114,8 +117,8 @@ int main(void) {
   printf("\nthe door:\n");
   check("a list that isn't there", !get(nth(first, 9))[0]);
   { char u[300]; snprintf(u, sizeof u, "%.*s/aaaaaaaaaaaaaaaa/0.m3u8", (int)(strchr(first + 7, '/') - first), first); check("another word doesn't open it", !get(u)[0]); }
-  for (int i = 0; i < 4; i++) { live_relay_look("https://jmp.example/1.m3u8", "", NULL, &l); snprintf(at, sizeof at, "%s", l.relay); }
-  check("four channels later the first is forgotten", !get(first)[0] && get(at)[0]);
+  for (int i = 0; i < 8; i++) { live_relay_look("https://jmp.example/1.m3u8", "", NULL, &l); snprintf(at, sizeof at, "%s", l.relay); }
+  check("eight channels later the first is forgotten", !get(first)[0] && get(at)[0]);
   printf("\n%s\n", bad ? "FAILED" : "all ok");
   unlink(disk);
   return bad != 0;

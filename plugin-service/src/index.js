@@ -72,7 +72,64 @@ let active = null;
 const queue = [];
 const documentCache = new Map();
 
+// "" or an address of the app's. When everything of Roroflix goes through Nord, no request leaves
+// from here: the app is asked for each, and sends it the way its own go (live_relay_ask).
+let through = "";
+function askApp(payload) {
+  return new Promise((resolve, reject) => {
+    const method = ["POST","PUT","DELETE"].includes(String(payload.method || "").toUpperCase())
+      ? String(payload.method).toUpperCase() : "GET";
+    const withBody = method === "POST" || method === "PUT";
+    const body = withBody && typeof payload.body === "string" ? payload.body : "";
+    const headers = {};
+    for (const [name,value] of Object.entries(payload.headers || {})) {
+      if (!/^[!#$%&'*+.^_`|~0-9a-z-]+$/i.test(name) || value == null || /[\r\n]/.test(String(value)) ||
+          /^(accept-encoding|content-length|transfer-encoding|host|connection)$/i.test(name)) continue;
+      headers[name] = String(value);
+    }
+    const has = name => Object.keys(headers).some(key => key.toLowerCase() === name);
+    if (!has("user-agent")) headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
+    if (withBody && !has("content-type")) headers["Content-Type"] = method === "POST" ? "application/x-www-form-urlencoded" : "application/json";
+    let address;
+    try { address = new URL(String(payload.url || "")); } catch (error) { reject(error); return; }
+    if (address.protocol !== "http:" && address.protocol !== "https:") { reject(new Error("Only valid HTTP(S) URLs are allowed")); return; }
+    const seconds = Math.ceil(Math.max(1000,Math.min(60000,Number(payload.timeoutMs) || 60000))/1000);
+    const max = Math.max(1,Math.min(5*MAX_BODY-1,Number(payload.maxResponseBytes || payload.maxBodyBytes) || MAX_BODY));
+    const ask = Buffer.from([method,seconds,max,address.href].join(" ")+"\n"+
+      Object.keys(headers).map(name => name+": "+headers[name]+"\n").join("")+"\n"+body,"utf8");
+    const to = new URL(through);
+    const request = http.request({host:"127.0.0.1",port:to.port,path:to.pathname,method:"POST",agent:false,
+      headers:{"Content-Length":ask.length}}, response => {
+      const chunks = [];
+      response.on("error", reject);
+      response.on("data", chunk => chunks.push(chunk));
+      response.on("end", () => {
+        if (response.statusCode !== 200) { reject(new Error("No way out through the app: "+response.statusCode)); return; }
+        const all = Buffer.concat(chunks), end = all.indexOf("\n\n");
+        const lines = all.slice(0,end < 0 ? all.length : end).toString("latin1").split("\n");
+        const first = lines.shift().split(" "), answer = {};
+        for (const line of lines) {
+          const at = line.indexOf(":");
+          if (at < 1) continue;
+          const name = line.slice(0,at).toLowerCase(), value = line.slice(at+1).trim();
+          // The app has unpacked it already.
+          if (name === "content-encoding" || name === "content-length") continue;
+          answer[name] = (answer[name] ? answer[name]+"," : "")+value.slice(0,8192);
+        }
+        const status = Number(first[0]);
+        const latin = /charset\s*=\s*["']?(iso-?8859-?1|latin-?1|(windows|cp)-?1252)/i.test(answer["content-type"] || "");
+        resolve({returnValue:true,ok:status >= 200 && status < 300,status,statusText:"",url:first.slice(2).join(" ") || address.href,
+          body:end < 0 ? "" : all.slice(end+2).toString(latin ? "latin1" : "utf8"),headers:answer,truncated:first[1] === "1"});
+      });
+    });
+    request.setTimeout((seconds+5)*1000, () => request.destroy(new Error("The app didn't answer")));
+    request.on("error", reject);
+    request.end(ask);
+  });
+}
+
 function internalFetch(payload) {
+  if (through) return askApp(payload);
   return new Promise((resolve, reject) => {
     const request = http.request({host:"127.0.0.1",port:FETCH_PORT,path:"/fetch",method:"POST",
       headers:{"Content-Type":"application/json"}}, response => {
@@ -158,6 +215,7 @@ function playerHeaders(input) {
 
 async function streams(request, loadText=fetchText) {
   const deadline = Date.now()+60000;
+  through = /^http:\/\/127\.0\.0\.1:\d+\/[a-z0-9]+\/ask$/.test(request.through || "") ? request.through : "";
   const repositories = Array.isArray(request.repositories) ? request.repositories.slice(0,32) : [];
   const args = {tmdbId:String(request.tmdbId || ""),mediaType:request.mediaType === "tv" ? "tv":"movie",
     season:Number(request.season || 0) || null,episode:Number(request.episode || 0) || null};
@@ -302,4 +360,4 @@ service.register("ping", message => {
 });
 if (require.main === module &&
     (process.env.NUVIO_PLUGIN_TEST === "1" || process.env.NUVIO_PLUGIN_STANDALONE === "1")) start();
-module.exports = {start,streams,execute};
+module.exports = {start,streams,execute,internalFetch};

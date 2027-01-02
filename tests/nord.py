@@ -76,7 +76,13 @@ class Proxy(socketserver.BaseRequestHandler):
                 ask, rest = rest.split(b"\r\n\r\n", 1)
                 path, part = ask.split()[1].decode(), re.search(rb"(?i)range: bytes=(\d+)-(\d*)", ask)
                 if host == "127.0.0.1" and mode != "blocked":
-                    c = http.client.HTTPConnection(host, int(to), 20); c.request("GET", path, headers=dict({"X-From": "GB"}, **({"Range": part[0].decode()[7:]} if part else {})))
+                    given = {k.strip(): v.strip() for k, v in (l.split(":", 1) for l in ask.decode("latin-1").split("\r\n")[1:])}
+                    size = int(next((v for k, v in given.items() if k.lower() == "content-length"), 0))
+                    while len(rest) < size:
+                        d = s.recv(65536)
+                        if not d: return
+                        rest += d
+                    c = http.client.HTTPConnection(host, int(to), 20); c.request(ask.split()[0].decode(), path, rest[:size] or None, dict(given, **{"X-From": "GB"}))
                     r = c.getresponse(); s.sendall(b"HTTP/1.1 %d X\r\n" % r.status + b"".join(b"%s: %s\r\n" % (k.encode(), v.encode()) for k, v in r.getheaders()) + b"\r\n")
                     while True:
                         d = r.read(1 << 16)

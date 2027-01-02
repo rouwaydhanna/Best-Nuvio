@@ -1,4 +1,5 @@
 #define _GNU_SOURCE 1          // strcasestr
+#include "live_relay.h"
 #include "video.h"
 // The pipeline's last real errorCode for the current source (0 = none), for
 // the player's plain-language error card (1.6.22).
@@ -219,6 +220,8 @@ int video_play(const char *u) {
   hlsAsk = 0;
   snprintf(urlCurrent, sizeof urlCurrent, "%s", u ? u : "");
 #ifdef NV_MAC_VIDEO
+  char way[4400];                         // through the app, when everything goes through Nord
+  if (u && u[0]) { if (!live_relay_way(u, headersMac, way, sizeof way)) { mac_video_stop(); return 0; } u = way; }
   // A TV that takes a channel and never loads it, unless it is handed over the right way
   // (live_tv.c): NV_TV_TAKES=plain, app or file. For the walk "livestubborn".
   { const char *takes = getenv("NV_TV_TAKES");
@@ -249,7 +252,9 @@ int  video_reload(int paused) {
   int ok;
   if (!urlCurrent[0]) return 0;
   media_clock_sample(0, (double)SDL_GetTicks64() / 1000.0, 0);
-  ok = mac_video_play(urlCurrent, headersMac);
+  char way[4400];
+  if (!live_relay_way(urlCurrent, headersMac, way, sizeof way)) return 0;
+  ok = mac_video_play(way, headersMac);
   if (ok && (paused || holdAsked)) mac_video_pause(1);
   return ok;
 #else
@@ -2419,7 +2424,7 @@ static int playInner(const char *url, int withDV) {
   // which reads as "the service vanished", not as "I sent half a JSON".
   // MEASURED on the C9 on 18/09 with two Pluto channels. The size check just
   // below turns the next overflow into a named error.
-  char load[8192];
+  char load[8192], way[4400];
   unsigned mySession;
   if (!on && !video_start()) return 0;
   video_stop();
@@ -2519,6 +2524,13 @@ static int playInner(const char *url, int withDV) {
       dvInLoad = 1;
     }
   }
+  // LG's player fetches by itself. When everything goes through Nord it gets an address of the
+  // app's instead, and when there is none it gets nothing (our own player asks for `url`).
+  if (!live_relay_way(url, cabsHttp, way, sizeof way)) {
+    printf("[video] nothing to hand to the TV: everything goes through Nord, and this can't\n"); fflush(stdout);
+    failed = 1;
+    return 0;
+  }
   { char hh[768];
     buildHttpHeader(hh, sizeof hh);
   snprintf(load, sizeof load,
@@ -2535,7 +2547,7 @@ static int playInner(const char *url, int withDV) {
       // above); on webOS 5's it's the REAL address of the exported plane and a
       // wrong value here leaves the video with nowhere to go.
       expWin[0] ? expWin : "window_id_dummy",
-      url);
+      way);
     if (strlen(load) >= sizeof load - 1) {
       printf("[video] load payload didn't fit in %zu bytes (URL of %zu): refusing\n",
              sizeof load, strlen(url));
@@ -3278,16 +3290,17 @@ void video_subtitle_style(const VideoSubtitleStyle *e) {
 void video_set_mp4(int ehMp4) { sourceMp4 = ehMp4; }
 
 void video_subtitle_external(const char *url) {
-  char b[1400], recognizable[1024];
+  char b[1400], recognizable[1024], way[1100];
   if (!on || !media[0] || !url || !*url) return;
   // uMS downloads and syncs by itself — the app only points. It's what allows
   // using an OpenSubtitles subtitle on a file that has none embedded. On this
   // LG, URI /file/123 produced errorCode 210 "Unknown Subtitle"; the SAME file
   // served as /file/123.srt is recognized by the format.
   video_normalize_url_subtitle(url, recognizable, sizeof recognizable);
+  if (!live_relay_way(recognizable, "", way, sizeof way)) return;
   snprintf(b, sizeof b,
            "{\"mediaId\":\"%s\",\"uri\":\"%s\",\"preferredEncodings\":[\"UTF-8\"]}",
-           media, recognizable);
+           media, way);
   call("setSubtitleSource", b, soLog);
   snprintf(subUrlCurrent, sizeof subUrlCurrent, "%s", recognizable);
   snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"enable\":true}", media);

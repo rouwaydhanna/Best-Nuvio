@@ -6,6 +6,7 @@
 #include "js.h"
 #include "jsw.h"
 #include "subtitle_engine.h"
+#include "live_relay.h"
 #endif
 #include <math.h>
 #include <pthread.h>
@@ -348,7 +349,8 @@ static int windowEmbedded(const AutosyncRef *r, double ini, double endWindow,
   int status = 0, n = 0;
   char *body_text = NULL;
   jsw_start(&w); jsw_obj_ini(&w);
-  jsw_cs(&w, "url", r->url); jsw_ci(&w, "trackOrdinal", r->ordinal);
+  { char way[4400]; jsw_cs(&w, "url", live_relay_way(r->url, r->cab, way, sizeof way) ? way : ""); }
+  jsw_ci(&w, "trackOrdinal", r->ordinal);
   if (r->number > 0) jsw_ci(&w, "trackNumber", r->number);
   jsw_ci(&w, "startSeconds", (long long)ini);
   jsw_ci(&w, "endSeconds", (long long)endWindow);

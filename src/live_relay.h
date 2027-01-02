@@ -27,6 +27,13 @@ typedef struct {
 int live_relay_look(const char *url, const char *headers, const char *file, LiveLook *l);
 // The same for one that is `shut`, through `country` ("UK"). 0 = not that way either.
 int live_relay_abroad(const char *url, const char *headers, const char *country, LiveLook *l);
+// ALL OF ROROFLIX THROUGH NORD (nord_all): what the TV's own player is handed instead of `url`,
+// a film, a trailer, a channel or a subtitle. It comes to the app for every byte of it then, and
+// the app fetches them its one way. The same as `url` while that is off, or when it is from this
+// machine. 0 = there is no address to give: then the TV must not get `url` either.
+int live_relay_way(const char *url, const char *headers, char *dst, unsigned size);
+// An address the plugin service asks the app for its requests at, "" while that is off.
+void live_relay_ask(char *dst, unsigned size);
 // How many playlists the TV has come for since the last look.
 int live_relay_asked(void);
 
