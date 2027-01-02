@@ -6,7 +6,6 @@ static Subtitle external[5];
 static int nExternal = 5, filter = 1;
 static Stream source2;
 
-const char *i18n(const char *s) { return s; }
 int video_n_subtitle(void) { return 2; }
 int video_subtitle_current(void) { return -1; }
 int subtitle_engine_selected(void) { return -1; }

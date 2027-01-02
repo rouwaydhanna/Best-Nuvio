@@ -86,10 +86,8 @@
 // reduced to fit the panel's 568px column. The measures live in
 // recommend.h — see the comment there.
 
-// The ready-made templates. The FINAL TEXT goes through i18n at drawing time,
-// like everything else; what travels to the server is the INDEX, not the
-// phrase — that way the same recommendation arrives in Portuguese on one TV
-// and in English on the other.
+// The ready-made templates. What travels to the server is the INDEX, not the
+// phrase.
 static const char *MODELS[REC_MODELS] = {
   "Watch this tonight",
   "Best of the year",
@@ -1478,27 +1476,18 @@ void recommend_update(float dt, Uint32 now) {
                              cardIsOpen ? RC_OPEN_MS : RC_CLOSE_MS);
 }
 
-// "há 2 h" (2 h ago). THE WHOLE PHRASE goes through i18n as a FORMAT, not
-// assembled from pieces: "há" and "atrás" (ago) swap places in the translation
-// (same rule as saved_panel.c).
+// "2 h ago".
 void rec_when_text(char *dst, size_t size, long long whenS) {
   long long d = (long long)time(NULL) - whenS;
   if (whenS <= 0) { dst[0] = 0; return; }
   if (d < 0) d = 0;
-  // "agora mesmo" (right now) and not "agora" (now): a key of ONE common word is a
-  // real risk in this system, because the table's key is Portuguese itself and
-  // any dynamic text identical to it would also be translated (see the note in
-  // lang.h). Two words make the collision unlikely.
   if (d < 90)          snprintf(dst, size, "%s", i18n("just now"));
   else if (d < 5400)   snprintf(dst, size, i18n("%d min ago"), (int)(d / 60));
   else if (d < 172800) snprintf(dst, size, i18n("%d h ago"),   (int)(d / 3600));
   else                 snprintf(dst, size, i18n("%d days ago"), (int)(d / 86400));
 }
 
-// "Segue no Trakt" (Follows on Trakt) / "Amigo de Gustavo" (Friend of Gustavo).
-// THE WHOLE PHRASE goes through i18n as a FORMAT, and not assembled from "Amigo
-// de" + name: in English the preposition and the order change, and the table's
-// key is always a whole string.
+// "You follow on Trakt" / "Friend of Gustavo".
 void rec_suggestion_origin(char *dst, size_t size, const RecSuggestion *s) {
   if (!dst || size < 2) return;
   dst[0] = 0;
@@ -1592,16 +1581,12 @@ void rec_avatar(GfxRect a, const char *url, const char *name_str, const char *id
 }
 
 float rec_badge_kind(float x, float y, const char *kind, int dark, float alpha) {
-  // "Série" and "Filme" ARE ALREADY TABLE KEYS — the same ones metaTexto uses in
-  // the Salvos tab. Reusing them is what makes the Social tab and the Salvos tab
-  // say "Série" with the same word in any language.
-  //
   // THE DRAWING IS THAT OF THE SINGLE TABLE (badges.h, 21/09/2026): neutral on
   // the panel, and the SOBRE_REALCE variant when the row is in focus — the
   // focus's light pill swallowed a white fill at 0.10, so `escuro` switches the
   // style and not just the color.
   int series2 = kind && !strncmp(kind, "series", 6);
-  return badge_draw(x, y, series2 ? "TV Show" : "Filme",
+  return badge_draw(x, y, series2 ? "TV Show" : "Movie",
                         dark ? BADGE_ABOUT_HIGHLIGHT : BADGE_NEUTRAL, alpha);
 }
 

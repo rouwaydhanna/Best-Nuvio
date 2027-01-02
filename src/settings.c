@@ -157,7 +157,7 @@ typedef enum {
   // Tamanho do item
   AJ_WIDTH_DP, AJ_RADIUS_DP, AJ_QUALITY_IMG,
   // Interface
-  AJ_LANG, AJ_ANIM, AJ_RESOLUTION, AJ_THEME, AJ_COLOR_LOGO, AJ_SOURCE_APP,
+  AJ_ANIM, AJ_RESOLUTION, AJ_THEME, AJ_COLOR_LOGO, AJ_SOURCE_APP,
   // Conta
   AJ_PROFILE_ACTIVE, AJ_SYNC, AJ_ADDONS, AJ_PLUGINS,
   AJ_STALKER_PORTAL, AJ_STALKER_MAC, AJ_STALKER_CLEAR,
@@ -316,7 +316,6 @@ static const char *V_TRAIL_SOURCE[] = { "Automatic", "Apple TV", "iTunes", "YouT
 #else
 #define AJ_N_TRAIL_SOURCES 3
 #endif
-static const char *V_LANG[]    = { "Portuguese", "English" };
 static const char *V_SOURCE_APP[] = { "Inter", "DM Sans", "Open Sans" };
 static const char *V_ANIM[]      = { "Full", "Reduced" };
 static const char *V_STYLE20[]  = { "2.0", "1.6", "Classic" };
@@ -359,7 +358,7 @@ static const char *V_RESOLUTION[] = { "1080p", "4K (slower)" };
 static const char *V_RAIL[]      = { "Collapsed", "Pinned" };
 // `continueWatchingCardStyle`, validado em layoutPreferences.js contra
 // exatamente estes tres valores.
-static const char *V_CW[]        = { "Card", "Wide", "P\xc3\xb4ster" };
+static const char *V_CW[]        = { "Card", "Wide", "Poster" };
 // SOURCE of "Continuar assistindo" (Continue watching). Both already exist and are already merged in
 // montarContinuar (discovery.c); this only chooses which ones come in.
 //   Ambas  = account first, Trakt and Simkl filling in what is missing
@@ -416,10 +415,9 @@ static const char *V_SAVED[]    = { "Nuvio list", "Trakt watchlist",
 // normalizeTmdbLanguageForAndroid cuts the region. The list here is short on
 // purpose: the web's is generated from the whole AVAILABLE_LANGUAGES, and cycling through
 // 40 languages with a control arrow is worse than covering those that make sense on
-// this TV. "Da interface" preserves the previous behaviour: pt-BR when the
-// interface is in Portuguese, en-US in English.
+// this TV. "Same as the app" is English.
 static const char *V_TMDB_LANG[] = {
-  "Interface language", "Portuguese (Brazil)", "English", "Español", "Français",
+  "Same as the app", "Portuguese (Brazil)", "English", "Español", "Français",
   "Deutsch", "Italian", "Portuguese (Portugal)", "日本語", "한국어", "中文"
 };
 // Filled in labelsOfLang(), at startup: the names come from langs.c
@@ -500,14 +498,6 @@ static void labelsOfLang(void) {
     const char *c = lang_option_code(i);
     // "" = follow the account; "*" = show all. The first two are actions, not
     // languages, and so have their own label.
-    // NO i18n() HERE ON PURPOSE: labelsOfLang() runs once per opening
-    // of the screen (settings_start/settings_dir), not every frame. If it translated
-    // here, switching "Idioma da interface" to English WITHIN the same Ajustes
-    // session would leave the language list stuck in the old language until the screen
-    // reopened. By keeping the raw name, whoever translates is drawLine->txt_line_cut
-    // every frame (text.c applies i18n() to whatever is drawn, always with the
-    // CURRENT language) — the same reason the other labels in this table
-    // (V_QUALITY etc.) also stay in Portuguese here.
     V_LANGUAGE[i] = !c[0] ? "From account"
                 : !strcmp(c, "*") ? "All"
                 : !strcmp(c, "~") ? "Original title"
@@ -610,6 +600,8 @@ static int askingGuide;
 
 // THE LOGIN OF NORDVPN (nord.h). The test starts by itself once it is in.
 static int nordSaved;
+static int behindOld;       // one card follows another, and a row behind them says something else now
+int settings_behind_changed(void) { int c = behindOld; behindOld = 0; return c; }
 static int nordSave(const char *text) { return text[0] && nord_login(text) ? (nordSaved = 1) : 0; }
 static int nordPhone(void) {
   PhoneCard c = {
@@ -723,7 +715,6 @@ static const Option OPTIONS[AJ_N] = {
   [AJ_RADIUS_DP] = NUM("Corner radius",             0, 40, 1, " dp"),   // posterCardCornerRadiusDp
   [AJ_QUALITY_IMG] = ESC("Image quality",        V_IMGQUAL, 3),
 
-  [AJ_LANG] = ESC("Language",                     V_LANG, 2),
   [AJ_ANIM] = ESC("Animations",                  V_ANIM, 2),
   [AJ_RESOLUTION] = ESC("Interface resolution",     V_RESOLUTION, 2),
   [AJ_THEME] = ESC("Accent color",            V_THEME, AJ_N_THEMES_OPC),  // selected_theme (+1 local)
@@ -920,7 +911,7 @@ static const char *KEY[AJ_N] = {
   [AJ_PROF] = "cardDepthEnabled",
   [AJ_WIDTH_DP] = "posterCardWidthDp", [AJ_RADIUS_DP] = "posterCardCornerRadiusDp",
   [AJ_QUALITY_IMG] = "qualidadeImagem",
-  [AJ_LANG] = "idioma", [AJ_ANIM] = "animacoes", [AJ_RESOLUTION] = "resolucao_ui",
+  [AJ_ANIM] = "animacoes", [AJ_RESOLUTION] = "resolucao_ui",
   // The account WAS ALREADY SENDING this key and the app was throwing it away: it comes inside
   // theme_settings in the settings blob (profileSettingsSyncService.js), and the
   // loop in settings_apply_blob only looks for the keys that are in this list.
@@ -1067,7 +1058,7 @@ static const Item SCREEN[] = {
     ROT("Artwork"),
       OPC(AJ_HERO_BG), OPC(AJ_HERO_ART_DIF),
     ROT("Text"),
-      OPC(AJ_LANG), OPC(AJ_SOURCE_APP), OPC(AJ_SOURCE_TITLES),
+      OPC(AJ_SOURCE_APP), OPC(AJ_SOURCE_TITLES),
     ROT("Screensaver"),
       OPC(AJ_PROT_DELAY), OPC(AJ_PROT_SOURCE), OPC(AJ_PROT_SWAP),
       OPC(AJ_PROT_CLOCK), OPC(AJ_PROT_INFO), OPC(AJ_PROT_SEE),
@@ -1213,10 +1204,6 @@ static int value[AJ_N] = {
   [AJ_WIDTH_DP] = 126,          /* the web app's size */
   [AJ_RADIUS_DP] = 12,
   [AJ_QUALITY_IMG] = 1,         /* 0 Low, 1 Default, 2 High */
-  // 1 = English. The default is NOT the package owner's: whoever installs comes from
-  // the public release, and an interface in Portuguese without having chosen it is
-  // worse than one in English without having chosen it.
-  [AJ_LANG] = 1,
   [AJ_SAVED_DEST] = 1,          /* where the + saves: Trakt watchlist (see V_SAVED) */
   [AJ_SEND_AUTO] = 1,           /* automatic log sending: off */
   // TMDB and MDBList are ON from the factory: enrichment has always run here, and
@@ -1349,7 +1336,6 @@ int settings_source_refill(void) {
   int v = value[AJ_SOURCE_REFILL];
   return v < 0 ? 0 : v > 3 ? 3 : v;     // hand-edited file: inside the table
 }
-int settings_lang_english(void)       { return value[AJ_LANG] == 1; }
 int settings_source_app(void)           { return value[AJ_SOURCE_APP]; }
 // 1.6 design rows. V_ON: 0 = Ligado. V_STYLE16: 0 = "1.6".
 int settings_style16(void)          { return value[AJ_STYLE16] == 0; }
@@ -1665,10 +1651,7 @@ const char *settings_tmdb_lang(void) {
   };
   int v = value[AJ_TMDB_LANG];
   if (v < 0 || v >= (int)(sizeof L / sizeof *L)) v = 0;
-  // "Da interface" resolves HERE, at query time, and not at save time:
-  // switching the app's language must be reflected without touching this setting.
-  if (!L[v]) return settings_lang_english() ? "en-US" : "pt-BR";
-  return L[v];
+  return L[v] ? L[v] : "en-US";
 }
 #define TMDB_USES(op) (is_on(AJ_TMDB_ON) && is_on(op))
 int settings_tmdb_art(void)           { return TMDB_USES(AJ_TMDB_ART); }
@@ -2074,7 +2057,6 @@ static int onlyOfThisDevice(int op) {
     case AJ_QUALITY_IMG:  /* resolution of decoded art: same */
     case AJ_SEND_AUTO:     /* consent to send logs from this device */
     case AJ_ANIM:           /* animacoes reduzidas: acessibilidade nesta TV */
-    case AJ_LANG:         /* this device's interface language */
     case AJ_SOURCE_APP:      /* fonte visual desta TV */
     case AJ_ROW_LIMIT:     /* home rows: per device (fileirasui-p<N>.txt) */
     case AJ_ROW_ORDER:
@@ -2404,8 +2386,7 @@ int settings_wants_quit(void) { int v = quit; quit = 0; return v; }
 // it comes from the texture cache, which is exactly what "imagens" consumes on the
 // device — a fixed number here would be a lie and would never change.
 // TRAKT SYNC STATUS (trakt_watched.c): when it last ran. The numbers are in the
-// column on the right (drawPanelTrakt). Everything here goes to the screen, so every
-// piece goes through i18n().
+// column on the right (drawPanelTrakt).
 static int traktLinked(void) { return trakt_auth_state() == TRA_ON || trakt_active(); }
 static const char *textTrakt(void) {
   static char tk[160];
@@ -2422,7 +2403,7 @@ static const char *textTrakt(void) {
     snprintf(tk, sizeof tk, i18n("failed: HTTP %d"), e.errorHttp);
     return tk;
   }
-  if (!e.when) return i18n("aguardando");
+  if (!e.when) return i18n("waiting");
   sec = (long)(time(NULL) - e.when);
   if (sec < 60) snprintf(tk, sizeof tk, "%s", i18n("just now"));
   else if (sec < 3600) snprintf(tk, sizeof tk, i18n("%d min ago"), (int)(sec / 60));
@@ -2515,7 +2496,7 @@ static const char *textRead(int op) {
     char n[20];
     if (!live_list() || live_store_busy()) return i18n("Reading\xE2\x80\xA6");
     snprintf(buf, sizeof buf, i18n(live_list()->n == 1 ? "%s channel" : "%s channels"),
-             live_add_number(live_list()->n, settings_lang_english(), n, sizeof n));
+             live_add_number(live_list()->n, n, sizeof n));
     return buf;
   }
   if (op == AJ_LIVE_GUIDE) return i18n(settings_live_guide()[0] ? "Own link" : "Automatic");
@@ -2579,41 +2560,32 @@ static const char *textRead(int op) {
     snprintf(bufp, sizeof bufp, i18n("Profile %d"), profiles_active());
     return bufp;
   }
-  // EVERY VALUE FROM HERE GOES TO THE SCREEN, SO EVERY VALUE GOES THROUGH i18n().
-  //
-  // These came back RAW and the scan did not see them: it looks at the literal handed
-  // to a DRAWING function, and here the literal is returned by a `return` — whoever
-  // draws receives a `const char *` and has no way of knowing where it came from. Twelve
-  // literals went through this way, and the reporter of #23 read them on the TV in English:
-  // "conectado" and "conectar" on the Trakt and Simkl rows.
-  //
-  // Rule for whoever edits this function: if the text appears in the Ajustes list,
-  // it is interface. There is no value "too technical to translate" here.
+  // Every value from here goes to the screen.
   if (op == AJ_SYNC) {
     switch (sync_state()) {
       case SYNC_RUNNING: return i18n("syncing…");
-      case SYNC_FAILED:  return i18n("falhou");
+      case SYNC_FAILED:  return i18n("failed");
       case SYNC_READY:  return sync_summary();
-      default:           return session_logged_in() ? i18n("aguardando") : i18n("no account");
+      default:           return session_logged_in() ? i18n("waiting") : i18n("no account");
     }
   }
   if (op == AJ_TRAKT) {
     switch (trakt_auth_state()) {
-      case TRA_ON:     return i18n("conectado");
+      case TRA_ON:     return i18n("connected");
       case TRA_REQUESTING:    return i18n("preparing…");
-      case TRA_WAITING: return i18n("aguardando");
-      case TRA_ERROR:       return i18n("falhou");
+      case TRA_WAITING: return i18n("waiting");
+      case TRA_ERROR:       return i18n("failed");
       case TRA_INVALID:   return i18n("expired — reconnect");
-      default:             return i18n("conectar");
+      default:             return i18n("connect");
     }
   }
   if (op == AJ_SIMKL) {
     switch (simkl_auth_state()) {
-      case SMK_ON:     return i18n("conectado");
+      case SMK_ON:     return i18n("connected");
       case SMK_REQUESTING:    return i18n("preparing…");
-      case SMK_WAITING: return i18n("aguardando");
-      case SMK_ERROR:       return i18n("falhou");
-      default:             return i18n("conectar");
+      case SMK_WAITING: return i18n("waiting");
+      case SMK_ERROR:       return i18n("failed");
+      default:             return i18n("connect");
     }
   }
   if (op == AJ_ADDONS) {
@@ -2917,7 +2889,6 @@ static const char *helpOption(int op) {
     case AJ_QUALITY_IMG: return "How much pixel the artwork carries. High asks for the large version of each image and uses more memory; Low asks for the small one, loads sooner and fits a TV with little RAM.";
 
     // --- Interface e conta
-    case AJ_LANG: return "The language of the whole interface. It does not change subtitle or audio language.";
     case AJ_SOURCE_APP: return "Choose the font for menus, titles and other interface text.";
     case AJ_STYLE20: return "2.0: one picture, one row. 1.6: the look before. Classic: the first one.";
     case AJ_COLOR: return "How much color the background takes. Off keeps it black.";
@@ -2979,7 +2950,7 @@ static const char *helpOption(int op) {
 
     // --- Integracoes
     case AJ_TMDB_ON: return "TMDB enriches titles with overview, cast photos, details and trailers. Turning it off removes all of it at once.";
-    case AJ_TMDB_LANG: return "Language of the texts TMDB provides (overview, titles). \"Interface language\" follows the app language.";
+    case AJ_TMDB_LANG: return "Language of the texts TMDB provides (overview, titles). \"Same as the app\" is English.";
     case AJ_TMDB_ART: return "Prefers TMDB's localized poster and backdrop when the title has art in your language.";
     case AJ_TMDB_BASIC: return "Uses TMDB's title and overview instead of the ones from the add-on catalog.";
     case AJ_MDB_ON: return "Gathers ratings from several sources in one place, like Rotten Tomatoes and Metacritic. It needs an MDBList key in your Nuvio account.";
@@ -3103,8 +3074,6 @@ static const char *effectOption(int op) {
       }
     case AJ_LIVE:
       return settings_live_tv() && !live_sources() ? "There are no channels yet. Add the ones you have a link or a login for." : NULL;
-    case AJ_LANG:
-      return "On change, the rows are rebuilt so titles come back in the new language.";
     case AJ_SUB_LANGUAGE:
       return "If a title is already open, the subtitle search is redone a moment later.";
     case AJ_PROF:
@@ -3482,7 +3451,6 @@ static void applyChoice(int op, int new_one) {
   mergedWrite(op, new_one);
   // The language choice only applies when it reaches langs.c.
   if (op == AJ_SUB_LANGUAGE || op == AJ_AUD_LANGUAGE) applyLang(op);
-  if (op == AJ_LANG) desc_repeat();
   if (op == AJ_OWN_PLAYER && is_on(op)) { film_again(); film_prepare(); }
   if (op == AJ_SERVERS) net_check(is_on(op));
   if (op == AJ_NORD_ALL) nord_all(is_on(op));
@@ -3599,9 +3567,8 @@ static void eventFavorites(SDL_Keycode k) {
 
 static const char *textValue(int op);
 // --- SETTINGS SEARCH ---------------------------------------------------------
-// Lowercase and accent-free copy, so "legenda" finds "Legendas" and "audio"
-// finds "Áudio". Only the Latin-1 letters Portuguese uses are folded; any
-// other byte is kept, which still matches itself.
+// Lowercase and accent-free copy, so "espanol" finds "Español". Only common Latin-1
+// letters are folded; any other byte is kept, which still matches itself.
 static void fold(const char *src, char *dst, size_t cap) {
   static const char *of = "àáâãäçèéêëìíîïñòóôõöùúûüýÀÁÂÃÄÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝ";
   static const char *to = "aaaaaceeeeiiiinooooouuuuyaaaaaceeeeiiiinooooouuuuy";
@@ -3657,14 +3624,10 @@ static void fetch(void) {
     if (!focusable(i)) continue;
     op = SCREEN[i].op;
     s = secOfItem[i]; g = labelOfItem(i);
-    // Both languages: the person may think of the Portuguese name the app
-    // shipped with or the English one on screen.
-    snprintf(together, sizeof together, "%s %s %s %s %s %s %s",
-             OPTIONS[op].label2, i18n(OPTIONS[op].label2),
-             helpOption(op), i18n(helpOption(op)),
-             SCREEN[secIni[s]].title_text ? i18n(SCREEN[secIni[s]].title_text) : "",
-             g >= 0 && SCREEN[g].title_text ? SCREEN[g].title_text : "",
-             g >= 0 && SCREEN[g].title_text ? i18n(SCREEN[g].title_text) : "");
+    snprintf(together, sizeof together, "%s %s %s %s",
+             OPTIONS[op].label2, helpOption(op),
+             SCREEN[secIni[s]].title_text ? SCREEN[secIni[s]].title_text : "",
+             g >= 0 && SCREEN[g].title_text ? SCREEN[g].title_text : "");
     fold(together, target, sizeof target);
     if (matchWords(target, q)) searchOps[searchN++] = op;
   }
@@ -3673,11 +3636,8 @@ static void fetch(void) {
     char n1[256];
     for (a = 1; a < searchN; a++)
       for (b = a; b > 0; b--) {
-        char j2[512];
-        snprintf(j2, sizeof j2, "%s %s", OPTIONS[searchOps[b]].label2, i18n(OPTIONS[searchOps[b]].label2));
-        fold(j2, n1, sizeof n1); nameB = matchWords(n1, q);
-        snprintf(j2, sizeof j2, "%s %s", OPTIONS[searchOps[b - 1]].label2, i18n(OPTIONS[searchOps[b - 1]].label2));
-        fold(j2, n1, sizeof n1); nameA = matchWords(n1, q);
+        fold(OPTIONS[searchOps[b]].label2, n1, sizeof n1); nameB = matchWords(n1, q);
+        fold(OPTIONS[searchOps[b - 1]].label2, n1, sizeof n1); nameA = matchWords(n1, q);
         if (!(nameB && !nameA)) break;
         t = searchOps[b]; searchOps[b] = searchOps[b - 1]; searchOps[b - 1] = t;
       }
@@ -4033,7 +3993,7 @@ void settings_update(float dt, Uint32 now) {
   truehd_card_update(dt);
   dolby_card_update(dt);
   if (nord_card_change()) nordAsk();
-  if (nordSaved && !phone_card_is_open() && !field_is_open()) { nordSaved = 0; nord_card_open(); }
+  if (nordSaved && !phone_card_is_open() && !field_is_open()) { nordSaved = 0; behindOld = 1; nord_card_open(); }
   nord_card_update(dt);
   trusted_card_update(dt);
   // The result is CONSUMED ON READING (see keyboard.h): reading twice would give
@@ -4941,7 +4901,7 @@ static void drawRows(void) {
     else {
       l = txt_line(TXT_MINI, "Row", 148, 151, 160, 255);
       txt_draw(l, cx + AJ_ROW_COL[0].x, rowHeaderY);
-      l = txt_line(TXT_MINI, "Addon", 148, 151, 160, 255);
+      l = txt_line(TXT_MINI, "Add-on", 148, 151, 160, 255);
       txt_draw(l, cx + AJ_ROW_COL[1].x, rowHeaderY);
     }
   }

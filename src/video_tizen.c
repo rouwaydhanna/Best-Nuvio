@@ -1057,11 +1057,6 @@ static void readTracks(void) {
     // The label is written LAST, after the language, and all at once: it is the
     // field the screen draws, and this file — like the LG one — has no mutex
     // at all. The possible damage is a label read half-written in ONE frame.
-    //
-    // i18n() BEFORE building, and not after: "Português  ·  AAC 5.1" (language +
-    // rot) never matches any key in the table (i18n-scan.py, port
-    // 2), so it stayed in Portuguese even with the app in English. Same bug as
-    // video.c (LG) — this file is the Tizen mirror, see #42.
     if (lang[0] && rot[0])
       snprintf(f->label2, sizeof f->label2, "%s  \xc2\xb7  %s", i18n(lang_name(lang)), rot);
     else if (lang[0])

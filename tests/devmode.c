@@ -14,7 +14,6 @@
 
 #define TOKEN "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
-const char *i18n(const char *s) { return s; }
 
 // --- the pretend LG ---
 static long serverLeft;          // seconds; -1 = it knows no such session

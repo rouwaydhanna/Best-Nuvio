@@ -145,9 +145,7 @@ float badge_draw(float x, float y, const char *text, BadgeStyle style, float a) 
   return p.w;
 }
 static void ratingText(char *dst, size_t n, int rating) {
-  // Decimal separator by language: "8,4" in Portuguese, "8.4" in English — in
-  // English the comma reads as a broken thousands separator (see recommend.c).
-  snprintf(dst, n, settings_lang_english() ? "%d.%d" : "%d,%d", rating / 10, rating % 10);
+  snprintf(dst, n, "%d.%d", rating / 10, rating % 10);
 }
 // Settings > Ratings > IMDb off hides every IMDb badge in the app (1.5.51).
 int badge_imdb_visible(void) { return settings_mdblist_source(EX_IMDB); }
@@ -203,7 +201,7 @@ float badge_imdb_ep(float x, float y, const char *tag, int rating, int dark, flo
   return m.w + BADGE_IMDB_GAP + (float)l.w;
 }
 
-// "S6 E6" / "T6 E6" by language.
+// "S6 E6".
 void badge_imdb_ep_tag(char *dst, size_t n, int season, int episode2) {
-  snprintf(dst, n, settings_lang_english() ? "S%d E%d" : "T%d E%d", season, episode2);
+  snprintf(dst, n, "S%d E%d", season, episode2);
 }

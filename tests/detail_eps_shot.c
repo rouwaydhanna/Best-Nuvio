@@ -440,19 +440,7 @@ int main(int argc, char **argv) {
   gfx_icons_dir("deploy/app/art");   // the watched card's check is an icon (#74)
   settings_start();
   data_start("deploy/app/art");
-  // IN PORTUGUESE, and not the factory default. `valor[AJ_LANG]` is born at 1
-  // (English) and the capture came out with "Season 2 / EPISODE 9 / Cast & Crew"
-  // — what needs judging here is the width of the phrases the owner sees on his
-  // TV, and those are the Portuguese ones, which are the long ones ("ainda não
-  // exibidos" against "not aired yet"). Writing the file and calling settings_dir
-  // is the module's real path; there is no API to pin an option from outside.
-  { char cam[600]; FILE *f;
-    snprintf(cam, sizeof cam, "%s/ajustes.txt", data_dir());
-    f = fopen(cam, "w");
-    assert(f);
-    fprintf(f, "idioma 0\n");
-    fclose(f);
-    settings_dir(data_dir()); }
+  settings_dir(data_dir());
 
   buildCatalog();
 
@@ -620,7 +608,7 @@ int main(int argc, char **argv) {
     { char cam[600]; FILE *f;
       snprintf(cam, sizeof cam, "%s/ajustes.txt", data_dir());
       f = fopen(cam, "w"); assert(f);
-      fprintf(f, "idioma 0\nblurUnwatchedEpisodes 1\n"); fclose(f);
+      fprintf(f, "blurUnwatchedEpisodes 1\n"); fclose(f);
       settings_dir(data_dir()); }
     assert(!settings_blur_not_watched());
     fxDesfN = fxDesfOk = 0;
@@ -633,7 +621,7 @@ int main(int argc, char **argv) {
     { char cam[600]; FILE *f;
       snprintf(cam, sizeof cam, "%s/ajustes.txt", data_dir());
       f = fopen(cam, "w"); assert(f);
-      fprintf(f, "idioma 0\nblurUnwatchedEpisodes 0\n"); fclose(f);
+      fprintf(f, "blurUnwatchedEpisodes 0\n"); fclose(f);
       settings_dir(data_dir()); }
     assert(settings_blur_not_watched());
     fxDesfN = fxDesfOk = 0;

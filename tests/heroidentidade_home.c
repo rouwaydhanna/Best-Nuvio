@@ -32,7 +32,6 @@ void see_all_open(const char *b, const char *t, const char *c, const char *ti) {
   (void)b; (void)t; (void)c; (void)ti;
 }
 void see_all_collection(const ColFolder *f) { (void)f; }
-const char *i18n(const char *s) { return s; }
 static int stillFailed;
 int  tex_failed(const char *u) { return stillFailed && u && strstr(u, "episodes.metahub.space"); }
 char *data_read(const char *name_str) { (void)name_str; return NULL; }

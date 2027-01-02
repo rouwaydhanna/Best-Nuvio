@@ -11,7 +11,6 @@ static CatItem film;
 static char prefTitle[16], stored[16];
 static double buffer;
 
-const char *i18n(const char *s) { return s; }
 int  video_n_subtitle(void) { return nSubs; }
 int  video_n_audio(void) { return nAudio; }
 const VideoTrack *video_subtitle(int i) { return i >= 0 && i < nSubs ? &subs[i] : NULL; }

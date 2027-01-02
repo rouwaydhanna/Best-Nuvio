@@ -52,7 +52,6 @@ void see_all_open(const char *b, const char *t, const char *c, const char *ti) {
   (void)b; (void)t; (void)c; (void)ti;
 }
 void see_all_collection(const ColFolder *f) { (void)f; }
-const char *i18n(const char *s) { return s; }
 
 static Uint32 clock_ = 1000;
 static void frame_(void) { clock_ += 16; home_update(0.016f, clock_); }

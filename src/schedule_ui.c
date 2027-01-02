@@ -15,8 +15,6 @@
 //     only calendar piece that the station does not give;
 //   - the focus slab got a 26px corner and more breathing room around the poster;
 //   - the row's three lines of text breathe more (7/6 instead of 5/4).
-// No new strings: the header date is composed of pieces that already exist
-// translated (schedule_week_name, desc_data_long).
 //
 // ---------------------------------------------------------------------------
 // WHY AN AXIS, and not the list of pills that was here
@@ -970,8 +968,6 @@ static void labelMonth(const char *iso, char *dst, size_t size) {
   int m = schedule_month(iso), a = schedule_year(iso);
   dst[0] = 0;
   if (m < 1) return;
-  // i18n here and not in the drawing: the string comes out composed with the year
-  // and would never match a key in the table (see lang.h). The month name is translated on its own.
   upper(name_str, sizeof name_str, i18n(schedule_month_name(m)));
   snprintf(dst, size, "%s %d", name_str, a);
 }
@@ -1188,7 +1184,7 @@ static void lineEpisode(const AgItem *it, char *dst, size_t size) {
     else if (it->lanc == AG_LANC_EM_POSTER)
       snprintf(dst, size, "%s", i18n("Movie · in theaters, no streaming date yet"));
     else
-      snprintf(dst, size, "%s", i18n("Filme"));
+      snprintf(dst, size, "%s", i18n("Movie"));
     return;
   }
   if (it->dataNext[0] && it->season > 0 && it->episode2 > 0) {
@@ -1478,7 +1474,7 @@ static void drawContent(const AgItem *it, float xCont, float xDir,
   badgesW = imdbW > 0.0f ? imdbW + BADGE_GAP : 0.0f;
   supportW = textW - badgesW;
   if (supportW < 180.0f) supportW = 180.0f;
-  t  = txt_line_cut(TXT_COND_HEADLINE, it->title_text[0] ? it->title_text : i18n(it->movie ? "Filme" : "TV Show"),
+  t  = txt_line_cut(TXT_COND_HEADLINE, it->title_text[0] ? it->title_text : i18n(it->movie ? "Movie" : "TV Show"),
                        246, 246, 246, 255, textW);
   l2 = ep[0] ? txt_line_cut(TXT_COND_CAPTION, ep, 190, 190, 190, 255, textW)
              : (TxtLine){ 0, 0, 0 };
@@ -1490,7 +1486,7 @@ static void drawContent(const AgItem *it, float xCont, float xDir,
   blockH = (float)t.h + (l2.h ? 7.0f + (float)l2.h : 0.0f)
                       + (l3h > 0.0f ? 6.0f + l3h : 0.0f);
   yb = y + (AG_LINE_H - blockH) * 0.5f;
-  txt_draw_ink(TXT_COND_HEADLINE, it->title_text[0] ? it->title_text : i18n(it->movie ? "Filme" : "TV Show"),
+  txt_draw_ink(TXT_COND_HEADLINE, it->title_text[0] ? it->title_text : i18n(it->movie ? "Movie" : "TV Show"),
                textW, 246, inkF, f, tx, yb, 1.0f);
   yb += (float)t.h;
   if (l2.h) { yb += 7.0f; txt_draw_ink(TXT_COND_CAPTION, ep, textW, 190, inkF2, f, tx, yb, 1.0f); yb += (float)l2.h; }
@@ -1766,7 +1762,7 @@ static void monthShort(const char *iso, char *dst, size_t size) {
   dst[0] = 0;
   if (schedule_month(iso) < 1) return;
   upper(m, sizeof m, i18n(schedule_month_name(schedule_month(iso))));
-  m[3] = 0;   // the first three letters are ASCII in both languages
+  m[3] = 0;
   if (year && year != schedule_year(schedule_today())) snprintf(dst, size, "%s %d", m, year);
   else snprintf(dst, size, "%s", m);
 }
@@ -1850,8 +1846,8 @@ static void drawContentHist(int k, float xCont, float xDir, float y, float f) {
 
   // Line 2: the episode, or "Movie".
   // A film's year goes here: beside the time it was watched it read as the year of that.
-  if (h->movie && h->year > 0) snprintf(ep, sizeof ep, "%s \xc2\xb7 %d", i18n("Filme"), h->year);
-  else if (h->movie) snprintf(ep, sizeof ep, "%s", i18n("Filme"));
+  if (h->movie && h->year > 0) snprintf(ep, sizeof ep, "%s \xc2\xb7 %d", i18n("Movie"), h->year);
+  else if (h->movie) snprintf(ep, sizeof ep, "%s", i18n("Movie"));
   else if (h->nameEp[0])
     snprintf(ep, sizeof ep, i18n("S%dE%d · %s"), h->season, h->episode2, h->nameEp);
   else snprintf(ep, sizeof ep, i18n("S%dE%d"), h->season, h->episode2);
@@ -2050,8 +2046,7 @@ void schedule_ui_draw(Uint32 now) {
     // title's. That quadrant had always been empty, and the full-length date is the
     // one piece of calendar the season does not give: "in 6 days" does not say
     // which day of the week TODAY falls on. Spaced caps, the voice of the month
-    // labels; composed of pieces that are already translated (txt_tracking does not
-    // translate the whole string — see text.c), so no new i18n key.
+    // labels.
     { const char *today_d = schedule_today();
       int ds = schedule_week(today_d);
       if (ds >= 0) {

@@ -29,9 +29,8 @@ const char *keyboard_alphabet(void);
 // narrow scrolls from the end — long text has always been drawable here.
 #define KEYBOARD_MAX 256
 
-// Opens the modal. `titulo` is the top line ("Código do amigo"), `dica` the
+// Opens the modal. `titulo` is the top line ("Friend code"), `dica` the
 // supporting line right below it, and `max` the character ceiling (limited to KEYBOARD_MAX).
-// Both phrases go through i18n at draw time, like all of the app's text.
 void keyboard_open(const char *title_text, const char *hint, int max);
 void keyboard_open_words(const char *title_text, const char *hint, int max);
 

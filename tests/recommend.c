@@ -236,10 +236,6 @@ int main(void) {
             "frase do texto livre: [%s]", rec_phrase(&r)); }
   { RecItem r;
     recommend_item(0, &r);
-    // Compares with i18n(MODELOS[2]), not with the raw MODELOS[2]: since the
-    // model keys entered lang_tab.h, rec_phrase returns the TRANSLATED phrase
-    // when the interface is in English, and that is what was intended. The test
-    // checks that it is the phrase of model 2, in any language.
     CHECK(!strcmp(rec_phrase(&r), i18n(MODELS[2])),
             "frase do modelo 2: [%s]", rec_phrase(&r)); }
 

@@ -142,15 +142,9 @@ int main(void) {
   CHECK(schedule_days("2028-03-01") == 2, "2028 e bissexto: 28/02 -> 01/03 = 2");
   schedule_set_today("2026-09-16");
 
-  // THE TEXT CHECKS ARE AGAINST i18n, and not against the Portuguese word
-  // hardcoded here. The app runs in both languages and the translation table
-  // is merged from outside this work; comparing with "hoje" would make the test
-  // break the day the key enters the table and the build is in English.
-  // What is proved is the PATH (the right key, the right function), not the word.
   { char q[80], esp[80];
-    printf("build language: %s\n", settings_lang_english() ? "en" : "pt");
     schedule_when("2026-09-16", q, sizeof q);
-    CHECK(!strcmp(q, i18n("hoje")), "when today: [%s]", q);
+    CHECK(!strcmp(q, "today"), "when today: [%s]", q);
     schedule_when("2026-09-17", q, sizeof q);
     CHECK(!strcmp(q, i18n("tomorrow")), "when tomorrow: [%s]", q);
     schedule_when("2026-09-19", q, sizeof q);
@@ -163,8 +157,7 @@ int main(void) {
     desc_data_long("2026-11-04", esp, sizeof esp);
     CHECK(!strcmp(q, esp), "when far = desc_data_extenso: [%s] vs [%s]", q, esp);
     CHECK(!strchr(q, '/'), "no numeric date: [%s]", q);
-    if (!settings_lang_english())
-      CHECK(!strcmp(q, "4 de novembro de 2026"), "por extenso em pt: [%s]", q); }
+    CHECK(!strcmp(q, "4 November 2026"), "long date: [%s]", q); }
 
   // --- the calendar pieces -------------------------------------------------
   // The timeline draws the day numeral, the month as a header and the weekday
@@ -180,7 +173,7 @@ int main(void) {
   CHECK(schedule_week("2026-09-20") == 0, "domingo, veio %d", schedule_week("2026-09-20"));
   CHECK(schedule_week("2026-09-19") == 6, "sabado, veio %d", schedule_week("2026-09-19"));
   CHECK(schedule_week("lixo") == -1, "semana de entrada invalida");
-  CHECK(!strcmp(schedule_month_name(9), "setembro"), "nome do mes 9: [%s]", schedule_month_name(9));
+  CHECK(!strcmp(schedule_month_name(9), "September"), "nome do mes 9: [%s]", schedule_month_name(9));
   CHECK(schedule_month_name(0)[0] == 0 && schedule_month_name(13)[0] == 0, "month out of range");
   CHECK(schedule_week_name(-1)[0] == 0 && schedule_week_name(7)[0] == 0, "week out of range");
 
@@ -189,7 +182,7 @@ int main(void) {
   // which on the timeline is already drawn in the numeral beside it.
   { char f[64];
     schedule_missing("2026-09-16", f, sizeof f);
-    CHECK(!strcmp(f, i18n("hoje")), "falta hoje: [%s]", f);
+    CHECK(!strcmp(f, "today"), "falta hoje: [%s]", f);
     schedule_missing("2026-09-17", f, sizeof f);
     CHECK(!strcmp(f, i18n("tomorrow")), "falta amanha: [%s]", f);
     schedule_missing("2026-09-20", f, sizeof f);

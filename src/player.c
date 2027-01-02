@@ -916,9 +916,8 @@ static char   toastText[160];
 static int    warnedAudio;
 static char   dirPrefs[512];
 
-// Labels in Portuguese. The web's are "Fit (Original)", "Crop", "Stretch",
-// "Slight/Cinema/Ultra Zoom", "Fit Height", "Fit Width" — the rest of the app
-// speaks Portuguese, so translating here is what keeps the screen coherent.
+// The web's are "Fit (Original)", "Crop", "Stretch", "Slight/Cinema/Ultra Zoom",
+// "Fit Height", "Fit Width"; here only the first differs.
 static const char *ASP_LABEL[PLR_ASP_N] = {
   "Original", "Crop", "Stretch", "Slight zoom",
   "Cinema zoom", "Ultra zoom", "Fit height", "Fit width"
@@ -3469,7 +3468,7 @@ static void iconAspect(float cx, float cy, float a, float lum) {
 
 static const char *labelButton(int id) {
   switch (id) {
-    case PLR_PLAY:       return is_playing ? i18n("Pause") : i18n("Reproduzir");
+    case PLR_PLAY:       return is_playing ? i18n("Pause") : i18n("Play");
     case PLR_BACK10:   return i18n("Back 10 s");
     case PLR_ADVANCE10:  return i18n("Forward 10 s");
     case PLR_RESTART:    return i18n("Restart");
@@ -3602,7 +3601,7 @@ static void drawPersonRow(int i, int sel, float y, float a) {
               "plr_list-video", 0.8f, 0.8f, 0.84f, a);
   }
   { const char *year = person_credit_year(i), *pap = person_credit_role(i);
-    const char *kind = !strcmp(person_credit_kind(i), "tv") ? i18n("TV Show") : i18n("Filme");
+    const char *kind = !strcmp(person_credit_kind(i), "tv") ? i18n("TV Show") : i18n("Movie");
     const char *seen = known_seen_text(person_credit_kind(i), person_credit_tmdb(i));
     snprintf(sub, sizeof sub, "%s%s%s%s%s%s%s", seen, seen[0] ? "  \xc2\xb7  " : "", year, year[0] ? "  \xc2\xb7  " : "", kind,
              pap[0] ? "  \xc2\xb7  " : "", pap); }
@@ -3721,7 +3720,7 @@ static void drawSideRow(int i, int sel, float y, float a) {
     }
     { TxtLine nm = txt_line_cut(TXT_BODY, f->title_text[0] ? f->title_text : f->imdb, ink, ink, ink, 255,
                                     lin.w - 100.0f);
-      TxtLine tp = txt_line(TXT_CAPTION, !strcmp(f->kind, "series") ? i18n("TV Show") : i18n("Filme"),
+      TxtLine tp = txt_line(TXT_CAPTION, !strcmp(f->kind, "series") ? i18n("TV Show") : i18n("Movie"),
                               sel ? ink : 190, sel ? ink : 192, sel ? ink : 198, 255);
       float ty = lin.y + (lin.h - nm.h - 4.0f - tp.h) * 0.5f;
       txt_draw_alpha(nm, pr.x + pr.w + 20.0f, ty, a);
@@ -5129,11 +5128,7 @@ void player_draw(Uint32 now) {
         struct tm lf; char h2[8];
         localtime_r(&t2, &lf);
         strftime(h2, sizeof h2, "%H:%M", &lf);
-        // i18n ON THE FORMAT: a built sentence matches no key. It escaped the
-        // first sweep of issue #12 because the "à" is written as \xc3\xa0 and
-        // the literal is split in two — the search for accented words found
-        // neither piece.
-        snprintf(end_pos, sizeof end_pos, i18n("Termina \xc3\xa0" "s %s"), h2); }
+        snprintf(end_pos, sizeof end_pos, i18n("Ends at %s"), h2); }
       TxtLine lh = txt_line(TXT_PG_CLOCK, hour, 255, 255, 255, 255);
       TxtLine lf = txt_line(TXT_PG_END, end_pos, 255, 255, 255, 255);
       txt_draw_alpha(lh, NV_SCREEN_W - PLR_PAD_X - lh.w, yRel, ac * 0.96f);

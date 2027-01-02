@@ -512,9 +512,7 @@ static void menuDraw(float x, float larg, float anim) {
                              :i18n("Unmark season (%d)"),howmany);
         nameIcon=i==VT_MARK?"visto":"naovisto";
       } else if(i==VM_THIS) {
-        // THE LABEL CHANGES WITH THE DIRECTION. The two halves of the ternary were
-        // identical ("Este episódio" on both sides) and neither went through
-        // i18n — in English the line came out in Portuguese.
+        // THE LABEL CHANGES WITH THE DIRECTION.
         snprintf(rot,sizeof rot,"%s",
                  vmWatched?i18n("Mark this episode"):i18n("Unmark this episode"));
         nameIcon=vmWatched?"visto":"naovisto";
@@ -810,7 +808,7 @@ static void drawEpLine(const CatEp *ep, int sel, float x, float y, float a) {
     // card on the detail page uses for Trakt and TMDB.
     if(ep->rating>0){
       char value[32];
-      snprintf(value,sizeof value,settings_lang_english()?"TMDB %d.%d":"TMDB %d,%d",ep->rating/10,ep->rating%10);
+      snprintf(value,sizeof value,"TMDB %d.%d",ep->rating/10,ep->rating%10);
       TxtLine ln=txt_line(TXT_PG_END,value,229,231,236,255);
       GfxRect badge={tx+le.w+10,y+45,ln.w+14,26};
       gfx_color(badge,.18f,sel?.08f:.15f,sel?.085f:.15f,sel?.10f:.17f,.94f*a);

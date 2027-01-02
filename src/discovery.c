@@ -24,6 +24,7 @@
 #include "progress.h"
 #include "art_fallback.h"
 #include "art_metahub.h"
+#include "showcase.h"
 #include <stdint.h>   /* uintptr_t: a geracao viaja no argumento do fio */
 #include <stdio.h>
 #include <string.h>
@@ -59,8 +60,8 @@ void desc_release(const char *imdb, char *dst, size_t size) {
 
 void desc_data_long(const char *iso, char *dst, size_t size) {
   static const char *MONTH[12] = {
-    "janeiro", "fevereiro", "mar\xc3\xa7o", "abril", "maio", "junho",
-    "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December"
   };
   if (!iso || !dst || size == 0) { if (dst && size) dst[0] = 0; return; }
   if (strlen(iso) >= 10 && iso[4] == '-') {
@@ -134,47 +135,9 @@ const char *desc_key_tmdb(void) {
 // not through the setting.
 const char *desc_key_tmdb_fallback(void) { return tmdbKey; }
 
-// strstr that does NOT go past `fim`. The BR region object ends before the
-// other regions in TMDB's answer; looking for rent/buy in the whole body would
-// pick another region's provider when BR had none.
-// Genre name in Portuguese. Cinemeta ALWAYS returns genres in English, and they
-// showed raw in a Portuguese UI — "Filme · Action · Adventure" next to a
-// translated "Programa de TV". It's not taste: it's an i18n bug visible on
-// every row and every detail page.
-//
-// A table and not a lookup: Stremio's genre set is closed and small, and a
-// network trip per title to translate two words would be absurd. A genre
-// outside the table comes out as it came — English is better than a hole.
-const char *desc_genre_pt(const char *g) {
-  // English UI: Cinemeta's genre IS already English, and translating to
-  // Portuguese only to have no way back would be the bug in reverse.
-  if (settings_lang_english()) return g;
-  static const struct { const char *en, *pt; } T[] = {
-    { "Action",      "Action" },          { "Adventure",   "Adventure" },
-    { "Animation",   "Animation" },      { "Biography",   "Biography" },
-    { "Comedy",      "Comedy" },       { "Crime",       "Crime" },
-    { "Documentary", "Documentary" },  { "Drama",       "Drama" },
-    { "Family",      "Family" },       { "Fantasy",     "Fantasy" },
-    { "Film-Noir",   "Noir" },          { "Game-Show",   "Game show" },
-    { "History",     "History" },      { "Horror",      "Horror" },
-    { "Music",       "Music" },        { "Musical",     "Musical" },
-    { "Mystery",     "Mystery" },      { "News",        "News" },
-    { "Reality-TV",  "Reality" },       { "Romance",     "Romance" },
-    { "Sci-Fi",      "Science Fiction" },
-    { "Science Fiction", "Science Fiction" },
-    { "Short",       "Short" },         { "Sport",       "Sport" },
-    { "Talk-Show",   "Talk show" },     { "Thriller",    "Thriller" },
-    { "War",         "War" },        { "Western",     "Western" },
-    { "Kids",        "Kids" },      { "Soap",        "Novela" },
-    { "Adult",       "Adulto" },
-  };
-  size_t i;
-  if (!g || !*g) return "";
-  for (i = 0; i < sizeof T / sizeof *T; i++)
-    if (!strcasecmp(g, T[i].en)) return T[i].pt;
-  return g;
-}
-
+// strstr that does NOT go past `fim`. A country's object ends before the next
+// one's in TMDB's answer; looking for rent/buy in the whole body would pick another
+// country's provider when this one had none.
 static const char *until(const char *ini, const char *end_pos, const char *needle) {
   size_t n = strlen(needle);
   for (; ini && ini + n <= end_pos; ini++)
@@ -206,6 +169,28 @@ static int providerBetween(const char *ini, const char *end_pos, const char *key
       path_str[0] == '/' && !ehSvg(path_str))
     snprintf(logo, nLogo, "https://image.tmdb.org/t/p/w92%s", path_str);
   return 1;
+}
+
+// A /watch/providers answer, for one country ("SE"). flatrate = included in the
+// subscription; rent = rental; buy = purchase. If the title isn't streaming there, the
+// badge stays empty ON PURPOSE, instead of advertising rental as if it were catalog.
+static void providersOf(CatItem *d, const char *body_text, const char *country) {
+  char key[8];
+  const char *results = strstr(body_text, "\"results\""), *obj = results ? strchr(results, '{') : NULL;
+  const char *end = obj ? js_end(obj) : NULL, *c, *cEnd;
+  if (!obj || !end) return;
+  // What another country's answer left (the title was opened before the country was
+  // changed). A name without a logo is not ours: the friends' row keeps its word there.
+  if (d->provLogo[0]) d->provName[0] = d->provLogo[0] = 0;
+  d->rentName[0] = d->rentLogo[0] = d->compName[0] = d->compLogo[0] = 0;
+  snprintf(key, sizeof key, "\"%.2s\"", country);
+  c = until(obj, end, key);
+  c = c ? strchr(c, '{') : NULL;
+  cEnd = c && c < end ? js_end(c) : NULL;
+  if (!cEnd) return;
+  providerBetween(c, cEnd, "\"flatrate\"", d->provName, sizeof d->provName, d->provLogo, sizeof d->provLogo);
+  providerBetween(c, cEnd, "\"rent\"", d->rentName, sizeof d->rentName, d->rentLogo, sizeof d->rentLogo);
+  providerBetween(c, cEnd, "\"buy\"", d->compName, sizeof d->compName, d->compLogo, sizeof d->compLogo);
 }
 
 // CAST PHOTOS ARE ART, NOT ENRICHMENT (Roro, 2026-12-08: no cast pictures on
@@ -482,32 +467,14 @@ static void photosOfCast(CatItem *d, const char *imdbSeries, int series2) {
     }
   } else photosSoByName(d, imdbSeries, series2, idTmdb);   // photos even without the Cast option
 
-  // Where to watch. The provLogo/provName fields existed in CatItem and were
-  // NEVER filled on the dynamic path — the streaming badge was empty on every
-  // title. TMDB answers per region; BR is the owner's.
+  // Where to watch, in the country picked in Find, else the US (Roro watches mostly American titles).
   snprintf(url, sizeof url, "%s/%s/%ld/watch/providers?api_key=%s",
            TMDB, series2 ? "tv" : "movie", idTmdb, key2);
   body_text = net_download(url, 20);
   if (body_text) {
-    const char *br = strstr(body_text, "\"BR\"");
-    if (br) {
-      const char *brObj = strchr(br, '{');
-      const char *brEnd = brObj ? js_end(brObj) : NULL;
-      if (brObj && brEnd && brEnd > brObj) {
-        // flatrate = included in the subscription; rent = rental; buy =
-        // purchase. If the title isn't streaming here, the badge stays empty ON
-        // PURPOSE, instead of advertising rental as if it were catalog.
-        providerBetween(brObj, brEnd, "\"flatrate\"",
-                      d->provName, sizeof d->provName,
-                      d->provLogo, sizeof d->provLogo);
-        providerBetween(brObj, brEnd, "\"rent\"",
-                      d->rentName, sizeof d->rentName,
-                      d->rentLogo, sizeof d->rentLogo);
-        providerBetween(brObj, brEnd, "\"buy\"",
-                      d->compName, sizeof d->compName,
-                      d->compLogo, sizeof d->compLogo);
-      }
-    }
+    char country[3];
+    if (!showcase_region_chosen(country)) snprintf(country, sizeof country, "US");
+    providersOf(d, body_text, country);
     free(body_text);
   }
 }
@@ -959,7 +926,7 @@ static int ehChannel(const char *kind) {
 }
 static const char *labelKindSing(const char *kind) {
   if (ehChannel(kind)) return "Channel";
-  return strcmp(kind, "series") ? "Filme" : "TV Show";
+  return strcmp(kind, "series") ? "Movie" : "TV Show";
 }
 
 static int ofMeta(const char *ini, const char *end_pos, const char *kind, CatItem *d) {
@@ -1062,11 +1029,8 @@ static int ofMeta(const char *ini, const char *end_pos, const char *kind, CatIte
           p++;
           while (*p && *p != '"' && n + 1 < sizeof tmp) tmp[n++] = *p++;
           tmp[n] = 0;
-          // Translate HERE, on input: CatItem's `genero` field is used by
-          // several screens and all would show English if translation stayed in
-          // drawing.
-          if (k == 0) snprintf(g1, sizeof g1, "%s", desc_genre_pt(tmp));
-          else        snprintf(g2, sizeof g2, "%s", desc_genre_pt(tmp));
+          if (k == 0) snprintf(g1, sizeof g1, "%s", tmp);
+          else        snprintf(g2, sizeof g2, "%s", tmp);
           k++;
           p++;
           while (*p == ' ') p++;
@@ -1389,7 +1353,7 @@ static int off(const Decl *d) {
 // <type>". That's why Home shows "For You - Movie" and not "for you".
 static void formatTitle(const char *name_str, const char *kind, char *dst, size_t size) {
   const char *label2 = i18n(ehChannel(kind) ? "Channels"
-                            : strcmp(kind, "series") ? "Filme" : "S\xc3\xa9rie");
+                            : strcmp(kind, "series") ? "Movie" : "TV Show");
   const char *raw    = ehChannel(kind) ? "Channels"
                      : strcmp(kind, "series") ? "Movie" : "Series";
   size_t ln = strlen(name_str), lr = strlen(label2), lc = strlen(raw);

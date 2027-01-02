@@ -97,7 +97,6 @@ int  sync_state(void)    { return 2; }
 int  sync_push_credential(const char *p, const char *j) { (void)p; (void)j; return 0; }
 static int nRepeat;
 void desc_repeat(void)   { nRepeat++; }
-const char *i18n(const char *s) { return s; }
 
 // The network: device code, the code's token and renewal. `segurar` holds the
 // response until the test releases it — which is how the profile switch happens

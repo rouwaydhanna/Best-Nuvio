@@ -248,7 +248,7 @@ void recommend_trakt_clear(void);
 // "block". 1 when it entered the queue.
 int  recommend_remove_contact(const char *id);
 
-// Phrase of model `i` in Portuguese (the i18n key). NULL out of range.
+// Phrase of model `i`. NULL out of range.
 const char *recommend_model(int i);
 
 // READY-MADE phrase of a recommendation: the translated model, or the free text

@@ -111,7 +111,7 @@ const char *row_origin_label(int origin);   // "Do app" (From the app) | "Coleç
 // File name in art/icones for this origin's badge. They are REAL icons
 // (the web app's SVG rasterized), not a hand-drawn shape — see gfx_icon.
 const char *row_origin_icon(int origin);
-// Sentence that explains the origin in the help area, already in Portuguese.
+// Sentence that explains the origin in the help area.
 const char *row_origin_help(int origin);
 
 // --- featured title ----------------------------------------------------------

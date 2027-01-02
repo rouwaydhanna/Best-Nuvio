@@ -846,7 +846,7 @@ static void drawKeyboard(void) {
       if (f > 0) {
         label2[0] = KEYS[(f - 1) * BU_KB_COLS + c]; label2[1] = 0;
         s = label2;
-      } else s = (c == 0) ? i18n("space") : (c == 1 ? i18n("apagar") : i18n("limpar"));
+      } else s = (c == 0) ? i18n("space") : (c == 1 ? i18n("delete") : i18n("clear"));
       // Two cached rasters (resting and focused ink) crossfaded by k. A colour
       // mixed per frame was a NEW text line every frame of the focus
       // animation: measured ~20-30 rasterizations per key while moving around

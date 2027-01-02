@@ -96,7 +96,7 @@ void lst_request_pinned(void);
 int  lst_loading(void);
 int  lst_n(void);
 const LstList *lst_list(int i);
-// Reason the list came back empty, already in Portuguese and ready for i18n: "" =
+// Reason the list came back empty, ready for the screen: "" =
 // there is no reason to show (it came back full, or is still loading).
 const char *lst_notice(void);
 

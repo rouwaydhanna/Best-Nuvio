@@ -427,36 +427,6 @@ int cat_load(const char *dirArt) {
     else it->logo[0] = 0;
     p = field(p, it->title_text, sizeof it->title_text);
     p = field(p, it->genre_name, sizeof it->genre_name);
-    // The package catalog stores the genre ALREADY COMPOSED and in English
-    // ("Movie  ·  Science Fiction  ·  Action"). Translates each piece between
-    // the separators; the first ("Filme"/"Programa de TV") already comes in
-    // Portuguese and goes through the table unchanged. Done here, at read time,
-    // because `genero` is read by several screens and translating at draw time
-    // would leave each one to sort it out alone.
-    { char out2[sizeof it->genre_name]; size_t o = 0;
-      const char *q = it->genre_name;
-      const char *SEP = "  \xc2\xb7  ";
-      while (*q && o + 1 < sizeof out2) {
-        const char *sp = strstr(q, SEP);
-        char part[64]; size_t n = sp ? (size_t)(sp - q) : strlen(q);
-        const char *pt;
-        if (n >= sizeof part) n = sizeof part - 1;
-        memcpy(part, q, n); part[n] = 0;
-        // THE FIRST PIECE IS NOT A GENRE, and so it can't go through
-        // desc_genre_pt. It's the type label, and the package already stores it
-        // in PORTUGUESE ("Filme  ·  Science Fiction"): desc_genre_pt only knows
-        // English->Portuguese and, with English on, returns everything intact.
-        // The result was "Programa de TV  ·  Action  ·  Adventure" in an
-        // all-English UI — right genres, only the type in Portuguese. Reported
-        // on an OLED48A2PUA and reproduced here. i18n() has the keys
-        // Filme->Movie and Programa de TV->TV Show.
-        pt = o ? desc_genre_pt(part) : i18n(part);
-        o += (size_t)snprintf(out2 + o, sizeof out2 - o, "%s%s",
-                              o ? SEP : "", pt);
-        if (!sp) break;
-        q = sp + strlen(SEP);
-      }
-      if (o) snprintf(it->genre_name, sizeof it->genre_name, "%s", out2); }
     p = field(p, it->meta, sizeof it->meta);
     p = field(p, it->age_rating, sizeof it->age_rating);
     field(p, it->synopsis, sizeof it->synopsis);
@@ -633,24 +603,13 @@ int cat_load(const char *dirArt) {
 // sizeof(CatItem):
 // the sizeof is what really protects, because adding a field to the struct
 // changes the layout without anyone remembering to bump the version by hand.
-// ONLY THE PROTOTYPE, not #include "settings.h": that header pulls in
-// <SDL2/SDL.h>, and catalog.c is compiled without SDL by tests/catcache.sh —
-// which is precisely this cache's test. Including the header swaps a light test
-// for one that needs the whole graphics library to check an fwrite.
-int settings_lang_english(void);
-
 #define CACHE_MAGIC  0x4E56434Bu   /* "NVCK" */
 // VERSION 2: the header started carrying the owner's identity. Bumping the
 // version isn't a formality — a version 1 file read with this struct would give
 // a garbage user and a garbage profile, and the comparison below would reject
 // it by chance instead of by rule.
-// VERSION 3: the header started carrying the LANGUAGE. `CatItem.genero` stores
-// the type label ALREADY TRANSLATED ("Programa de TV · Drama"), built at parse
-// time — and the cache stores the whole CatItem. Without this field, a Home
-// saved in Portuguese kept saying "Programa de TV" and "Filme" after the person
-// switched to English, forever, while the rest of the screen (which goes
-// through i18n on every draw) was already translated. Reported on an
-// OLED48A2PUA.
+// VERSION 3: the header started carrying the interface LANGUAGE, because the
+// items hold words of the app itself ("TV Show · Drama").
 // VERSION 4: CatItem.elenco grew from 6 to CAT_CAST_MAX (12) in issue #94. The
 // header already stores sizeof(CatItem) and would reject the file by size — the
 // version goes up anyway so the rejection reason is the new field, not a
@@ -663,7 +622,11 @@ int settings_lang_english(void);
 // change: a version 5 file with profile 1 is still right (it was that Trakt's
 // owner) and is accepted, so profile 1 doesn't pay a cacheless startup for
 // nothing; any other profile's is rejected and deleted.
-#define CACHE_VERSION 6
+// VERSION 7: the app is English only. Up to 6 a few words of the friends' row were
+// kept in Portuguese and translated when drawn (see wordsInEnglish). The format
+// did NOT change: 6 is still read.
+#define CACHE_VERSION 7
+#define CACHE_VERSION_OLD_WORDS 6
 #define CACHE_VERSION_SO_P1 5
 
 typedef struct {
@@ -679,7 +642,7 @@ typedef struct {
   // previous user's addon credential.
   char user[64];   // JWT `sub`; "" when signed out
   int  profile;        // profiles_active()
-  int  english;        // settings_lang_english() when the file was written
+  int  english;        // always 1; 0 = an old file written in Portuguese
 } CacheCab;
 
 // Who is signed in NOW. Called at both ends — write and read — so the file is
@@ -819,7 +782,7 @@ int cat_write_cache_if_identity(const char *dirArt, const char *ownerExpected,
   // check impossible and leaks bits of stack to disk.
   memset(&c, 0, sizeof c);
   c.magic = CACHE_MAGIC; c.version = CACHE_VERSION;
-  c.english = settings_lang_english();
+  c.english = 1;
   c.sizeItem = (unsigned)sizeof(CatItem);
   c.sizeRow = (unsigned)sizeof(CatRow);
   identityCurrent(c.user, sizeof c.user, &c.profile);
@@ -872,6 +835,19 @@ int cat_write_cache(const char *dirArt) {
   return cat_write_cache_if_identity(dirArt, owner, profile);
 }
 
+// The words trakt.c kept in Portuguese up to cache version 6.
+static void wordsInEnglish(CatItem *c) {
+  static const struct { const char *was, *now; } W[] = {
+    { "assistiu", "watched" }, { "avaliou", "rated" }, { "Filme", "Movie" }, { "Amigo", "Friend" }
+  };
+  for (size_t k = 0; k < sizeof W / sizeof *W; k++) {
+    if (!strcmp(c->socialAction, W[k].was)) snprintf(c->socialAction, sizeof c->socialAction, "%s", W[k].now);
+    if (!strcmp(c->provName, W[k].was))  snprintf(c->provName, sizeof c->provName, "%s", W[k].now);
+    if (!strcmp(c->direction, W[k].was)) snprintf(c->direction, sizeof c->direction, "%s", W[k].now);
+    if (!strcmp(c->country, W[k].was))   snprintf(c->country, sizeof c->country, "%s", W[k].now);
+  }
+}
+
 int cat_read_cache(const char *dirArt) {
   char path_str[600];
   char user[64];
@@ -887,7 +863,7 @@ int cat_read_cache(const char *dirArt) {
   if (fread(&c, sizeof c, 1, f) != 1) { fclose(f); return 0; }
   // REJECTS instead of misreading. Different struct = file from another build.
   if (c.magic != CACHE_MAGIC ||
-      !(c.version == CACHE_VERSION ||
+      !(c.version == CACHE_VERSION || c.version == CACHE_VERSION_OLD_WORDS ||
         (c.version == CACHE_VERSION_SO_P1 && c.profile == 1)) ||
       c.sizeItem != sizeof(CatItem) || c.sizeRow != sizeof(CatRow) ||
       c.nItems < 0 || c.nItems > CAT_MAX ||
@@ -909,14 +885,9 @@ int cat_read_cache(const char *dirArt) {
   // through sync_forget_user.
   c.user[sizeof c.user - 1] = 0;
   identityCurrent(user, sizeof user, &profile);
-  // LANGUAGE GOES INTO THE SAME COMPARISON, for the same reason as the other
-  // two:
-  // the file carries text already built for one language. Bumping the version
-  // invalidates old files ONCE; without this line, switching language after
-  // that would invalidate nothing and Home would again say "Programa de TV" in
-  // English.
+  // A file written in Portuguese goes the same way: its texts are ready-made.
   if (strcmp(c.user, user) != 0 || c.profile != profile ||
-      c.english != settings_lang_english()) {
+      !c.english) {
     fclose(f);
     printf("[cat] cache discarded (was from another user/profile/language)\n");
     fflush(stdout);
@@ -939,6 +910,8 @@ int cat_read_cache(const char *dirArt) {
     nRead = c.nRows;
   }
   fclose(f);
+  if (c.version < CACHE_VERSION)
+    for (int i = 0; i < c.nItems; i++) wordsInEnglish(&new_one[i]);
   // Reuses the block-swap path, which is already the safe one for the drawing
   // thread — and which cuts the row windows to the real size.
   cat_set_all(new_one, c.nItems, reads_f, nRead);

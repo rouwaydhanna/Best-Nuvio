@@ -547,7 +547,7 @@ static void focusHeader(float a,float x0) {
       txt_draw_alpha(t,x0,52+VT_BAR,a);
     } }
   { char info[340];
-    const char *kind=!strcmp(it.kind,"series")?i18n("TV Show"):i18n("Filme");
+    const char *kind=!strcmp(it.kind,"series")?i18n("TV Show"):i18n("Movie");
     snprintf(info,sizeof info,"%s%s%s",it.genre_name[0]?it.genre_name:kind,
              it.meta[0]?"  ·  ":"",it.meta);
     TxtLine m=txt_line_cut(TXT_COND_HERO_META,info,209,213,220,255,920);

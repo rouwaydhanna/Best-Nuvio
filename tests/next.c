@@ -29,12 +29,12 @@ int main(void) {
   NextSuggestion s;
 
   // --- data ------------------------------------------------------------
-  assert(next_data_ms("27 de janeiro de 2023") == next_data_ms("2023-01-27"));
+  assert(next_data_ms("2023-01-27") == 1674777600000LL);
   assert(next_data_ms("2026") == NEXT_NO_DATA);   // only the year is not a date
   assert(next_data_ms("") == NEXT_NO_DATA);
   assert(next_data_ms(NULL) == NEXT_NO_DATA);
   // A date before the epoch is a legitimate negative, not the absence of a date.
-  assert(next_data_ms("31 de dezembro de 1969") == -86400000LL);
+  assert(next_data_ms("1969-12-31") == -86400000LL);
 
   // --- policy for the unfollowed series (nextUpWatchingPolicy.js) ------
   assert(!next_show_not_paired(0, NEXT_NO_DATA, NOW));      // no date
@@ -47,7 +47,7 @@ int main(void) {
 
   // --- ancora absoluta (nextUpEpisodeAnchor.js) -------------------------
   {
-    CatEp v[4] = { ep(1,1,"a","1 de janeiro de 2026"), ep(1,2,"b",""),
+    CatEp v[4] = { ep(1,1,"a","2026-01-01"), ep(1,2,"b",""),
                    ep(2,1,"c",""), ep(2,2,"d","") };
     assert(next_anchor_absolute(v, 4, 1, 3) == 2);   // the 3rd of the whole list
     assert(next_anchor_absolute(v, 4, 1, 5) == -1);  // passou do fim
@@ -62,7 +62,7 @@ int main(void) {
   // --- list with specials: T0 never counts and is never offered --------
   {
     CatEp v[4] = { ep(0,1,"especial",""), ep(1,1,"a",""),
-                   ep(1,2,"b","1 de fevereiro de 2026"), ep(0,2,"outro","") };
+                   ep(1,2,"b","2026-02-01"), ep(0,2,"outro","") };
     CatItem c = series2(1, 1, 100);
     assert(next_anchor_absolute(v, 4, 1, 1) == 1);
     assert(next_to_item(&c, v, 4, NOW, &s));
@@ -71,7 +71,7 @@ int main(void) {
 
   // --- middle of a season ----------------------------------------------
   {
-    CatEp v[3] = { ep(1,1,"a",""), ep(1,2,"b","5 de fevereiro de 2026"),
+    CatEp v[3] = { ep(1,1,"a",""), ep(1,2,"b","2026-02-05"),
                    ep(1,3,"c","") };
     CatItem c = series2(1, 1, 100);
     assert(next_to_item(&c, v, 3, NOW, &s));
@@ -81,7 +81,7 @@ int main(void) {
   // --- last episode of a season goes to the next -----------------------
   {
     CatEp v[3] = { ep(1,1,"a",""), ep(1,2,"end of S1",""),
-                   ep(2,1,"premiere of S2","20 de janeiro de 2026") };
+                   ep(2,1,"premiere of S2","2026-01-20") };
     CatItem c = series2(1, 2, 100);
     assert(next_to_item(&c, v, 3, NOW, &s));
     assert(s.season == 2 && s.episode2 == 1);
@@ -89,7 +89,7 @@ int main(void) {
 
   // --- last season finished: nothing -------------------------------
   {
-    CatEp v[2] = { ep(2,1,"a",""), ep(2,2,"ultimo","1 de janeiro de 2020") };
+    CatEp v[2] = { ep(2,1,"a",""), ep(2,2,"ultimo","2020-01-01") };
     CatItem c = series2(2, 2, 100);
     memset(&s, 0, sizeof s);
     assert(!next_to_item(&c, v, 2, NOW, &s));
@@ -98,7 +98,7 @@ int main(void) {
 
   // --- series with no progress at all: the card stays as it is ---------
   {
-    CatEp v[2] = { ep(1,1,"a",""), ep(1,2,"b","1 de fevereiro de 2026") };
+    CatEp v[2] = { ep(1,1,"a",""), ep(1,2,"b","2026-02-01") };
     CatItem c = series2(1, 1, 0);
     assert(!next_to_item(&c, v, 2, NOW, &s));
     c.progress = NEXT_DONE - 1;             // still ongoing
@@ -109,7 +109,7 @@ int main(void) {
 
   // --- acervo: proximo existe, mas estreou ha anos ---------------------
   {
-    CatEp v[2] = { ep(1,1,"a",""), ep(1,2,"b","1 de janeiro de 2015") };
+    CatEp v[2] = { ep(1,1,"a",""), ep(1,2,"b","2015-01-01") };
     CatItem c = series2(1, 1, 100);
     assert(!next_to_item(&c, v, 2, NOW, &s));
   }
@@ -123,7 +123,7 @@ int main(void) {
 
   // --- a movie and an empty list never enter the rule ------------------
   {
-    CatEp v[2] = { ep(1,1,"a",""), ep(1,2,"b","1 de fevereiro de 2026") };
+    CatEp v[2] = { ep(1,1,"a",""), ep(1,2,"b","2026-02-01") };
     CatItem c = series2(1, 1, 100);
     snprintf(c.kind, sizeof c.kind, "movie");
     assert(!next_to_item(&c, v, 2, NOW, &s));

@@ -94,7 +94,6 @@ void  SDL_Delay(Uint32 ms)                 { usleep(ms * 1000); }
 int   settings_cw_source(void)               { return 0; }
 int   settings_cw_order(void)               { return 0; }   // Padrao (issue #127)
 int   settings_cw_show_not_shown(void) { return 1; }
-int   settings_lang_english(void)          { return 0; }
 unsigned home_state_gen(void) { return 1; }
 int home_state_context_valid(void) { return snapshotValid; }
 int home_state_has_row(const char *key2) { return snapshotHas && key2 && !strcmp(key2, "old-row"); }
@@ -164,7 +163,6 @@ int   row_has_order(void)                  { return 0; }
 int   row_merge(const char *const *c, int n, int *s, int m) {
   int i; (void)c; for (i = 0; i < n && i < m; i++) s[i] = i; return i;
 }
-const char *i18n(const char *s)            { return s; }
 void  milestone(const char *n)                 { (void)n; }
 void  prog_key(char *d, unsigned n, const char *c, int t, int e) {
   (void)c; (void)t; (void)e; if (n) d[0] = 0;

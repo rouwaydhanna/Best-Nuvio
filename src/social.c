@@ -59,24 +59,16 @@ static void scheduleLocal(const char *iso, char *dst, size_t size) {
   if (stamp==(time_t)-1 || !localtime_r(&stamp,&local)) { dst[0]=0; return; }
   strftime(dst,size,"%d/%m/%Y · %H:%M",&local);
 }
-// THE ACTIVITY VERB GOES THROUGH i18n HERE, and not in whoever draws it.
-//
-// The result is copied into `a->acao` with snprintf and only much later becomes
-// text on screen — the i18n sweep does not cover function return values, and
-// that is why these five phrases slipped through the table unnoticed. It showed
-// up in the screenshot: "Kevin · assistiu" in the middle of an all-English home.
-//
-// Translation happens on READ and not on draw because the feed is built on a
-// network thread and the line is already stored ready-made; translating on draw
-// would force storing the key and translating on every frame.
+// The activity verb as the friends' row shows it. The feed is built on a network
+// thread and kept ready-made.
 static const char *labelAction(const char *action, const char *timestamp) {
   if (!strcmp(action,"watching")) {
     time_t stamp=isoToTime(timestamp);
     if (stamp!=(time_t)-1 && difftime(time(NULL),stamp)<=10.0*60.0) return i18n("watching now");
-    return i18n("assistiu");
+    return i18n("watched");
   }
-  if (!strcmp(action,"watch")||!strcmp(action,"watched")||!strcmp(action,"scrobble")) return i18n("assistiu");
-  if (!strcmp(action,"rating")||!strcmp(action,"rated")) return i18n("avaliou");
+  if (!strcmp(action,"watch")||!strcmp(action,"watched")||!strcmp(action,"scrobble")) return i18n("watched");
+  if (!strcmp(action,"rating")||!strcmp(action,"rated")) return i18n("rated");
   if (!strcmp(action,"checkin")||!strcmp(action,"check-in")) return i18n("checked in");
   return i18n("recent activity");
 }
@@ -96,7 +88,7 @@ static int extractActivities(const char *body_text, SocialData *d, const char *a
     ep=strstr(p,"\"episode\"");
     if(ep&&ep<f){const char *eo=strchr(ep,'{'),*ef=eo?js_end(eo):NULL;int t=eo?(int)js_num(eo,ef,"season",0):0,e=eo?(int)js_num(eo,ef,"number",0):0;char name_str[100]="";
       if(eo&&ef)js_text(eo,ef,"title",name_str,sizeof name_str);snprintf(a->detail,sizeof a->detail,i18n("S%dE%d%s%s"),t,e,name_str[0]?" · ":"",name_str);
-    } else snprintf(a->detail,sizeof a->detail,"Filme");   /* chave inteira: text.c traduz no desenho */
+    } else snprintf(a->detail,sizeof a->detail,"Movie");   /* chave inteira: text.c traduz no desenho */
     if(!imdb[0]){p=js_next(f);continue;} snprintf(a->imdb,sizeof a->imdb,"%s",imdb);
     snprintf(a->poster,sizeof a->poster,"https://images.metahub.space/poster/medium/%s/img",imdb); n++; p=js_next(f);
   }

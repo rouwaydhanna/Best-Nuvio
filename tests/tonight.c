@@ -30,7 +30,6 @@ static int nSv;
 static ChEvent evs[8];
 static int nEv;
 
-const char *i18n(const char *s) { return s; }
 const CatItem *cat_item(int i) { return i >= 0 && i < nCat ? &cat[i] : NULL; }
 int cat_index_by_imdb(const char *id) {
   for (int i = 0; i < nCat; i++) if (!strcmp(cat[i].imdb, id)) return i;

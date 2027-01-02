@@ -5,7 +5,6 @@
 #include <string.h>
 #include "../src/text.c"
 
-const char *i18n(const char *s) { return s; }
 void milestone(const char *name_str) { (void)name_str; }
 void gfx_tex_forget(GLuint tex) { (void)tex; }
 void gfx_rect(GfxRect r, GLuint tex, GfxMode mode, float focus,

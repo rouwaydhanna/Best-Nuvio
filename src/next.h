@@ -51,8 +51,8 @@
 //    ported: they are interface preferences, and the 60-day window already
 //    limits the future on both sides.
 //
-// 5. The episode's date arrives in LONG FORM ("27 de janeiro de 2023"), built
-//    by desc_data_long; the web receives ISO. A date that can't be read
+// 5. Only an ISO date is read. An episode that arrives with the LONG FORM ("27
+//    January 2023", built by desc_data_long) counts as one without a date. That
 //    becomes "no date", and with no date nothing is shown — same as the JS,
 //    which returns false when `parseReleaseEpochMs` gives null
 //    (nextUpWatchingPolicy.js:36).
@@ -106,10 +106,8 @@ int next_anchor(const CatEp *eps, int n, int season, int episode2,
 // absence of a date if the sentinel were one of them.
 #define NEXT_NO_DATA LLONG_MIN
 
-// Date in long form ("27 de janeiro de 2023") or ISO ("2023-01-27") in ms since
-// the epoch, UTC. Returns NEXT_NO_DATA when it can't be read — including when
-// only the year is left, which is what desc_data_long lets through with a
-// short ISO.
+// ISO date ("2023-01-27") in ms since the epoch, UTC. Returns NEXT_NO_DATA when
+// it can't be read: the long form, or only a year.
 long long next_data_ms(const char *data);
 
 // shouldSurfaceNextUpForUntrackedSeries (nextUpWatchingPolicy.js:29), 1:1.

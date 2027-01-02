@@ -2,20 +2,9 @@
 #include <assert.h>
 #include <unistd.h>
 #include "../src/discovery.c"
-// discovery.c started translating the labels it builds ("Filme", "Serie", the
-// spelled-out date) and this test doesn't link lang.c: linking would pull in
-// settings_lang_english and, behind it, settings.c and the rest of the app — the
-// opposite of what a paginated-reader test should carry. Returning the input is
-// what i18n does with the language in Portuguese, which is the default, so the
-// labels the assertions compare are exactly the production ones. Same stub as
-// tests/colfileiras.c.
-// 0 = Portuguese, the default — and the language in which this file's
-// assertions wrote the expected labels.
-int settings_lang_english(void) { return 0; }
 // Integracao TMDB ligada por padrao — ver a nota igual em tests/colfileiras.c.
 int settings_tmdb_on(void) { return 1; }
 const char *settings_tmdb_lang(void) { return "pt-BR"; }
-const char *i18n(const char *s) { return s; }
 // Non-addon source branch (issue #44) and redo of the CW row (#38): they're not
 // what this test measures, but threadSeeAll/fioContinuar reference the symbols.
 const char *cloud_trakt_client(void) { return ""; }

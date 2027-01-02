@@ -49,7 +49,6 @@ void see_all_open(const char *b, const char *t, const char *c, const char *ti) {
   (void)b; (void)t; (void)c; (void)ti;
 }
 void see_all_collection(const ColFolder *f) { (void)f; }
-const char *i18n(const char *s) { return s; }
 // Changing the ordering in Settings redoes the row through discovery; here the
 // assembly doesn't exist, so the request is only counted.
 void desc_redo_resume(void) {}

@@ -74,7 +74,6 @@ static void simulateBoot(void) {
   imdbCurrent[0] = 0;
   imdbRequest[0] = 0;
   pageWq[0] = 0;
-  emPortuguese = 0;
   abandon = 0;
 }
 
@@ -214,15 +213,7 @@ int main(void) {
   simulateBoot();
   series_quotes_open("tt0468569");
   wait_();
-  // THE LABEL IS CHECKED BY THE SAME i18n() THAT WROTE IT, not by the raw
-  // Portuguese word. Reason measured on 16/09/2026: the test runs with
-  // settings_lang_english() = 1 (nothing called settings_start, so the default
-  // applies), and the day the language table gained { "Bilheteria", "Box
-  // office" } this CONFERE started failing without a single line of
-  // series_quotes.c having changed. A test that breaks when someone TRANSLATES a
-  // word is checking the language, not the behavior — and the behavior here is
-  // "the box office in dollars shows up, the budget in an unknown currency
-  // disappears".
+  // The box office in dollars shows, the budget in an unknown currency disappears.
   { int i, hasOrc = 0, hasBil = 0;
     for (i = 0; i < series_quotes_n_facts(); i++) {
       if (!strcmp(series_quotes_fact_label(i), i18n("Budget"))) hasOrc = 1;
@@ -243,7 +234,6 @@ int main(void) {
   CHECK(series_quotes_n() == 4, "frases %d", series_quotes_n());
   CHECK(!strcmp(series_quotes_page(), "Breaking Bad"), "pagina \"%s\"",
           series_quotes_page());
-  CHECK(series_quotes_em_portuguese() == 0, "marcou pt numa pagina en");
   CHECK(series_quotes_n_facts() >= 4, "fatos %d", series_quotes_n_facts());
 
   // --- 6. THE CACHE SURVIVES STARTUP ----------------------------------------

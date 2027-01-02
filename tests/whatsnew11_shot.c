@@ -8,14 +8,9 @@
 // light text on a light surface disappears.
 //
 // What each photo proves:
-//   -pt-0 .. -pt-6   the seven pages in Portuguese, with the whole figure inside the
-//                    card and the four feature lines not overflowing;
-//   -en-0 .. -en-6   the same in English. The translation table may not have the new
-//                    keys yet (they are delivered separately, in
-//                    i18n-novidades11.txt); to see the real English before the
-//                    merge, compile with a draft lang_tab.h ahead of
-//                    -Isrc, which is what the .sh does when the NUVIO_TAB
-//                    file exists;
+//   -pt-0 .. -en-6   the seven pages, with the whole figure inside the card and the
+//                    four feature lines not overflowing (the two sets are the
+//                    same since the app is English only);
 //   -reduzido        page 1 with "reduzir animacoes": the alarm clock does not
 //                    shake and the page changes DRY — no slide and no half
 //                    transparency. The reminder state on the thumbnail MUST NOT

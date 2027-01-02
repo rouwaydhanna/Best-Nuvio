@@ -131,8 +131,7 @@ int debrid_no_plan(void) {
   return m;
 }
 
-// FIXED phrases per service, one translation key each (lang_tab.h): text
-// assembled with %s would never match the table.
+// FIXED phrases, one per service.
 const char *debrid_no_plan_phrase(int mask) {
   int tb = (mask & (1 << STB)) != 0, pm = (mask & (1 << SPM)) != 0;
   int rd = (mask & (1 << SRD)) != 0;

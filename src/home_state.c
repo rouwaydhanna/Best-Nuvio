@@ -56,7 +56,7 @@ static void pathIdentity(char *dst, size_t size, unsigned owner, int profile) {
 // began without a cache. The same line appears 115 times in almost everyone's logs.
 //
 // The separation that matters for whoever is assembling:
-//   IDENTITY (owner, profile, language) and ADDONS (which bases are on)
+//   IDENTITY (owner, profile) and ADDONS (which bases are on)
 //     change WHAT was fetched. Data fetched under the old identity cannot go
 //     to the new one's screen or disk. It keeps discarding.
 //   STRUCTURE (home settings, rows.c, account order, collections) only
@@ -178,9 +178,9 @@ void home_state_context(HomeContext *c) {
   if (!c) return;
   // The hash only chooses the file name; the full identity in the content
   // prevents accepting another account's snapshot even in case of a hash collision.
-  snprintf(c->identity, sizeof c->identity, "owner=%zu:%s|p=%d|l=%d",
-           u ? strlen(u) : 0, u ? u : "", c->profile = profiles_active(),
-           settings_lang_english());
+  // "l=1" was the interface language; it stays so that kept snapshots still match.
+  snprintf(c->identity, sizeof c->identity, "owner=%zu:%s|p=%d|l=1",
+           u ? strlen(u) : 0, u ? u : "", c->profile = profiles_active());
   c->addons = hashAddons();
   c->settings = hashSettings();
   c->rows = hashRows();

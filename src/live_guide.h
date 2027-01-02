@@ -6,6 +6,8 @@
 // while it arrives, on a thread of low priority, and only what belongs to a channel of ours
 // stays: 32 bytes a program and its title. The long texts go to a file and come back one at a
 // time, when somebody looks at the program.
+// A list of the whole world is some 80 guides, 150 MB to fetch. Whoever has no programs yet gets
+// those that were read so far every few seconds.
 #ifndef NV_LIVE_GUIDE_H
 #define NV_LIVE_GUIDE_H
 #include "live_store.h"
@@ -25,6 +27,8 @@ void live_guide_pump(void);              // once a frame, after live_store_pump
 unsigned live_guide_serial(void);        // another number when there are other programs
 int  live_guide_ready(void);             // the disk was read, or there is nothing on it
 int  live_guide_busy(void);              // it is being fetched
+// Their countries are read before the others: what is watched (the last channel, favorites).
+void live_guide_first(const LiveKey *k, int n);
 void live_guide_own(const char *url);    // a guide of one's own, "" = found by itself
 int  live_guide_channels(void);          // how many of the channels have programs
 

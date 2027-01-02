@@ -429,7 +429,7 @@ static void drawPreview(float x, float y, float a) {
 
   // Reproduzir: the logo's gradient in the core, its light behind and the focus
   // ring with the rotating light — exactly what "Dinamica gradiente" draws.
-  { const char *rot = i18n("Reproduzir");
+  { const char *rot = i18n("Play");
     TxtLine l = txt_line(TXT_DET_BUTTON, rot, 255, 255, 255, 255);
     float ic = BUTTON_ICON;
     float bw = (float)l.w + ic + BUTTON_ICON_GAP + 2.0f * BUTTON_PAD_X;

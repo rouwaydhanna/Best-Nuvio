@@ -39,15 +39,13 @@ void resume_draw(const CatItem *ci, GfxRect r, float radius) {
     // in "Upcoming episodes".
     char when[32];
     if (ci->progress == 0 && cwo_e_future(ci->imdb) &&
-        cwo_data_short(cwo_premiere(ci->imdb), (long long)time(NULL) * 1000LL,
-                       settings_lang_english(), 0, when, sizeof when))
+        cwo_data_short(cwo_premiere(ci->imdb), (long long)time(NULL) * 1000LL, 0, when, sizeof when))
       snprintf(badge, sizeof badge, i18n("Airs %s"), when);
     else if (ci->progress == 0 && ci->resumeFollowing)
       snprintf(badge, sizeof badge, "%s", i18n("Up next"));
     else if (ci->posSec > 0 && ci->remainingMin <= 0)
-      snprintf(badge, sizeof badge, "%d:%02d %s", (int)ci->posSec / 60,
-               (int)ci->posSec % 60,
-               !settings_lang_english() ? "assistidos" : "watched");
+      snprintf(badge, sizeof badge, "%d:%02d watched", (int)ci->posSec / 60,
+               (int)ci->posSec % 60);
     else if (h && m) snprintf(badge, sizeof badge, i18n("%dh %dmin left"), h, m);
     else if (h) snprintf(badge, sizeof badge, i18n("%dh left"), h);
     else snprintf(badge, sizeof badge, i18n("%dmin left"), m);

@@ -997,12 +997,12 @@ static TxtLine lineFamily(TxtStyle style, const char *s, int r, int g,
 }
 
 TxtLine txt_line(TxtStyle style, const char *s, int r, int g, int b, int a) {
-  return lineFamily(style, i18n(s), r, g, b, a, TXT_FAMILY_INTER, 0, 0);
+  return lineFamily(style, s, r, g, b, a, TXT_FAMILY_INTER, 0, 0);
 }
 
 TxtLine txt_line_family(TxtStyle style, const char *s, int r, int g,
                            int b, int a, TxtFamily family) {
-  return lineFamily(style, i18n(s), r, g, b, a, family, 0, 0);
+  return lineFamily(style, s, r, g, b, a, family, 0, 0);
 }
 
 void txt_draw_ink(TxtStyle style, const char *s, float maxW, int rest, int focused,
@@ -1087,11 +1087,7 @@ TxtLine txt_line_cut(TxtStyle style, const char *s, int r, int g, int b,
 static TxtLine cutFamily(TxtStyle style, const char *s, int r, int g,
                              int b, int a, float maxW, TxtFamily family,
                              int emphasis, int shadow) {
-  // Translate BEFORE cutting: the cut measures the width and inserts the
-  // ellipsis, and measuring the Portuguese to draw the English puts the ellipsis
-  // in the wrong place — or cuts a text that would have fit whole.
   TxtLine l;
-  s = i18n(s);
   l = lineFamily(style, s, r, g, b, a, family, emphasis, shadow);
   if (!s || !*s || (float)l.w <= maxW) return l;
   char buf[512];
@@ -1157,8 +1153,6 @@ float txt_measure_emphasis(TxtStyle style, const char *s, TxtFamily family,
 
 float txt_block(TxtStyle style, const char *s, int r, int g, int b,
                 float x, float y, float larg, float leading, float alpha, int maxLines) {
-  // Same reason as the cut: the line break is done on the final text.
-  s = i18n(s);
   if (!s || !*s) return 0.0f;
   char line[512]; line[0] = 0;
   float used = 0.0f;
@@ -1256,8 +1250,6 @@ float txt_name(const char *s, float x, float base, float larg, float alpha) {
 float txt_block_dir(TxtStyle style, const char *s, int r, int g, int b,
                     float xDir, float y, float larg, float leading,
                     float alpha, int maxLines) {
-  // Same reason as the cut: the line break is done on the final text.
-  s = i18n(s);
   if (!s || !*s) return 0.0f;
   char line[512]; line[0] = 0;
   float used = 0.0f;

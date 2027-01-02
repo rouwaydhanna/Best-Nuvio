@@ -241,7 +241,7 @@ static GfxRect rect(int f, int c) {
 static const char *labelExtra(int c) {
   c -= words;
   if (c < 0) return "space";
-  return c == 0 ? "apagar" : (c == 1 ? "limpar" : "pronto");
+  return c == 0 ? "delete" : (c == 1 ? "clear" : "done");
 }
 
 static void apply(void) {

@@ -187,10 +187,10 @@ void schedule_when(const char *iso, char *dst, size_t size) {
   // Near = a word; far = the full date. The cutoff at 7 days is the same as the
   // web's episode panel: within the week the day of the week does not help on a
   // TV (nobody checks the calendar), the COUNT does.
-  if (d == 0)      snprintf(dst, size, "%s", i18n("hoje"));
+  if (d == 0)      snprintf(dst, size, "%s", i18n("today"));
   else if (d == 1) snprintf(dst, size, "%s", i18n("tomorrow"));
   else if (d > 1 && d <= 7) snprintf(dst, size, i18n("in %d days"), d);
-  else if (d == -1) snprintf(dst, size, "%s", i18n("ontem"));
+  else if (d == -1) snprintf(dst, size, "%s", i18n("yesterday"));
   // Full date — the SAME function as the rest of the app (discovery.c), which
   // already translates the month and the word order. There is no second date
   // formatter here on purpose: two diverge, and they diverge silently.
@@ -230,11 +230,10 @@ int schedule_week(const char *iso) {
 }
 
 const char *schedule_month_name(int month) {
-  // THE SAME as desc_data_long, byte for byte: the translation table already
-  // has these keys and a second list here would be the one that gets left behind.
+  // The same as desc_data_long.
   static const char *MONTH[12] = {
-    "janeiro", "fevereiro", "mar\xc3\xa7o", "abril", "maio", "junho",
-    "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December"
   };
   if (month < 1 || month > 12) return "";
   return MONTH[month - 1];
@@ -243,10 +242,8 @@ const char *schedule_month_name(int month) {
 const char *schedule_week_name(int day) {
   // ABBREVIATED on purpose: the full name does not fit under the day numeral and,
   // on the timeline, the day of the week is support — whoever looks for "when"
-  // has already read "em 3 dias" (in 3 days) next to it.
-  // The "\xc3\xa1" of "s\xc3\xa1b" closes in its OWN string: in C the hexadecimal escape is
-  // greedy and "\xc3\xa1b" would be read as ONE character 0xA1B, not as "\xc3\xa1" plus 'b'.
-  static const char *NO[7] = { "dom", "seg", "ter", "qua", "qui", "sex", ("s\xc3\xa1" "b") };
+  // has already read "in 3 days" next to it.
+  static const char *NO[7] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
   if (day < 0 || day > 6) return "";
   return NO[day];
 }
@@ -257,8 +254,8 @@ void schedule_missing(const char *iso, char *dst, size_t size) {
   dst[0] = 0;
   d = schedule_days(iso);
   if (d == AG_NO_DATA || d < 0) return;
-  if (d == 0)      { snprintf(dst, size, "%s", i18n("hoje")); return; }
-  if (d == 1)      { snprintf(dst, size, "%s", i18n("amanh\xc3\xa3")); return; }
+  if (d == 0)      { snprintf(dst, size, "%s", i18n("today")); return; }
+  if (d == 1)      { snprintf(dst, size, "%s", i18n("tomorrow")); return; }
   // Under two weeks in days: "em 1 semanas" (in 1 weeks) read as a typo.
   if (d < 14)      { snprintf(dst, size, i18n("in %d days"), d); return; }
   // ROUNDS DOWN, and the exact date is drawn next to it in the numeral: what this

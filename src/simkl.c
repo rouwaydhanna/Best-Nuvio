@@ -208,8 +208,7 @@ int simkl_read_plantowatch(const char *json, int series2, CatItem *dst, int max)
     // a GET per item, and the usual genre for the poster's caption.
     art_metahub_fill(d);
     snprintf(d->genre_name, sizeof d->genre_name, "%s",
-             i18n(series2 ? "TV Show" : "Filme"));
-    snprintf(d->age_rating, sizeof d->age_rating, "14");
+             i18n(series2 ? "TV Show" : "Movie"));
     n++;
   }
   return n;

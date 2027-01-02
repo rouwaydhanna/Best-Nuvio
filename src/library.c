@@ -1371,13 +1371,6 @@ void library_update(float dt, Uint32 now) {
 
 // ---------------------------------------------------------------- desenho
 
-// TRANSLATION: THERE IS NO i18n() IN THIS DRAWING BLOCK, and it is not an oversight. Whoever
-// translates is text.c — every txt_line/txt_line_cut/txt_block passes the string through
-// i18n before rasterizing (see the note at the top of lang.h). Calling i18n here
-// would translate twice. The ONLY calls to i18n in this file are
-// inside snprintf: an ASSEMBLED sentence never matches a key, so there the
-// PARTS have to be translated before being glued together.
-//
 // THIS APP'S FOCUS SURFACE, in a single function: pill FILLED in the highlight
 // color with DARK text, no ring. Owner's decision on 16/09/2026, recorded
 // in menu.c ("buttons when selected turn white with black text ...
@@ -1697,15 +1690,9 @@ static void drawActions(void) {
 }
 
 // The origin seal is drawn in UPPERCASE (letter-spacing 4, as on the web).
-// "TRAKT" and "LOCAL" are already uppercase in any language; "Conta" is not.
+// "TRAKT" and "LOCAL" are already uppercase; "Account" is not.
 //
-// WHY NOT WRITE "CONTA" DIRECTLY. The key of the translation table is
-// Portuguese as it is written, and "Conta" is already there (lang_tab.h -> the
-// "Account"). A literal "CONTA" would be a SECOND key for the same word,
-// which someone would have to remember to translate again — and tools/i18n-scan.py
-// flags exactly that. Translate first, uppercase afterwards.
-//
-// The uppercasing is only a..z: today's two translations are ASCII, and an
+// The uppercasing is only a..z: an
 // accented letter that does not go up stays lowercase instead of turning into another letter — which
 // is what would happen by touching UTF-8 bytes one by one.
 static const char *badgeBoxHigh(const char *key2) {
@@ -1806,14 +1793,13 @@ static float drawSourceIn(const CatItem *ci, float x, float yc, float maxW,
   if (!text[0]) return 0.0f;
   // The row has room for WHEN it was saved, the date the order goes by.
   static const char *EN[] = { "Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec" };
-    static const char *PT[] = { "jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez" };
   if (display == VIS_LIST) {
     time_t t = (time_t)(savedMs(ci->imdb) / 1000);
     struct tm tm;
     size_t k = strlen(text);
     if (order != ORD_RELEASED && t > 0 && localtime_r(&t, &tm))
       snprintf(text + k, sizeof text - k, "   \xc2\xb7   %d %s %d", tm.tm_mday,
-               settings_lang_english() ? EN[tm.tm_mon] : PT[tm.tm_mon], tm.tm_year + 1900);
+               EN[tm.tm_mon], tm.tm_year + 1900);
   }
   // In "Recently released" the date that matters is that one, in both displays.
   // On the narrow page under a poster it takes the place of the source's name.
@@ -1824,7 +1810,7 @@ static float drawSourceIn(const CatItem *ci, float x, float yc, float maxW,
       snprintf(when, sizeof when, "%s", i18n("Not out yet"));
     else if (strlen(day) == 10)
       snprintf(when, sizeof when, "%d %s %d", schedule_day(day),
-               (settings_lang_english() ? EN : PT)[schedule_month(day) - 1], schedule_year(day));
+               EN[schedule_month(day) - 1], schedule_year(day));
     else snprintf(when, sizeof when, "%s", day);
     if (when[0] && display == VIS_LIST) snprintf(text + k, sizeof text - k, "   \xc2\xb7   %s", when);
     else if (when[0]) snprintf(text, sizeof text, "%s", when);
@@ -1917,15 +1903,14 @@ static void drawPoster(const CatItem *ci, GfxRect base, float f, float a,
 //
 // Gluing the two strings propagated that whole difference to the screen. Assembling
 // from fields, the line has a STABLE SHAPE:
-//   - the TYPE is derived (ehSeries), so it ALWAYS exists — the minimum is "Filme";
+//   - the TYPE is derived (ehSeries), so it ALWAYS exists — the minimum is "Movie";
 //   - the year comes from `meta` when there is one;
 //   - genres go in at MOST TWO, and the segment that only repeats the type
-//     ("Movie", "Programa de TV") is discarded.
-// The maximum becomes "2025 · Filme · Ação · Crime" and the minimum "Filme": the line varies
+//     ("Movie", "TV Show") is discarded.
+// The maximum becomes "2025 · Movie · Action · Crime" and the minimum "Movie": the line varies
 // in length, not in nature, and none of them looks broken.
 static int ehWordOfKind(const char *sec) {
-  static const char *T[] = { "Filme", "Movie", "TV Show", "Serie", "Series",
-                             "TV Show", "TV Show", "Show" };
+  static const char *T[] = { "Movie", "TV Show", "Serie", "Series", "Show" };
   size_t i;
   for (i = 0; i < sizeof T / sizeof T[0]; i++)
     if (!strcasecmp(sec, T[i])) return 1;
@@ -1963,7 +1948,7 @@ static int ehYearMeta(const char *s) {
 }
 
 static int ehSeasonsMeta(const char *s) {
-  return s && (strstr(s, "season") || strstr(s, "temporada"));
+  return s && strstr(s, "season");
 }
 
 static int numberMeta(const char *s) {
@@ -2007,7 +1992,7 @@ static void lineMeta(const CatItem *ci, char *dst, size_t n) {
   }
   if (!nSeasons && ci->nSeasons > 0) nSeasons = ci->nSeasons;
 
-  appendMeta(dst, n, &k, i18n(ehSeries(ci) ? "TV Show" : "Filme"));
+  appendMeta(dst, n, &k, i18n(ehSeries(ci) ? "TV Show" : "Movie"));
   if (year[0]) appendMeta(dst, n, &k, year);
   if (nSeasons > 0) {
     snprintf(seasons, sizeof seasons, i18n(nSeasons == 1
@@ -2081,11 +2066,8 @@ static void drawRating(const CatItem *ci, float xDir, float yCenter,
 //                        every other wall (card_label.h). Not on the list's lines.
 //   SEASONS              refused: it already lives in `meta`, and goes into the meta line
 //                        when the field exists. The same thing twice.
-//   AGE RATING           REFUSED AND IT IS THE MOST IMPORTANT CASE: trakt.c writes
-//                        `classificacao = "14"` FIXED on every list item. It is a
-//                        constant disguised as data, the defect that
-//                        PRODUCT.md forbids and that discovery.c already fixed on
-//                        its side. It does not go to the screen.
+//   AGE RATING           refused: a list item from Trakt has none, and the title page
+//                        says it.
 //   SOURCE ADDON         refused: it does not travel with the item, and it is provenance of the
 //                        CATALOG, not of the title. Repeated on every row it becomes
 //                        noise, for the same reason that took the wordmark off the
@@ -2380,12 +2362,8 @@ static void drawSummary(void) {
              i18n(lst_items_loading() ? "Loading" : "Back: list of lists"));
   } else if (mode == MODE_LISTS) {
     snprintf(summary, sizeof summary, "%d %s", nCells,
-             i18n(nCells == 1 ? "lista" : "listas"));
+             i18n(nCells == 1 ? "list" : "lists"));
   } else {
-    // THE PARTS go through i18n, and not the finished sentence: the table key is the
-    // WHOLE Portuguese of a string, and "0 títulos   ·   Sua lista para
-    // assistir" will never exist as a key. This was the defect seen in the
-    // library with the interface in English (issue #3).
     snprintf(summary, sizeof summary, "%d %s   ·   %s", nFilter,
              i18n(nFilter == 1 ? "title" : "titles"),
              i18n(mode == MODE_SAVED ? "Your watchlist"

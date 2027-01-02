@@ -43,14 +43,6 @@ static void checkText(const char *o_that, const char *got, const char *expected)
 static CatItem cat[FAKE_MAX];
 static int catN;
 
-// i18n() RETURNING THE KEY, on purpose: this test checks the PORTUGUESE that
-// contalib composes ("Programa de TV · Drama"), and a double that translated
-// would change what is being verified. What the double proves, together with
-// the code, is that the composition GOES THROUGH translation — if someone
-// removes the call, the app goes back to mixing languages on the home (#23) and
-// this file doesn't even blink. That's why the assertion that matters is in
-// i18n.sh, which sweeps the keys; here it only must not break the link.
-const char *i18n(const char *s) { return s; }
 
 // saved.c's answer: titles unsaved on this TV (id, epoch ms).
 static const char *goneId = ""; static long long goneMs;
@@ -219,8 +211,8 @@ int main(void) {
                item(2)->title_text, "The Shawshank Redemption");
   checkText("release_info vira meta", item(2)->meta, "1994");
   checkText("genres combined with the type",
-               item(2)->genre_name, "Filme · Drama · Crime");
-  checkText("empty genres leaves only the type", item(0)->genre_name, "Filme");
+               item(2)->genre_name, "Movie · Drama · Crime");
+  checkText("empty genres leaves only the type", item(0)->genre_name, "Movie");
   check("imdb_rating vira porcentagem", item(2)->rating, 93);
   check("imdb_rating as a string too", item(1)->rating, 95);
   checkText("empty poster falls back to metahub medium", catOf("tt0903747")->poster,

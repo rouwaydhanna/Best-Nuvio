@@ -631,7 +631,7 @@ static void *threadChannelFn(void *u) {
       const char *f = js_end(p);
       char id[72] = "", since[12] = "", until[12] = "", plat[12] = "", untilV[16] = "";
       char ttl[160] = "", titleEn[160] = "", txt[420] = "", txtEn[420] = "";
-      int english = settings_lang_english(), ok = 1;
+      int ok = 1;
       js_text(p, f, "id", id, sizeof id);
       js_text(p, f, "desde", since, sizeof since);
       js_text(p, f, "ate", until, sizeof until);
@@ -652,8 +652,8 @@ static void *threadChannelFn(void *u) {
 #endif
       { char cid[72];
         snprintf(cid, sizeof cid, "canal:%s", id);
-        if (ok) new_ones += by(cid, AV_CHANNEL, english && titleEn[0] ? titleEn : ttl,
-                             english && txtEn[0] ? txtEn : txt, NULL);
+        if (ok) new_ones += by(cid, AV_CHANNEL, titleEn[0] ? titleEn : ttl,
+                             txtEn[0] ? txtEn : txt, NULL);
         else take_out(cid); }
       p = js_next(f);
     }
@@ -1078,7 +1078,7 @@ static void drawToast(Uint32 now) {
   cab = txt_line(TXT_CAPTION2, i18n("Notice center"), 156, 160, 172, 255);
   t1 = txt_line(TXT_BODY, txt, (int)(ink * 255.0f + 0.5f),
                  (int)(ink * 255.0f + 0.5f), (int)(ink * 255.0f + 0.5f), 255);
-  t2 = txt_line(TXT_CAPTION2, i18n("abre"), 178, 181, 190, 255);
+  t2 = txt_line(TXT_CAPTION2, i18n("opens"), 178, 181, 190, 255);
   w = 20.0f + 44.0f + 14.0f + (cab.w > t1.w ? cab.w : t1.w) +
       26.0f + side + 10.0f + t2.w + 20.0f;
   // TOP RIGHT CORNER: the notice stays out of the scene and does not compete with

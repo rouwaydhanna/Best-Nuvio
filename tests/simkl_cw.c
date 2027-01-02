@@ -40,7 +40,6 @@ const char *simkl_auth_token(void) { return tokenCurrent; }
 const char *cloud_simkl_client(void) { return "cid-teste"; }
 const char *cloud_simkl_app(void) { return "nuvio"; }
 void cloud_url_escape(const char *v, char *dst, unsigned size) { snprintf(dst, size, "%s", v); }
-const char *i18n(const char *s) { return s; }
 // The real decoration goes to Cinemeta; here it returns the batch as it came.
 int trakt_decorate_batch(CatItem *out2, int n) { (void)out2; return n; }
 

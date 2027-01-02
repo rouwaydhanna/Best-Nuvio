@@ -76,9 +76,6 @@ const char *series_quotes_who(int i);    // character; "" when the page doesn't 
 const char *series_quotes_text(int i);
 // Name of the Wikiquote page they came from, for the on-screen credit.
 const char *series_quotes_page(void);
-// 1 when the page read is the Portuguese one; 0 when it is the English one. Changes the label:
-// an English line under an app in Portuguese needs to say it is in English.
-int  series_quotes_em_portuguese(void);
 
 // --- PRODUCTION SHEET --------------------------------------------------------
 // It is NOT called "Curiosidades". They are Wikidata fields, each with its own

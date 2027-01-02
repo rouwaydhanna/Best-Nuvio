@@ -68,23 +68,14 @@ static long long instant(const char *ini, const char *end_pos, const char *key2)
   return (long long)(d < 1e12 ? d * 1000.0 : d);
 }
 
-// "Filme · Drama · Crime". The genres are NOT translated here: desc_genre_pt
-// lives in discovery.c, and depending on it would drag the whole discovery
-// into this module and its test. Whoever draws the line (the detail) already receives
-// ready-made text from several English sources.
+// "Movie · Drama · Crime".
 static void composeGenre(char *dst, size_t size, const char *kind,
                          const char *ini, const char *end_pos) {
   char raw[600];
   const char *p;
   int k;
-  // GOES THROUGH i18n() LIKE EVERY TYPE LABEL. This field goes straight to the
-  // screen (CatItem.genero, the "Programa de TV · Drama" line), and the translation that
-  // exists in catalog.c only runs on the PACKAGE catalog, when reading extra.txt
-  // — an item coming from the ACCOUNT does not go through there. With the app in English the line came out
-  // "TV Show" for the package's titles and "Programa de TV" for the account's, on the same
-  // home. It is the half of #23 that the 1.0.28 fix did not reach.
   k = snprintf(dst, size, "%s",
-               i18n(strcmp(kind, "series") ? "Filme" : "TV Show"));
+               i18n(strcmp(kind, "series") ? "Movie" : "TV Show"));
   if (k < 0 || (size_t)k + 1 >= size) return;
   if (!js_raw(ini, end_pos, "genres", raw, sizeof raw)) return;
   for (p = raw; *p;) {

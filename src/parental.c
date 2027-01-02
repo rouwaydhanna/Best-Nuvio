@@ -13,10 +13,10 @@
 // (parentalGuideRepository.js:86), and so the same one they appear in on screen.
 static const struct { const char *key2, *label2; } CATS[PG_MAX] = {
   { "SEXUAL_CONTENT",              "Nudity" },
-  { "VIOLENCE",                    "Viol\xc3\xaa" "ncia" },
-  { "PROFANITY",                   "Linguagem Impr\xc3\xb3" "pria" },
-  { "ALCOHOL_DRUGS",               "Drogas/\xc3\x81" "lcool" },
-  { "FRIGHTENING_INTENSE_SCENES",  "Conte\xc3\xba" "do Assustador" },
+  { "VIOLENCE",                    "Violence" },
+  { "PROFANITY",                   "Strong Language" },
+  { "ALCOHOL_DRUGS",               "Drugs/Alcohol" },
+  { "FRIGHTENING_INTENSE_SCENES",  "Frightening Content" },
 };
 
 static const struct { const char *level, *label2; } LEVELS[] = {

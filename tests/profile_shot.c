@@ -159,10 +159,8 @@ int main(int argc, char **argv) {
       return 1;
     } }
 
-  // LANGUAGE AND THEME COMING FROM DISK, through the real path (settings_dir reads
-  // ajustes.txt from the data folder). Two reasons:
-  //   - "idioma 0" puts the interface in Portuguese; the factory default is ENGLISH
-  //     (settings.c:620), and whoever reviews this screen reads Portuguese;
+  // THE THEME COMES FROM DISK, through the real path (settings_dir reads
+  // ajustes.txt from the data folder):
   //   - "selected_theme 2" is the OCEAN accent. The focus ring has to come out BLUE:
   //     it was hardcoded white on this screen (the old ring() used
   //     0.96/0.96/0.98), so the theme did nothing here. Blue next to the violet
@@ -172,7 +170,7 @@ int main(int argc, char **argv) {
     snprintf(path_str, sizeof path_str, "%s/ajustes.txt", data_dir());
     f = fopen(path_str, "w");
     assert(f);
-    fprintf(f, "idioma 0\nselected_theme 2\n");
+    fprintf(f, "selected_theme 2\n");
     fclose(f);
     settings_dir(data_dir()); }
 

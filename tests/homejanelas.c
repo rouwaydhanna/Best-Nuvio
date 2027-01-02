@@ -257,7 +257,6 @@ void  SDL_Delay(Uint32 ms)                 { usleep(ms * 1000); }
 int   settings_cw_source(void)               { return AJ_CWF_TRAKT; }
 int   settings_cw_order(void)               { return 0; }   // Padrao (issue #127)
 int   settings_cw_show_not_shown(void) { return 1; }
-int   settings_lang_english(void)          { return 0; }
 int   settings_tmdb_on(void)            { return 0; }
 int   settings_tmdb_basic(void)            { return 0; }
 int   trakt_e_a_follow(const char *id)     { (void)id; return 0; }
@@ -290,7 +289,6 @@ void  row_register(const char *c, const char *t, const char *a, const char *tp, 
 int   row_has_order(void)                  { return 0; }
 int   row_merge(const char *const *c, int n, int *s, int m) {
   int i; (void)c; for (i = 0; i < n && i < m; i++) s[i] = i; return i; }
-const char *i18n(const char *s)            { return s; }
 void  milestone(const char *n)                 { (void)n; }
 void  prog_key(char *d, unsigned n, const char *c, int t, int e) { (void)c; (void)t; (void)e; if (n) d[0] = 0; }
 // prog_content_id: the real one, from src/pure.c.
@@ -417,8 +415,8 @@ int main(void) {
              "%s/catalog/series/lookup-tv/search=do.json", base);
     registerSearchesManifest(0, base, manifest);
     assert(desc_search_n_targets() == 2);
-    assert(strstr(desc_search_target_title(0), "Filme"));
-    assert(strstr(desc_search_target_title(1), "S\xc3\xa9rie"));
+    assert(strstr(desc_search_target_title(0), "Movie"));
+    assert(strstr(desc_search_target_title(1), "TV Show"));
     assert(!strcmp(desc_search_target_addon(0), "Xperience"));
     assert(!strcmp(desc_search_target_addon(1), "Xperience"));
     desc_fetch("do");

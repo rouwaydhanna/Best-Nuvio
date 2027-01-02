@@ -134,7 +134,6 @@ int main(void) {
   assert(value[AJ_WIDTH_DP] == 126);
   assert(value[AJ_RADIUS_DP] == 12);            // normal corner, not a pill
   assert(value[AJ_QUALITY_IMG] == 1);       // Padrao
-  assert(value[AJ_LANG] == 1);              // English (release publico)
   assert(value[AJ_ANIM] == 0);                // animacoes completas
   assert(value[AJ_RESOLUTION] == 0);           // 1080p
   assert(value[AJ_THEME] == 0);

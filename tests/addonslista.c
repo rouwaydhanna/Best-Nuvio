@@ -94,7 +94,6 @@ int stream_set_found(const Stream *l, int n, int complete) {
   (void)complete; stream_set_list(l, n); return n; }
 void debrid_set_episode(int t, int e) { (void)t; (void)e; }
 void debrid_new_search(void) { nDebridNewSearch++; }
-const char *i18n(const char *s) { return s; }
 const char *lang_subtitle(void) { return "pt-BR"; }
 const char *lang_subtitle2(void) { return "en"; }
 int lang_match(const char *a, const char *b) { return !*b || !strcasecmp(a,b); }

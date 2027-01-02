@@ -26,8 +26,6 @@ int art_fallback_episodes(const char *imdb, const char *body_text) { (void)imdb;
 #define CONT_MAX 50 /* Small fixtures below; large history is allocated separately. */
 
 // --- DUBLES: so fazem discovery.c linkar (o conjunto de tests/cateps.c) -----
-int         settings_lang_english(void) { return 0; }
-const char *i18n(const char *s)         { return s; }
 const char *data_dir(void)             { return ""; }
 const char *session_user(void)        { return ""; }
 int         profiles_active(void)          { return 1; }

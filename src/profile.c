@@ -422,9 +422,9 @@ static void drawSummary(float a) {
 
   if (data.minutes > 0) { time_(t,sizeof t,data.minutes);
                            snprintf(val[0],sizeof val[0],"%s",t);
-                           rot[0]="assistidos"; }
+                           rot[0]="watched"; }
   else { number(val[0],sizeof val[0],data.plays); rot[0]="plays"; }
-  number(val[1],sizeof val[1],data.movies);     rot[1]="filmes";
+  number(val[1],sizeof val[1],data.movies);     rot[1]="movies";
   number(val[2],sizeof val[2],data.episodes);  rot[2]="episodes";
   number(val[3],sizeof val[3],data.streakCurrent);
   rot[3]=data.streakComplete?"day streak":"day streak this month";
@@ -507,10 +507,6 @@ static void drawGenres(float a) {
     char rot[80];
     rgb(data.genres[i].color?data.genres[i].color:PALETTE[i],&r,&g,&bl);
     gfx_color((GfxRect){xx,yy+6,14,14},NV_RADIUS_BADGE,r,g,bl,a);
-    // i18n ON THE NAME, BEFORE COMPOSING. The translation happens inside txt_line,
-    // on the WHOLE string — and "Comédia · 32" never matches any key.
-    // It was the defect in photo 06-profile.png: the whole screen in English with
-    // "Comédia", "Mistério" and "Terror" in the middle. Same family as commit 81216de.
     snprintf(rot,sizeof(rot),"%s · %d",i18n(data.genres[i].name_str),
              data.genres[i].amount);
     cut(TXT_CAPTION,rot,PF_MID,xx+26,yy,w-46,a);

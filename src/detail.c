@@ -1963,7 +1963,7 @@ static int buildDetails(LineDet *o, int max) {
   v = extras_sheet_countries();
   if (!v || !v[0]) v = (ci && ci->country[0]) ? ci->country : NULL;
   DET_PUTS("Country", v);
-  DET_PUTS("Direção", (ci && ci->direction[0]) ? ci->direction : NULL);
+  DET_PUTS("Directed by", (ci && ci->direction[0]) ? ci->direction : NULL);
 
   #undef DET_PUTS
   return n;
@@ -3858,7 +3858,7 @@ static const char *labelCircular(int action) {
     case ACTION_WATCHED:  return cat_item_watched(ci) ? "Watched · OK to unmark"
                                                     : "Mark as watched";
     case ACTION_SOURCES:     return "Choose a source";
-    case ACTION_RECOMMEND: return "Recomendar";
+    case ACTION_RECOMMEND: return "Recommend";
     case ACTION_ART:       return "Change artwork";
     case ACTION_TRAILER:    return "Watch trailer";
     case ACTION_DRAW:    return "Random episode";
@@ -3988,11 +3988,10 @@ static void drawReminderF(GfxRect r, int on, float f, float a) {
 // alone when `iso` is not a full date.
 static void dataCompact(const char *iso, char *dst, size_t n) {
   static const char *EN[] = { "Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec" };
-  static const char *PT[] = { "jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez" };
   int y, m, d;
   if (!iso || strlen(iso) < 10 || sscanf(iso, "%4d-%2d-%2d", &y, &m, &d) != 3) return;
   if (m < 1 || m > 12 || d < 1 || d > 31) return;
-  snprintf(dst, n, "%d %s %d", d, settings_lang_english() ? EN[m - 1] : PT[m - 1], y);
+  snprintf(dst, n, "%d %s %d", d, EN[m - 1], y);
 }
 
 // Loose year from the `meta` field ("2025 · 1 h 54 min" -> "2025" and "1 h 54 min").
@@ -4023,8 +4022,6 @@ static void splitMeta(const char *meta, char *year, size_t in, char *rest, size_
 // the app does not bundle SVG and the file does not get in without reinstalling
 // the ipk. It is the only point of the badge that is not 1:1.
 //
-// The rating comes out with a decimal COMMA ("7,8"), as in the reference — C's
-// "%.1f" writes a point and the whole line is in Portuguese.
 static float drawBadgeImdb(float x, float yCenter, int rating, float a) {
   if (rating <= 0) return 0.0f;
   return badge_imdb(x, yCenter - BADGE_H * 0.5f, rating, 0, a);
@@ -4618,10 +4615,6 @@ static void heroWeb(float a, float offset) {
   if (onePg()) drawWords(ci, dur, yActions + 2.0f, a * anim_clamp(buttonsK, 0.0f, 1.0f));
   else { int t = 0, e = 0, of = 0;
     if (ehSeries() && episodeTarget(&t, &e, &of) && t > 0 && e > 0 && of >= 2)
-      // i18n IN THE FORMAT AND IN THE WORD. The assembled phrase never matches a
-      // key (see lang.h), so translating only in the drawing left "Retomar
-      // T1E1" in Portuguese with the interface in English — issue #12. The T/E
-      // also changes: in English the abbreviation is S/E.
       snprintf(rot, sizeof rot, i18n("%s S%dE%d"),
                i18n(of == 2 ? "Resume" : "Next"), t, e);
     else if (ci && ci->progress > 0 && ci->progress < 90) snprintf(rot, sizeof rot, "Resume");
@@ -5100,11 +5093,10 @@ static float widthTabInfo(int i) {
 // in order (season, episode), nothing has aired.
 //
 // WHY NOT BY THE EPISODE'S OWN DATE, which would be the obvious path:
-// CatEp.data already arrives FORMATTED in full ("24 de setembro de 2026")
+// CatEp.data already arrives FORMATTED in full ("September 24, 2026")
 // because that is how the reference shows it, and the ISO is discarded at
-// parse. Going back from it to a date would require recognizing month names —
-// in Portuguese AND in English, because the formatting goes through i18n.
-// Comparing episode position is exact and does not depend on language.
+// parse. Going back from it to a date would require recognizing month names.
+// Comparing episode position is exact.
 //
 // WITHOUT A SCHEDULE NOTHING IS ASSERTED. An ended series, TMDB without the
 // field or a response that has not arrived yet return 0, and then every
@@ -5379,8 +5371,7 @@ static float drawRatingEpisode(float x, float y, const char *source2,
   GfxRect badge;
   float point = 6.0f, pad = 10.0f, gap = 7.0f;
   if (rating <= 0) return 0.0f;
-  snprintf(value, sizeof value, settings_lang_english() ? "%d.%d" : "%d,%d",
-           rating / 10, rating % 10);
+  snprintf(value, sizeof value, "%d.%d", rating / 10, rating % 10);
   lf = txt_line(TXT_COND_MINI, source2, 154, 159, 172, 255);
   lv = txt_line(TXT_COND_CAPTION2, value, 242, 245, 250, 255);
   badge = (GfxRect){ x, y, pad + point + gap + lf.w + gap + lv.w + pad, 28.0f };
@@ -7504,7 +7495,7 @@ static void drawDetail(Uint32 now) {
 int detail_index(void) { return idx; }
 // AGE-RATING LIMIT (restriction.c): a play request for a title above the active
 // profile's limit is swallowed here and a banner explains why. Same rating the
-// sheet shows: TMDB's for the viewer's country, else the catalog's.
+// sheet shows: TMDB's (the American one first), else the catalog's.
 static Uint32 blockUntil;
 static int blocked(void) {
   const CatItem *ci = cat_item(idx);

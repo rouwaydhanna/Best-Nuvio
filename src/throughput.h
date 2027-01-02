@@ -57,7 +57,7 @@ void throughput_fmt_gb(char *dst, size_t n, double gb, char sep);
 // here. Returns 0 without "://".
 int throughput_host(const char *url, char *dst, size_t n);
 
-// One-line hint for the ideal rate, in Portuguese (the screen goes through i18n).
+// One-line hint for the ideal rate.
 const char *throughput_hint(int greatKbps);
 
 #endif

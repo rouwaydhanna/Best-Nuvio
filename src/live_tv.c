@@ -835,7 +835,7 @@ static void noteStep(void) {
   time_t t = time(NULL);
   if (ready && !live_store_busy()) {
     char line[80], n[24];
-    snprintf(line, sizeof line, i18n(ready == 1 ? "%s channel is ready" : "%s channels are ready"), live_add_number(ready, 1, n, sizeof n));
+    snprintf(line, sizeof line, i18n(ready == 1 ? "%s channel is ready" : "%s channels are ready"), live_add_number(ready, n, sizeof n));
     ready = 0;
     if (!pageUp && !cn) say(NT_OPEN, i18n("Live TV"), line, i18n("Watch"), "aj_tv", 0, 9000);
   }
@@ -1136,6 +1136,12 @@ static void sortNow(void) {
 static void wakeUp(void) {
   if (!running) { running = 1; keepRead(); L.now = L.prev = L.tune.chan = -1; for (int i = 0; i < 8; i++) L.slot[i] = -1; }
   live_guide_own(settings_live_guide());
+  { LiveKey k[1 + RECENTS + FAVS];
+    int n = 0;
+    if (K.last) k[n++] = K.last;
+    for (int i = 0; i < K.nRecent; i++) k[n++] = K.recent[i];
+    for (int i = 0; i < K.nFav; i++) k[n++] = K.fav[i];
+    live_guide_first(k, n); }
   live_store_start(); live_guide_start();
 }
 void live_tv_start(void) {

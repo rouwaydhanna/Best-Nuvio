@@ -57,7 +57,7 @@ typedef struct {
 } PtvMeasure;
 
 // 1 = the AFTER is worse than the BEFORE and the previous one must come back. `motivo` receives
-// the KEY (Portuguese, i18n) of the first criterion that failed.
+// the sentence for the first criterion that failed.
 int ptv_after_worst(const PtvMeasure *before, const PtvMeasure *after,
                     const char **reason);
 
@@ -124,7 +124,7 @@ typedef struct {
 // Short name for the report ("catalog", "metahub", "tmdb", "trakt",
 // "apple", "fanart", "anime", "tmdb_outro", "logo").
 const char *ptv_source_name(int source2);
-// i18n key (Portuguese) for the screen.
+// Name for the screen.
 const char *ptv_source_label(int source2);
 // Average cost per art that responded (resolution + download), ms; -1 with none.
 int ptv_source_ms(const PtvSource *f);

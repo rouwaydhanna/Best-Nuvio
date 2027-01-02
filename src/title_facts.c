@@ -26,7 +26,7 @@ static void baseId(char *dst, size_t size, const char *imdb) {
 }
 
 void title_facts_genres(const char *catalog, int max, char *dst, unsigned size) {
-  static const char *KIND[] = { "Movie", "Filme", "TV Show", "Series", "Channel", "Programa de TV" };
+  static const char *KIND[] = { "Movie", "TV Show", "Series", "Channel" };
   const char *p = catalog ? catalog : "";
   size_t used = 0;
   int n = 0;
@@ -39,7 +39,7 @@ void title_facts_genres(const char *catalog, int max, char *dst, unsigned size) 
     while (e > p && e[-1] == ' ') e--;
     snprintf(g, sizeof g, "%.*s", (int)(e > p ? e - p : 0), p);
     for (size_t i = 0; i < sizeof KIND / sizeof KIND[0]; i++)
-      if (!strcmp(g, KIND[i]) || !strcmp(g, i18n(KIND[i]))) skip = 1;
+      if (!strcmp(g, KIND[i])) skip = 1;
     if (g[0] && !skip && used + strlen(g) + 3 < size) {
       used += (size_t)snprintf(dst + used, size - used, "%s%s", used ? ", " : "", g);
       n++;

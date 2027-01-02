@@ -293,6 +293,12 @@ static int qualityWord(const char *w, int n) {
   };
   for (unsigned i = 0; i < sizeof Q / sizeof Q[0]; i++)
     if ((int)strlen(Q[i].w) == n && !strncasecmp(Q[i].w, w, (size_t)n)) return Q[i].q;
+  // Lists count the lines they found: "(396p)", "(1306p)". No channel is called that.
+  if ((n == 4 || n == 5) && (w[n - 1] | 32) == 'p') {
+    int lines = 0, i = 0;
+    while (i < n - 1 && isdigit((unsigned char)w[i])) lines = lines * 10 + w[i++] - '0';
+    if (i == n - 1 && lines >= 120) return lines >= 2000 ? 5 : lines >= 1000 ? 4 : lines >= 650 ? 3 : lines >= 450 ? 1 : 0;
+  }
   return -9;
 }
 
@@ -339,6 +345,7 @@ int live_name_clean(const char *raw, char *dst, unsigned size, int *quality) {
     if (k > -9 || *b == '[') memmove(b, e + 1, strlen(e + 1) + 1);
     else b = e + 1;
   }
+  { char *o = t; for (char *i = t; *i; i++) if (*i != ' ' || i[1] != ' ') *o++ = *i; *o = 0; }    // never two spaces
   trim(t);
   // The words at the end that only speak of quality, as long as a name is left.
   for (;;) {

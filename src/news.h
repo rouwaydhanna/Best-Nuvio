@@ -5,11 +5,10 @@
 // any origin and returns headline, outlet and date. HEADLINES only: the TV does not
 // open links, so the list is what you read, not an index to click.
 //
-//   https://news.google.com/rss/search?q="<titulo>"&hl=pt-BR&gl=BR&ceid=BR:pt-419
+//   https://news.google.com/rss/search?q="<titulo>"&hl=en-US&gl=US&ceid=US:en
 //
-// The language follows the interface's (settings_lang_english). One network pass
-// per title, on its own thread, with in-memory and disk cache for 6 h
-// (noticias-<imdb>.txt, data_write_light). The drawing loop only reads.
+// One network pass per title, on its own thread, with in-memory and disk cache for 6 h
+// (noticias-<imdb>-en.txt, data_write_light). The drawing loop only reads.
 #ifndef NV_NEWS_H
 #define NV_NEWS_H
 

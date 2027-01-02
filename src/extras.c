@@ -852,13 +852,13 @@ static void *fetch(void *arg) {
         }
 
         // Age rating: release_dates.results[] has one block per country,
-        // and each block has release_dates[] with `certification`. We prefer BR;
-        // failing that, US; failing both, the first non-empty one that shows up.
+        // and each block has release_dates[] with `certification`. The US
+        // one, or the first non-empty one that shows up.
         // Many countries carry the key with an EMPTY string, and accepting the first
         // occurrence without looking at the content filled the badge with nothing.
         if (!series2)
         { const char *res = js_array(body_text, endC, "results");
-          char br[12] = "", us[12] = "", qq[12] = "";
+          char us[12] = "", qq[12] = "";
           while (res) {
             const char *rf = js_end(res);
             char country[8] = "", c[12] = "";
@@ -870,14 +870,12 @@ static void *fetch(void *arg) {
                 d = js_next(df);
               } }
             if (c[0]) {
-              if      (!strcmp(country, "BR")) snprintf(br, sizeof br, "%s", c);
-              else if (!strcmp(country, "US")) snprintf(us, sizeof us, "%s", c);
+              if (!strcmp(country, "US")) snprintf(us, sizeof us, "%s", c);
               else if (!qq[0])              snprintf(qq, sizeof qq, "%s", c);
             }
             res = js_next(rf);
           }
-          snprintf(sheetCert, sizeof sheetCert, "%s",
-                   br[0] ? br : us[0] ? us : qq); }
+          snprintf(sheetCert, sizeof sheetCert, "%s", us[0] ? us : qq); }
 
         // Trailers: videos.results[] (trailersDaSheet).
         if (extra)

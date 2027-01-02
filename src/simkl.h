@@ -61,7 +61,6 @@
 int simkl_active(void);
 
 // The honest sentence for when the chosen option is Simkl and there is no link.
-// Key of lang_tab.h; whoever draws goes through i18n like any text.
 #define SIMKL_LINK "Link Simkl in Settings"
 // SIMKL_LINK when the option asks for Simkl and there is no token; NULL when
 // everything is fine (or when the option is not Simkl — `wantsSimkl` 0).

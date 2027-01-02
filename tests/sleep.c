@@ -3,7 +3,6 @@
 #include <stdio.h>
 #include <string.h>
 
-const char *i18n(const char *s) { return s; }
 static int failures;
 #define CHECKS(c) do { if (!(c)) { printf("FAILED %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
 

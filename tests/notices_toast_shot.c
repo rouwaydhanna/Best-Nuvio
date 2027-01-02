@@ -44,7 +44,7 @@ int main(int argc, char **argv) {
   assert(dir && *dir);
   snprintf(settings, sizeof settings, "%s/ajustes.txt", dir);
   f = fopen(settings, "w"); assert(f);
-  fprintf(f, "idioma 0\nselected_theme 2\n");
+  fprintf(f, "selected_theme 2\n");
   fclose(f);
   settings_dir(dir);
 

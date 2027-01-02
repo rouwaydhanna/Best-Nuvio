@@ -31,7 +31,6 @@ const char *cloud_trakt_client(void) { return "client"; }
 const char *cloud_simkl_client(void) { return ""; }
 const char *cloud_simkl_app(void) { return ""; }
 void cloud_url_escape(const char *v, char *dst, unsigned size) { snprintf(dst, size, "%s", v); }
-const char *i18n(const char *s) { return s; }
 int profiles_active(void) { return profile; }
 const char *cat_kind_by_imdb(const char *imdb) { (void)imdb; return "movie"; }
 void cat_history_set_id(const char *i, const char *t, int v) { (void)i; (void)t; (void)v; }

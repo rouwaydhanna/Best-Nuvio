@@ -110,9 +110,8 @@ void desc_tmdb(const char *dirArt);
 // ships inside the .ipk and is the key of whoever built the package — their
 // quota, for everyone who installs it.
 void desc_tmdb_set(const char *key2);
-// "pt-BR" or "en-US", according to the interface language: synopsis, biography
-// and collection name come from TMDB already translated, and in English they
-// used to come in Portuguese.
+// The language asked of TMDB for synopsis, biography and collection name:
+// "en-US", or the one picked in Settings.
 const char *desc_tmdb_lang(void);
 
 // The TMDB key already loaded. Returns "" when art/tmdb.txt does not exist.
@@ -127,16 +126,11 @@ void desc_match_photos_by_name(CatItem *d, const char *body_text);
 // Decodes HTML entities (&apos; &amp; &#39; ...) in place.
 void desc_undo_entities(char *s);
 
-// "2026-07-29" -> "29 de julho de 2026". Lives here because discovery already
-// needed it for the episode date; the "Detalhes do Filme" table is the second
+// "2026-07-29" -> "29 July 2026". Lives here because discovery already
+// needed it for the episode date; the "Movie details" table is the second
 // consumer, and duplicating the month list was asking for the two to diverge.
 // Input outside the ISO pattern comes out as it came in.
 void desc_data_long(const char *iso, char *dst, size_t size);
-
-// Genre name in Portuguese ("Action" -> "Ação"). Cinemeta and the package
-// catalog store genres in ENGLISH, and they showed up raw in a Portuguese
-// interface. A genre not in the table comes out as it came in.
-const char *desc_genre_pt(const char *g);
 
 // --- search by title ---------------------------------------------------------
 // Queries Cinemeta for movies and series. DOES NOT BLOCK: it fires a thread and

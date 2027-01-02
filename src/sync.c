@@ -1003,12 +1003,8 @@ static void *run(void *u) {
   // are born pending without anyone having marked anything.
   if (sync_progress_push() >= 0) dirtyProgress = 0;
 
-  // Picked here rather than through i18n(): this runs off the UI thread, and
-  // the counts make the final string impossible to match as a table key.
   snprintf(summary, sizeof summary,
-           settings_lang_english()
-             ? "%d addons · %d in progress · %d watched · %d in list · %d collections%s"
-             : "%d addons · %d progressos · %d vistos · %d na lista · %d coleções%s",
+           "%d addons · %d in progress · %d watched · %d in list · %d collections%s",
            nAddonsRem, sync_progress_pulled(), cWatched < 0 ? 0 : cWatched,
            cLib < 0 ? 0 : cLib, cCollections < 0 ? 0 : cCollections,
            hasTraktRem ? " · Trakt" : "");

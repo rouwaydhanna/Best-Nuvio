@@ -18,7 +18,7 @@ void data_fs_lock(void) {} void data_fs_free(void) {} void data_mark_dirty(int l
 static char body[1 << 20]; static size_t bodyN; static int asked, piece = 5; static char last[300];
 int net_stream(const char *url, const char *const *h, long long from, long long to, unsigned long ms, int (*take)(void *, const char *, size_t),
                int (*stop)(void *), void *u, NetStream *r, char *final, unsigned sf) {
-  (void)h; (void)from; (void)to; (void)ms; (void)stop; (void)final; (void)sf; asked++; snprintf(last, sizeof last, "%s", url);
+  (void)h; (void)from; (void)to; (void)ms; (void)stop; (void)final; (void)sf; asked++; usleep(20000); snprintf(last, sizeof last, "%s", url);
   r->status = 200; if (!strstr(url, "SE1")) { r->status = 404; return 0; }
   for (size_t i = 0; i < bodyN; i += (size_t)piece) if (!take(u, body + i, bodyN - i < (size_t)piece ? bodyN - i : (size_t)piece)) return 0;
   return 1; }
@@ -67,6 +67,20 @@ int main(int argc, char **argv) {
     OK(live_progs(2, &p) == 1 && p[0].season == 2 && p[0].episode == 11 && p[0].kind == LK_SERIES);
     for (int i = 0; i < l->n; i++) if (l->group[l->chan[i].group].country != se || !strcmp(LIVE_TEXT(l, l->chan[i].name), "Nothing")) OK(live_progs(i, &p) == 0);
   }
+  // Guides that shorten a name, or put their country in it.
+  { static const char *const in[][4] = { { "NO", "NRK1", "NRK1.Norway.(NO,nb-NO).no", "NRK1 Norway (NO,nb-NO)" }, { "UK", "BBC One Yorkshire", "BBC.One.Yorks.HD.uk", "BBC One Yorks HD" },
+      { "UK", "BBC One", "BBC.One.Lon.HD.uk", "BBC One Lon HD" }, { "UK", "BBC One East", "BBC.One.EastHD.uk", "BBC One EastHD" }, { "UK", "Sky Sports F1", "SkySp.F1.HD.uk", "SkySp F1 HD" },
+      { "UK", "BBC One North East & Cumbria", "BBC.One.NE.and.C.HD.uk", "BBC One NE and C HD" }, { "UK", "U&Dave", "U.and.Dave.HD.uk", "U and Dave HD" }, { "NO", "TV2", "TV2.Denmark.(DK,DA).no", "TV2 Denmark (DK,DA)" } };
+    for (unsigned i = 0; i < 8; i++) {
+      int land = live_country_of_code(in[i][0]); LiveList *m; char y[1200]; FILE *f; const char *file = path;
+      char lp[300]; LiveSource t = s; t.id = 2; data_path(lp, sizeof lp, "live-list-2.txt");
+      f = fopen(lp, "w"); fprintf(f, "http://h/1\t%s\t%s\t\t\t\t\n", in[i][1], live_country_name(land)); fclose(f);
+      m = live_build(&t, 1); OK(m && m->n == 1); if (!m) continue;
+      sprintf(y, "<tv><channel id=\"%s\"><display-name>%s</display-name></channel>", in[i][2], in[i][3]); prog(y, in[i][2], now - 60, now + 600, 0, "<title>On</title>"); strcat(y, "</tv>");
+      f = fopen(path, "w"); fputs(y, f); fclose(f);
+      g = live_guide_read(m, &file, &land, 1, now); live_guide_use(g, m);
+      if (live_guide_channels() != (i != 7)) printf("  %s\n", in[i][2]);
+      OK(live_guide_channels() == (i != 7)); live_guide_use(NULL, NULL); live_free(m); } }
   // Cut anywhere: no harm.
   for (k = 0; k < (int)strlen(x); k += 41) { const char *f = path; FILE *o = fopen(path, "w"); fwrite(x, 1, (size_t)k, o); fclose(o);
     g = live_guide_read(l, &f, &se, 1, now); OK(g != NULL); live_guide_use(g, l); }
@@ -76,7 +90,14 @@ int main(int argc, char **argv) {
   { FILE *f = fopen(gz, "rb"); bodyN = fread(body, 1, sizeof body, f); fclose(f); }
   data_write("live-sources-p1.txt", "source\t1\t1\thttps://example.com/l.m3u\t\t\t\t\t99999999999\t6\n");
   live_store_start(); live_guide_start();
-  for (c = 0; c < 3000 && !live_guide_channels(); c++) { live_store_pump(); live_guide_pump(); usleep(1000); }
+  { int early = 0;                         // those of the first country are there while the others are read
+    for (c = 0; c < 6000 && (!live_guide_channels() || live_guide_busy()); c++) {
+      live_store_pump();
+      live_guide_pump();
+      if (live_guide_busy() && live_guide_channels() && !early) { early = 1; OK(live_progs(0, &p) == 2 && live_prog_text(&p[0], text, sizeof text) && !strcmp(text, "It is told \"here\".")); }
+      usleep(1000);
+    }
+    OK(early); }
   OK(live_guide_channels() == 3 && live_progs(0, &p) == 2);       // Pluto for Sweden, and one a country
   OK(asked == 4); OK(live_prog_text(&p[0], text, sizeof text));
   live_guide_stop(); live_guide_pump(); OK(!live_progs(0, &p));
