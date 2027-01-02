@@ -12,6 +12,7 @@
 #include "profiles.h"
 #include "settings.h"
 #include "sleep.h"
+#include "streams.h"
 #include "text.h"
 #include "video.h"
 #include <pthread.h>
@@ -355,7 +356,9 @@ static struct {
   int way, ways, known, looked;             // how it is handed over now (WY_), which ones were (bits), the server's own, and is `look` read
   Uint32 openAt, since, onSince;
   int shown, width, height, settled;
+  int sharp, blunt;                         // asked to open in a good quality at once (kbps), and once more without that
 } T;
+static int notSharp;                        // the TV had trouble with that: not any more this time
 // HOW A CHANNEL IS HANDED TO THE TV. SVT played the plain way and nothing else did (C4, 2.27.0),
 // and only the TV can tell what it takes. So they are tried in turn, and the one that gave a
 // picture is kept for the channels of the same server.
@@ -453,6 +456,13 @@ static int askFor(const LiveStream *st, int lookToo) {
   pthread_detach(t);
   return 1;
 }
+// LG's player opens a channel in its lowest quality and climbs for some seconds. A third of what
+// the speed test found is safe to open with, also when somebody else uses the wifi.
+static int startKbps(void) {
+  int k = stream_speed();
+  if (notSharp || T.blunt) return 0;
+  return !k ? 6000 : k / 3 < 1500 ? 1500 : k / 3 > 20000 ? 20000 : k / 3;
+}
 static void playWay(int w, const char *url, const LiveStream *s) {
   char head[1200];
   headersOf(s, head, sizeof head);
@@ -464,9 +474,11 @@ static void playWay(int w, const char *url, const LiveStream *s) {
   video_set_headers(head);                            // through the app too: the pieces come straight from the server
   video_set_dv(0); video_set_film(0); video_set_mp4(0); video_set_private(1);
   video_set_hls(w != WY_PLAIN && w != WY_FILE);        // a file goes as the trailers do (trailer_apple.c)
+  T.sharp = w != WY_PLAIN && w != WY_FILE ? startKbps() : 0;
+  video_set_hls_start(T.sharp);
   T.width = T.height = T.shown = 0;
   L.tune.state = TN_OPENS; T.since = L.now_;
-  printf("[live] tried %s\n", WAY[w]);
+  printf("[live] tried %s, from %d kbps\n", WAY[w], T.sharp);
   T.mine = video_play(url) != 0;
   place();
 }
@@ -507,7 +519,7 @@ static void tryWay(void) {
   if (!urlOf(w)[0]) { T.ways |= 1 << w; tryWay(); return; }
   playWay(w, urlOf(w), st);
 }
-static void waysFresh(void) { T.ways = T.looked = 0; T.known = bare(T.from) ? -1 : wayOf(T.from); memset(&look, 0, sizeof look); }
+static void waysFresh(void) { T.ways = T.looked = T.blunt = 0; T.known = bare(T.from) ? -1 : wayOf(T.from); memset(&look, 0, sizeof look); }
 static void openIt(void) {
   int s = L.l ? live_stream(L.l, L.tune.chan, T.copy) : -1;
   const LiveStream *st;
@@ -539,6 +551,8 @@ static void wayFailed(void) {
          video_buffer_end(), video_sized() ? video_width() : 0, video_sized() ? video_height() : 0, video_moves(), T.looked ? live_relay_asked() : 0, video_error_code(), video_failed() ? ", refused" : "");
   fflush(stdout);
   hush();
+  // This way has played here before, so it may be the quality it was asked to open in.
+  if (T.sharp && T.way == T.known) { T.blunt = 1; T.ways &= ~(1 << T.way); }
   tryWay();
 }
 static int answered(void) {                 // the thread is back: 0 = there is no such channel
@@ -580,7 +594,7 @@ static void tunerStep(void) {
           if (!T.mine || video_failed() || clockTold || !video_ready() || more) { wayFailed(); break; }
         } else if (!video_ready() || !video_moves()) break; }
       // (A TV that never tells the time for channels: shown after the wait, as it may well play.)
-      if (video_moves()) { clockTold = 1; wayKeep(); }
+      if (video_moves()) { clockTold = 1; if (T.blunt && T.way == T.known) notSharp = 1; wayKeep(); }
       T.shown = 1;
       {
         L.tune.state = TN_ON; T.onSince = now; T.settled = 0;
@@ -589,7 +603,10 @@ static void tunerStep(void) {
       }
       break;
     case TN_ON:
-      if (video_sized() && (video_width() != T.width || video_height() != T.height)) { T.width = video_width(); T.height = video_height(); place(); }
+      if (video_sized() && (video_width() != T.width || video_height() != T.height)) {
+        T.width = video_width(); T.height = video_height(); place();
+        printf("[live] %dx%d, %u ms after the picture came\n", T.width, T.height, now - T.onSince); fflush(stdout);
+      }
       if (!T.settled && now - T.onSince > 5000u) {       // not every one that was passed by is a recent one
         LiveKey k = keyOf(L.tune.chan);
         int i = 0;
