@@ -370,9 +370,9 @@ void nord_all_pause(void) {
 void nord_all_again(void) {
   const int login = nord_ready();
   pthread_mutex_lock(&allLock);
-  if (A.want && (A.paused || A.state == NORD_DOWN || !login)) {
+  if (A.want && A.why != NORD_CANT && (A.paused || A.state == NORD_DOWN || !login)) {
     A.paused = 0;
-    if (A.why != NORD_CANT) { net_all(&ALLWAY); begin(); if (login) call(); else down(NORD_NO_LOGIN); }
+    net_all(&ALLWAY); begin(); if (login) call(); else down(NORD_NO_LOGIN);
   }
   pthread_mutex_unlock(&allLock);
 }

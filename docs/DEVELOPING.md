@@ -137,7 +137,7 @@ No app can run a VPN on LG. Nord's servers are also HTTPS proxies (port 89, the 
 uses them), and libcurl sends single requests through one: `net_via()` in `net.c`, for the calling
 thread only. `src/nord.c` has the login, the servers (Nord's public API, the five least busy of a
 country, another one when one does not do) and the test; `src/nord_card.c` shows it, from
-Settings > Live TV > NordVPN.
+Settings > This TV > NordVPN.
 
 - The login is Nord's "service credentials", two words of 24 letters, not the account's email and
   password. It comes from the phone (`nord.txt`) and is never drawn or logged.
@@ -154,13 +154,36 @@ Settings > Live TV > NordVPN.
 - Only the TV can tell whether its libcurl can use a secure proxy and whether the BBC lets Nord's
   servers in: both are in the log, lines `[nord]`.
 
+## All of Roroflix through NordVPN
+
+Settings > This TV > Everything through NordVPN (`nordAllLocal`, off; there once there is a login).
+For privacy: nothing of the app may leave the TV by the normal connection while it is on.
+
+- **The app's requests**: `net_all()` in `net.c` puts every request to the world through a Swedish
+  server; the home network and this TV stay direct (`net_is_home()`). `perform()` tries up to three
+  servers and then fails. It never goes straight instead. Only asking Nord which servers it has, and
+  whether there is internet, goes straight (`net_straight()`), to Nord.
+- **What the TV's player would fetch itself** (films, trailers, Live TV, subtitles) gets an address on
+  127.0.0.1 from `live_relay_way()`, and the app passes the bytes on. A new place that hands the TV a
+  url has to ask it too; 0 means the TV may not have that url at all (a DASH list, say).
+- **The plugin service** sends its requests back to the app (`live_relay_ask()`, "through" in the job).
+- **Nord gone** (`nord_all_state()`): nothing is sent, `nord.c` looks again every few seconds, and
+  `nord_down.c` has the card and the alert. "Continue without NordVPN" lasts until the next start and
+  is the only way back. When the way opens again, `app.c` asks for what failed meanwhile. An outage is
+  only seen by a request that fails: a Home that stands still doesn't notice.
+- **Never covered**: LG's own system, updates through Homebrew, other apps. Only a router does that.
+- Tests: `bash tests/nord_all.sh` (a pretend world that knows who came straight). Walks `nordall`,
+  `nordfilm`, `norddown`, `nordwithout`, `nordswitch`: option `nord:all`, step `nord:shut` / `nord:open`,
+  and `straight.txt` lists whoever reached the add-on by another way.
+- Only the TV can tell whether its player takes films from 127.0.0.1, and how 4K keeps up.
+
 ## Is the server the one it says it is
 
 Until 2.27.3 `net.c` encrypted but never looked at a certificate, so somebody in between could
 read logins. Now every https request of the app checks it against the app's own list,
 `art/net/roots.pem` (the TV's is from the factory), and a server that fails gets nothing, no
 login either. `net.h` has the rules ("WHO IS AT THE OTHER END"), `trusted.c` the words: an
-alert under the clock, the reason in an empty source list, and Settings > This TV > Security.
+alert under the clock, the reason in an empty source list, and Settings > This TV > Privacy and security.
 
 - **When the TV is the one that is wrong**, nothing is checked and the app works as before: no
   list, a clock behind `NOT_BEFORE` in `net.c`, or no server ever having passed on this TV. Once

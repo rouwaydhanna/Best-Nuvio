@@ -239,6 +239,8 @@ typedef enum {
   AJ_SUB_CAPS,
   // Who the app talks to (trusted.h): the check itself, and the servers that failed it.
   AJ_SERVERS, AJ_SERVERS_BAD,
+  // NordVPN (nord.h): the login with its test, and everything through it.
+  AJ_NORD, AJ_NORD_ALL,
   // 2.0 (Roro, 2026-12-22). AJ_STYLE20 is the visible "Interface style" and the
   // preset; AJ_STYLE16 stays as the internal "modern look" flag that both 2.0
   // and 1.6 turn on. The rows after it are what 2.0 is made of, each on its own.
@@ -273,7 +275,7 @@ typedef enum {
   // 3.0: Live TV, a page of its own. The switch is off until somebody turns it on, and
   // while it is off nothing of Live TV runs. The sources are live_store.h's, the card that
   // adds them is live_add.h's; only the three choices live in ajustes.txt.
-  AJ_LIVE, AJ_LIVE_SOURCES, AJ_LIVE_ADD, AJ_LIVE_SORT, AJ_LIVE_GUIDE, AJ_LIVE_NORD, AJ_LIVE_START, AJ_LIVE_NUMBERS,
+  AJ_LIVE, AJ_LIVE_SOURCES, AJ_LIVE_ADD, AJ_LIVE_SORT, AJ_LIVE_GUIDE, AJ_LIVE_START, AJ_LIVE_NUMBERS,
   AJ_N
 } OptionId;
 
@@ -855,7 +857,7 @@ static const Option OPTIONS[AJ_N] = {
   [AJ_LIVE_ADD] = ACTION("Add channels"),
   [AJ_LIVE_SORT] = ACTION("Favorite channels"),
   [AJ_LIVE_GUIDE] = ACTION("Program guide"),
-  [AJ_LIVE_NORD] = ACTION("NordVPN"),
+  [AJ_NORD] = ACTION("NordVPN"), [AJ_NORD_ALL] = ESC("Everything through NordVPN", V_ON, 2),
   [AJ_LIVE_START] = ESC("When you open Live TV", V_LIVE_START, 2),
   [AJ_LIVE_NUMBERS] = ESC("Channel numbers", V_ON, 2),
 };
@@ -1012,7 +1014,7 @@ static const char *KEY[AJ_N] = {
   // LOCAL: the channels are on this TV (live_store.h), and so is what to do with them.
   [AJ_LIVE] = "liveTvLocal", [AJ_LIVE_START] = "liveTvWaitLocal", [AJ_LIVE_NUMBERS] = "liveTvNumbersLocal",
   [AJ_LIVE_SOURCES] = "-liveSources", [AJ_LIVE_ADD] = "-liveAdd", [AJ_LIVE_SORT] = "-liveSort",
-  [AJ_LIVE_GUIDE] = "-liveGuide", [AJ_LIVE_NORD] = "-liveNord",
+  [AJ_LIVE_GUIDE] = "-liveGuide", [AJ_NORD] = "-nord", [AJ_NORD_ALL] = "nordAllLocal",
 };
 // OPTIONS, KEY and value are three arrays over the same enum, each entry written
 // with its name ([AJ_X] = ...). They used to be positional, and an option added in
@@ -1109,7 +1111,7 @@ static const Item SCREEN[] = {
   SEC("Live TV", "Channels, guide and how it starts", "aj_tv"),
     OPC(AJ_LIVE),
     ROT("Channels"),
-      OPC(AJ_LIVE_SOURCES), OPC(AJ_LIVE_ADD), OPC(AJ_LIVE_SORT), OPC(AJ_LIVE_GUIDE), OPC(AJ_LIVE_NORD),
+      OPC(AJ_LIVE_SOURCES), OPC(AJ_LIVE_ADD), OPC(AJ_LIVE_SORT), OPC(AJ_LIVE_GUIDE),
     ROT("Watching"),
       OPC(AJ_LIVE_START), OPC(AJ_LIVE_NUMBERS),
 
@@ -1142,8 +1144,8 @@ static const Item SCREEN[] = {
     OPC(AJ_VERSION_I),
     ROT("Staying installed"),
       OPC(AJ_DEVMODE), OPC(AJ_SETUP_COPY),
-    ROT("Security"),
-      OPC(AJ_SERVERS), OPC(AJ_SERVERS_BAD),
+    ROT("Privacy and security"),
+      OPC(AJ_NORD), OPC(AJ_NORD_ALL), OPC(AJ_SERVERS), OPC(AJ_SERVERS_BAD),
     ROT("Picture"),
       OPC(AJ_RESOLUTION), OPC(AJ_QUALITY_IMG), OPC(AJ_TEX_MB),
     ROT("Help"),
@@ -1226,6 +1228,7 @@ static int value[AJ_N] = {
   [AJ_RECAP] = 2,               /* after two weeks */
   [AJ_SUB_HDR] = 1,             /* dimmer subtitles on HDR: off */
   [AJ_LIVE] = 1,                /* Live TV: off (Roro, 2027-01-01) */
+  [AJ_NORD_ALL] = 1,            /* everything through NordVPN: off until somebody asks for it */
 };
 
 // Request to open the addon list, read and zeroed by app.c. The screen is not
@@ -1362,6 +1365,7 @@ int settings_page_tabs(void)       { return value[AJ_PAGE_TABS] == 0 || settings
 int settings_subtitle_hdr_smooth(void) { return value[AJ_SUB_HDR] == 0; }
 int settings_subtitle_catch_up(void) { return value[AJ_SUB_CATCH] == 0; }
 int settings_server_check(void)     { return is_on(AJ_SERVERS); }
+int settings_nord_all(void)         { return is_on(AJ_NORD_ALL); }
 int settings_subtitle_normal_case(void) { return value[AJ_SUB_CAPS] == 0; }
 int settings_controls_hdr(void)     { return value[AJ_CTRL_HDR] == 0; }
 int settings_art_slides(void)       { return value[AJ_ART_SLIDE] == 0 && !settings_animations_reduced(); }
@@ -2085,7 +2089,7 @@ static int onlyOfThisDevice(int op) {
     case AJ_STYLE16: case AJ_SOURCE_TITLES: case AJ_FOCUS_GLOW:
     case AJ_FOCUS_DARKENS: case AJ_BG_OLED:
     case AJ_BAR_RIGHT: case AJ_EP_THIN: case AJ_PAGE_TABS:
-    case AJ_SERVERS:
+    case AJ_SERVERS: case AJ_NORD_ALL:
     case AJ_SUB_HDR: case AJ_SUB_CATCH: case AJ_SUB_CAPS: case AJ_CTRL_HDR:
     case AJ_ART_DRIFT: case AJ_ART_SLIDE: case AJ_READY_LINE: case AJ_WATCHED_DIM: case AJ_QUIET_BADGES:
     case AJ_EP_SPOTLIGHT:
@@ -2522,7 +2526,7 @@ static const char *textRead(int op) {
     else snprintf(buf, sizeof buf, i18n("%d blocked, %d allowed"), no, yes);
     return buf;
   }
-  if (op == AJ_LIVE_NORD) return i18n(nord_ready() ? "Login saved" : "Off");
+  if (op == AJ_NORD) return i18n(nord_ready() ? "Login saved" : "No login");
   if (op == AJ_SUB_FAVORITES) {
     int mask = lang_favorites_mask(), n = 0;
     if (mask < 0) return i18n("All");
@@ -2674,6 +2678,11 @@ static int hiddenNow(int op) {
     case AJ_DEVMODE:      return devmode_state() == DEVMODE_ABSENT;
     case AJ_SERVERS_BAD:  { int yes; return !trusted_count(&yes) && !yes; }
     case AJ_SETUP_COPY:   return backup_state() == BACKUP_ABSENT;
+#ifdef __EMSCRIPTEN__
+    case AJ_NORD: case AJ_NORD_ALL: return 1;
+#else
+    case AJ_NORD_ALL:     return !nord_ready() && !is_on(op);   // on without a login: it has to be possible to turn it off
+#endif
     // Without either there is only this TV's list to save to.
     case AJ_SAVED_DEST:   return !traktLinked() && !simkl_auth_token()[0];
     // Only LG has this way out for the sound, and this player.
@@ -2686,7 +2695,7 @@ static int hiddenNow(int op) {
     // Live TV: off, only its switch; without channels, only the way to add them.
     case AJ_LIVE_ADD:     return !settings_live_tv();
     case AJ_LIVE_SORT:    if (!live_tv_sort) return 1; /* fall through */
-    case AJ_LIVE_SOURCES: case AJ_LIVE_GUIDE: case AJ_LIVE_NORD: case AJ_LIVE_START: case AJ_LIVE_NUMBERS:
+    case AJ_LIVE_SOURCES: case AJ_LIVE_GUIDE: case AJ_LIVE_START: case AJ_LIVE_NUMBERS:
       return !settings_live_tv() || !live_sources();
     // Builds without the key or the server: the row would lead to an error.
     case AJ_SIMKL:        return !cloud_simkl_client()[0];
@@ -2926,6 +2935,8 @@ static const char *helpOption(int op) {
     case AJ_FOCUS_DARKENS: return "Cards that are not in focus get a little darker, so the focus stands out from across the room.";
     case AJ_BAR_RIGHT: return "Removes the profile picture from the top bar. To switch profiles, use Accounts > Manage profiles. Off puts it back in the left corner.";
     case AJ_SERVERS: return "Before Roroflix sends anything, the server has to prove that it is the one it says it is. That keeps your logins from somebody in between. One that can't is blocked, and the bell tells you.";
+    case AJ_NORD: return "Your NordVPN login, for Live TV channels that only open in their own country and for the switch below. OK tries it out on this TV.";
+    case AJ_NORD_ALL: return "Searches, pictures, add-ons and the films themselves go through NordVPN in Sweden. Your internet provider sees only NordVPN, and the services don't see your home. If NordVPN goes down, Roroflix stops and asks you.";
     case AJ_SERVERS_BAD: return "Servers that couldn't prove who they are. If an add-on is among them, it gives you nothing until its maker puts that right, or until you allow it here.";
     case AJ_SUB_CAPS: return "Some English subtitles come in capital letters only. This shows them in normal letters, with capitals for names. It can't change the few that the TV draws itself or that are pictures.";
     case AJ_SUB_CATCH: return "With subtitles off, going back a few seconds turns them on until you reach the point you left, then they turn off again.";
@@ -2989,7 +3000,6 @@ static const char *helpOption(int op) {
     case AJ_LIVE_ADD: return "Scan a code and paste on your phone what you were given: a link, or an address with a username and password. Roroflix works out which it is, and you choose the countries you want here.";
     case AJ_LIVE_SORT: return "Put your favorite channels in the order you want to zap through them.";
     case AJ_LIVE_GUIDE: return "What is on now and later. The guide for the countries you chose is found by itself. If your service gave you a guide link of its own, you can add it here.";
-    case AJ_LIVE_NORD: return "For channels that only open in their own country. Add your NordVPN login, and see whether UK channels open on this TV with it. Everything else keeps your normal connection.";
     case AJ_LIVE_START: return "The last channel you watched can start as soon as you open Live TV, or wait until you press OK on a channel.";
     case AJ_LIVE_NUMBERS: return "Shows each channel's number, for a remote with number keys. Your favorites come first.";
     case AJ_SUB_STYLE: return "Size, color, font and background of the subtitles, with a preview. The same choices are in the player.";
@@ -3070,6 +3080,19 @@ static const char *effectOption(int op) {
       if (value[op] == AJ_CWF_BOTH && !trakt_active())
         return "Trakt is not linked on this TV. If you use Trakt on your other devices, link it in Accounts to see what you are watching.";
       return "Applies to this TV only. On change, the row is rebuilt right away.";
+    case AJ_NORD_ALL: {
+      char at[8];
+      if (!is_on(op)) return NULL;
+      if (nord_all_paused()) return "Left out until you next start Roroflix, as you chose. Turn this off and on to use NordVPN again now.";
+      switch (nord_all_state(NULL)) {
+        case NORD_LOOKS: return "Looking for a way through NordVPN\xE2\x80\xA6";
+        case NORD_DOWN:  return "There is no way through NordVPN right now, so Roroflix sends nothing. It goes on by itself when there is one.";
+        default: break;
+      }
+      if (!nord_all_seen(at, sizeof at)) return NULL;
+      return !strcmp(at, "SE") ? "On now, seen from Sweden. What the TV does by itself, outside Roroflix, isn't covered." :
+             "On now, seen from another country. What the TV does by itself, outside Roroflix, isn't covered.";
+    }
     case AJ_SERVERS:
       switch (net_check_state()) {
         case NET_CHECK_OFF:     return "Roroflix talks to any server that answers, and can't tell if somebody in between reads along.";
@@ -3462,6 +3485,7 @@ static void applyChoice(int op, int new_one) {
   if (op == AJ_LANG) desc_repeat();
   if (op == AJ_OWN_PLAYER && is_on(op)) { film_again(); film_prepare(); }
   if (op == AJ_SERVERS) net_check(is_on(op));
+  if (op == AJ_NORD_ALL) nord_all(is_on(op));
   if (op == AJ_LIVE && !is_on(op)) live_store_stop();   // off means off: nothing stays in memory
   if (op == AJ_SOURCE_APP && !txt_set_source_app(value[op]))
     value[op] = prev;
@@ -3875,7 +3899,7 @@ void settings_event(const SDL_Event *e) {
       return;
     }
     if (focusOp == AJ_SERVERS_BAD) { trusted_card_open(); return; }
-    if (focusOp == AJ_LIVE_NORD) { if (nord_ready()) nord_card_open(); else nordAsk(); return; }
+    if (focusOp == AJ_NORD) { if (nord_ready()) nord_card_open(); else nordAsk(); return; }
     if (focusOp == AJ_SEEKR_KEY) {
       askingGuide = 0;
       if (!seekrPhone(NULL)) seekrType();

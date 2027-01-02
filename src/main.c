@@ -56,6 +56,7 @@
 #include "notices.h"
 #include "devmode.h"
 #include "trusted.h"
+#include "nord.h"
 #include "video.h"
 #include "addons.h"
 #include "settings.h"
@@ -567,6 +568,8 @@ int main(int argc, char **argv) {
   // same file twice is cheap and leaves that block intact.
   settings_dir(data_dir()[0] ? data_dir() : dirArt);
   trusted_start(dirArt);       // from here on servers have to say who they are
+  nord_dir(dirArt);
+  nord_all(settings_nord_all());   // and from here on nothing leaves but through NordVPN, if that is wanted
   // SAME FOLDER AS settings_dir right above, and for the same reason: without this
   // art/player.txt (subtitle style, aspect) wrote to the ART folder, not the
   // DATA one — and only the data one survives the TV killing the process (issue

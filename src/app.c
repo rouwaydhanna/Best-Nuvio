@@ -65,6 +65,8 @@
 #include "nord.h"
 #include "nord_card.h"
 #include "trusted.h"
+#include "nord_down.h"
+#include "opening.h"
 #include "yours.h"
 #include "keyboard.h"
 #include "library.h"
@@ -440,6 +442,7 @@ static int requestSourceJob(int kind, unsigned gen, const char *id, int renewing
 
 static Screen_ screen = SCREEN_HOME;
 static int quit = 0;
+static int askAgain;       // the sources of the open title: nobody could be reached when they were asked for
 static int leftByUp;       // CIMA no limite superior entrega foco ao menu
 // Where the BLUE key opens "Saved": every page, not only Home (2.0.3, Roro). A title
 // page, the player, a question or typing on top keep the key to themselves.
@@ -1441,7 +1444,6 @@ int app_start(const char *dirArt) {
   whatsnew148_dir(dirArt);
   truehd_card_dir(dirArt);
   dolby_card_dir(dirArt);
-  nord_dir(dirArt);
   if (!homeReady)
     printf("[app] no art in the package: home only shows after the first sync\n");
   menu_start();
@@ -1518,6 +1520,7 @@ void app_event(const SDL_Event *e) {
   if (e->type == SDL_KEYDOWN && (e->key.keysym.sym == SDLK_RETURN || e->key.keysym.sym == SDLK_KP_ENTER) &&
       player_is_open() && episodes_choosing()) return;
   if (crash_event(e)) return;   // crash report of the previous session (crash.c)
+  if (nord_down_event(e)) return;
 
   // The first-run explanation blocks the rest of the UI until acknowledged or
   // closed. It shows on Home but belongs to the Diagnostics flow, so it must
@@ -2737,12 +2740,13 @@ void app_update(float dt, Uint32 now) {
       if (!player_is_open() && waitingSource != 2 && ci && ci->imdb[0] &&
           (strcmp(target, lastTarget) || (detail_is_open() &&
             (lastVersion != addons_version() || lastVersionPlugins != plugins_version() ||
-             lastHide != settings_hide_bad_sources())))) {
+             lastHide != settings_hide_bad_sources() || askAgain)))) {
         if (!strcmp(target, lastTarget)) printf("[addons] list changed: redoing the source search for %s\n", target);
         snprintf(lastTarget, sizeof lastTarget, "%s", target);
         lastVersion = addons_version();
         lastVersionPlugins = plugins_version();
         lastHide = settings_hide_bad_sources();
+        askAgain = 0;
         { stream_set_target(target); addons_fetch(target, ci->kind); }
         // Episodes of the open title, in the season where the owner stopped.
         // Comes from the
@@ -3589,7 +3593,17 @@ void app_update(float dt, Uint32 now) {
   island_update(dt, now);
   devmode_step(now);
   trusted_step();
-  if (backup_step(now)) setupBack();
+  // A film that plays on from what it has is left alone; one that waits for more is not.
+  if (nord_down_step(dt, now, screensaver_active() || crash_is_open() || opening_busy() ||
+                     (player_is_open() && !player_loading() && !video_failed() && video_buffering_ms() < 4000u)) &&
+      session_logged_in() && screen != SCREEN_LOGIN && screen != SCREEN_CHOICE_PROFILE) {
+    printf("[nord] the way is open again: asking for what is missing\n"); fflush(stdout);
+    addons_probe_manifests();
+    desc_repeat();
+    tex_retry_failed();
+    askAgain = 1;
+  }
+  if (backup_step(now)) { setupBack(); nord_all(settings_nord_all()); }
   // Program reminders: only with someone inside the app (not on login nor the
   // profile picker), at most one check per second.
   if (session_logged_in() && screen != SCREEN_LOGIN && screen != SCREEN_CHOICE_PROFILE) {
@@ -4014,6 +4028,7 @@ void app_draw(Uint32 now) {
   if (screen == SCREEN_HOME) home_draw_message(now);
   drawFetching(now);
   if (!player_is_open()) undo_draw(now);
+  if (!screensaver_covers() && !log_is_open()) nord_down_draw();
   crash_draw(now);
 }
 static void app_draw_(Uint32 now) {

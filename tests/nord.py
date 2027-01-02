@@ -6,7 +6,8 @@
 PORT is the secure proxy: it takes the login below, and answers for whatever it is asked to
 reach (the page that says where one is, the BBC's playlists and pieces), like the real one would
 from the UK. What is on 127.0.0.1 (live.py of the walks) is really fetched, with "X-From: GB". API_PORT says which servers there are. DIR gets the certificate to check it with.
-"refuses": the login is never right. "blocked": the BBC turns everybody away."""
+"refuses": the login is never right. "blocked": the BBC turns everybody away. "all": the world sees
+us in Sweden. While there is a file DIR/shut, the proxy answers nobody."""
 import base64, http.client, http.server, json, os, re, socketserver, ssl, subprocess, sys, threading
 USER, WORD = "abcdefghijklmnopqrstuvwx", "zyxwvutsrqponmlkjihgfedc"
 where, port, api = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
@@ -23,6 +24,7 @@ LIST = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-KEY:METHOD=AES-128,URI=\"k.bin?
 
 
 def page(host, path):
+    if host == "api.nordvpn.com" and mode == "all": return 200, b'{"country": "Sweden", "country_code": "SE"}'
     if host == "api.nordvpn.com": return 200, json.dumps({"ip": "192.0.2.1", "country": "United Kingdom", "country_code": "GB", "protected": True}).encode()
     if host.endswith("akamaized.net"):
         if mode == "blocked": return 403, b"Access Denied"
@@ -45,6 +47,7 @@ def head(f):
 
 class Proxy(socketserver.BaseRequestHandler):
     def handle(self):
+        if os.path.exists(where + "/shut"): return
         try:
             s = tls.wrap_socket(self.request, server_side=True); h = head(s.makefile("rb", 0))
             if not h or not h[0].startswith("CONNECT "): return
