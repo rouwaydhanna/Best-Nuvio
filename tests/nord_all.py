@@ -11,6 +11,7 @@ TEXT = {
     "/low.m3u8": "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-KEY:METHOD=AES-128,URI=\"" + AT + "/key\"\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:6,\n1.ts\n#EXTINF:6,\n" + AT + "/2.ts\n",
     "/film.mpd": "<?xml version=\"1.0\"?>\n<MPD><BaseURL>" + AT + "/2.ts</BaseURL></MPD>", "/2.ts": "G" * 1000, "/key": "0123456789abcdef",
 }
+TEXT["/uk.m3u8"] = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nuk1.ts\n"; TEXT["/uk1.ts"] = "B" * 1000   # only from the UK
 TEXT["/hidden"] = TEXT["/main.m3u8"]
 cuts = 0
 
@@ -22,6 +23,7 @@ class World(http.server.BaseHTTPRequestHandler):
         size = int(self.headers.get("Content-Length") or 0); sent = self.rfile.read(size)
         with open(LOG, "a") as f: f.write("%s %s %s\n" % ("IN" if self.headers.get("X-From") else "OUT", self.command, self.path))
         part, body, more = self.headers.get("Range"), None, []
+        if self.path.startswith("/uk") and self.headers.get("X-From") != "GB": self.send_response(403); self.send_header("Content-Length", "0"); self.end_headers(); return
         if self.path == "/away": self.send_response(302); self.send_header("Location", AT + "/film"); self.send_header("Content-Length", "0"); self.end_headers(); return
         if self.path == "/echo": body = ("%s|%s|%s" % (self.command, self.headers.get("X-Mine"), sent.decode())).encode(); more = [("X-Answer", "yes"), ("Content-Type", "text/plain; charset=utf-8")]
         elif self.path in ("/film", "/cut"): body = FILM; more = [("Content-Type", "video/x-matroska")]

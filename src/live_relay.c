@@ -141,6 +141,7 @@ char *live_relay_plain(const char *text, const char *base, int (*add)(void *, co
 #ifdef __EMSCRIPTEN__     // a page in a browser cannot listen for anybody
 int live_relay_look(const char *url, const char *headers, const char *file, LiveLook *l) { (void)url; (void)headers; (void)file; memset(l, 0, sizeof *l); return 1; }
 int live_relay_abroad(const char *url, const char *headers, const char *country, LiveLook *l) { (void)url; (void)headers; (void)country; memset(l, 0, sizeof *l); return 0; }
+int live_relay_was_shut(const char *url) { (void)url; return 0; }
 int live_relay_asked(void) { return 0; }
 int live_relay_way(const char *url, const char *headers, char *dst, unsigned size) { (void)headers; snprintf(dst, size, "%s", url); return 1; }
 void live_relay_ask(char *dst, unsigned size) { if (size) dst[0] = 0; }
@@ -540,6 +541,32 @@ static void letIn(Channel *c, int ok, LiveLook *l) {       // gives it an addres
   } else forget(c);
   pthread_mutex_unlock(&lock);
 }
+// WHO TURNED US AWAY. Kept until the app closes, no longer: a server may open again, or we move.
+static char shutHost[24][80];
+static int nShut;
+static void hostIn(const char *url, char *dst, size_t size) {
+  const char *h = strstr(url, "://");
+  h = h ? h + 3 : url;
+  snprintf(dst, size, "%.*s", (int)strcspn(h, "/?#"), h);
+}
+int live_relay_was_shut(const char *url) {
+  char h[80];
+  int r = 0;
+  hostIn(url, h, sizeof h);
+  pthread_mutex_lock(&lock);
+  for (int i = 0; i < 24 && !r; i++) r = h[0] && !strcmp(shutHost[i], h);
+  pthread_mutex_unlock(&lock);
+  return r;
+}
+static void shutKeep(const char *url, int yes) {
+  char h[80];
+  if (live_relay_was_shut(url) == yes) return;
+  hostIn(url, h, sizeof h);
+  pthread_mutex_lock(&lock);
+  if (yes) snprintf(shutHost[nShut++ % 24], sizeof shutHost[0], "%s", h);
+  else for (int i = 0; i < 24; i++) if (!strcmp(shutHost[i], h)) shutHost[i][0] = 0;
+  pthread_mutex_unlock(&lock);
+}
 int live_relay_look(const char *url, const char *headers, const char *file, LiveLook *l) {
   char *text, *plain = NULL;
   int st = 0, ok;
@@ -550,6 +577,7 @@ int live_relay_look(const char *url, const char *headers, const char *file, Live
   if (!text || !st || st >= 400) {
     printf("[relay] the channel's server says %d\n", st); fflush(stdout);
     free(text); l->final[0] = 0; l->shut = st == 403 || st == 451;
+    if (l->shut) shutKeep(url, 1);
     return !st;                             // no answer in time is not a no
   }
   if (!l->final[0]) snprintf(l->final, sizeof l->final, "%s", url);
@@ -635,7 +663,7 @@ int live_relay_abroad(const char *url, const char *headers, const char *country,
       ok = isList(text) && st >= 200 && st < 300;
       if (!st || via >= 400) break;
     }
-    printf("[relay] through %s, server %d: the proxy says %d, the channel %d%s\n", country, server + 1, via, st, ok ? "" : st == 200 ? ", no playlist" : "");
+    printf("[relay] through %s, server %d: the proxy says %d, the channel %d, %lld ms%s\n", country, server + 1, via, st, nowMs() - t0, ok ? "" : st == 200 ? ", no playlist" : "");
     if (ok || via == 407 || (st >= 400 && st != 403 && st != 451)) break;
     nord_next(country);
   }
@@ -648,6 +676,7 @@ int live_relay_abroad(const char *url, const char *headers, const char *country,
     if (ok && isMain(text)) ok = (c.first = live_relay_plain(text, l->final, addList, &c)) != NULL;
     letIn(&c, ok, l);
   }
+  if (!ok) shutKeep(url, 0);                // next time it is asked itself first again
   free(text);
   l->final[0] = 0;                          // where it is does not help the TV: it is shut from here
   l->abroad = ok = l->relay[0] != 0;

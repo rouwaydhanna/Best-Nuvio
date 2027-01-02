@@ -25,6 +25,8 @@ typedef struct {
 // BLOCKS for as long as the channel's server takes: call it from a thread.
 // 0 = there is no such channel, or its server refuses us.
 int live_relay_look(const char *url, const char *headers, const char *file, LiveLook *l);
+// 1 = this channel's server turned us away since the app started: going abroad first saves the no.
+int live_relay_was_shut(const char *url);
 // The same for one that is `shut`, through `country` ("UK"). 0 = not that way either.
 int live_relay_abroad(const char *url, const char *headers, const char *country, LiveLook *l);
 // ALL OF ROROFLIX THROUGH NORD (nord_all): what the TV's own player is handed instead of `url`,
